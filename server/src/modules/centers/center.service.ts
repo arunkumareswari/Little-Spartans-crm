@@ -63,7 +63,7 @@ export class CenterService {
 
   private async assertNameAvailable(centers: CenterRepository, name: string): Promise<void> {
     if (await centers.findByName(name)) {
-      throw new ConflictError(`A centre named "${name}" already exists`);
+      throw new ConflictError(`A centre named “${name}” already exists. Choose a different name.`);
     }
   }
 }

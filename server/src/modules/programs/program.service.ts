@@ -60,7 +60,7 @@ export class ProgramService {
   }
 
   private async assertNameAvailable(programs: ProgramRepository, name: string): Promise<void> {
-    if (await programs.findByName(name)) throw new ConflictError(`A program named "${name}" already exists`);
+    if (await programs.findByName(name)) throw new ConflictError(`A program named “${name}” already exists. Choose a different name.`);
   }
 }
 

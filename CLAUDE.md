@@ -9,8 +9,9 @@ Platform for Little Spartans (kids' sports academy, Chennai): Admin, Super Coach
 - If code and requirements disagree, follow the requirements and flag the difference. Don't invent features that aren't in the requirements.
 
 ## Stack
-- **Frontend (this repo root, for now):** React 18 + Vite + Tailwind 3 + lucide-react. Migrating to: React Router (URL per page), TanStack Query (server data), TypeScript (new files in `.tsx`), lazy-loaded portals.
-- **Backend (planned, `server/`):** Node.js 22 + TypeScript + Fastify + Prisma + PostgreSQL 16, Zod validation, pg-boss jobs, MinIO (S3) for files, WhatsApp via a provider adapter.
+- **New frontend (`web/`):** React 18 + Vite + TypeScript + Tailwind 3 + React Router 6 + TanStack Query 5 + lucide-react. All new UI work goes here. See `web/README.md`.
+- **Backend (`server/`):** Node.js 22 + TypeScript + Fastify 5 + Prisma 6 + PostgreSQL 16, Zod validation; planned: pg-boss jobs, MinIO (S3) for files, WhatsApp via a provider adapter. See `server/README.md`.
+- **Legacy prototype (repo root `src/`):** the old React/JS UI prototype with localStorage data. Reference for visual design only; do not add features to it. It will be removed once `web/` covers it.
 - **Deploy:** Docker Compose on a VPS behind Caddy.
 
 ## Rules
@@ -31,8 +32,15 @@ Platform for Little Spartans (kids' sports academy, Chennai): Admin, Super Coach
 - `react-best-practices`, `composition-patterns`: follow when writing React code.
 
 ## Commands
-- `npm run dev`: dev server · `npm run build`: production build
-- Before a commit: `npm run build` must pass.
+- Database: `docker compose -f infra/docker-compose.dev.yml up -d`
+- `server/`: `npm run dev` · `npm test` (uses `ls_test` DB) · `npm run typecheck` · `npm run build`
+- `web/`: `npm run dev` (proxies `/api` to :3000) · `npm test` · `npm run build`
+- Before a commit: tests, typecheck and build must pass in every package you changed.
+
+## Architecture rules (SOLID)
+- Backend: routes (HTTP only) → services (business rules, audit) → repository **interfaces**. Only `server/src/container.ts` picks concrete classes.
+- Every new endpoint: Zod schema for input **and** output, a `requirePermission()` guard, and an integration test covering allowed and denied roles.
+- Frontend: one folder per feature (`web/src/features/<name>/` with `api.ts` hooks + components). Pages are registered in `web/src/app/router.tsx` `PAGES`; navigation lives in `web/src/config/navigation.ts`.
 
 ## Git
 - Feature branches (`feat/...`, `fix/...`, `chore/...`). Open PRs to `main` of this fork, then upstream to the team repo `maxrindia30-vb/Little-Spartans-crm`.
