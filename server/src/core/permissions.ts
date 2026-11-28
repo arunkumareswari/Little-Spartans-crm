@@ -1,0 +1,138 @@
+/**
+ * Permission catalogue and default role grants.
+ * Source: docs/design/02_LLD.md section 5 (RBAC permission matrix).
+ *
+ * Grants are seeded into the `role_permissions` table and read from there at
+ * runtime, so changing who can do what is a data change, not a code change.
+ * "own"-scoped grants are granted here; the scope itself is enforced by the
+ * module's repository/policy (e.g. a coach only sees their own sessions).
+ */
+export const ROLES = ['ADMIN', 'SUPER_COACH', 'COACH', 'PARENT'] as const;
+export type RoleName = (typeof ROLES)[number];
+
+export const PERMISSIONS = [
+  'lead:read',
+  'lead:write',
+  'lead:enrol',
+  'demo:read',
+  'demo:write',
+  'customer:read',
+  'customer:write',
+  'enrolment:write',
+  'master:write',
+  'session:event',
+  'session:plan',
+  'coach_assignment:read',
+  'coach_assignment:write',
+  'attendance:mark',
+  'attendance:override',
+  'attendance:read',
+  'coach_attendance:self',
+  'coach_attendance:read',
+  'comp:request',
+  'comp:decide',
+  'break:request',
+  'break:decide',
+  'coach:read',
+  'coach:write',
+  'coach_sensitive:read',
+  'coach_rating:write',
+  'leave:request',
+  'leave:review',
+  'leave:decide',
+  'training:write',
+  'lesson_plan:write',
+  'dossier:write',
+  'dossier:ack',
+  'evaluation:write',
+  'evaluation:confirm',
+  'progress:read',
+  'mobak:request',
+  'mobak:confirm',
+  'mobak:results',
+  'mobak:verify',
+  'media:upload',
+  'media:approve',
+  'media:view',
+  'equipment:master',
+  'equipment_request:create',
+  'equipment_request:review',
+  'equipment_request:fulfil',
+  'feedback:create',
+  'feedback:moderate',
+  'ticket:create',
+  'ticket:handle',
+  'announcement:send',
+  'template:write',
+  'audit:read',
+  'bi:read',
+  'user:manage',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> = {
+  ADMIN: [
+    'lead:read', 'lead:write', 'lead:enrol',
+    'demo:read', 'demo:write',
+    'customer:read', 'customer:write', 'enrolment:write',
+    'master:write', 'session:event',
+    'coach_assignment:read', // BR-23: admin can view but never assign coaches
+    'attendance:mark', 'attendance:override', 'attendance:read',
+    'coach_attendance:read',
+    'comp:request', 'comp:decide', 'break:request', 'break:decide',
+    'coach:read', 'coach:write', 'coach_sensitive:read',
+    'leave:decide',
+    'dossier:write',
+    'progress:read',
+    'mobak:confirm',
+    'media:upload', 'media:view',
+    'equipment:master', 'equipment_request:fulfil',
+    'ticket:handle',
+    'announcement:send', 'template:write',
+    'audit:read', 'bi:read', 'user:manage',
+  ],
+  SUPER_COACH: [
+    'demo:read', 'customer:read',
+    'session:plan',
+    'coach_assignment:read', 'coach_assignment:write',
+    'attendance:read', 'coach_attendance:read',
+    'coach:read', // projection without KYC/pay (BR-26)
+    'coach_rating:write',
+    'leave:review',
+    'training:write', 'lesson_plan:write',
+    'evaluation:confirm', 'progress:read',
+    'mobak:request', 'mobak:verify',
+    'media:upload', 'media:approve', 'media:view',
+    'equipment:master', 'equipment_request:review',
+    'feedback:moderate', 'ticket:handle',
+    'bi:read',
+  ],
+  COACH: [
+    'demo:read', 'customer:read',
+    'coach_assignment:read',
+    'attendance:mark', 'attendance:read',
+    'coach_attendance:self', 'coach_attendance:read',
+    'coach:read', 'coach_sensitive:read', // self only, masked
+    'leave:request',
+    'dossier:ack',
+    'evaluation:write', 'progress:read',
+    'mobak:results',
+    'media:upload', 'media:view',
+    'equipment_request:create',
+    'feedback:create', 'ticket:create',
+  ],
+  PARENT: [
+    'customer:read', 'customer:write',
+    'coach_assignment:read',
+    'attendance:read',
+    'comp:request', 'break:request',
+    'coach:read',
+    'progress:read',
+    'mobak:request',
+    'media:upload', 'media:view',
+    'feedback:create', 'ticket:create',
+  ],
+};
+
+/** When a user holds several roles, the most privileged becomes the default active role. */
+export const ROLE_PRIORITY: readonly RoleName[] = ['ADMIN', 'SUPER_COACH', 'COACH', 'PARENT'];

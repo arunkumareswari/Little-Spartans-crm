@@ -1,0 +1,61 @@
+import { Prisma } from '@prisma/client';
+import type { ActorContext } from '../../core/context.js';
+import type { RoleName } from '../../core/permissions.js';
+import type { DbClient } from '../../lib/prisma.js';
+
+export interface AuditEntry {
+  actorUserId: string | null;
+  actorRole: RoleName | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  before?: unknown;
+  after?: unknown;
+  reason?: string | null;
+  ip?: string | null;
+  requestId?: string | null;
+}
+
+export interface AuditRepository {
+  append(entry: AuditEntry): Promise<void>;
+}
+
+/** Builds an audit entry from the acting user's context. */
+export function auditFrom(
+  actor: ActorContext,
+  entry: Omit<AuditEntry, 'actorUserId' | 'actorRole' | 'ip' | 'requestId'>,
+): AuditEntry {
+  return {
+    ...entry,
+    actorUserId: actor.userId,
+    actorRole: actor.role,
+    ip: actor.ip ?? null,
+    requestId: actor.requestId ?? null,
+  };
+}
+
+function toJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  if (value === undefined || value === null) return Prisma.DbNull;
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
+
+export class PrismaAuditRepository implements AuditRepository {
+  constructor(private readonly db: DbClient) {}
+
+  async append(entry: AuditEntry): Promise<void> {
+    await this.db.auditLog.create({
+      data: {
+        actorUserId: entry.actorUserId,
+        actorRole: entry.actorRole,
+        action: entry.action,
+        entityType: entry.entityType,
+        entityId: entry.entityId ?? null,
+        before: toJson(entry.before),
+        after: toJson(entry.after),
+        reason: entry.reason ?? null,
+        ip: entry.ip ?? null,
+        requestId: entry.requestId ?? null,
+      },
+    });
+  }
+}

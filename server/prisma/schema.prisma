@@ -1,0 +1,208 @@
+// Little Spartans: database schema (foundation slice).
+// Source of truth: docs/design/02_LLD.md section 1. Payments and B2B tables are out of scope (v1.1).
+// Conventions: snake_case tables/columns, uuid PKs, timestamptz in UTC, soft delete on master data.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity & Access ──────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  SUPER_COACH
+  COACH
+  PARENT
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  email             String?    @unique
+  phoneE164         String?    @unique @map("phone_e164")
+  fullName          String     @map("full_name")
+  passwordHash      String?    @map("password_hash")
+  status            UserStatus @default(INVITED)
+  mustResetPassword Boolean    @default(false) @map("must_reset_password")
+  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  totpSecretEnc     Bytes?     @map("totp_secret_enc")
+  failedLoginCount  Int        @default(0) @map("failed_login_count")
+  lockedUntil       DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles       UserRole[]
+  sessions    AuthSession[]
+  acceptances DocumentAcceptance[]
+
+  @@map("users")
+}
+
+model UserRole {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      Role
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedBy String?  @map("granted_by") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("user_roles")
+}
+
+/// Data-driven RBAC: adding a permission to a role needs no code change.
+model RolePermission {
+  role       Role
+  permission String
+
+  @@id([role, permission])
+  @@map("role_permissions")
+}
+
+model AuthSession {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  activeRole Role      @map("active_role")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+enum LegalDocumentType {
+  TERMS
+  PARENT_DOS_DONTS
+  PRIVACY_NOTICE
+  COACH_CODE
+}
+
+model LegalDocument {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  type               LegalDocumentType
+  version            String
+  contentMd          String            @map("content_md")
+  requiresAcceptance Boolean           @default(true) @map("requires_acceptance")
+  publishedAt        DateTime?         @map("published_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  acceptances DocumentAcceptance[]
+
+  @@unique([type, version])
+  @@map("legal_documents")
+}
+
+model DocumentAcceptance {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  legalDocumentId String   @map("legal_document_id") @db.Uuid
+  scrolledToEnd   Boolean  @map("scrolled_to_end")
+  acceptedAt      DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+  ip              String?
+  userAgent       String?  @map("user_agent")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  legalDocument LegalDocument @relation(fields: [legalDocumentId], references: [id])
+
+  @@unique([userId, legalDocumentId])
+  @@map("document_acceptances")
+}
+
+// ─── Audit ──────────────────────────────────────────────────────────
+
+/// Append-only. The application never updates or deletes rows (see migration trigger).
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   Role?    @map("actor_role")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  before      Json?
+  after       Json?
+  reason      String?
+  ip          String?
+  requestId   String?  @map("request_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Master data: centres and programs ─────────────────────────────
+
+enum VenueType {
+  INDOOR
+  OUTDOOR
+  MIXED
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Center {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  name              String       @unique
+  address           String
+  geoLat            Decimal?     @map("geo_lat") @db.Decimal(9, 6)
+  geoLng            Decimal?     @map("geo_lng") @db.Decimal(9, 6)
+  venueType         VenueType    @default(INDOOR) @map("venue_type")
+  spaceDetails      String?      @map("space_details")
+  venueManagerName  String?      @map("venue_manager_name")
+  venueManagerPhone String?      @map("venue_manager_phone")
+  status            RecordStatus @default(ACTIVE)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?      @map("created_by") @db.Uuid
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  @@map("centers")
+}
+
+enum ProgramFamily {
+  MULTI_SPORTS
+  GYMNASTICS
+  YOGA
+  JUDO
+}
+
+model Program {
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  name                 String        @unique
+  family               ProgramFamily
+  minAgeMonths         Int           @map("min_age_months")
+  maxAgeMonths         Int           @map("max_age_months")
+  defaultSessionsTotal Int           @default(24) @map("default_sessions_total")
+  termWeeks            Int           @default(12) @map("term_weeks")
+  descriptionMd        String?       @map("description_md")
+  philosophyMd         String?       @map("philosophy_md")
+  structureMd          String?       @map("structure_md")
+  status               RecordStatus  @default(ACTIVE)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?       @map("created_by") @db.Uuid
+  deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  @@map("programs")
+}
