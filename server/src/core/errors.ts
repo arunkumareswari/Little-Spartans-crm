@@ -52,6 +52,33 @@ export class ForbiddenError extends AppError {
   }
 }
 
+/** A one-time code (OTP / TOTP) or link token is wrong, expired or used up. */
+export class InvalidCodeError extends AppError {
+  readonly status = 401;
+  readonly code = 'INVALID_CODE';
+  constructor(message = 'That code is not valid or has expired. Request a new one and try again.') {
+    super(message);
+  }
+}
+
+export class InvalidTokenError extends AppError {
+  readonly status = 400;
+  readonly code = 'INVALID_TOKEN';
+  constructor(message = 'This link is invalid or has expired. Ask for a new one.') {
+    super(message);
+  }
+}
+
+/** The session is signed in but must clear a gate (MFA setup, T&C) first. */
+export class GateError extends AppError {
+  readonly status = 403;
+  readonly code: string;
+  constructor(gate: string) {
+    super(gate === 'MFA_SETUP_REQUIRED' ? 'Set up two-step verification to continue' : 'Please accept the latest terms to continue');
+    this.code = gate;
+  }
+}
+
 export class NotFoundError extends AppError {
   readonly status = 404;
   readonly code = 'NOT_FOUND';

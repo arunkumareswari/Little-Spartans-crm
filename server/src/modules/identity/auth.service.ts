@@ -1,74 +1,68 @@
-import type { AuthContext, Clock } from '../../core/context.js';
-import {
-  AccountLockedError,
-  ForbiddenError,
-  InvalidCredentialsError,
-  UnauthenticatedError,
-} from '../../core/errors.js';
-import { ROLE_PRIORITY, type Permission, type RoleName } from '../../core/permissions.js';
+import type { AccessGate, AuthContext, Clock } from '../../core/context.js';
+import { InvalidCodeError, InvalidCredentialsError, UnauthenticatedError } from '../../core/errors.js';
+import type { Permission, RoleName } from '../../core/permissions.js';
+import type { FieldCipher } from '../../lib/field-crypto.js';
 import type { PasswordHasher } from '../../lib/password-hasher.js';
-import { generateToken, hashToken } from '../../lib/tokens.js';
+import { randomLinkToken, type TokenHasher } from '../../lib/token-hasher.js';
+import { hashToken } from '../../lib/tokens.js';
+import { verifyTotp } from '../../lib/totp.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { AccessGatePolicy } from './access-gate.policy.js';
 import type {
+  AuthTokenRepository,
   PermissionRepository,
   SessionRepository,
   UserRecord,
   UserRepository,
 } from './identity.repository.js';
+import type { LoginGuard, RequestMeta } from './login-guard.js';
+import type { IssuedSession, SessionIssuer } from './session-issuer.js';
+
+export type { RequestMeta } from './login-guard.js';
+export { pickDefaultRole } from './session-issuer.js';
 
 export interface AuthServiceDeps {
   users: UserRepository;
   sessions: SessionRepository;
+  tokens: AuthTokenRepository;
   permissions: PermissionRepository;
   audit: AuditRepository;
   hasher: PasswordHasher;
+  tokenHasher: TokenHasher;
+  cipher: FieldCipher;
+  guard: LoginGuard;
+  issuer: SessionIssuer;
+  gates: AccessGatePolicy;
   clock: Clock;
-  options: {
-    sessionTtlHours: number;
-    maxFailedAttempts?: number;
-    lockoutMinutes?: number;
-  };
-}
-
-export interface RequestMeta {
-  ip?: string | undefined;
-  userAgent?: string | undefined;
-  requestId?: string | undefined;
 }
 
 export interface CurrentUser {
   id: string;
   email: string | null;
+  phoneE164: string | null;
   fullName: string;
   roles: RoleName[];
   activeRole: RoleName;
   permissions: Permission[];
-  mustResetPassword: boolean;
+  mfaEnabled: boolean;
+  gates: AccessGate[];
 }
 
-export interface LoginResult {
-  token: string;
-  expiresAt: Date;
-  user: CurrentUser;
-}
+export type LoginResult =
+  | { status: 'AUTHENTICATED'; session: IssuedSession; userId: string }
+  | { status: 'MFA_REQUIRED'; challengeToken: string; expiresAt: Date };
 
-export function pickDefaultRole(roles: readonly RoleName[]): RoleName | null {
-  return ROLE_PRIORITY.find((role) => roles.includes(role)) ?? null;
-}
+const MFA_CHALLENGE_MINUTES = 5;
+const MAX_CODE_ATTEMPTS = 5;
 
+/** Password sign-in (with TOTP second step when enabled) and session resolution. */
 export class AuthService {
-  private readonly maxFailedAttempts: number;
-  private readonly lockoutMs: number;
   private dummyHash: Promise<string> | null = null;
 
-  constructor(private readonly deps: AuthServiceDeps) {
-    this.maxFailedAttempts = deps.options.maxFailedAttempts ?? 5;
-    this.lockoutMs = (deps.options.lockoutMinutes ?? 15) * 60_000;
-  }
+  constructor(private readonly deps: AuthServiceDeps) {}
 
   async login(email: string, password: string, meta: RequestMeta): Promise<LoginResult> {
-    const { users, sessions, audit, hasher, clock } = this.deps;
-    const now = clock.now();
+    const { users, hasher, guard, audit } = this.deps;
     const user = await users.findByEmail(email.trim().toLowerCase());
 
     if (!user || !user.passwordHash) {
@@ -81,49 +75,53 @@ export class AuthService {
       throw new InvalidCredentialsError();
     }
 
-    if (user.lockedUntil && user.lockedUntil > now) {
-      throw new AccountLockedError(user.lockedUntil);
-    }
-
-    const valid = await hasher.verify(user.passwordHash, password);
-    if (!valid) {
-      await this.registerFailure(user, now, meta);
+    guard.assertNotLocked(user);
+    if (!(await hasher.verify(user.passwordHash, password))) {
+      await guard.registerFailure(user, 'password', meta);
       throw new InvalidCredentialsError();
     }
 
-    if (user.status !== 'ACTIVE') {
-      throw new ForbiddenError('This account is not active. Please contact the academy.');
+    if (user.mfaEnabled && user.status === 'ACTIVE') return this.startMfaChallenge(user);
+    return { status: 'AUTHENTICATED', session: await this.deps.issuer.issue(user, 'password', meta), userId: user.id };
+  }
+
+  /** Second step for accounts with an authenticator app. */
+  async verifyMfaChallenge(challengeToken: string, code: string, meta: RequestMeta): Promise<{ session: IssuedSession; userId: string }> {
+    const { tokens, users, tokenHasher, clock, guard } = this.deps;
+    const now = clock.now();
+    const challenge = await tokens.findActiveByHash(tokenHasher.hash('MFA_CHALLENGE', challengeToken), 'MFA_CHALLENGE', now);
+    if (!challenge) throw new UnauthenticatedError('Your sign-in expired. Please sign in again.');
+    const user = await users.findById(challenge.userId);
+    if (!user || !user.totpSecretEnc) throw new UnauthenticatedError();
+    guard.assertNotLocked(user);
+
+    const step = verifyTotp(this.deps.cipher.decrypt(user.totpSecretEnc), code.trim(), now, user.mfaLastStep);
+    if (step === null) {
+      const attempts = await tokens.incrementAttempts(challenge.id);
+      if (attempts >= MAX_CODE_ATTEMPTS) await tokens.consume(challenge.id, now);
+      await guard.registerFailure(user, 'totp', meta);
+      throw new InvalidCodeError('That code is not right. Check the time on your phone and try the latest code.');
     }
 
-    const activeRole = pickDefaultRole(user.roles);
-    if (!activeRole) throw new ForbiddenError('This account has no role assigned.');
-
-    const token = generateToken();
-    const expiresAt = new Date(now.getTime() + this.deps.options.sessionTtlHours * 3_600_000);
-    const session = await sessions.create({
-      userId: user.id, tokenHash: hashToken(token), activeRole, expiresAt, ip: meta.ip, userAgent: meta.userAgent,
-    });
-    await users.recordSuccessfulLogin(user.id, now);
-    await audit.append(
-      auditFrom(
-        { userId: user.id, role: activeRole, ip: meta.ip, requestId: meta.requestId },
-        { action: 'auth.login', entityType: 'auth_session', entityId: session.id },
-      ),
-    );
-
-    return { token, expiresAt, user: await this.toCurrentUser(user, activeRole) };
+    await tokens.consume(challenge.id, now);
+    await users.setMfa(user.id, { mfaLastStep: step });
+    return { session: await this.deps.issuer.issue(user, 'password+totp', meta), userId: user.id };
   }
 
   /** Resolves a raw session token into an authenticated context, or throws. */
   async authenticate(token: string, meta: RequestMeta = {}): Promise<AuthContext> {
     const session = await this.deps.sessions.findByTokenHash(hashToken(token), this.deps.clock.now());
     if (!session || session.user.status !== 'ACTIVE') throw new UnauthenticatedError();
-    const permissions = await this.deps.permissions.permissionsFor(session.activeRole);
+    const [permissions, gates] = await Promise.all([
+      this.deps.permissions.permissionsFor(session.activeRole),
+      this.deps.gates.gatesFor(session.user, session.activeRole),
+    ]);
     return {
       userId: session.userId,
       sessionId: session.id,
       role: session.activeRole,
       permissions: new Set(permissions),
+      gates,
       ip: meta.ip,
       requestId: meta.requestId,
     };
@@ -131,38 +129,33 @@ export class AuthService {
 
   async logout(auth: AuthContext): Promise<void> {
     await this.deps.sessions.revoke(auth.sessionId, this.deps.clock.now());
-    await this.deps.audit.append(
-      auditFrom(auth, { action: 'auth.logout', entityType: 'auth_session', entityId: auth.sessionId }),
-    );
+    await this.deps.audit.append(auditFrom(auth, { action: 'auth.logout', entityType: 'auth_session', entityId: auth.sessionId }));
   }
 
   async currentUser(auth: AuthContext): Promise<CurrentUser> {
     const user = await this.deps.users.findById(auth.userId);
     if (!user) throw new UnauthenticatedError();
-    return this.toCurrentUser(user, auth.role);
-  }
-
-  private async registerFailure(user: UserRecord, now: Date, meta: RequestMeta): Promise<void> {
-    const failed = user.failedLoginCount + 1;
-    const lockedUntil = failed >= this.maxFailedAttempts ? new Date(now.getTime() + this.lockoutMs) : null;
-    await this.deps.users.recordFailedLogin(user.id, lockedUntil ? 0 : failed, lockedUntil);
-    await this.deps.audit.append({
-      actorUserId: user.id, actorRole: null, action: lockedUntil ? 'auth.locked' : 'auth.login_failed',
-      entityType: 'user', entityId: user.id, after: { failedAttempts: failed },
-      ip: meta.ip ?? null, requestId: meta.requestId ?? null,
-    });
-  }
-
-  private async toCurrentUser(user: UserRecord, activeRole: RoleName): Promise<CurrentUser> {
     return {
       id: user.id,
       email: user.email,
+      phoneE164: user.phoneE164,
       fullName: user.fullName,
       roles: user.roles,
-      activeRole,
-      permissions: await this.deps.permissions.permissionsFor(activeRole),
-      mustResetPassword: user.mustResetPassword,
+      activeRole: auth.role,
+      permissions: [...auth.permissions],
+      mfaEnabled: user.mfaEnabled,
+      gates: [...auth.gates],
     };
+  }
+
+  private async startMfaChallenge(user: UserRecord): Promise<LoginResult> {
+    const { tokens, tokenHasher, clock } = this.deps;
+    const now = clock.now();
+    const challengeToken = randomLinkToken();
+    const expiresAt = new Date(now.getTime() + MFA_CHALLENGE_MINUTES * 60_000);
+    await tokens.consumeAll(user.id, 'MFA_CHALLENGE', now);
+    await tokens.create({ userId: user.id, purpose: 'MFA_CHALLENGE', tokenHash: tokenHasher.hash('MFA_CHALLENGE', challengeToken), expiresAt });
+    return { status: 'MFA_REQUIRED', challengeToken, expiresAt };
   }
 
   private getDummyHash(): Promise<string> {

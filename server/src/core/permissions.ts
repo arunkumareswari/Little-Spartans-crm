@@ -65,6 +65,7 @@ export const PERMISSIONS = [
   'announcement:send',
   'template:write',
   'audit:read',
+  'legal:publish',
   'bi:read',
   'user:manage',
 ] as const;
@@ -89,7 +90,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'equipment:master', 'equipment_request:fulfil',
     'ticket:handle',
     'announcement:send', 'template:write',
-    'audit:read', 'bi:read', 'user:manage',
+    'audit:read', 'bi:read', 'user:manage', 'legal:publish',
   ],
   SUPER_COACH: [
     'demo:read', 'customer:read',

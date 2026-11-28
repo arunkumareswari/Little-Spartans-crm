@@ -22,7 +22,7 @@ describe('POST /api/v1/auth/login', () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().user).toMatchObject({ email: 'admin@test.local', activeRole: 'ADMIN' });
+    expect(res.json()).toMatchObject({ status: 'AUTHENTICATED', user: { email: 'admin@test.local', activeRole: 'ADMIN', gates: [] } });
     expect(res.json().user.permissions).toContain('master:write');
     const cookie = res.cookies.find((c) => c.name === 'ls_session')!;
     expect(cookie.httpOnly).toBe(true);

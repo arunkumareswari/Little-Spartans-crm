@@ -1,4 +1,5 @@
 import argon2 from 'argon2';
+import { ValidationError } from '../core/errors.js';
 
 /** Abstraction so services don't depend on a concrete hashing library (DIP). */
 export interface PasswordHasher {
@@ -27,3 +28,16 @@ export const PASSWORD_POLICY = {
   minLength: 12,
   maxLength: 128,
 } as const;
+
+/** Throws a field-level ValidationError when a new password breaks the policy. */
+export function assertPasswordPolicy(password: string, email?: string | null): void {
+  const problems: { path: string; message: string }[] = [];
+  if (password.length < PASSWORD_POLICY.minLength) {
+    problems.push({ path: 'password', message: `Use at least ${PASSWORD_POLICY.minLength} characters` });
+  } else if (password.length > PASSWORD_POLICY.maxLength) {
+    problems.push({ path: 'password', message: `Use at most ${PASSWORD_POLICY.maxLength} characters` });
+  } else if (email && password.toLowerCase().includes(email.split('@')[0]!.toLowerCase())) {
+    problems.push({ path: 'password', message: 'Do not use your email name in the password' });
+  }
+  if (problems.length > 0) throw new ValidationError('Choose a stronger password', problems);
+}

@@ -5,7 +5,8 @@ import { loadConfig } from '../src/config/env.js';
 import { createContainer } from '../src/container.js';
 import { DEFAULT_ROLE_PERMISSIONS, ROLES, type RoleName } from '../src/core/permissions.js';
 import { createPrismaClient } from '../src/lib/prisma.js';
-import { PlainTextHasher } from './fakes.js';
+import { MemoryNotifier } from '../src/integrations/notifier.js';
+import { PlainTextHasher, TEST_AUTH_SECRET, TEST_FIELD_KEY } from './fakes.js';
 
 export const WEB_ORIGIN = 'http://localhost:5173';
 export const TEST_PASSWORD = 'a-very-long-test-password';
@@ -13,11 +14,17 @@ export const TEST_PASSWORD = 'a-very-long-test-password';
 export interface TestContext {
   app: FastifyInstance;
   prisma: PrismaClient;
+  notifier: MemoryNotifier;
 }
 
 export async function createTestContext(env: Record<string, string> = {}): Promise<TestContext> {
   const config = loadConfig({
     LOGIN_RATE_LIMIT_PER_MINUTE: '1000',
+    AUTH_SECRET: TEST_AUTH_SECRET,
+    FIELD_ENCRYPTION_KEY: TEST_FIELD_KEY,
+    APP_BASE_URL: 'http://localhost:5173',
+    // Gates are tested explicitly in identity.int.test.ts; other suites run without them.
+    MFA_REQUIRED_ROLES: '',
     NODE_ENV: 'test',
     DATABASE_URL: process.env.TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/ls_test?schema=public',
     WEB_ORIGINS: WEB_ORIGIN,
@@ -25,24 +32,26 @@ export async function createTestContext(env: Record<string, string> = {}): Promi
   });
   const prisma = createPrismaClient(config.databaseUrl);
   // Fast hasher keeps the suite quick; argon2 itself is covered by its own library.
-  const app = await buildApp(config, createContainer(config, prisma, { hasher: new PlainTextHasher() }));
+  const notifier = new MemoryNotifier();
+  const app = await buildApp(config, createContainer(config, prisma, notifier, { hasher: new PlainTextHasher() }));
   await app.ready();
-  return { app, prisma };
+  return { app, prisma, notifier };
 }
 
 /** Clears data between tests. Audit logs are append-only, so we TRUNCATE (which bypasses row triggers). */
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE audit_logs, auth_sessions, document_acceptances, user_roles, users, role_permissions, centers, programs RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE audit_logs, auth_sessions, auth_tokens, document_acceptances, legal_documents, user_roles, users, role_permissions, centers, programs RESTART IDENTITY CASCADE',
   );
   await prisma.rolePermission.createMany({
     data: ROLES.flatMap((role) => DEFAULT_ROLE_PERMISSIONS[role].map((permission) => ({ role, permission }))),
   });
 }
 
-export async function createUser(prisma: PrismaClient, role: RoleName, email = `${role.toLowerCase()}@test.local`) {
+export async function createUser(prisma: PrismaClient, role: RoleName, email = `${role.toLowerCase()}@test.local`, extra: { phoneE164?: string; mfaEnabled?: boolean } = {}) {
   return prisma.user.create({
     data: {
+      ...extra,
       email,
       fullName: `Test ${role}`,
       passwordHash: await new PlainTextHasher().hash(TEST_PASSWORD),

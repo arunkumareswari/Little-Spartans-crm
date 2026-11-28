@@ -1,94 +1,146 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  FakeClock,
-  InMemoryAudit,
-  InMemorySessions,
-  InMemoryUsers,
-  makeUser,
-  PlainTextHasher,
-  StaticPermissions,
-} from '../../../test/fakes.js';
-import { AccountLockedError, ForbiddenError, InvalidCredentialsError, UnauthenticatedError } from '../../core/errors.js';
+import { identityWorld, makeUser, StaticPermissions } from '../../../test/fakes.js';
+import { AccountLockedError, ForbiddenError, InvalidCodeError, InvalidCredentialsError, UnauthenticatedError } from '../../core/errors.js';
+import { totpCode, totpStep } from '../../lib/totp.js';
 import { AuthService, pickDefaultRole } from './auth.service.js';
 
 const PASSWORD = 'correct horse battery';
+const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
-describe('AuthService', () => {
-  let users: InMemoryUsers;
-  let sessions: InMemorySessions;
-  let audit: InMemoryAudit;
-  let clock: FakeClock;
-  let service: AuthService;
+function setup(options: { mfaEnabled?: boolean; mfaRequired?: boolean } = {}) {
+  const world = identityWorld([], options.mfaRequired ? ['ADMIN'] : []);
+  const admin = makeUser({ email: 'admin@example.com' });
+  world.users.users.push(admin);
+  if (options.mfaEnabled) Object.assign(admin, { mfaEnabled: true, totpSecretEnc: world.cipher.encrypt(SECRET) });
+  const service = new AuthService({
+    ...world,
+    permissions: new StaticPermissions({ ADMIN: ['master:write'], COACH: ['attendance:mark'] }),
+  });
+  return { ...world, admin, service };
+}
 
+describe('AuthService: password login', () => {
+  let ctx: ReturnType<typeof setup>;
   beforeEach(() => {
-    users = new InMemoryUsers([makeUser()]);
-    sessions = new InMemorySessions(users);
-    audit = new InMemoryAudit();
-    clock = new FakeClock();
-    service = new AuthService({
-      users, sessions, audit, clock,
-      permissions: new StaticPermissions({ ADMIN: ['master:write'], COACH: ['attendance:mark'] }),
-      hasher: new PlainTextHasher(),
-      options: { sessionTtlHours: 12, maxFailedAttempts: 3, lockoutMinutes: 15 },
-    });
+    ctx = setup();
   });
 
-  it('logs in with valid credentials, creates a session and audits it', async () => {
-    const result = await service.login('Admin@Example.com ', PASSWORD, { ip: '1.2.3.4' });
-
-    expect(result.user.activeRole).toBe('ADMIN');
-    expect(result.user.permissions).toEqual(['master:write']);
-    expect(result.token).toHaveLength(43);
-    expect(sessions.sessions[0]!.tokenHash).not.toBe(result.token); // only the hash is stored
-    expect(result.expiresAt.getTime() - clock.now().getTime()).toBe(12 * 3_600_000);
-    expect(audit.actions()).toEqual(['auth.login']);
+  it('logs in with valid credentials, stores only a token hash and audits it', async () => {
+    const result = await ctx.service.login('Admin@Example.com ', PASSWORD, { ip: '1.2.3.4' });
+    if (result.status !== 'AUTHENTICATED') throw new Error('expected a session');
+    expect(result.session.activeRole).toBe('ADMIN');
+    expect(result.session.token).toHaveLength(43);
+    expect(ctx.sessions.sessions[0]!.tokenHash).not.toBe(result.session.token);
+    expect(result.session.expiresAt.getTime() - ctx.clock.now().getTime()).toBe(12 * 3_600_000);
+    expect(ctx.audit.actions()).toEqual(['auth.login']);
   });
 
   it('rejects an unknown email with the same generic error', async () => {
-    await expect(service.login('nobody@example.com', PASSWORD, {})).rejects.toBeInstanceOf(InvalidCredentialsError);
-    expect(audit.actions()).toEqual(['auth.login_failed']);
+    await expect(ctx.service.login('nobody@example.com', PASSWORD, {})).rejects.toBeInstanceOf(InvalidCredentialsError);
+    expect(ctx.audit.actions()).toEqual(['auth.login_failed']);
   });
 
-  it('counts failed attempts and locks the account after the limit', async () => {
-    for (let i = 0; i < 2; i++) {
-      await expect(service.login('admin@example.com', 'wrong', {})).rejects.toBeInstanceOf(InvalidCredentialsError);
+  it('locks the account after repeated failures and unlocks after the lockout period', async () => {
+    for (let i = 0; i < 3; i++) {
+      await expect(ctx.service.login('admin@example.com', 'wrong', {})).rejects.toBeInstanceOf(InvalidCredentialsError);
     }
-    expect(users.users[0]!.failedLoginCount).toBe(2);
-
-    await expect(service.login('admin@example.com', 'wrong', {})).rejects.toBeInstanceOf(InvalidCredentialsError);
-    expect(users.users[0]!.lockedUntil).toEqual(new Date(clock.now().getTime() + 15 * 60_000));
-    expect(audit.actions()).toContain('auth.locked');
-
-    // Even the right password is refused while locked…
-    await expect(service.login('admin@example.com', PASSWORD, {})).rejects.toBeInstanceOf(AccountLockedError);
-    // …and accepted once the lock expires.
-    clock.advanceMinutes(16);
-    await expect(service.login('admin@example.com', PASSWORD, {})).resolves.toMatchObject({ user: { id: 'user-1' } });
-    expect(users.users[0]!.failedLoginCount).toBe(0);
+    expect(ctx.audit.actions()).toContain('auth.locked');
+    await expect(ctx.service.login('admin@example.com', PASSWORD, {})).rejects.toBeInstanceOf(AccountLockedError);
+    ctx.clock.advanceMinutes(16);
+    await expect(ctx.service.login('admin@example.com', PASSWORD, {})).resolves.toMatchObject({ status: 'AUTHENTICATED' });
   });
 
-  it('refuses suspended or invited accounts even with the right password', async () => {
-    users.users[0]!.status = 'SUSPENDED';
-    await expect(service.login('admin@example.com', PASSWORD, {})).rejects.toBeInstanceOf(ForbiddenError);
+  it('refuses suspended accounts even with the right password', async () => {
+    ctx.admin.status = 'SUSPENDED';
+    await expect(ctx.service.login('admin@example.com', PASSWORD, {})).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it('authenticates a valid token and rejects it after logout or expiry', async () => {
-    const { token } = await service.login('admin@example.com', PASSWORD, {});
-    const auth = await service.authenticate(token);
-    expect(auth.role).toBe('ADMIN');
+  it('authenticates a token and rejects it after logout or expiry', async () => {
+    const first = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (first.status !== 'AUTHENTICATED') throw new Error();
+    const auth = await ctx.service.authenticate(first.session.token);
     expect(auth.permissions.has('master:write')).toBe(true);
+    await ctx.service.logout(auth);
+    await expect(ctx.service.authenticate(first.session.token)).rejects.toBeInstanceOf(UnauthenticatedError);
 
-    await service.logout(auth);
-    await expect(service.authenticate(token)).rejects.toBeInstanceOf(UnauthenticatedError);
-
-    const second = await service.login('admin@example.com', PASSWORD, {});
-    clock.advanceMinutes(12 * 60 + 1);
-    await expect(service.authenticate(second.token)).rejects.toBeInstanceOf(UnauthenticatedError);
+    const second = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (second.status !== 'AUTHENTICATED') throw new Error();
+    ctx.clock.advanceMinutes(12 * 60 + 1);
+    await expect(ctx.service.authenticate(second.session.token)).rejects.toBeInstanceOf(UnauthenticatedError);
   });
 
   it('picks the most privileged role as the default active role', () => {
     expect(pickDefaultRole(['PARENT', 'COACH'])).toBe('COACH');
     expect(pickDefaultRole(['SUPER_COACH', 'ADMIN'])).toBe('ADMIN');
     expect(pickDefaultRole([])).toBeNull();
+  });
+});
+
+describe('AuthService: two-step verification', () => {
+  it('asks for a code instead of creating a session, then accepts the right code once', async () => {
+    const ctx = setup({ mfaEnabled: true });
+    const result = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (result.status !== 'MFA_REQUIRED') throw new Error('expected MFA');
+    expect(ctx.sessions.sessions).toHaveLength(0);
+
+    const code = totpCode(SECRET, totpStep(ctx.clock.now()));
+    const { session } = await ctx.service.verifyMfaChallenge(result.challengeToken, code, {});
+    expect(session.activeRole).toBe('ADMIN');
+    expect(ctx.audit.entries.at(-1)).toMatchObject({ action: 'auth.login', after: { method: 'password+totp' } });
+
+    // The challenge is single-use and the same code cannot be replayed on a new challenge.
+    await expect(ctx.service.verifyMfaChallenge(result.challengeToken, code, {})).rejects.toBeInstanceOf(UnauthenticatedError);
+    const again = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (again.status !== 'MFA_REQUIRED') throw new Error();
+    await expect(ctx.service.verifyMfaChallenge(again.challengeToken, code, {})).rejects.toBeInstanceOf(InvalidCodeError);
+  });
+
+  it('counts wrong codes towards account lockout', async () => {
+    const ctx = setup({ mfaEnabled: true });
+    const result = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (result.status !== 'MFA_REQUIRED') throw new Error();
+    for (let i = 0; i < 3; i++) {
+      await expect(ctx.service.verifyMfaChallenge(result.challengeToken, '000000', {})).rejects.toBeInstanceOf(InvalidCodeError);
+    }
+    await expect(ctx.service.login('admin@example.com', PASSWORD, {})).rejects.toBeInstanceOf(AccountLockedError);
+  });
+
+  it('expires the challenge after 5 minutes', async () => {
+    const ctx = setup({ mfaEnabled: true });
+    const result = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (result.status !== 'MFA_REQUIRED') throw new Error();
+    ctx.clock.advanceMinutes(6);
+    const code = totpCode(SECRET, totpStep(ctx.clock.now()));
+    await expect(ctx.service.verifyMfaChallenge(result.challengeToken, code, {})).rejects.toBeInstanceOf(UnauthenticatedError);
+  });
+});
+
+describe('AuthService: access gates', () => {
+  it('flags MFA_SETUP_REQUIRED for roles that must use 2FA until it is enabled', async () => {
+    const ctx = setup({ mfaRequired: true });
+    const login = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (login.status !== 'AUTHENTICATED') throw new Error();
+    expect((await ctx.service.authenticate(login.session.token)).gates).toEqual(['MFA_SETUP_REQUIRED']);
+    ctx.admin.mfaEnabled = true;
+    expect((await ctx.service.authenticate(login.session.token)).gates).toEqual([]);
+  });
+
+  it('flags TERMS_PENDING when a newer document needs acceptance', async () => {
+    const ctx = setup();
+    const login = await ctx.service.login('admin@example.com', PASSWORD, {});
+    if (login.status !== 'AUTHENTICATED') throw new Error();
+    const v1 = await ctx.legal.publish({ type: 'TERMS', version: '1', contentMd: 'x', requiresAcceptance: true }, ctx.clock.now());
+    expect((await ctx.service.authenticate(login.session.token)).gates).toEqual(['TERMS_PENDING']);
+
+    await ctx.legal.accept({ userId: ctx.admin.id, legalDocumentId: v1.id });
+    expect((await ctx.service.authenticate(login.session.token)).gates).toEqual([]);
+
+    await ctx.legal.publish({ type: 'TERMS', version: '2', contentMd: 'y', requiresAcceptance: true }, ctx.clock.now());
+    expect((await ctx.service.authenticate(login.session.token)).gates).toEqual(['TERMS_PENDING']);
+
+    // Parent-only documents do not block staff.
+    await ctx.legal.accept({ userId: ctx.admin.id, legalDocumentId: ctx.legal.docs.at(-1)!.id });
+    await ctx.legal.publish({ type: 'PARENT_DOS_DONTS', version: '1', contentMd: 'z', requiresAcceptance: true }, ctx.clock.now());
+    expect((await ctx.service.authenticate(login.session.token)).gates).toEqual([]);
   });
 });

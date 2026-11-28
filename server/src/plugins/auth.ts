@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import fp from 'fastify-plugin';
-import type { AuthContext } from '../core/context.js';
-import { ForbiddenError, UnauthenticatedError } from '../core/errors.js';
+import type { AccessGate, AuthContext } from '../core/context.js';
+import { ForbiddenError, GateError, UnauthenticatedError } from '../core/errors.js';
 import type { Permission } from '../core/permissions.js';
 import type { AuthService } from '../modules/identity/auth.service.js';
 
@@ -42,15 +42,42 @@ export function getAuth(request: FastifyRequest): AuthContext {
   return request.auth;
 }
 
-export const requireAuth: preHandlerHookHandler = async (request: FastifyRequest, _reply: FastifyReply) => {
+/**
+ * Signed in, but gates (MFA setup, T&C) may still be pending. Only for the
+ * endpoints that resolve those gates: /auth/me, /auth/mfa/*, /legal-documents.
+ */
+export const requireSession: preHandlerHookHandler = async (request: FastifyRequest, _reply: FastifyReply) => {
   getAuth(request);
+};
+
+/** Signed in AND all gates cleared (except any explicitly allowed). Every normal endpoint uses this. */
+export function getClearedAuth(request: FastifyRequest, allowedGates: readonly AccessGate[] = []): AuthContext {
+  const auth = getAuth(request);
+  const gate = auth.gates.find((g) => !allowedGates.includes(g));
+  if (gate) throw new GateError(gate);
+  return auth;
+}
+
+export const requireAuth: preHandlerHookHandler = async (request: FastifyRequest, _reply: FastifyReply) => {
+  getClearedAuth(request);
 };
 
 /** Server-side RBAC guard. The user's active role must hold every listed permission. */
 export function requirePermission(...permissions: Permission[]): preHandlerHookHandler {
   return async (request: FastifyRequest) => {
-    const auth = getAuth(request);
+    const auth = getClearedAuth(request);
     const missing = permissions.filter((p) => !auth.permissions.has(p));
     if (missing.length > 0) throw new ForbiddenError();
+  };
+}
+
+/**
+ * Like requirePermission, but still works while TERMS_PENDING is active. Used only for
+ * publishing legal documents, so an admin can fix a document without accepting it first.
+ */
+export function requirePermissionDuringTerms(...permissions: Permission[]): preHandlerHookHandler {
+  return async (request: FastifyRequest) => {
+    const auth = getClearedAuth(request, ['TERMS_PENDING']);
+    if (permissions.some((p) => !auth.permissions.has(p))) throw new ForbiddenError();
   };
 }

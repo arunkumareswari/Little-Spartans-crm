@@ -8,10 +8,18 @@ export interface ActorContext {
   requestId?: string | undefined;
 }
 
+/**
+ * Conditions that restrict a signed-in session until resolved:
+ * - MFA_SETUP_REQUIRED: admin/super coach must enrol an authenticator app first.
+ * - TERMS_PENDING: the latest T&C / Do's & Don'ts must be accepted (BR-10).
+ */
+export type AccessGate = 'MFA_SETUP_REQUIRED' | 'TERMS_PENDING';
+
 /** Authenticated request state attached by the auth plugin. */
 export interface AuthContext extends ActorContext {
   sessionId: string;
   permissions: ReadonlySet<Permission>;
+  gates: readonly AccessGate[];
 }
 
 /** Abstracted clock so time-based rules (lockout, ageing, 24h rules) are testable. */
