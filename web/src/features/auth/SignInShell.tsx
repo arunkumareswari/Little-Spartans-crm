@@ -1,4 +1,3 @@
-import { Trophy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SportsBallsCorner } from './SportsBallsCorner';
 
@@ -32,12 +31,22 @@ export function SignInShell({ children }: { children: ReactNode }) {
           </svg>
 
           <div className="relative z-10">
-            <div className="mb-1 flex justify-center"><Trophy className="h-10 w-10 text-brand-500" aria-hidden="true" /></div>
+            <div className="mb-1 flex justify-center">
+              <svg className="h-12 w-16 text-brand-500" viewBox="0 0 68 52" fill="currentColor" aria-hidden="true">
+                <path d="M12 18c-3 4-3 9 0 13-3-2-5-6-4-10 1-2 3-3 4-3zM7 28c-3 3-3 8 0 12-3-3-3-8 0-11 1-1 2-1 0-1zM18 10c-1 3-1 7 1 10-3-1-4-5-4-8 1-2 3-2 3-2zM23 4c0 3 1 6 3 8-2 0-4-3-4-6 0-2 1-3 1-2z" />
+                <path d="M56 18c3 4 3 9 0 13 3-2 5-6 4-10-1-2-3-3-4-3zM61 28c3 3 3 8 0 12 3-3 3-8 0-11-1-1-2-1 0-1zM50 10c1 3 1 7-1 10 3-1 4-5 4-8-1-2-3-2-3-2zM45 4c0 3-1 6-3 8 2 0 4-3 4-6 0-2-1-3-1-2z" />
+                <path d="M13 41c6 6 14 8 21 8s15-2 21-8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+                <path d="M24 10h20v13c0 6-4.5 10.5-10 10.5S24 29 24 23V10z" />
+                <path d="M24 13h-4c-2.5 0-4 2-4 4.5 0 5 3.5 9 8 9v-3c-2.5 0-5-3-5-6 0-1.5 1-2 2-2h3v-2.5z" />
+                <path d="M44 13h4c2.5 0 4 2 4 4.5 0 5-3.5 9-8 9v-3c2.5 0 5-3 5-6 0-1.5-1-2-2-2h-3v-2.5z" />
+                <path d="M32 33.5h4v6h-4zM26 39.5h16v3.5H26z" />
+              </svg>
+            </div>
             <h1 className="text-center text-[24px] font-extrabold tracking-tight">Welcome to ZenConnect</h1>
-            <svg className="mx-auto mt-1 h-2 w-36" viewBox="0 0 144 8" fill="none" aria-hidden="true">
+            <svg className="mx-auto mt-2 h-2 w-36" viewBox="0 0 144 8" fill="none" aria-hidden="true">
               <path d="M 4 2 Q 72 8 140 2" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
             </svg>
-            <p className="mx-auto mt-2 max-w-[270px] text-center text-sm font-medium leading-snug text-navy-800">
+            <p className="mx-auto mt-3 max-w-[270px] text-center text-sm font-medium leading-snug text-navy-800">
               Sign in to manage, track and grow the Little Spartans community.
             </p>
             <div className="mt-5">{children}</div>
