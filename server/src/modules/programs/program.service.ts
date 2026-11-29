@@ -3,9 +3,10 @@ import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/erro
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { ActiveBatchCounter } from '../scheduling/batch.repository.js';
 import type { Program, ProgramFilter, ProgramInput, ProgramRepository } from './program.repository.js';
 
-type ProgramRepos = { programs: ProgramRepository; audit: AuditRepository };
+type ProgramRepos = { programs: ProgramRepository; audit: AuditRepository; batches: ActiveBatchCounter };
 
 /** Program master data (CLS-03): name, age band, duration. */
 export class ProgramService {
@@ -49,9 +50,12 @@ export class ProgramService {
   }
 
   remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
-    return this.uow.run(async ({ programs, audit }) => {
+    return this.uow.run(async ({ programs, audit, batches }) => {
       const before = await programs.findById(id);
       if (!before) throw new NotFoundError('Program', id);
+      if ((await batches.countActiveForProgram(id)) > 0) {
+        throw new BusinessRuleError('HAS_ACTIVE_BATCHES', `${before.name} still has active batches. Close them before deleting the program.`); // S-09
+      }
       await programs.softDelete(id, this.clock.now());
       await audit.append(
         auditFrom(actor, { action: 'program.delete', entityType: 'program', entityId: id, before, reason: change.reason }),

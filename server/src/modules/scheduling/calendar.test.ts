@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../core/errors.js';
 import {
+  matchesRule,
   coveringHoliday,
   defaultBatchName,
   generationWindow,
@@ -145,5 +146,16 @@ describe('S-40 / S-23 holiday coverage and precedence', () => {
     const later = holiday({ id: 'g2', createdAt: new Date('2026-11-15') });
     expect(coveringHoliday([later, global], session)?.id).toBe('g');
     expect(coveringHoliday([holiday({ dateFrom: '2027-01-01', dateTo: '2027-01-02' })], session)).toBeNull();
+  });
+});
+
+describe('matchesRule (S-31 / S-32)', () => {
+  const rule = { daysOfWeek: [1, 3], validFrom: '2026-12-01', validTo: '2026-12-31' };
+  it('matches weekday and validity range only', () => {
+    expect(matchesRule(rule, '2026-12-02')).toBe(true); // Wed
+    expect(matchesRule(rule, '2026-12-03')).toBe(false); // Thu
+    expect(matchesRule(rule, '2026-11-30')).toBe(false); // Mon but before validFrom
+    expect(matchesRule(rule, '2027-01-04')).toBe(false); // Mon but after validTo
+    expect(matchesRule({ ...rule, validTo: null }, '2027-01-04')).toBe(true);
   });
 });

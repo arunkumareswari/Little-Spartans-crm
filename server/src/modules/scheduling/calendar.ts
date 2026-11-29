@@ -164,3 +164,8 @@ export function coveringHoliday(holidays: readonly HolidayView[], session: Sessi
   matches.sort((a, b) => SCOPE_RANK[a.scope] - SCOPE_RANK[b.scope] || a.createdAt.getTime() - b.createdAt.getTime());
   return matches[0] ?? null;
 }
+
+/** Does a REGULAR session date still belong to a batch rule (weekday and validity range)? Used by S-31/S-32. */
+export function matchesRule(rule: { daysOfWeek: number[]; validFrom: string; validTo: string | null }, date: string): boolean {
+  return rule.daysOfWeek.includes(isoWeekday(date)) && date >= rule.validFrom && (rule.validTo === null || date <= rule.validTo);
+}

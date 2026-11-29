@@ -17,7 +17,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
-    "db:generate": "prisma generate"
+    "db:generate": "prisma generate",
+    "job:sessions": "tsx --env-file=.env src/jobs/generate-sessions.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

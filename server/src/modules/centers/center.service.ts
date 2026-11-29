@@ -1,11 +1,12 @@
 import type { ActorContext, Clock } from '../../core/context.js';
-import { ConflictError, NotFoundError } from '../../core/errors.js';
+import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors.js';
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { ActiveBatchCounter } from '../scheduling/batch.repository.js';
 import type { Center, CenterFilter, CenterInput, CenterRepository } from './center.repository.js';
 
-type CenterRepos = { centers: CenterRepository; audit: AuditRepository };
+type CenterRepos = { centers: CenterRepository; audit: AuditRepository; batches: ActiveBatchCounter };
 
 /**
  * Centre master data (CLS-01). Permission checks happen at the route layer;
@@ -50,10 +51,12 @@ export class CenterService {
   }
 
   remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
-    return this.uow.run(async ({ centers, audit }) => {
+    return this.uow.run(async ({ centers, audit, batches }) => {
       const before = await centers.findById(id);
       if (!before) throw new NotFoundError('Centre', id);
-      // TODO(batches module): block deletion while the centre has active batches (LLD 2.5).
+      if ((await batches.countActiveForCenter(id)) > 0) {
+        throw new BusinessRuleError('HAS_ACTIVE_BATCHES', `${before.name} still has active batches. Close them before deleting the centre.`); // S-09
+      }
       await centers.softDelete(id, this.clock.now());
       await audit.append(
         auditFrom(actor, { action: 'center.delete', entityType: 'center', entityId: id, before, reason: change.reason }),
