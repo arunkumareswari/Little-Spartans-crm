@@ -205,6 +205,9 @@ model Center {
   createdBy         String?      @map("created_by") @db.Uuid
   deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
+  batches  Batch[]
+  holidays Holiday[]
+
   @@map("centers")
 }
 
@@ -232,5 +235,142 @@ model Program {
   createdBy            String?       @map("created_by") @db.Uuid
   deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(3)
 
+  batches Batch[]
+
   @@map("programs")
+}
+
+// ─── Scheduling: batches, sessions, holidays (Module 1) ────────────
+// Plan: docs/design/modules/01_batches_sessions.md. Time rules: server/src/lib/time-ist.ts.
+// Check constraints (see the migration SQL): batch time order, holiday scope/date shape.
+
+enum BatchStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+  HOLIDAY
+}
+
+/// REGULAR = generated from the batch rule; RESCHEDULE = created by moving another session.
+enum SessionOrigin {
+  REGULAR
+  RESCHEDULE
+}
+
+enum HolidayScope {
+  GLOBAL
+  CENTER
+  BATCH
+}
+
+enum HolidayReason {
+  PUBLIC
+  RAIN
+  OTHER
+}
+
+model Batch {
+  id               String      @id @default(uuid(7)) @db.Uuid
+  programId        String      @map("program_id") @db.Uuid
+  centerId         String      @map("center_id") @db.Uuid
+  name             String
+  /// ISO weekdays 1..7 (Mon = 1), sorted, unique, non-empty.
+  daysOfWeek       Int[]       @map("days_of_week")
+  /// "HH:mm" in IST.
+  startTime        String      @map("start_time")
+  endTime          String      @map("end_time")
+  capacity         Int
+  validFrom        DateTime    @map("valid_from") @db.Date
+  /// null = open-ended.
+  validTo          DateTime?   @map("valid_to") @db.Date
+  status           BatchStatus @default(ACTIVE)
+  /// Last date the session generator has covered.
+  generatedThrough DateTime?   @map("generated_through") @db.Date
+  closedAt         DateTime?   @map("closed_at") @db.Timestamptz(3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?     @map("created_by") @db.Uuid
+
+  program  Program   @relation(fields: [programId], references: [id])
+  center   Center    @relation(fields: [centerId], references: [id])
+  sessions Session[]
+  holidays Holiday[]
+
+  @@index([centerId, status])
+  @@index([programId, status])
+  @@map("batches")
+}
+
+model Session {
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  batchId                String        @map("batch_id") @db.Uuid
+  origin                 SessionOrigin @default(REGULAR)
+  /// The date the batch rule produced; null for RESCHEDULE sessions. Makes generation idempotent.
+  occurrenceDate         DateTime?     @map("occurrence_date") @db.Date
+  /// Where it actually happens (IST calendar date).
+  sessionDate            DateTime      @map("session_date") @db.Date
+  startAt                DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt                  DateTime      @map("end_at") @db.Timestamptz(3)
+  status                 SessionStatus @default(SCHEDULED)
+  holidayId              String?       @map("holiday_id") @db.Uuid
+  rescheduledToSessionId String?       @unique @map("rescheduled_to_session_id") @db.Uuid
+  cancelReason           String?       @map("cancel_reason")
+  /// Read by Module 6 (compensation credits).
+  compCreditGranted      Boolean       @default(false) @map("comp_credit_granted")
+  cancelledAt            DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy            String?       @map("cancelled_by") @db.Uuid
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  batch           Batch    @relation(fields: [batchId], references: [id])
+  holiday         Holiday? @relation(fields: [holidayId], references: [id])
+  rescheduledTo   Session? @relation("Reschedule", fields: [rescheduledToSessionId], references: [id])
+  rescheduledFrom Session? @relation("Reschedule")
+
+  @@unique([batchId, occurrenceDate])
+  @@index([sessionDate])
+  @@index([batchId, sessionDate])
+  @@map("sessions")
+}
+
+model Holiday {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  scope     HolidayScope
+  centerId  String?       @map("center_id") @db.Uuid
+  batchId   String?       @map("batch_id") @db.Uuid
+  dateFrom  DateTime      @map("date_from") @db.Date
+  dateTo    DateTime      @map("date_to") @db.Date
+  reason    HolidayReason
+  note      String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy String?       @map("created_by") @db.Uuid
+  /// Soft delete: history matters (sessions reference holidays).
+  deletedAt DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  center   Center?   @relation(fields: [centerId], references: [id])
+  batch    Batch?    @relation(fields: [batchId], references: [id])
+  sessions Session[]
+
+  @@index([dateFrom, dateTo])
+  @@map("holidays")
+}
+
+/// Transactional outbox: written in the same transaction as the change.
+/// Module 7 turns unprocessed rows into WhatsApp/in-app notifications.
+model DomainEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([processedAt, createdAt])
+  @@map("domain_events")
 }

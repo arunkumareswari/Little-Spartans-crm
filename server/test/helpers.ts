@@ -41,7 +41,7 @@ export async function createTestContext(env: Record<string, string> = {}): Promi
 /** Clears data between tests. Audit logs are append-only, so we TRUNCATE (which bypasses row triggers). */
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE audit_logs, auth_sessions, auth_tokens, document_acceptances, legal_documents, user_roles, users, role_permissions, centers, programs RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE domain_events, sessions, holidays, batches, audit_logs, auth_sessions, auth_tokens, document_acceptances, legal_documents, user_roles, users, role_permissions, centers, programs RESTART IDENTITY CASCADE',
   );
   await prisma.rolePermission.createMany({
     data: ROLES.flatMap((role) => DEFAULT_ROLE_PERMISSIONS[role].map((permission) => ({ role, permission }))),
