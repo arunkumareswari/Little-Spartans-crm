@@ -19,6 +19,9 @@ export const PERMISSIONS = [
   'customer:read',
   'customer:write',
   'enrolment:write',
+  'customer:list',
+  'child_sensitive:read',
+  'child_sensitive:write',
   'master:write',
   'session:event',
   'schedule:read',
@@ -77,6 +80,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'lead:read', 'lead:write', 'lead:enrol',
     'demo:read', 'demo:write',
     'customer:read', 'customer:write', 'enrolment:write',
+    'customer:list', 'child_sensitive:read', 'child_sensitive:write', // admin-only: parents also hold customer:read/write for their own data
     'master:write', 'session:event', 'schedule:read',
     'coach_assignment:read', // BR-23: admin can view but never assign coaches
     'attendance:mark', 'attendance:override', 'attendance:read',

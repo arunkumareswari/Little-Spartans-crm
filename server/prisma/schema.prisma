@@ -48,6 +48,7 @@ model User {
   sessions    AuthSession[]
   tokens      AuthToken[]
   acceptances DocumentAcceptance[]
+  parent      Parent?
 
   @@map("users")
 }
@@ -235,7 +236,8 @@ model Program {
   createdBy            String?       @map("created_by") @db.Uuid
   deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(3)
 
-  batches Batch[]
+  batches    Batch[]
+  enrolments Enrolment[]
 
   @@map("programs")
 }
@@ -298,10 +300,11 @@ model Batch {
   updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy        String?     @map("created_by") @db.Uuid
 
-  program  Program   @relation(fields: [programId], references: [id])
-  center   Center    @relation(fields: [centerId], references: [id])
-  sessions Session[]
-  holidays Holiday[]
+  program    Program     @relation(fields: [programId], references: [id])
+  center     Center      @relation(fields: [centerId], references: [id])
+  sessions   Session[]
+  holidays   Holiday[]
+  enrolments Enrolment[]
 
   @@index([centerId, status])
   @@index([programId, status])
@@ -373,4 +376,177 @@ model DomainEvent {
 
   @@index([processedAt, createdAt])
   @@map("domain_events")
+}
+
+// ─── Kids, parents and enrolments (Module 3) ───────────────────────
+// Plan: docs/design/modules/03_kids_enrolments.md. Check constraints and the
+// one-primary-guardian index live in the migration SQL.
+
+enum Relationship {
+  MOTHER
+  FATHER
+  GUARDIAN
+  OTHER
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  OTHER
+}
+
+/// ANONYMISED has no behaviour yet (data-retention task).
+enum ChildStatus {
+  ACTIVE
+  ANONYMISED
+}
+
+enum ConsentPurpose {
+  DATA_PROCESSING
+  PHOTO_VIDEO_CAPTURE
+  WHATSAPP_UTILITY
+}
+
+enum ConsentMethod {
+  PAPER
+  PORTAL_CHECKBOX
+}
+
+/// ON_BREAK is added by Module 6.
+enum EnrolmentStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+/// PAYMENT is reserved for a future payment module (scope change v1.1).
+enum EnrolmentSource {
+  MANUAL
+}
+
+model Parent {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  userId        String       @unique @map("user_id") @db.Uuid
+  fullName      String       @map("full_name")
+  phoneE164     String       @unique @map("phone_e164")
+  email         String?
+  relationship  Relationship
+  whatsappOptIn Boolean      @default(false) @map("whatsapp_opt_in")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?      @map("created_by") @db.Uuid
+
+  user          User           @relation(fields: [userId], references: [id])
+  guardianships Guardianship[]
+  consents      Consent[]
+
+  @@map("parents")
+}
+
+model Child {
+  id                   String      @id @default(uuid(7)) @db.Uuid
+  /// "LS-2026-0001" (rule K-01).
+  code                 String      @unique
+  firstName            String      @map("first_name")
+  lastName             String?     @map("last_name")
+  dob                  DateTime    @db.Date
+  gender               Gender?
+  specialNeeds         Boolean     @default(false) @map("special_needs")
+  /// AES-256-GCM. Never returned by list/detail endpoints.
+  specialNeedsNotesEnc Bytes?      @map("special_needs_notes_enc")
+  medicalNotesEnc      Bytes?      @map("medical_notes_enc")
+  status               ChildStatus @default(ACTIVE)
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?     @map("created_by") @db.Uuid
+
+  guardianships Guardianship[]
+  consents      Consent[]
+  enrolments    Enrolment[]
+
+  @@index([firstName])
+  @@index([lastName])
+  @@map("children")
+}
+
+model Guardianship {
+  parentId   String   @map("parent_id") @db.Uuid
+  childId    String   @map("child_id") @db.Uuid
+  isPrimary  Boolean  @map("is_primary")
+  canConsent Boolean  @default(true) @map("can_consent")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  parent Parent @relation(fields: [parentId], references: [id])
+  child  Child  @relation(fields: [childId], references: [id])
+
+  @@id([parentId, childId])
+  @@index([childId])
+  @@map("guardianships")
+}
+
+/// Append-only in code: only withdrawnAt changes.
+model Consent {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  childId       String         @map("child_id") @db.Uuid
+  parentId      String         @map("parent_id") @db.Uuid
+  purpose       ConsentPurpose
+  policyVersion String         @map("policy_version")
+  method        ConsentMethod
+  evidenceNote  String?        @map("evidence_note")
+  recordedBy    String         @map("recorded_by") @db.Uuid
+  grantedAt     DateTime       @default(now()) @map("granted_at") @db.Timestamptz(3)
+  withdrawnAt   DateTime?      @map("withdrawn_at") @db.Timestamptz(3)
+
+  child  Child  @relation(fields: [childId], references: [id])
+  parent Parent @relation(fields: [parentId], references: [id])
+
+  @@index([childId, purpose])
+  @@map("consents")
+}
+
+model Enrolment {
+  id                    String          @id @default(uuid(7)) @db.Uuid
+  childId               String          @map("child_id") @db.Uuid
+  batchId               String          @map("batch_id") @db.Uuid
+  /// Always the batch's program (K-20).
+  programId             String          @map("program_id") @db.Uuid
+  /// A term is renewed at most once.
+  renewalOfId           String?         @unique @map("renewal_of_id") @db.Uuid
+  /// 1 = first, 2+ = re-enrolled (BR-12).
+  termNo                Int             @default(1) @map("term_no")
+  source                EnrolmentSource @default(MANUAL)
+  paymentNote           String?         @map("payment_note")
+  startDate             DateTime        @map("start_date") @db.Date
+  firstSessionDate      DateTime        @map("first_session_date") @db.Date
+  /// Equal in Module 3; Module 6 extends endDate for breaks.
+  baseEndDate           DateTime        @map("base_end_date") @db.Date
+  endDate               DateTime        @map("end_date") @db.Date
+  sessionsTotal         Int             @map("sessions_total")
+  status                EnrolmentStatus @default(ACTIVE)
+  ageBandOverrideReason String?         @map("age_band_override_reason")
+  withdrawnOn           DateTime?       @map("withdrawn_on") @db.Date
+  withdrawReason        String?         @map("withdraw_reason")
+  activatedBy           String          @map("activated_by") @db.Uuid
+  activatedAt           DateTime        @default(now()) @map("activated_at") @db.Timestamptz(3)
+  version               Int             @default(1)
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  child     Child      @relation(fields: [childId], references: [id])
+  batch     Batch      @relation(fields: [batchId], references: [id])
+  program   Program    @relation(fields: [programId], references: [id])
+  renewalOf Enrolment? @relation("Renewal", fields: [renewalOfId], references: [id])
+  renewedBy Enrolment? @relation("Renewal")
+
+  @@index([batchId, status])
+  @@index([childId])
+  @@index([endDate])
+  @@map("enrolments")
+}
+
+/// Per-year kid counters ("kid:2026"), bumped inside the enrolling transaction (K-01).
+model IdSequence {
+  name  String @id
+  value Int
+
+  @@map("id_sequences")
 }
