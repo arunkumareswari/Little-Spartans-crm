@@ -41,6 +41,29 @@ function validDate(iso: string): boolean {
   }
 }
 
+/** S-02: format, order and duration (30–180 min) of a start/end pair. Reused by batches and rescheduling. */
+export function validateTimes(startTime: string, endTime: string): FieldProblem[] {
+  const problems: FieldProblem[] = [];
+  if (!TIME_PATTERN.test(startTime)) problems.push({ path: 'startTime', message: 'Enter the start time as HH:mm (for example 16:00)' });
+  if (!TIME_PATTERN.test(endTime)) {
+    problems.push({ path: 'endTime', message: 'Enter the end time as HH:mm (for example 17:00)' });
+  } else if (TIME_PATTERN.test(startTime)) {
+    const minutes = minutesOf(endTime) - minutesOf(startTime);
+    if (minutes <= 0) problems.push({ path: 'endTime', message: 'The end time must be after the start time' });
+    else if (minutes < MIN_DURATION_MINUTES || minutes > MAX_DURATION_MINUTES) {
+      problems.push({ path: 'endTime', message: `A session must last between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes` });
+    }
+  }
+  return problems;
+}
+
+/** "16:00" + 60 → "17:00"; null when the result would pass midnight. */
+export function addMinutesToTime(hhmm: string, minutes: number): string | null {
+  const total = minutesOf(hhmm) + minutes;
+  if (total >= 24 * 60) return null;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 /** S-01 … S-04: validates and normalises the recurring-schedule part of a batch. */
 export function normaliseBatchShape(input: BatchShapeInput): BatchShapeInput {
   const problems: FieldProblem[] = [];
@@ -50,16 +73,7 @@ export function normaliseBatchShape(input: BatchShapeInput): BatchShapeInput {
     problems.push({ path: 'daysOfWeek', message: 'Choose at least one day of the week' });
   }
 
-  if (!TIME_PATTERN.test(input.startTime)) problems.push({ path: 'startTime', message: 'Enter the start time as HH:mm (for example 16:00)' });
-  if (!TIME_PATTERN.test(input.endTime)) {
-    problems.push({ path: 'endTime', message: 'Enter the end time as HH:mm (for example 17:00)' });
-  } else if (TIME_PATTERN.test(input.startTime)) {
-    const minutes = minutesOf(input.endTime) - minutesOf(input.startTime);
-    if (minutes <= 0) problems.push({ path: 'endTime', message: 'The end time must be after the start time' });
-    else if (minutes < MIN_DURATION_MINUTES || minutes > MAX_DURATION_MINUTES) {
-      problems.push({ path: 'endTime', message: `A session must last between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes` });
-    }
-  }
+  problems.push(...validateTimes(input.startTime, input.endTime));
 
   if (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > MAX_CAPACITY) {
     problems.push({ path: 'capacity', message: `Capacity must be a whole number from 1 to ${MAX_CAPACITY}` });

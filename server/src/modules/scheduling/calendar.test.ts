@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../core/errors.js';
 import {
+  addMinutesToTime,
+  validateTimes,
   matchesRule,
   coveringHoliday,
   defaultBatchName,
@@ -157,5 +159,18 @@ describe('matchesRule (S-31 / S-32)', () => {
     expect(matchesRule(rule, '2026-11-30')).toBe(false); // Mon but before validFrom
     expect(matchesRule(rule, '2027-01-04')).toBe(false); // Mon but after validTo
     expect(matchesRule({ ...rule, validTo: null }, '2027-01-04')).toBe(true);
+  });
+});
+
+describe('validateTimes / addMinutesToTime (shared by rescheduling)', () => {
+  it('returns no problems for a valid pair and field problems otherwise', () => {
+    expect(validateTimes('16:00', '17:00')).toEqual([]);
+    expect(validateTimes('16:00', '16:10')).toEqual([expect.objectContaining({ path: 'endTime' })]);
+    expect(validateTimes('x', '17:00')).toEqual([expect.objectContaining({ path: 'startTime' })]);
+  });
+  it('adds minutes and refuses to cross midnight', () => {
+    expect(addMinutesToTime('16:00', 60)).toBe('17:00');
+    expect(addMinutesToTime('09:05', 55)).toBe('10:00');
+    expect(addMinutesToTime('23:30', 60)).toBeNull();
   });
 });
