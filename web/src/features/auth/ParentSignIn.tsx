@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
 import { fieldErrorFor, authErrorMessage } from './errors';
@@ -8,10 +8,10 @@ import { FormError } from './AuthLayout';
 const RESEND_SECONDS = 60;
 
 /** Parents sign in with their mobile number and a 6-digit code sent on WhatsApp. */
-export function ParentSignIn({ onSignedIn, onUsePassword }: { onSignedIn: (user: CurrentUser) => void; onUsePassword?: () => void }) {
+export function ParentSignIn({ onSignedIn, onUsePassword, initialPhone = '' }: { onSignedIn: (user: CurrentUser) => void; onUsePassword?: () => void; initialPhone?: string }) {
   const request = useOtpRequest();
   const verify = useOtpVerify();
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(initialPhone);
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -31,6 +31,15 @@ export function ParentSignIn({ onSignedIn, onUsePassword }: { onSignedIn: (user:
       },
     });
   };
+
+  // A number typed on the main sign-in form: send the code straight away.
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (initialPhone && !autoSent.current && initialPhone.replace(/\D/g, '').length >= 10) {
+      autoSent.current = true;
+      sendCode();
+    }
+  }, []);
 
   const submitCode = (e: FormEvent) => {
     e.preventDefault();
@@ -58,8 +67,8 @@ export function ParentSignIn({ onSignedIn, onUsePassword }: { onSignedIn: (user:
         </Button>
         {onUsePassword && (
           <p className="text-center text-sm text-slate-700">
-            Have an email and password?{' '}
-            <button type="button" onClick={onUsePassword} className="min-h-tap font-medium text-brand-600 underline-offset-2 hover:underline">Sign in with email</button>
+            Prefer a password?{' '}
+            <button type="button" onClick={onUsePassword} className="min-h-tap font-medium text-brand-600 underline-offset-2 hover:underline">Sign in with email and password</button>
           </p>
         )}
       </form>

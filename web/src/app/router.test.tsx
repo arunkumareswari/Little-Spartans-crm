@@ -44,7 +44,7 @@ describe('routing and guards', () => {
   it('sends anonymous users to the sign-in page', async () => {
     mockApi({ 'GET /auth/me': unauthenticated });
     const router = renderAt('/admin/leads');
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome to ZenConnect' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
   });
 
@@ -64,9 +64,9 @@ describe('routing and guards', () => {
 });
 
 describe('staff sign-in', () => {
-  async function openStaffTab() {
+  async function openSignIn() {
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('tab', { name: 'Email & password' }));
+    await screen.findByRole('heading', { name: 'Welcome to ZenConnect' });
     return user;
   }
 
@@ -76,9 +76,9 @@ describe('staff sign-in', () => {
       .mockReturnValueOnce(json(200, { status: 'AUTHENTICATED', user: coach }));
     mockApi({ 'GET /auth/me': unauthenticated, 'POST /auth/login': login });
     const router = renderAt('/login');
-    const user = await openStaffTab();
+    const user = await openSignIn();
 
-    await user.type(screen.getByLabelText('Email'), 'coach@test.local');
+    await user.type(screen.getByLabelText('Email or mobile number'), 'coach@test.local');
     await user.type(screen.getByLabelText('Password'), 'wrong-password');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That email and password do not match');
@@ -94,8 +94,8 @@ describe('staff sign-in', () => {
       'POST /auth/mfa/verify': () => json(200, { status: 'AUTHENTICATED', user: admin }),
     });
     const router = renderAt('/login');
-    const user = await openStaffTab();
-    await user.type(screen.getByLabelText('Email'), 'admin@test.local');
+    const user = await openSignIn();
+    await user.type(screen.getByLabelText('Email or mobile number'), 'admin@test.local');
     await user.type(screen.getByLabelText('Password'), 'a-long-password-here');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
@@ -119,16 +119,30 @@ describe('parent sign-in with a WhatsApp code', () => {
     const router = renderAt('/login');
     const user = userEvent.setup();
 
-    const send = await screen.findByRole('button', { name: 'Send Code' });
-    expect(send).toBeDisabled(); // needs a full number first
-    await user.type(screen.getByLabelText('Mobile number'), '98765 43210');
-    await user.click(send);
-    expect(request).toHaveBeenCalledOnce();
+    // A mobile number in the main form sends the person to the WhatsApp code, and the code is requested straight away.
+    await user.type(await screen.findByLabelText('Email or mobile number'), '98765 43210');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
 
     expect(await screen.findByRole('status')).toHaveTextContent('code is on its way');
     await user.type(screen.getByLabelText('6-digit code'), '482913');
     await user.click(screen.getByRole('button', { name: 'Sign In' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/parent'));
+  });
+});
+
+describe('one sign-in card', () => {
+  it('shows the ZenConnect card with show/hide password and the WhatsApp-code option', async () => {
+    mockApi({ 'GET /auth/me': unauthenticated });
+    renderAt('/login');
+    const user = userEvent.setup();
+    const password = await screen.findByLabelText('Password');
+    expect(password).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(password).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
+    expect(screen.getByRole('button', { name: 'Get a WhatsApp code' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 });
 
