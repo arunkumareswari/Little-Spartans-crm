@@ -101,3 +101,13 @@ export class BusinessRuleError extends AppError {
     this.code = code;
   }
 }
+
+/** A conflict with a specific, machine-readable code (for example ALREADY_ENROLLED). */
+export class CodedConflictError extends AppError {
+  readonly status = 409;
+  readonly code: string;
+  constructor(code: string, message: string, details?: unknown) {
+    super(message, details);
+    this.code = code;
+  }
+}

@@ -83,6 +83,7 @@ export interface UserRepository {
   recordSuccessfulLogin(userId: string, at: Date): Promise<void>;
   setPassword(userId: string, passwordHash: string): Promise<void>;
   setStatus(userId: string, status: UserStatus): Promise<void>;
+  setPhone(userId: string, phoneE164: string): Promise<void>;
   setRoles(userId: string, roles: RoleName[], grantedBy: string): Promise<void>;
   setMfa(userId: string, state: Partial<MfaState>): Promise<void>;
   countActiveWithRole(role: RoleName): Promise<number>;
@@ -188,6 +189,10 @@ export class PrismaUserRepository implements UserRepository {
 
   async setStatus(userId: string, status: UserStatus): Promise<void> {
     await this.db.user.update({ where: { id: userId }, data: { status } });
+  }
+
+  async setPhone(userId: string, phoneE164: string): Promise<void> {
+    await this.db.user.update({ where: { id: userId }, data: { phoneE164 } });
   }
 
   async setRoles(userId: string, roles: RoleName[], grantedBy: string): Promise<void> {

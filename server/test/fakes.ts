@@ -120,6 +120,9 @@ export class InMemoryUsers implements UserRepository {
   async setStatus(userId: string, status: UserStatus) {
     this.get(userId).status = status;
   }
+  async setPhone(userId: string, phoneE164: string) {
+    this.get(userId).phoneE164 = phoneE164;
+  }
   async setRoles(userId: string, roles: RoleName[]) {
     this.get(userId).roles = [...roles];
   }

@@ -1,0 +1,31 @@
+import type { ActorContext } from '../../core/context.js';
+import { CodedConflictError } from '../../core/errors.js';
+import type { Repositories } from '../../db/unit-of-work.js';
+import type { NormalisedGuardian } from './enrolment-rules.js';
+import type { ParentRecord } from './kid.types.js';
+
+/**
+ * K-04 link an existing parent by phone (never a second row, never overwrite their name),
+ * K-05 refuse numbers that belong to staff, K-06 otherwise create a PARENT login (invited, OTP only).
+ */
+export async function resolveParent(
+  repos: Pick<Repositories, 'kids' | 'users'>,
+  actor: ActorContext,
+  g: NormalisedGuardian,
+  whatsapp: boolean,
+): Promise<{ parent: ParentRecord; isNew: boolean }> {
+  const existing = await repos.kids.findParentByPhone(g.phoneE164);
+  if (existing) {
+    if (whatsapp && !existing.whatsappOptIn) return { parent: await repos.kids.updateParent(existing.id, { whatsappOptIn: true }), isNew: false };
+    return { parent: existing, isNew: false };
+  }
+  if (await repos.users.findByPhone(g.phoneE164)) {
+    throw new CodedConflictError('PHONE_BELONGS_TO_STAFF', 'This mobile number already belongs to a staff account. Use a different parent number.');
+  }
+  const user = await repos.users.create({ email: null, phoneE164: g.phoneE164, fullName: g.fullName, roles: ['PARENT'], status: 'INVITED', grantedBy: actor.userId });
+  const parent = await repos.kids.createParent(
+    { userId: user.id, fullName: g.fullName, phoneE164: g.phoneE164, email: g.email ?? null, relationship: g.relationship, whatsappOptIn: whatsapp },
+    actor.userId,
+  );
+  return { parent, isNew: true };
+}

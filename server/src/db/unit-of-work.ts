@@ -9,6 +9,7 @@ import {
   type UserRepository,
 } from '../modules/identity/identity.repository.js';
 import { PrismaDomainEventRepository, type DomainEventRepository } from '../modules/events/domain-event.repository.js';
+import { PrismaEnrolmentRepository, PrismaKidRepository, type EnrolmentRepository, type KidRepository } from '../modules/kids/kid.repository.js';
 import { PrismaProgramRepository, type ProgramRepository } from '../modules/programs/program.repository.js';
 import { PrismaBatchRepository, type BatchRepository } from '../modules/scheduling/batch.repository.js';
 import { PrismaHolidayRepository, type HolidayRepository } from '../modules/scheduling/holiday.repository.js';
@@ -26,6 +27,8 @@ export interface Repositories {
   classSessions: ScheduleSessionRepository;
   holidays: HolidayRepository;
   events: DomainEventRepository;
+  kids: KidRepository;
+  enrolments: EnrolmentRepository;
 }
 
 /**
@@ -50,6 +53,8 @@ export function createRepositories(db: DbClient): Repositories {
     classSessions: new PrismaScheduleSessionRepository(db),
     holidays: new PrismaHolidayRepository(db),
     events: new PrismaDomainEventRepository(db),
+    kids: new PrismaKidRepository(db),
+    enrolments: new PrismaEnrolmentRepository(db),
   };
 }
 

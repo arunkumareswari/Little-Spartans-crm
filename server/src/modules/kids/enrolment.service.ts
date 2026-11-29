@@ -1,0 +1,285 @@
+import type { ActorContext, Clock } from '../../core/context.js';
+import { BusinessRuleError, CodedConflictError, NotFoundError, ValidationError } from '../../core/errors.js';
+import type { UnitOfWork } from '../../db/unit-of-work.js';
+import type { Repositories } from '../../db/unit-of-work.js';
+import type { FieldCipher } from '../../lib/field-crypto.js';
+import { addDays, todayIst } from '../../lib/time-ist.js';
+import { auditFrom } from '../audit/audit.repository.js';
+import type { EnrolmentCalendarListener } from '../scheduling/enrolment-listener.js';
+import { ageInMonths, inAgeBand, validDob } from './age.js';
+import { countedDatesFrom, loadBatchCalendar } from './batch-calendar.js';
+import {
+  defaultRenewalStart, kidConflict, normaliseGuardians, seatsLeft, startDateInRange,
+  type GuardianInput, type KidEnrolmentView,
+} from './enrolment-rules.js';
+import { resolveParent } from './parent-resolver.js';
+import { formatKidCode, kidSequenceName, kidYear } from './kid-code.js';
+import type { Gender, ParentRecord } from './kid.types.js';
+
+export type EnrolRepos = Pick<Repositories, 'kids' | 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'centers' | 'programs' | 'users' | 'sessions' | 'audit' | 'events'>;
+type CalendarListenerRepos = Pick<Repositories, 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'audit'>;
+
+/** Paper consent forms are the only method until the parent portal exists; the form version is fixed. */
+export const PAPER_POLICY_VERSION = 'paper-v1';
+
+export interface PlanProblem {
+  code: string;
+  message: string;
+  details?: unknown;
+}
+
+export interface EnrolmentPlan {
+  firstSessionDate: string | null;
+  endDate: string | null;
+  sessionsTotal: number;
+  ageMonths: number;
+  ageBand: { min: number; max: number };
+  outsideAgeBand: boolean;
+  seatsLeft: number | null;
+  problems: PlanProblem[];
+  programId: string;
+  programFamily: string;
+}
+
+interface PlanInput {
+  batchId: string;
+  startDate: string;
+  sessionsTotal?: number | undefined;
+  dob: string;
+  childId?: string | undefined;
+}
+
+export interface EnrolNewKidInput {
+  child: { firstName: string; lastName?: string | null; dob: string; gender?: Gender | null; specialNeeds: boolean; specialNeedsNotes?: string | null; medicalNotes?: string | null };
+  guardians: GuardianInput[];
+  consent: { dataProcessing: boolean; photoVideo: boolean; whatsapp: boolean; evidenceNote?: string | null };
+  enrolment: { batchId: string; startDate: string; sessionsTotal?: number | undefined; ageBandOverrideReason?: string | null; paymentNote?: string | null };
+}
+
+export interface AddEnrolmentInput {
+  batchId: string;
+  startDate?: string | undefined;
+  sessionsTotal?: number | undefined;
+  renewalOfId?: string | undefined;
+  renewalVersion?: number | undefined;
+  ageBandOverrideReason?: string | null;
+  paymentNote?: string | null;
+}
+
+const BLOCKING = new Set(['BATCH_NOT_OPEN', 'START_DATE_OUT_OF_RANGE', 'BATCH_ENDS_TOO_SOON', 'BATCH_FULL', 'ALREADY_ENROLLED', 'TIME_CLASH']);
+
+/** Enrol, renew and withdraw (plan 03: K-20 … K-33, K-50, K-62). */
+export class EnrolmentService implements EnrolmentCalendarListener {
+  constructor(private readonly deps: { uow: UnitOfWork<EnrolRepos>; cipher: FieldCipher; clock: Clock }) {}
+
+  /** Never writes: what would happen if this kid joined this batch (§6 preview). */
+  async preview(input: PlanInput): Promise<EnrolmentPlan> {
+    const repos = this.deps.uow.repos;
+    const dob = input.childId ? (await this.requireChild(repos, input.childId)).dob : input.dob;
+    return this.plan(repos, { ...input, dob });
+  }
+
+  enrolNewKid(actor: ActorContext, input: EnrolNewKidInput): Promise<{ childId: string; enrolmentId: string }> {
+    const now = this.deps.clock.now();
+    const today = todayIst(now);
+    if (!validDob(input.child.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'child/dob', message: 'Enter a date of birth in the past, for a child under 15' }]);
+    const guardians = normaliseGuardians(input.guardians); // K-03, K-07
+    if (!input.consent.dataProcessing) throw new BusinessRuleError('CONSENT_REQUIRED', 'The parent must give consent to process the child’s data before enrolling.'); // K-10
+
+    return this.deps.uow.run(async (repos) => {
+      const plan = await this.plan(repos, { ...input.enrolment, dob: input.child.dob });
+      this.assertAllowed(plan, input.enrolment.ageBandOverrideReason);
+
+      const parents: { parent: ParentRecord; isNew: boolean; isPrimary: boolean }[] = [];
+      for (const g of guardians) parents.push({ ...(await resolveParent(repos, actor, g, input.consent.whatsapp && g.isPrimary)), isPrimary: g.isPrimary });
+      const primary = parents.find((p) => p.isPrimary)!.parent;
+
+      const year = kidYear(now);
+      const code = formatKidCode(year, await repos.kids.nextSequence(kidSequenceName(year))); // K-01
+      const { child: c } = input;
+      const child = await repos.kids.createChild(
+        {
+          code, firstName: c.firstName.trim(), lastName: c.lastName?.trim() || null, dob: c.dob, gender: c.gender ?? null, specialNeeds: c.specialNeeds,
+          specialNeedsNotesEnc: c.specialNeedsNotes?.trim() ? this.deps.cipher.encrypt(c.specialNeedsNotes.trim()) : null,
+          medicalNotesEnc: c.medicalNotes?.trim() ? this.deps.cipher.encrypt(c.medicalNotes.trim()) : null,
+        },
+        actor.userId,
+      );
+      for (const p of parents) await repos.kids.link(p.parent.id, child.id, p.isPrimary);
+
+      const purposes = [
+        ['DATA_PROCESSING', true], ['PHOTO_VIDEO_CAPTURE', input.consent.photoVideo], ['WHATSAPP_UTILITY', input.consent.whatsapp],
+      ] as const;
+      for (const [purpose, granted] of purposes) {
+        if (granted) await repos.kids.addConsent({ childId: child.id, parentId: primary.id, purpose, policyVersion: PAPER_POLICY_VERSION, method: 'PAPER', evidenceNote: input.consent.evidenceNote?.trim() || null }, actor.userId); // K-10, K-11
+      }
+
+      const enrolment = await repos.enrolments.create(
+        { childId: child.id, batchId: input.enrolment.batchId, programId: plan.programId, renewalOfId: null, termNo: 1, paymentNote: input.enrolment.paymentNote?.trim() || null, startDate: input.enrolment.startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null },
+        actor.userId,
+      );
+      await repos.audit.append(auditFrom(actor, { action: 'child.create', entityType: 'child', entityId: child.id, after: { code, guardianCount: parents.length } }));
+      await repos.audit.append(auditFrom(actor, { action: 'enrolment.create', entityType: 'enrolment', entityId: enrolment.id, after: this.auditShape(enrolment, plan), reason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null }));
+      await repos.events.append('ENROLMENT_ACTIVATED', { enrolmentId: enrolment.id, childId: child.id, parentIds: parents.map((p) => p.parent.id), isNewParent: parents.some((p) => p.isNew) }); // K-29
+      return { childId: child.id, enrolmentId: enrolment.id };
+    });
+  }
+
+  /** Renew a term (K-28) or add another program for a kid who is already known. */
+  addEnrolment(actor: ActorContext, childId: string, input: AddEnrolmentInput): Promise<{ enrolmentId: string }> {
+    return this.deps.uow.run(async (repos) => {
+      const child = await this.requireChild(repos, childId);
+      let previous = null;
+      if (input.renewalOfId) {
+        previous = await repos.enrolments.findById(input.renewalOfId);
+        if (!previous || previous.childId !== childId) throw new NotFoundError('Enrolment', input.renewalOfId);
+        if (previous.status === 'WITHDRAWN') throw new BusinessRuleError('CANNOT_RENEW_WITHDRAWN', 'A withdrawn enrolment cannot be renewed. Enrol the kid again instead.');
+        if (previous.renewedById) throw new CodedConflictError('ALREADY_RENEWED', 'This term has already been renewed.');
+        if (input.renewalVersion !== undefined && previous.version !== input.renewalVersion) throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.'); // K-62
+      }
+      const startDate = input.startDate ?? (previous ? defaultRenewalStart(previous.endDate) : todayIst(this.deps.clock.now()));
+      const plan = await this.plan(repos, { batchId: input.batchId, startDate, sessionsTotal: input.sessionsTotal, dob: child.dob, childId });
+      this.assertAllowed(plan, input.ageBandOverrideReason);
+
+      const isRenewal = previous !== null && previous.program.family === plan.programFamily; // K-28: another family is a new program
+      const termNo = isRenewal ? previous!.termNo + 1 : 1;
+      const enrolment = await repos.enrolments.create(
+        { childId, batchId: input.batchId, programId: plan.programId, renewalOfId: isRenewal ? previous!.id : null, termNo, paymentNote: input.paymentNote?.trim() || null, startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null },
+        actor.userId,
+      );
+      await repos.audit.append(auditFrom(actor, { action: isRenewal ? 'enrolment.renew' : 'enrolment.create', entityType: 'enrolment', entityId: enrolment.id, after: this.auditShape(enrolment, plan), reason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null }));
+      const parentIds = (await repos.kids.guardiansOf(childId)).map((g) => g.parent.id);
+      await repos.events.append(isRenewal ? 'ENROLMENT_RENEWED' : 'ENROLMENT_ACTIVATED', { enrolmentId: enrolment.id, childId, parentIds, isNewParent: false });
+      return { enrolmentId: enrolment.id };
+    });
+  }
+
+  /** K-50 / K-51 */
+  withdraw(actor: ActorContext, enrolmentId: string, input: { reason: string; effectiveDate: string; version: number }): Promise<{ childId: string }> {
+    return this.deps.uow.run(async (repos) => {
+      const e = await repos.enrolments.findById(enrolmentId);
+      if (!e) throw new NotFoundError('Enrolment', enrolmentId);
+      if (e.status === 'WITHDRAWN') throw new CodedConflictError('ALREADY_WITHDRAWN', 'This enrolment is already withdrawn.');
+      const today = todayIst(this.deps.clock.now());
+      if (input.effectiveDate < addDays(today, -7) || input.effectiveDate > e.endDate) {
+        throw new BusinessRuleError('WITHDRAW_DATE_OUT_OF_RANGE', `Choose a withdrawal date between ${addDays(today, -7)} and ${e.endDate}.`);
+      }
+      if (!(await repos.enrolments.withdraw(enrolmentId, { withdrawnOn: input.effectiveDate, reason: input.reason, version: input.version }))) {
+        throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.');
+      }
+      await repos.audit.append(auditFrom(actor, { action: 'enrolment.withdraw', entityType: 'enrolment', entityId: enrolmentId, before: { status: 'ACTIVE', endDate: e.endDate }, after: { status: 'WITHDRAWN', withdrawnOn: input.effectiveDate }, reason: input.reason }));
+      const parentIds = (await repos.kids.guardiansOf(e.childId)).map((g) => g.parent.id);
+      await repos.events.append('ENROLMENT_WITHDRAWN', { enrolmentId, childId: e.childId, parentIds, effectiveDate: input.effectiveDate });
+      return { childId: e.childId };
+    });
+  }
+
+  // ─── Module 1 hooks (K-33, K-34) ──────────────────────────────────
+
+  async batchCalendarChanged(txRepos: unknown, actor: ActorContext, batchId: string): Promise<void> {
+    const repos = txRepos as CalendarListenerRepos; // the container passes the transaction's repositories
+    const batch = await repos.batches.findById(batchId);
+    if (!batch) return;
+    const today = todayIst(this.deps.clock.now());
+    const open = await repos.enrolments.openForBatch(batchId, today);
+    if (open.length === 0) return;
+    const calendar = await loadBatchCalendar(repos, batch);
+    const changes: { id: string; first: string; end: string }[] = [];
+    let broken = 0;
+    for (const e of open) {
+      const from = e.firstSessionDate > today ? e.startDate : e.firstSessionDate;
+      const dates = countedDatesFrom(calendar, from, e.sessionsTotal);
+      if (dates.length < e.sessionsTotal) {
+        broken++;
+        continue;
+      }
+      const first = dates[0]!;
+      const end = dates[e.sessionsTotal - 1]!;
+      if (first !== e.firstSessionDate || end !== e.endDate) changes.push({ id: e.id, first, end });
+    }
+    if (broken > 0) {
+      throw new BusinessRuleError('ENROLMENTS_WOULD_BREAK', `${broken} enrolled ${broken === 1 ? 'kid' : 'kids'} would not get all their sessions in this batch. Extend the batch or move them first.`, { count: broken });
+    }
+    for (const c of changes) await repos.enrolments.updateDates(c.id, { firstSessionDate: c.first, baseEndDate: c.end, endDate: c.end });
+    if (changes.length > 0) {
+      await repos.audit.append(auditFrom(actor, { action: 'enrolment.end_date_recalculated', entityType: 'batch', entityId: batchId, after: { count: changes.length } }));
+    }
+  }
+
+  async assertBatchCanClose(txRepos: unknown, batchId: string): Promise<void> {
+    const repos = txRepos as CalendarListenerRepos;
+    const open = await repos.enrolments.openForBatch(batchId, todayIst(this.deps.clock.now()));
+    if (open.length > 0) {
+      throw new BusinessRuleError('HAS_ACTIVE_ENROLMENTS', `${open.length} ${open.length === 1 ? 'kid is' : 'kids are'} still enrolled in this batch. Let their terms finish or withdraw them first.`, { count: open.length });
+    }
+  }
+
+  // ─── internals ────────────────────────────────────────────────────
+
+  private async requireChild(repos: Pick<EnrolRepos, 'kids'>, id: string) {
+    const child = await repos.kids.findChild(id);
+    if (!child) throw new NotFoundError('Kid', id);
+    return child;
+  }
+
+  /** K-20 … K-27: everything that decides whether, when and for how long a kid can join a batch. */
+  private async plan(repos: EnrolRepos, input: PlanInput): Promise<EnrolmentPlan> {
+    const batch = await repos.batches.findById(input.batchId);
+    if (!batch) throw new NotFoundError('Batch', input.batchId);
+    const [program, center] = await Promise.all([repos.programs.findById(batch.programId), repos.centers.findById(batch.centerId)]);
+    if (!program || !center) throw new NotFoundError('Batch', input.batchId);
+
+    const problems: PlanProblem[] = [];
+    const today = todayIst(this.deps.clock.now());
+    if (batch.status !== 'ACTIVE' || center.status !== 'ACTIVE' || program.status !== 'ACTIVE') {
+      problems.push({ code: 'BATCH_NOT_OPEN', message: 'This batch is not open for new enrolments.' }); // K-20
+    }
+    if (!startDateInRange(input.startDate, today)) {
+      problems.push({ code: 'START_DATE_OUT_OF_RANGE', message: `Choose a start date between ${addDays(today, -30)} and ${addDays(today, 90)}.` }); // K-21
+    }
+    const sessionsTotal = input.sessionsTotal ?? program.defaultSessionsTotal; // K-27
+    if (!Number.isInteger(sessionsTotal) || sessionsTotal < 1 || sessionsTotal > 200) {
+      throw new ValidationError('Please fix the highlighted fields', [{ path: 'enrolment/sessionsTotal', message: 'Enter between 1 and 200 sessions' }]);
+    }
+
+    const calendar = await loadBatchCalendar(repos, batch);
+    const dates = countedDatesFrom(calendar, input.startDate, sessionsTotal); // K-22, K-30..K-32
+    const firstSessionDate = dates[0] ?? null;
+    const endDate = dates.length === sessionsTotal ? dates[sessionsTotal - 1]! : null;
+    if (!endDate) problems.push({ code: 'BATCH_ENDS_TOO_SOON', message: 'This batch ends before the kid could finish all sessions. Pick fewer sessions or another batch.' });
+
+    const ageMonths = ageInMonths(input.dob, firstSessionDate ?? input.startDate);
+    const outsideAgeBand = !inAgeBand(ageMonths, program);
+    if (outsideAgeBand) {
+      problems.push({ code: 'OUTSIDE_AGE_BAND', message: 'The kid is outside this program’s age band.', details: { ageMonths, minAgeMonths: program.minAgeMonths, maxAgeMonths: program.maxAgeMonths } }); // K-23
+    }
+
+    let seats: number | null = null;
+    if (firstSessionDate && endDate) {
+      const range = { from: firstSessionDate, to: endDate };
+      seats = seatsLeft(batch.capacity, await repos.enrolments.spansForBatch(batch.id, range), range); // K-24
+      if (seats === 0) problems.push({ code: 'BATCH_FULL', message: 'This batch is full for those dates. Raise its capacity in Classes → Batches or pick another batch.' });
+      if (input.childId) {
+        const others: KidEnrolmentView[] = (await repos.enrolments.forChild(input.childId)).map((e) => ({ status: e.status, firstSessionDate: e.firstSessionDate, endDate: e.endDate, withdrawnOn: e.withdrawnOn, programId: e.programId, batch: e.batch }));
+        const conflict = kidConflict(others, { programId: program.id, batch }, range); // K-25, K-26
+        if (conflict) problems.push(conflict);
+      }
+    }
+    return { firstSessionDate, endDate, sessionsTotal, ageMonths, ageBand: { min: program.minAgeMonths, max: program.maxAgeMonths }, outsideAgeBand, seatsLeft: seats, problems, programId: program.id, programFamily: program.family };
+  }
+
+  /** Throws the first blocking problem; an age-band problem is allowed with a written reason (K-23). */
+  private assertAllowed(plan: EnrolmentPlan, override: string | null | undefined): void {
+    const blocking = plan.problems.find((p) => BLOCKING.has(p.code));
+    if (blocking) {
+      if (blocking.code === 'ALREADY_ENROLLED') throw new CodedConflictError(blocking.code, blocking.message);
+      throw new BusinessRuleError(blocking.code, blocking.message);
+    }
+    const band = plan.problems.find((p) => p.code === 'OUTSIDE_AGE_BAND');
+    if (band && (override?.trim().length ?? 0) < 3) throw new BusinessRuleError(band.code, band.message, band.details);
+  }
+
+  private auditShape(e: { id: string; batchId: string; termNo: number; startDate: string; firstSessionDate: string; endDate: string; sessionsTotal: number }, plan: EnrolmentPlan) {
+    return { batchId: e.batchId, termNo: e.termNo, startDate: e.startDate, firstSessionDate: e.firstSessionDate, endDate: e.endDate, sessionsTotal: e.sessionsTotal, outsideAgeBand: plan.outsideAgeBand };
+  }
+}
