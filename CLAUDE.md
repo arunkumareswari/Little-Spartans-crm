@@ -42,5 +42,17 @@ Platform for Little Spartans (kids' sports academy, Chennai): Admin, Super Coach
 - Every new endpoint: Zod schema for input **and** output, a `requirePermission()` guard, and an integration test covering allowed and denied roles.
 - Frontend: one folder per feature (`web/src/features/<name>/` with `api.ts` hooks + components). Pages are registered in `web/src/app/router.tsx` `PAGES`; navigation lives in `web/src/config/navigation.ts`.
 
+## CI/CD
+- GitHub Actions: `server.yml` and `web.yml` run typecheck, tests and build on every push and pull request that touches that folder. Full suites run there, so **do not paste full test output into the conversation**.
+- `deploy.yml` is manual (approval required) and was never run against a real server: see `docs/deployment.md`.
+
+## Working efficiently (saves tokens, never skips safety)
+- One module per session; `/clear` between modules. The plan file `docs/design/modules/NN_*.md` is the handoff, not the chat history.
+- Plan with Opus, implement with Sonnet. Use Opus again for auth, RBAC, encryption and business-rule changes.
+- While working run only the tests of what you touched (`npx vitest run <path>`) and show only the summary or failures. Run the full suite once before a push; CI runs it again.
+- Read the part of a file you need (offset/limit or grep), not the whole file. Docs: see `docs/README.md` for which one is current.
+- No subagents unless the user asks. Screenshots only for the final UI check.
+- Never skip: permission-matrix tests, business-rule tests (one per rule ID), and a reason + audit entry for sensitive changes.
+
 ## Git
 - Feature branches (`feat/...`, `fix/...`, `chore/...`). Open PRs to `main` of this fork, then upstream to the team repo `maxrindia30-vb/Little-Spartans-crm`.
