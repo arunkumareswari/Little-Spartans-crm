@@ -82,7 +82,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const guard = new LoginGuard({ users, audit, clock });
   const issuer = new SessionIssuer({ sessions, users, audit, clock }, { staff: config.sessionTtlHours, parent: config.parentSessionTtlHours });
   const gates = new AccessGatePolicy(legal, config.mfaRequiredRoles);
-  const accountService = new AccountService({ users, tokens, sessions, audit, hasher, tokenHasher, notifier, clock, appBaseUrl: config.appBaseUrl });
+  const accountService = new AccountService({ users, tokens, sessions, audit, hasher, tokenHasher, notifier, clock, appBaseUrl: config.appBaseUrl, passwordMinLength: config.passwordMinLength });
 
   const enrolmentService = new EnrolmentService({ uow, cipher, clock });
 
@@ -99,7 +99,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),
     sessionService: new SessionService({ uow, clock, enrolments: enrolmentService }),
     kidQueryService: new KidQueryService({ uow, clock }),
-    kidService: new KidService({ uow, cipher, clock }),
+    kidService: new KidService({ uow, cipher, clock, accounts: accountService }),
     enrolmentService,
     health: { pingDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) },
   };

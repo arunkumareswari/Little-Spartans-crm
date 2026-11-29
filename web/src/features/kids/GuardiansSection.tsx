@@ -3,15 +3,18 @@ import { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmChangeDialog } from '../users/ConfirmChangeDialog';
-import { useRemoveGuardian, useUpdateGuardian, type Guardian, type KidDetail } from './api';
+import { useInviteGuardian, useRemoveGuardian, useUpdateGuardian, type Guardian, type KidDetail } from './api';
 import { formatPhone, RELATIONSHIP_LABEL } from './format';
 import { GuardianDialog } from './GuardianDialog';
+import { InviteLinkDialog } from './InviteLinkDialog';
 
 export function GuardiansSection({ kid, canWrite }: { kid: KidDetail; canWrite: boolean }) {
   const [dialog, setDialog] = useState<{ open: boolean; guardian: Guardian | null }>({ open: false, guardian: null });
   const [removing, setRemoving] = useState<Guardian | null>(null);
   const remove = useRemoveGuardian();
   const update = useUpdateGuardian();
+  const invite = useInviteGuardian();
+  const [shared, setShared] = useState<{ guardian: Guardian; link: string } | null>(null);
 
   return (
     <section aria-labelledby="kid-parents">
@@ -31,6 +34,11 @@ export function GuardiansSection({ kid, canWrite }: { kid: KidDetail; canWrite: 
             {canWrite && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="ghost" onClick={() => setDialog({ open: true, guardian: g })}>Edit</Button>
+                {g.email ? (
+                  <Button variant="ghost" loading={invite.isPending && invite.variables?.parentId === g.id} onClick={() => invite.mutate({ id: kid.id, parentId: g.id }, { onSuccess: ({ link }) => setShared({ guardian: g, link }) })}>Send login link</Button>
+                ) : (
+                  <p className="self-center text-sm text-slate-600">Add an email so they can sign in with a password.</p>
+                )}
                 {!g.isPrimary && <Button variant="ghost" loading={update.isPending} onClick={() => update.mutate({ id: kid.id, parentId: g.id, isPrimary: true })}>Make main contact</Button>}
                 {kid.guardians.length > 1 && <Button variant="ghost" onClick={() => { remove.reset(); setRemoving(g); }}>Remove</Button>}
               </div>
@@ -38,6 +46,8 @@ export function GuardiansSection({ kid, canWrite }: { kid: KidDetail; canWrite: 
           </Card>
         ))}
       </div>
+      {invite.isError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{invite.error.message}</p>}
+      <InviteLinkDialog guardian={shared?.guardian ?? null} link={shared?.link ?? null} onClose={() => setShared(null)} />
       <GuardianDialog open={dialog.open} kidId={kid.id} guardian={dialog.guardian} onClose={() => setDialog((d) => ({ ...d, open: false }))} />
       {removing && (
         <ConfirmChangeDialog

@@ -204,3 +204,7 @@ export interface CareNotes {
 export const useReadCareNotes = () => useMutation({ mutationFn: (id: string) => api.get<CareNotes>(`/kids/${id}/sensitive`) });
 export const useSaveCareNotes = () =>
   useMutation({ mutationFn: ({ id, ...body }: { id: string; specialNeedsNotes?: string; medicalNotes?: string }) => api.put<{ ok: true }>(`/kids/${id}/sensitive`, body) });
+
+/** Creates a one-time link for the parent to choose their own password. Returned so it can be shared on WhatsApp. */
+export const useInviteGuardian = () =>
+  useMutation({ mutationFn: ({ id, parentId }: { id: string; parentId: string }) => api.post<{ link: string }>(`/kids/${id}/guardians/${parentId}/invite`) });

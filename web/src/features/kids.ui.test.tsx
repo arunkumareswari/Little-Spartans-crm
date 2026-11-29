@@ -198,6 +198,22 @@ describe('Kid detail', () => {
     expect(screen.getByText(/25 Feb 2027/)).toBeInTheDocument();
   });
 
+  it('a parent with an email gets a one-time login link to share; one without is told to add an email', async () => {
+    const withEmail = detail({ guardians: [{ id: 'g1', fullName: 'Priya', phoneE164: '+919840012345', email: 'priya@example.com', relationship: 'MOTHER', isPrimary: true, whatsappOptIn: true }] });
+    mockApi({ ...routes({ 'GET /kids/k1': () => json(200, withEmail) }), 'POST /kids/k1/guardians/g1/invite': () => json(200, { link: 'http://localhost:5173/accept-invite#token=abc' }) });
+    renderAt('/admin/kids/k1');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Send login link' }));
+    expect(await screen.findByTestId('invite-link')).toHaveTextContent('#token=abc');
+    expect(screen.getByRole('link', { name: /Send on WhatsApp/ })).toHaveAttribute('href', expect.stringContaining('wa.me/919840012345'));
+  });
+
+  it('asks for an email when the parent has none', async () => {
+    mockApi(routes());
+    renderAt('/admin/kids/k1');
+    expect(await screen.findByText(/Add an email so they can sign in with a password/)).toBeInTheDocument();
+  });
+
   it('withdrawing needs a reason and sends the version for conflict detection', async () => {
     const calls = mockApi(routes({ 'POST /enrolments/e1/withdraw': () => json(200, detail({ enrolments: [enrolment({ phase: 'WITHDRAWN', sessionsLeft: null })] })) }));
     renderAt('/admin/kids/k1');

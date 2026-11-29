@@ -12,6 +12,7 @@ import { phaseOf } from './enrolment-phase.js';
 import { PAPER_POLICY_VERSION } from './enrolment.service.js';
 import type { ChildPatch } from './kid.repository.js';
 import type { ConsentPurpose, ConsentRecord, Gender, ParentRecord, Relationship } from './kid.types.js';
+import type { AccountService } from '../identity/account.service.js';
 import { resolveParent } from './parent-resolver.js';
 
 export type KidRepos = Pick<Repositories, 'kids' | 'enrolments' | 'users' | 'sessions' | 'audit'>;
@@ -37,7 +38,7 @@ export interface UpdateGuardianInput {
 
 /** Everything about a kid that is not enrolling: edits, parents, consents and the encrypted care notes (K-02 … K-12, K-60, K-61). */
 export class KidService {
-  constructor(private readonly deps: { uow: UnitOfWork<KidRepos>; cipher: FieldCipher; clock: Clock }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<KidRepos>; cipher: FieldCipher; clock: Clock; accounts: Pick<AccountService, 'issueInvite'> }) {}
 
   update(actor: ActorContext, childId: string, input: UpdateKidInput): Promise<void> {
     return this.deps.uow.run(async ({ kids, enrolments, audit }) => {
@@ -95,6 +96,12 @@ export class KidService {
           await audit.append(auditFrom(actor, { action: 'parent.phone_change', entityType: 'parent', entityId: parentId, before: { phone: maskPhone(link.parent.phoneE164) }, after: { phone: maskPhone(g!.phoneE164) }, reason: phone.change.reason }));
         }
       }
+      const newEmail = rest.email?.trim().toLowerCase();
+      if (newEmail && newEmail !== link.parent.email?.toLowerCase()) {
+        const owner = await users.findByEmail(newEmail);
+        if (owner && owner.id !== link.parent.userId) throw new CodedConflictError('EMAIL_IN_USE', 'This email already belongs to another account.');
+        await users.setEmail(link.parent.userId, newEmail); // the login email follows the parent's email
+      }
       const patch: Partial<Pick<ParentRecord, 'fullName' | 'email' | 'relationship'>> = {};
       if (rest.fullName !== undefined) patch.fullName = rest.fullName.trim();
       if (rest.email !== undefined) patch.email = rest.email?.trim() || null;
@@ -121,6 +128,24 @@ export class KidService {
       if (link.isPrimary) await kids.setPrimary(childId, remaining[0]!.parent.id);
       await audit.append(auditFrom(actor, { action: 'guardian.remove', entityType: 'child', entityId: childId, before: { parentId, phone: maskPhone(link.parent.phoneE164) }, reason: change.reason }));
     });
+  }
+
+  /**
+   * Gives a parent a way to sign in with email and password: a one-time link (72 hours) to choose their own password.
+   * The admin never sees or sets the password. The link is also returned so it can be shared on WhatsApp.
+   */
+  async inviteGuardian(actor: ActorContext, childId: string, parentId: string): Promise<{ link: string }> {
+    const { kids, users } = this.deps.uow.repos;
+    const link = (await kids.guardiansOf(childId)).find((l) => l.parent.id === parentId);
+    if (!link) throw new NotFoundError('Guardian', parentId);
+    const user = await users.findById(link.parent.userId);
+    if (!user) throw new NotFoundError('Account', link.parent.userId);
+    if (!user.email) throw new BusinessRuleError('PARENT_EMAIL_REQUIRED', 'Add the parent’s email first. They can still sign in with a WhatsApp code.');
+    if (user.passwordHash) throw new CodedConflictError('ALREADY_HAS_PASSWORD', 'This parent already has a password. They can use “Forgot password” on the sign-in page.');
+    if (user.status === 'SUSPENDED') throw new CodedConflictError('ACCOUNT_SUSPENDED', 'This account is suspended.');
+    const url = await this.deps.accounts.issueInvite(user);
+    await this.deps.uow.run(({ audit }) => audit.append(auditFrom(actor, { action: 'guardian.invite', entityType: 'child', entityId: childId, after: { parentId } }))); // the link itself is never logged
+    return { link: url };
   }
 
   // ─── Consents ─────────────────────────────────────────────────────

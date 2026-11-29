@@ -42,13 +42,13 @@ export function LoginPage() {
             onClick={() => setMode(m)}
             className={`min-h-tap rounded-xl font-semibold transition-colors duration-150 ${mode === m ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-700 hover:text-navy-900'}`}
           >
-            {m === 'parent' ? 'Parent' : 'Coach / Staff'}
+            {m === 'parent' ? 'Parent' : 'Email & password'}
           </button>
         ))}
       </div>
 
       <div role="tabpanel" id={`panel-${mode}`} aria-labelledby={`tab-${mode}`}>
-        {mode === 'parent' ? <ParentSignIn onSignedIn={onSignedIn} /> : <StaffSignIn onSignedIn={onSignedIn} />}
+        {mode === 'parent' ? <ParentSignIn onSignedIn={onSignedIn} onUsePassword={() => setMode('staff')} /> : <StaffSignIn onSignedIn={onSignedIn} />}
       </div>
 
       {mode === 'staff' && (

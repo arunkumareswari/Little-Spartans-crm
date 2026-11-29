@@ -240,6 +240,49 @@ describe('guardians, consents and care notes', () => {
   });
 });
 
+describe('parents sign in with email and password', () => {
+  const parentWithEmail = () => newKid({ guardians: [guardian('98400 12345', { email: 'Priya.R@example.com' })] });
+  const tokenFrom = (link: string) => link.split('#token=')[1]!;
+
+  it('admin sends a link, the parent chooses an 8-character password and signs in with email', async () => {
+    const kid = (await admin('POST', '/kids', parentWithEmail())).json();
+    const parentId = kid.guardians[0].id;
+    const invite = await admin('POST', `/kids/${kid.id}/guardians/${parentId}/invite`);
+    expect(invite.statusCode, invite.body).toBe(200);
+    const token = tokenFrom(invite.json().link);
+
+    const accept = (password: string) => ctx.app.inject({ method: 'POST', url: '/api/v1/auth/invite/accept', payload: { token, password }, headers: { origin: WEB_ORIGIN } });
+    for (const weak of ['1234567', '12345678', 'password']) expect((await accept(weak)).statusCode, weak).toBe(400); // too short, or too easy
+    expect((await accept('Kv7mQ2xw')).statusCode).toBe(204);
+
+    const login = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'priya.r@example.com', password: 'Kv7mQ2xw' }, headers: { origin: WEB_ORIGIN } });
+    expect(login.statusCode, login.body).toBe(200);
+    const cookie = `ls_session=${login.cookies.find((c) => c.name === 'ls_session')!.value}`;
+    const me = await ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } });
+    expect(me.json()).toMatchObject({ activeRole: 'PARENT', mfaEnabled: false });
+    expect((await admin('POST', `/kids/${kid.id}/guardians/${parentId}/invite`)).json().code).toBe('ALREADY_HAS_PASSWORD');
+    expect(await ctx.prisma.auditLog.findFirst({ where: { action: 'guardian.invite' } })).not.toBeNull();
+  });
+
+  it('a parent without an email cannot be invited; the link is never written to the audit log', async () => {
+    const kid = await enrolKid();
+    expect((await admin('POST', `/kids/${kid.id}/guardians/${kid.guardians[0].id}/invite`)).json().code).toBe('PARENT_EMAIL_REQUIRED');
+    const withEmail = (await admin('PATCH', `/kids/${kid.id}/guardians/${kid.guardians[0].id}`, { email: 'priya@example.com' }));
+    expect(withEmail.statusCode, withEmail.body).toBe(200);
+    const invite = await admin('POST', `/kids/${kid.id}/guardians/${kid.guardians[0].id}/invite`);
+    const token = tokenFrom(invite.json().link);
+    expect(JSON.stringify(await ctx.prisma.auditLog.findMany())).not.toContain(token);
+  });
+
+  it('an email that belongs to another account is refused', async () => {
+    await ctx.prisma.user.create({ data: { fullName: 'Coach', email: 'coach@example.com', status: 'ACTIVE', roles: { create: [{ role: 'COACH' }] } } });
+    const res = await admin('POST', '/kids', newKid({ guardians: [guardian('98400 12345', { email: 'coach@example.com' })] }));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('EMAIL_IN_USE');
+    expect(await ctx.prisma.child.count()).toBe(0);
+  });
+});
+
 describe('RBAC: only ADMIN reaches kids and enrolments', () => {
   it.each<[string, 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', (id: string) => string, (id: string) => unknown]>([
     ['list', 'GET', () => '/kids', () => undefined],
@@ -252,6 +295,7 @@ describe('RBAC: only ADMIN reaches kids and enrolments', () => {
     ['add guardian', 'POST', (k) => `/kids/${k}/guardians`, () => ({ phone: '98400 88888', fullName: 'Ravi', relationship: 'FATHER' })],
     ['renew', 'POST', (k) => `/kids/${k}/enrolments`, () => ({ batchId, startDate: '2027-02-26' })],
     ['record consent', 'POST', (k) => `/kids/${k}/consents`, () => ({ purpose: 'PHOTO_VIDEO_CAPTURE' })],
+    ['send login link', 'POST', (k) => `/kids/${k}/guardians/00000000-0000-7000-8000-000000000001/invite`, () => undefined],
     ['read notes', 'GET', (k) => `/kids/${k}/sensitive`, () => undefined],
     ['write notes', 'PUT', (k) => `/kids/${k}/sensitive`, () => ({ medicalNotes: 'x' })],
     ['withdraw', 'POST', () => '/enrolments/00000000-0000-7000-8000-000000000001/withdraw', () => ({ ...CONFIRM, effectiveDate: '2026-12-01', version: 1 })],

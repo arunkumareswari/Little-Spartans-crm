@@ -8,7 +8,7 @@ import { FormError } from './AuthLayout';
 const RESEND_SECONDS = 60;
 
 /** Parents sign in with their mobile number and a 6-digit code sent on WhatsApp. */
-export function ParentSignIn({ onSignedIn }: { onSignedIn: (user: CurrentUser) => void }) {
+export function ParentSignIn({ onSignedIn, onUsePassword }: { onSignedIn: (user: CurrentUser) => void; onUsePassword?: () => void }) {
   const request = useOtpRequest();
   const verify = useOtpVerify();
   const [phone, setPhone] = useState('');
@@ -56,6 +56,12 @@ export function ParentSignIn({ onSignedIn }: { onSignedIn: (user: CurrentUser) =
         <Button type="submit" fullWidth loading={request.isPending} disabled={phone.replace(/\D/g, '').length < 10}>
           Send Code
         </Button>
+        {onUsePassword && (
+          <p className="text-center text-sm text-slate-700">
+            Have an email and password?{' '}
+            <button type="button" onClick={onUsePassword} className="min-h-tap font-medium text-brand-600 underline-offset-2 hover:underline">Sign in with email</button>
+          </p>
+        )}
       </form>
     );
   }

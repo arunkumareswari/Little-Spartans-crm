@@ -22,7 +22,11 @@ export async function resolveParent(
   if (await repos.users.findByPhone(g.phoneE164)) {
     throw new CodedConflictError('PHONE_BELONGS_TO_STAFF', 'This mobile number already belongs to a staff account. Use a different parent number.');
   }
-  const user = await repos.users.create({ email: null, phoneE164: g.phoneE164, fullName: g.fullName, roles: ['PARENT'], status: 'INVITED', grantedBy: actor.userId });
+  const email = g.email?.trim().toLowerCase() || null; // an email lets the parent sign in with a password
+  if (email && (await repos.users.findByEmail(email))) {
+    throw new CodedConflictError('EMAIL_IN_USE', 'This email already belongs to another account. Use a different email, or leave it empty.');
+  }
+  const user = await repos.users.create({ email, phoneE164: g.phoneE164, fullName: g.fullName, roles: ['PARENT'], status: 'INVITED', grantedBy: actor.userId });
   const parent = await repos.kids.createParent(
     { userId: user.id, fullName: g.fullName, phoneE164: g.phoneE164, email: g.email ?? null, relationship: g.relationship, whatsappOptIn: whatsapp },
     actor.userId,

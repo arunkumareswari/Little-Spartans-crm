@@ -51,7 +51,7 @@ export default function AcceptInvitePage() {
           label="New password"
           name="new-password"
           autoComplete="new-password"
-          hint="At least 12 characters. A few random words works well."
+          hint="Parents: at least 8 characters. Staff: at least 12. Avoid easy ones like 12345678. A few random words works well."
           error={fieldErrorFor(accept.error, 'password')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}

@@ -27,6 +27,8 @@ const envSchema = z.object({
     .default('ADMIN,SUPER_COACH')
     .transform(csv)
     .pipe(z.array(z.enum(ROLES))),
+  PARENT_PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
+  STAFF_PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(12),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
   COOKIE_SECURE: booleanString.optional(),
 });
@@ -44,6 +46,7 @@ export type AppConfig = {
   sessionTtlHours: number;
   parentSessionTtlHours: number;
   mfaRequiredRoles: RoleName[];
+  passwordMinLength: { parent: number; staff: number };
   loginRateLimitPerMinute: number;
   cookieSecure: boolean;
 };
@@ -72,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionTtlHours: e.SESSION_TTL_HOURS,
     parentSessionTtlHours: e.PARENT_SESSION_TTL_HOURS,
     mfaRequiredRoles: e.MFA_REQUIRED_ROLES,
+    passwordMinLength: { parent: e.PARENT_PASSWORD_MIN_LENGTH, staff: e.STAFF_PASSWORD_MIN_LENGTH },
     loginRateLimitPerMinute: e.LOGIN_RATE_LIMIT_PER_MINUTE,
     // Secure cookies by default in production; can be overridden explicitly.
     cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',

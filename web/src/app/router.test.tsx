@@ -66,7 +66,7 @@ describe('routing and guards', () => {
 describe('staff sign-in', () => {
   async function openStaffTab() {
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('tab', { name: 'Coach / Staff' }));
+    await user.click(await screen.findByRole('tab', { name: 'Email & password' }));
     return user;
   }
 
