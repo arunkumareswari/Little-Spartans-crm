@@ -10,7 +10,7 @@
  * 3. Never stores plaintext passwords; stores irreversible salted hashes via passwordService.
  */
 
-import { hashPassword, verifyPassword, validatePassword } from './passwordService';
+import { hashPassword, verifyPassword, validatePassword } from './passwordService.js';
 
 const DB_NAME = 'LS_UserIdentityDB';
 const DB_VERSION = 1;
@@ -353,6 +353,20 @@ export function findUserIdentity(emailOrPhone) {
         return account;
       }
     }
+  }
+
+  // 3. Little Spartans Role / Shorthand Alias Match
+  if (rawInput === 'admin' || rawInput === 'director' || rawInput.startsWith('admin@')) {
+    return identityCache.get('admin@littlespartans.co.in') || null;
+  }
+  if (rawInput === 'coach' || rawInput.startsWith('coach@')) {
+    return identityCache.get('arun.prakash@littlespartans.co.in') || null;
+  }
+  if (rawInput === 'supercoach' || rawInput === 'super_coach' || rawInput.startsWith('supercoach@')) {
+    return identityCache.get('anita.r@littlespartans.co.in') || null;
+  }
+  if (rawInput === 'parent' || rawInput.startsWith('parent@')) {
+    return identityCache.get('parent.aarav@littlespartans.co.in') || null;
   }
 
   return null;

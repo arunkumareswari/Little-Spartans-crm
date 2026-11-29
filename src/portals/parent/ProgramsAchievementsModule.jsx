@@ -112,15 +112,8 @@ export default function ProgramsAchievementsModule({
   // Resolve child's development journey from centralized CRM context
   const childJourney = useMemo(() => {
     if (!activeChild?.id) return null;
-    const journeys = data.childJourneys || INITIAL_CHILD_JOURNEYS;
-    const matched = journeys[activeChild.id];
-    if (matched) return matched;
-
-    // Fallback based on child name or default if present in journeys
-    if (activeChild.name?.toLowerCase().includes('diya') || activeChild.id === 'STU-LS-004') {
-      return journeys['STU-LS-004'] || INITIAL_CHILD_JOURNEYS['STU-LS-004'] || null;
-    }
-    return journeys[activeChild.id] || journeys['STU-LS-002'] || null;
+    const journeys = data.childJourneys || INITIAL_CHILD_JOURNEYS || {};
+    return journeys[activeChild.id] || null;
   }, [data.childJourneys, activeChild]);
 
   // Badge Details Modal State (Centered Popup Modal)

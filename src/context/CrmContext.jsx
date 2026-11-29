@@ -247,16 +247,7 @@ export function CrmProvider({ children }) {
           }
         });
 
-        const loadedEnquiries = (Array.isArray(parsed.enquiries) && parsed.enquiries.length > 0
-          ? parsed.enquiries
-          : initialAcademyData.enquiries || [])
-          .filter((e) => !isDummyEnquiry(e));
-        const storedEnquiries = [...loadedEnquiries];
-        (initialAcademyData.enquiries || []).forEach((ie) => {
-          if (!storedEnquiries.some((e) => e.id === ie.id)) {
-            storedEnquiries.push(ie);
-          }
-        });
+        const storedEnquiries = (Array.isArray(parsed.enquiries) ? parsed.enquiries : []).filter((e) => !isDummyEnquiry(e));
 
         const storedLocations = (Array.isArray(parsed.locations) && parsed.locations.length > 0
           ? parsed.locations
@@ -477,47 +468,12 @@ export function CrmProvider({ children }) {
             ? parsed.demos
             : (initialAcademyData.demos || [])).filter(d => !isDummyDemo(d)),
           payments: (Array.isArray(parsed.payments) ? parsed.payments : []).filter(p => !isDummyPayment(p)),
-          classSchedules: (() => {
-            const loaded = (Array.isArray(parsed.classSchedules) ? parsed.classSchedules : []).filter(s => !isDummySchedule(s));
-            const initial = initialAcademyData.classSchedules || [];
-            const map = new Map();
-            initial.forEach(s => map.set(s.id, s));
-            loaded.forEach(s => map.set(s.id, s));
-            return Array.from(map.values());
-          })(),
-          attendanceRecords: (() => {
-            const loaded = (Array.isArray(parsed.attendanceRecords) ? parsed.attendanceRecords : []).filter(a => !isDummyAttendance(a));
-            const initial = initialAcademyData.attendanceRecords || [];
-            const map = new Map();
-            initial.forEach(r => map.set(r.id, r));
-            loaded.forEach(r => map.set(r.id, r));
-            return Array.from(map.values());
-          })(),
+          classSchedules: (Array.isArray(parsed.classSchedules) ? parsed.classSchedules : []).filter(s => !isDummySchedule(s)),
+          attendanceRecords: (Array.isArray(parsed.attendanceRecords) ? parsed.attendanceRecords : []).filter(a => !isDummyAttendance(a)),
           coachAttendanceRecords: Array.isArray(parsed.coachAttendanceRecords) ? parsed.coachAttendanceRecords : [],
-          compensationRequests: (() => {
-            const loaded = Array.isArray(parsed.compensationRequests) ? parsed.compensationRequests : [];
-            const initial = initialAcademyData.compensationRequests || [];
-            const map = new Map();
-            initial.forEach(r => map.set(r.id, r));
-            loaded.forEach(r => map.set(r.id, r));
-            return Array.from(map.values());
-          })(),
-          compensationSlots: (() => {
-            const loaded = Array.isArray(parsed.compensationSlots) ? parsed.compensationSlots : [];
-            const initial = initialAcademyData.compensationSlots || [];
-            const map = new Map();
-            initial.forEach(s => map.set(s.id, s));
-            loaded.forEach(s => map.set(s.id, s));
-            return Array.from(map.values());
-          })(),
-          studentLeaveRequests: (() => {
-            const loaded = Array.isArray(parsed.studentLeaveRequests) ? parsed.studentLeaveRequests : [];
-            const initial = initialAcademyData.studentLeaveRequests || [];
-            const map = new Map();
-            initial.forEach(l => map.set(l.id, l));
-            loaded.forEach(l => map.set(l.id, l));
-            return Array.from(map.values());
-          })(),
+          compensationRequests: (Array.isArray(parsed.compensationRequests) ? parsed.compensationRequests : []).filter(r => !r.id?.startsWith('CR-DUMMY')),
+          compensationSlots: (Array.isArray(parsed.compensationSlots) ? parsed.compensationSlots : []).filter(s => !s.id?.startsWith('SLOT-DUMMY')),
+          studentLeaveRequests: (Array.isArray(parsed.studentLeaveRequests) ? parsed.studentLeaveRequests : []).filter(l => !l.id?.startsWith('SLR-DUMMY')),
           compensationHistory: (Array.isArray(parsed.compensationHistory) ? parsed.compensationHistory : []).filter(h => !h.id?.startsWith('CH-')),
           notifications: (Array.isArray(parsed.notifications) ? parsed.notifications : []).filter(n => !n.id?.startsWith('NOTIF-')),
           superCoaches: (Array.isArray(parsed.superCoaches) && parsed.superCoaches.length > 0 ? parsed.superCoaches : (initialAcademyData.superCoaches || [])).filter(sc => sc.id !== 'SCOACH-1' && !sc.name?.includes('Kabir')),
@@ -7825,6 +7781,30 @@ export function CrmProvider({ children }) {
             userToStore = (data?.userAccounts || []).find(a => a.role === resolvedRole) || currentUserProfiles[resolvedRole] || { role: resolvedRole };
           }
           setAuthenticatedUser(userToStore);
+
+          if (userToStore && userToStore.email) {
+            const uEmail = userToStore.email.toLowerCase().trim();
+            const nowTime = 'Today, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            setData(prev => {
+              const prevAccs = prev.userAccounts || [];
+              const exists = prevAccs.some(a => a.email && a.email.toLowerCase().trim() === uEmail);
+              if (exists) {
+                return {
+                  ...prev,
+                  userAccounts: prevAccs.map(a => 
+                    a.email && a.email.toLowerCase().trim() === uEmail
+                      ? { ...a, lastLogin: nowTime }
+                      : a
+                  )
+                };
+              } else {
+                return {
+                  ...prev,
+                  userAccounts: [{ ...userToStore, lastLogin: nowTime }, ...prevAccs]
+                };
+              }
+            });
+          }
 
           try {
             localStorage.setItem('little_spartans_is_logged_in', 'true');

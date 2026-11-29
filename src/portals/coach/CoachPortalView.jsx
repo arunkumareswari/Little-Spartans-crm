@@ -343,6 +343,22 @@ export default function CoachPortalView() {
   const [coachAttDrafts, setCoachAttDrafts] = useState({});
   const [coachAttSubView, setCoachAttSubView] = useState('mark_session');
 
+  // Dynamic Upcoming & Alerts calculation
+  const upcomingTomorrowSessionsCount = useMemo(() => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomYmd = tomorrow.toISOString().split('T')[0];
+    return (mySchedules || []).filter(s => s.date === tomYmd || s.sessionDate === tomYmd).length;
+  }, [mySchedules]);
+
+  const coachPendingLeavesCount = useMemo(() => {
+    return (data.coachLeaveRequests || []).filter(
+      l => l.coachId === coachProfile.id && (l.status === 'Pending' || l.status === 'pending')
+    ).length;
+  }, [data.coachLeaveRequests, coachProfile.id]);
+
+  const totalAlertsCount = (upcomingTomorrowSessionsCount > 0 ? 1 : 0) + (coachPendingLeavesCount > 0 ? 1 : 0);
+
   useEffect(() => {
     if (currentView === 'leaves' || currentView === 'leave_requests') {
       setCoachAttSubView('my_leaves');
@@ -656,29 +672,27 @@ export default function CoachPortalView() {
   const [timeTrackerInfoOpen, setTimeTrackerInfoOpen] = useState(false);
 
   const perfMetrics = useMemo(() => {
-    if (selectedPerfPeriod === 'Last Month') {
-      return [
-        { label: 'Attendance', value: 92, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
-        { label: 'Session Completion', value: 88, icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" /> },
-        { label: 'Evaluation Submission', value: 90, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
-        { label: 'Athlete Progress', value: 89, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
-      ];
-    }
-    if (selectedPerfPeriod === 'This Quarter') {
-      return [
-        { label: 'Attendance', value: 95, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
-        { label: 'Session Completion', value: 93, icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" /> },
-        { label: 'Evaluation Submission', value: 94, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
-        { label: 'Athlete Progress', value: 92, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
-      ];
-    }
+    const coachRecords = (data.coachAttendanceRecords || []).filter(r => r.coachId === coachProfile.id);
+    const presentRecords = coachRecords.filter(r => r.status === 'checked_in' || r.status === 'completed' || r.status === 'Checked In' || r.status === 'Completed');
+    const attPct = coachRecords.length > 0 ? Math.round((presentRecords.length / coachRecords.length) * 100) : (todayCoachAttendance ? 100 : 0);
+
+    const completedSchedules = (mySchedules || []).filter(s => s.status === 'Completed' || s.isCompleted);
+    const completionPct = mySchedules.length > 0 ? Math.round((completedSchedules.length / mySchedules.length) * 100) : 0;
+
+    const myEvals = (data.evaluations || []).filter(e => e.coachId === coachProfile.id);
+    const evalPct = myStudents.length > 0 ? Math.min(100, Math.round((myEvals.length / myStudents.length) * 100)) : 0;
+
+    const progressPct = myStudents.length > 0 
+      ? Math.round(myStudents.reduce((acc, s) => acc + (s.overallProgress || 0), 0) / myStudents.length) 
+      : 0;
+
     return [
-      { label: 'Attendance', value: 94, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
-      { label: 'Session Completion', value: 90, icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" /> },
-      { label: 'Evaluation Submission', value: 92, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
-      { label: 'Athlete Progress', value: 91, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
+      { label: 'Attendance', value: attPct, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
+      { label: 'Session Completion', value: completionPct, icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" /> },
+      { label: 'Evaluation Submission', value: evalPct, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
+      { label: 'Athlete Progress', value: progressPct, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
     ];
-  }, [selectedPerfPeriod]);
+  }, [selectedPerfPeriod, data.coachAttendanceRecords, todayCoachAttendance, coachProfile.id, mySchedules, data.evaluations, myStudents]);
 
   const overallPerfPct = useMemo(() => {
     const sum = perfMetrics.reduce((acc, m) => acc + m.value, 0);
@@ -716,29 +730,7 @@ export default function CoachPortalView() {
       });
     }
 
-    return [
-      {
-        id: 'sched-ref-1',
-        icon: '⚽',
-        time: '4:00 PM – 5:00 PM',
-        title: 'B1 – Football Training',
-        location: coachProfile.center || 'KK Nagar',
-      },
-      {
-        id: 'sched-ref-2',
-        icon: '🏃',
-        time: '5:15 PM – 6:15 PM',
-        title: 'B2 – Multi-Sport',
-        location: coachProfile.center || 'KK Nagar',
-      },
-      {
-        id: 'sched-ref-3',
-        icon: '🏋️',
-        time: '6:30 PM – 7:30 PM',
-        title: 'B1 – Skill Development',
-        location: coachProfile.center || 'KK Nagar',
-      },
-    ];
+    return [];
   }, [mySchedules, coachProfile.center]);
 
   return (
@@ -831,7 +823,7 @@ export default function CoachPortalView() {
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {mySchedules.length || 6}
+                    {mySchedules.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-emerald-600 flex items-center gap-0.5">
                     <span>&uarr;</span> Today
@@ -855,7 +847,7 @@ export default function CoachPortalView() {
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {myStudents.length || 28}
+                    {myStudents.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-[#172B50]/60">
                     Assigned
@@ -879,7 +871,7 @@ export default function CoachPortalView() {
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {totalCompSlotCount || 2}
+                    {totalCompSlotCount}
                   </span>
                   <span className="text-[10.5px] font-bold text-[#172B50]/60">
                     Pending
@@ -1082,38 +1074,48 @@ export default function CoachPortalView() {
 
               {/* Timeline List of Sessions */}
               <div className="flex-1 py-2 flex flex-col justify-around min-h-[175px] sm:min-h-[190px]">
-                {todayTrainingSessions.map((session, idx) => (
-                  <div key={session.id || idx} className="relative flex items-center gap-2.5 py-1">
-                    
-                    {/* Vertical Connecting Line */}
-                    {idx < todayTrainingSessions.length - 1 && (
-                      <div className="absolute left-[3.5px] top-[14px] bottom-[-14px] w-0.5 bg-[#F4510B]/30" />
-                    )}
-                    
-                    {/* Timeline Dot */}
-                    <div className="w-2 h-2 rounded-full bg-[#F4510B] shrink-0 ring-3 ring-[#FFF5ED] z-10" />
-
-                    {/* Sport Icon Pill */}
-                    <div className="w-7 h-7 rounded-full bg-[#F8FAFC] border border-[#172B5012] flex items-center justify-center shrink-0 text-sm shadow-2xs">
-                      {session.icon}
+                {todayTrainingSessions.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center text-center my-auto py-6">
+                    <div className="w-9 h-9 rounded-full bg-[#FFF5ED] flex items-center justify-center text-[#F4510B] mb-2 shadow-2xs">
+                      <Calendar className="w-4 h-4 text-[#F4510B]" />
                     </div>
-
-                    {/* Time & Title */}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10.5px] sm:text-[11px] font-bold text-[#172B50]/65 leading-tight">
-                        {session.time}
-                      </p>
-                      <p className="text-[11.5px] sm:text-[12px] font-extrabold text-[#172B50] leading-tight mt-0.5">
-                        {session.title}
-                      </p>
-                    </div>
-
-                    {/* Location Badge (Cream Pill) */}
-                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF5ED] text-[#172B50] border border-[#F4510B18]">
-                      {session.location}
-                    </span>
+                    <p className="text-[12px] font-extrabold text-[#172B50]">No sessions scheduled today</p>
+                    <p className="text-[10px] text-[#172B50]/60 mt-0.5">Assigned training batches will appear here</p>
                   </div>
-                ))}
+                ) : (
+                  todayTrainingSessions.map((session, idx) => (
+                    <div key={session.id || idx} className="relative flex items-center gap-2.5 py-1">
+                      
+                      {/* Vertical Connecting Line */}
+                      {idx < todayTrainingSessions.length - 1 && (
+                        <div className="absolute left-[3.5px] top-[14px] bottom-[-14px] w-0.5 bg-[#F4510B]/30" />
+                      )}
+                      
+                      {/* Timeline Dot */}
+                      <div className="w-2 h-2 rounded-full bg-[#F4510B] shrink-0 ring-3 ring-[#FFF5ED] z-10" />
+
+                      {/* Sport Icon Pill */}
+                      <div className="w-7 h-7 rounded-full bg-[#F8FAFC] border border-[#172B5012] flex items-center justify-center shrink-0 text-sm shadow-2xs">
+                        {session.icon}
+                      </div>
+
+                      {/* Time & Title */}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10.5px] sm:text-[11px] font-bold text-[#172B50]/65 leading-tight">
+                          {session.time}
+                        </p>
+                        <p className="text-[11.5px] sm:text-[12px] font-extrabold text-[#172B50] leading-tight mt-0.5">
+                          {session.title}
+                        </p>
+                      </div>
+
+                      {/* Location Badge (Cream Pill) */}
+                      <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF5ED] text-[#172B50] border border-[#F4510B18]">
+                        {session.location}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
 
               {/* Bottom Subtle Note */}
@@ -1280,7 +1282,7 @@ export default function CoachPortalView() {
               <div className="flex items-center justify-between mt-2 pt-1">
                 <div>
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight block">
-                    {coachAssignedBatches.length || 4}
+                    {coachAssignedBatches.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-[#172B50]/65 mt-0.5 block">
                     Batches
@@ -1315,7 +1317,7 @@ export default function CoachPortalView() {
               <div className="flex items-center justify-between mt-2 pt-1">
                 <div>
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight block">
-                    {myStudents.length || 28}
+                    {myStudents.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-[#172B50]/65 mt-0.5 block">
                     Athletes
@@ -1341,46 +1343,59 @@ export default function CoachPortalView() {
                     </h3>
                   </div>
 
-                  <span className="w-4.5 h-4.5 rounded-full bg-[#F4510B] text-white text-[10px] font-bold flex items-center justify-center shadow-2xs">
-                    2
+                  <span className={`w-4.5 h-4.5 rounded-full text-white text-[10px] font-bold flex items-center justify-center shadow-2xs ${
+                    totalAlertsCount > 0 ? 'bg-[#F4510B]' : 'bg-slate-300'
+                  }`}>
+                    {totalAlertsCount}
                   </span>
                 </div>
               </div>
 
               <div className="space-y-1.5 mt-1.5 pt-0.5 flex-1 flex flex-col justify-around">
-                {/* Row 1: Upcoming Sessions */}
-                <div className="flex items-center justify-between gap-1.5 p-1.5 bg-[#F8FAFC] rounded-lg border border-[#172B500C]">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Calendar className="w-3 h-3 text-[#F4510B] shrink-0" />
-                    <span className="text-[10.5px] sm:text-[11px] font-bold text-[#172B50] whitespace-nowrap">
-                      2 Session(s) tomorrow
-                    </span>
+                {totalAlertsCount === 0 ? (
+                  <div className="p-2 bg-[#F8FAFC] rounded-lg border border-[#172B500C] text-center my-auto">
+                    <p className="text-[11px] font-bold text-[#172B50]">No pending alerts</p>
+                    <p className="text-[9.5px] text-[#172B50]/60 mt-0.5">All scheduled sessions & leaves are up to date</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('classes')}
-                    className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FFF5ED] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition cursor-pointer shrink-0"
-                  >
-                    View &rarr;
-                  </button>
-                </div>
+                ) : (
+                  <>
+                    {upcomingTomorrowSessionsCount > 0 && (
+                      <div className="flex items-center justify-between gap-1.5 p-1.5 bg-[#F8FAFC] rounded-lg border border-[#172B500C]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Calendar className="w-3 h-3 text-[#F4510B] shrink-0" />
+                          <span className="text-[10.5px] sm:text-[11px] font-bold text-[#172B50] whitespace-nowrap">
+                            {upcomingTomorrowSessionsCount} Session(s) tomorrow
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentView('classes')}
+                          className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FFF5ED] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition cursor-pointer shrink-0"
+                        >
+                          View &rarr;
+                        </button>
+                      </div>
+                    )}
 
-                {/* Row 2: Pending Leave Requests */}
-                <div className="flex items-center justify-between gap-1.5 p-1.5 bg-[#F8FAFC] rounded-lg border border-[#172B500C]">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <AlertTriangle className="w-3 h-3 text-[#F4510B] shrink-0" />
-                    <span className="text-[10.5px] sm:text-[11px] font-bold text-[#172B50] whitespace-nowrap">
-                      1 Leave request pending
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('leaves')}
-                    className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FFF5ED] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition cursor-pointer shrink-0"
-                  >
-                    Review &rarr;
-                  </button>
-                </div>
+                    {coachPendingLeavesCount > 0 && (
+                      <div className="flex items-center justify-between gap-1.5 p-1.5 bg-[#F8FAFC] rounded-lg border border-[#172B500C]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <AlertTriangle className="w-3 h-3 text-[#F4510B] shrink-0" />
+                          <span className="text-[10.5px] sm:text-[11px] font-bold text-[#172B50] whitespace-nowrap">
+                            {coachPendingLeavesCount} Leave request(s) pending
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCurrentView('leaves')}
+                          className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-[#FFF5ED] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition cursor-pointer shrink-0"
+                        >
+                          Review &rarr;
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             </div>
 

@@ -45,6 +45,7 @@ import {
   generateSecureTemporaryPassword, 
   PASSWORD_REQUIREMENTS 
 } from '../../services/passwordService';
+import { getAllUserIdentities, normalizeIdentityInput } from '../../services/authIdentityService';
 
 // All Little Spartans Centers
 const ACADEMY_CENTERS = [
@@ -198,45 +199,50 @@ export default function AccessManagementModule() {
   // User list state: initialize with master Super Admin
   const [users, setUsers] = useState(INITIAL_USERS);
 
-  // Synchronize live accounts (parents, coaches) from CRM Context matching their assigned locations
+  // Synchronize live accounts (parents, coaches) from CRM Context and shared identity database
   useEffect(() => {
-    if (!data?.userAccounts) return;
-
     setUsers((prevUsers) => {
       const superAdmins = INITIAL_USERS;
-      const rawLive = (data.userAccounts || []).filter(
+      const rawLive = (data?.userAccounts || []).filter(
         (acc) => acc.role === 'parent' || acc.role === 'coach' || acc.role === 'super_coach' || acc.role === 'admin'
       );
 
-      // Auto-sync every enrolled parent from data.parents into live accounts
       const liveAccounts = [...rawLive];
-      (data.parents || []).forEach((p) => {
-        const normEmail = (p.email || `${p.name.toLowerCase().replace(/\s+/g, '')}@spartanparent.com`).toLowerCase();
-        const hasAccount = liveAccounts.some(
-          (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === `ACC-${p.id}` || acc.id === p.id
-        );
-        if (!hasAccount) {
-          liveAccounts.push({
-            id: `ACC-${p.id}`,
-            role: 'parent',
-            name: p.name,
-            email: normEmail,
-            phone: p.phone || '',
-            center: p.center || 'KK NAGAR',
-            locations: [p.center || 'KK NAGAR'],
-            linkedStudents: p.children || [],
-            status: 'Active',
-            passwordStatus: 'Set',
-            isTemporaryPassword: false,
-            mustChangePassword: false,
-            createdAt: p.createdAt || 'Today',
-            lastLogin: 'Never',
-          });
-        }
-      });
+
+      // Auto-sync shared database user identities (e.g. balav695@gmail.com) into live accounts
+      try {
+        const sharedIdentities = getAllUserIdentities();
+        (sharedIdentities || []).forEach((ident) => {
+          if (!ident || !ident.email) return;
+          const normEmail = normalizeIdentityInput(ident.email);
+          const hasAccount = liveAccounts.some(
+            (acc) => (acc.email && normalizeIdentityInput(acc.email) === normEmail) || acc.id === ident.id
+          );
+          if (!hasAccount) {
+            liveAccounts.push({
+              id: ident.id || `USR-${ident.email}`,
+              role: ident.role || 'coach',
+              name: ident.name || 'User',
+              email: ident.email,
+              phone: ident.phone || '+91 98765 00000',
+              center: ident.center || 'KK NAGAR',
+              locations: ident.locations || [ident.center || 'KK NAGAR'],
+              status: ident.status || 'Active',
+              passwordStatus: ident.passwordStatus || 'Set',
+              isTemporaryPassword: !!ident.isTemporaryPassword,
+              mustChangePassword: !!ident.mustChangePassword,
+              createdAt: ident.createdAt || 'Today',
+              lastLogin: ident.lastLogin || 'Never',
+              notes: ident.notes || `Assigned ${(ident.role || 'user').toUpperCase()} credentials`
+            });
+          }
+        });
+      } catch (e) {
+        console.warn('[AccessManagement] Error syncing shared identities:', e);
+      }
 
       // Auto-sync coaches from data.coaches if not present
-      (data.coaches || []).forEach((c) => {
+      (data?.coaches || []).forEach((c) => {
         const normEmail = (c.email || `${c.name.toLowerCase().replace(/\s+/g, '')}@littlespartans.co.in`).toLowerCase();
         const hasAccount = liveAccounts.some(
           (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === c.id
@@ -262,7 +268,7 @@ export default function AccessManagementModule() {
       });
 
       // Auto-sync super coaches from data.superCoaches if not present
-      (data.superCoaches || []).forEach((sc) => {
+      (data?.superCoaches || []).forEach((sc) => {
         const normEmail = (sc.email || `${sc.name.toLowerCase().replace(/\s+/g, '')}@littlespartans.co.in`).toLowerCase();
         const hasAccount = liveAccounts.some(
           (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === sc.id
@@ -287,8 +293,34 @@ export default function AccessManagementModule() {
         }
       });
 
+      // Auto-sync every enrolled parent from data.parents into live accounts
+      (data?.parents || []).forEach((p) => {
+        const normEmail = (p.email || `${p.name.toLowerCase().replace(/\s+/g, '')}@spartanparent.com`).toLowerCase();
+        const hasAccount = liveAccounts.some(
+          (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === `ACC-${p.id}` || acc.id === p.id
+        );
+        if (!hasAccount) {
+          liveAccounts.push({
+            id: `ACC-${p.id}`,
+            role: 'parent',
+            name: p.name,
+            email: normEmail,
+            phone: p.phone || '',
+            center: p.center || 'KK NAGAR',
+            locations: [p.center || 'KK NAGAR'],
+            linkedStudents: p.children || [],
+            status: 'Active',
+            passwordStatus: 'Set',
+            isTemporaryPassword: false,
+            mustChangePassword: false,
+            createdAt: p.createdAt || 'Today',
+            lastLogin: 'Never',
+          });
+        }
+      });
+
       const mappedLiveUsers = liveAccounts.map((acc) => {
-        const matchingParent = (data.parents || []).find(
+        const matchingParent = (data?.parents || []).find(
           (p) =>
             (acc.email && p.email && p.email.toLowerCase() === acc.email.toLowerCase()) ||
             p.id === acc.id?.replace('ACC-', '')
@@ -335,7 +367,7 @@ export default function AccessManagementModule() {
 
       return combined;
     });
-  }, [data?.userAccounts, data?.parents]);
+  }, [data?.userAccounts, data?.coaches, data?.superCoaches, data?.parents]);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [locationFilter, setLocationFilter] = useState('ALL');
@@ -480,17 +512,25 @@ export default function AccessManagementModule() {
     addToast(`Account for "${target.name}" has been permanently deleted.`, 'success');
   };
 
-  // Filtered Users
+  // Filtered Users (case-insensitive & trimmed)
   const filteredUsers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
     return users.filter(u => {
-      const matchesSearch = 
-        u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        u.phone.includes(searchQuery);
+      const matchesSearch = !q ||
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.phone || '').includes(q) ||
+        (u.id || '').toLowerCase().includes(q);
       
-      const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
-      const matchesLocation = locationFilter === 'ALL' || u.locations.includes(locationFilter);
-      const matchesStatus = statusFilter === 'ALL' || u.status === statusFilter;
+      const uRole = (u.role || '').toLowerCase().trim();
+      const fRole = roleFilter.toLowerCase().trim();
+      const matchesRole = fRole === 'all' || uRole === fRole || (fRole === 'admin' && (uRole === 'admin' || uRole === 'super_admin'));
+
+      const uLocs = (u.locations || [u.center || 'KK NAGAR']).map(l => String(l || '').toUpperCase().trim());
+      const fLoc = locationFilter.toUpperCase().trim();
+      const matchesLocation = fLoc === 'ALL' || uLocs.some(l => l.includes(fLoc) || fLoc.includes(l));
+
+      const matchesStatus = statusFilter === 'ALL' || (u.status || 'Active').toLowerCase() === statusFilter.toLowerCase();
 
       return matchesSearch && matchesRole && matchesLocation && matchesStatus;
     });

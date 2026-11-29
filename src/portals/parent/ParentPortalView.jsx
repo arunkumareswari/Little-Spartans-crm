@@ -112,6 +112,7 @@ export default function ParentPortalView() {
   const { 
     currentView, 
     setCurrentView, 
+    currentUser,
     data, 
     applyLeave, 
     addFeedback, 
@@ -122,28 +123,29 @@ export default function ParentPortalView() {
   } = useCrm();
 
   // Current logged in parent profile
-  const parentProfile = data.parents[0] || { id: '', name: 'Parent', email: '' };
+  const parentProfile = useMemo(() => {
+    if (currentUser?.id && (data.parents || []).some(p => p.id === currentUser.id)) {
+      return data.parents.find(p => p.id === currentUser.id);
+    }
+    if (currentUser?.email) {
+      const byEmail = (data.parents || []).find(p => p.email && p.email.toLowerCase() === currentUser.email.toLowerCase());
+      if (byEmail) return byEmail;
+    }
+    return (data.parents || [])[0] || currentUser || { id: '', name: 'Parent', email: '' };
+  }, [currentUser, data.parents]);
+
   const myChildren = useMemo(() => {
     let kids = [];
-    if (parentProfile?.id) {
+    if (parentProfile?.id || parentProfile?.email) {
       kids = (data.students || []).filter(s => 
-        s.id === parentProfile.id ||
-        s.parentId === parentProfile.id ||
-        (parentProfile.email && s.parentEmail && s.parentEmail.toLowerCase() === parentProfile.email.toLowerCase()) ||
-        (parentProfile.phone && s.parentPhone && s.parentPhone === parentProfile.phone) ||
-        (parentProfile.name && s.parentName && s.parentName.toLowerCase().trim() === parentProfile.name.toLowerCase().trim())
+        (parentProfile.id && (s.parentId === parentProfile.id || s.id === parentProfile.id)) ||
+        (parentProfile.email && s.parentEmail && s.parentEmail.toLowerCase().trim() === parentProfile.email.toLowerCase().trim()) ||
+        (parentProfile.phone && s.parentPhone && s.parentPhone.replace(/\D/g, '') === (parentProfile.phone || '').replace(/\D/g, '')) ||
+        (parentProfile.name && s.parentName && s.parentName.toLowerCase().trim() === parentProfile.name.toLowerCase().trim()) ||
+        (Array.isArray(parentProfile.children) && parentProfile.children.includes(s.name))
       );
-      if (kids.length > 0) return kids;
     }
-    // Linked Spartan Parent children (Aarav & Diya as seen across parent portal reference designs)
-    const linkedKids = (data.students || []).filter(s =>
-      s.name?.toLowerCase().includes('aarav') || s.name?.toLowerCase().includes('diya')
-    );
-    if (linkedKids.length > 0) return linkedKids;
-    return [
-      { id: 'STU-LS-002', name: 'Aarav K', age: 8, program: 'Athletics', batch: 'LE - B1', center: 'KK Nagar (LOC-002)', avatar: 'https://images.unsplash.com/photo-1543610892-0b1f7e6d8ac1?w=150&auto=format&fit=crop&q=80' },
-      { id: 'STU-LS-004', name: 'Diya K', age: 6, program: 'Foundational Movement', batch: 'LE - A1', center: 'KK Nagar (LOC-002)', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80' }
-    ];
+    return kids;
   }, [parentProfile, data.students]);
 
   // Dynamic breadcrumb for Parent Portal navigation
