@@ -2,7 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
-import { createContainer } from '../src/container.js';
+import { createContainer, type ContainerOverrides } from '../src/container.js';
 import { DEFAULT_ROLE_PERMISSIONS, ROLES, type RoleName } from '../src/core/permissions.js';
 import { createPrismaClient } from '../src/lib/prisma.js';
 import { MemoryNotifier } from '../src/integrations/notifier.js';
@@ -17,7 +17,7 @@ export interface TestContext {
   notifier: MemoryNotifier;
 }
 
-export async function createTestContext(env: Record<string, string> = {}): Promise<TestContext> {
+export async function createTestContext(env: Record<string, string> = {}, overrides: ContainerOverrides = {}): Promise<TestContext> {
   const config = loadConfig({
     LOGIN_RATE_LIMIT_PER_MINUTE: '1000',
     AUTH_SECRET: TEST_AUTH_SECRET,
@@ -33,7 +33,7 @@ export async function createTestContext(env: Record<string, string> = {}): Promi
   const prisma = createPrismaClient(config.databaseUrl);
   // Fast hasher keeps the suite quick; argon2 itself is covered by its own library.
   const notifier = new MemoryNotifier();
-  const app = await buildApp(config, createContainer(config, prisma, notifier, { hasher: new PlainTextHasher() }));
+  const app = await buildApp(config, createContainer(config, prisma, notifier, { hasher: new PlainTextHasher(), ...overrides }));
   await app.ready();
   return { app, prisma, notifier };
 }

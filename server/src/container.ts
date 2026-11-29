@@ -27,6 +27,11 @@ import { UserAdminService } from './modules/identity/user-admin.service.js';
 import { PrismaLegalRepository } from './modules/legal/legal.repository.js';
 import { LegalService } from './modules/legal/legal.service.js';
 import { ProgramService } from './modules/programs/program.service.js';
+import { BatchService } from './modules/scheduling/batch.service.js';
+import { HolidayService } from './modules/scheduling/holiday.service.js';
+import { NoDependencies, type SessionDependencies } from './modules/scheduling/session-dependencies.js';
+import { SessionGenerator } from './modules/scheduling/session-generator.js';
+import { SessionService } from './modules/scheduling/session.service.js';
 
 export interface Container {
   authService: AuthService;
@@ -37,12 +42,17 @@ export interface Container {
   legalService: LegalService;
   centerService: CenterService;
   programService: ProgramService;
+  batchService: BatchService;
+  holidayService: HolidayService;
+  sessionService: SessionService;
   health: HealthCheck;
 }
 
 export interface ContainerOverrides {
   clock?: Clock;
   hasher?: PasswordHasher;
+  /** Later modules (demos, rosters, assignments) register what depends on a session. */
+  sessionDependencies?: SessionDependencies;
 }
 
 /**
@@ -77,6 +87,9 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     legalService: new LegalService({ legal, audit, gates, clock }),
     centerService: new CenterService(uow, clock),
     programService: new ProgramService(uow, clock),
+    batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: overrides.sessionDependencies ?? new NoDependencies(), clock }),
+    holidayService: new HolidayService({ uow, clock }),
+    sessionService: new SessionService({ uow, clock }),
     health: { pingDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) },
   };
 }

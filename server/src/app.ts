@@ -11,6 +11,9 @@ import { healthRoutes } from './modules/health/health.routes.js';
 import { authRoutes } from './modules/identity/auth.routes.js';
 import { userRoutes } from './modules/identity/user.routes.js';
 import { legalRoutes } from './modules/legal/legal.routes.js';
+import { batchRoutes } from './modules/scheduling/batch.routes.js';
+import { holidayRoutes } from './modules/scheduling/holiday.routes.js';
+import { sessionRoutes } from './modules/scheduling/session.routes.js';
 import { programRoutes } from './modules/programs/program.routes.js';
 import { authPlugin } from './plugins/auth.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
@@ -57,6 +60,9 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(legalRoutes, { prefix: '/legal-documents', legalService: container.legalService });
       await api.register(centerRoutes, { prefix: '/centers', centerService: container.centerService });
       await api.register(programRoutes, { prefix: '/programs', programService: container.programService });
+      await api.register(batchRoutes, { prefix: '/batches', batchService: container.batchService });
+      await api.register(sessionRoutes, { prefix: '/sessions', sessionService: container.sessionService });
+      await api.register(holidayRoutes, { prefix: '/holidays', holidayService: container.holidayService });
     },
     { prefix: API_PREFIX },
   );
