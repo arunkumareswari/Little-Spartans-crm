@@ -25,3 +25,6 @@ dist-ssr
 
 # Python bytecode from skill scripts
 __pycache__/
+
+# local env overrides (e.g. LS_DB_PORT)
+infra/.env
