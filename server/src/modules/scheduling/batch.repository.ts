@@ -1,0 +1,155 @@
+import type { Prisma } from '@prisma/client';
+import type { Page, PaginationQuery } from '../../core/pagination.js';
+import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+import type { DbClient } from '../../lib/prisma.js';
+import type { BatchRecord, BatchStatus, BatchView } from './scheduling.types.js';
+
+export interface BatchFilter extends PaginationQuery {
+  centerId?: string | undefined;
+  programId?: string | undefined;
+  status?: BatchStatus | undefined;
+  /** IST date used to count upcoming sessions. */
+  today: string;
+}
+
+export interface NewBatch {
+  programId: string;
+  centerId: string;
+  name: string;
+  daysOfWeek: number[];
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  validFrom: string;
+  validTo: string | null;
+}
+
+export type BatchPatch = Partial<NewBatch>;
+
+/** Narrow contract used by centre and program services to enforce S-09. */
+export interface ActiveBatchCounter {
+  countActiveForCenter(centerId: string): Promise<number>;
+  countActiveForProgram(programId: string): Promise<number>;
+}
+
+export interface BatchRepository extends ActiveBatchCounter {
+  list(filter: BatchFilter): Promise<Page<BatchView>>;
+  findById(id: string): Promise<BatchRecord | null>;
+  findViewById(id: string, today: string): Promise<BatchView | null>;
+  /** True when a non-closed batch at this centre already uses the name (case-insensitive). */
+  nameTaken(centerId: string, name: string, excludeId?: string): Promise<boolean>;
+  create(input: NewBatch, createdBy: string): Promise<BatchRecord>;
+  update(id: string, patch: BatchPatch): Promise<BatchRecord>;
+  setGeneratedThrough(id: string, date: string | null): Promise<void>;
+  close(id: string, at: Date): Promise<BatchRecord>;
+  listActive(): Promise<BatchRecord[]>;
+}
+
+const recordSelect = {
+  id: true, programId: true, centerId: true, name: true, daysOfWeek: true, startTime: true, endTime: true,
+  capacity: true, validFrom: true, validTo: true, status: true, generatedThrough: true, closedAt: true, createdAt: true,
+} as const satisfies Prisma.BatchSelect;
+
+type RecordRow = Prisma.BatchGetPayload<{ select: typeof recordSelect }>;
+
+export function toBatchRecord(row: RecordRow): BatchRecord {
+  return {
+    ...row,
+    validFrom: dateToIso(row.validFrom),
+    validTo: row.validTo ? dateToIso(row.validTo) : null,
+    generatedThrough: row.generatedThrough ? dateToIso(row.generatedThrough) : null,
+  };
+}
+
+const viewSelect = (today: string) =>
+  ({
+    ...recordSelect,
+    center: { select: { id: true, name: true } },
+    program: { select: { id: true, name: true, minAgeMonths: true, maxAgeMonths: true } },
+    _count: { select: { sessions: { where: { sessionDate: { gte: isoToDate(today) }, status: 'SCHEDULED' as const } } } },
+  }) satisfies Prisma.BatchSelect;
+
+function toBatchView(row: Prisma.BatchGetPayload<{ select: ReturnType<typeof viewSelect> }>): BatchView {
+  const { center, program, _count, ...rest } = row;
+  return { ...toBatchRecord(rest), center, program, upcomingSessions: _count.sessions };
+}
+
+export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounter {
+  constructor(private readonly db: DbClient) {}
+
+  async list({ page, limit, centerId, programId, status, today }: BatchFilter): Promise<Page<BatchView>> {
+    const where: Prisma.BatchWhereInput = {
+      ...(centerId ? { centerId } : {}),
+      ...(programId ? { programId } : {}),
+      ...(status ? { status } : { status: { not: 'CLOSED' } }),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.batch.findMany({
+        where, select: viewSelect(today), orderBy: [{ center: { name: 'asc' } }, { startTime: 'asc' }, { name: 'asc' }],
+        skip: (page - 1) * limit, take: limit,
+      }),
+      this.db.batch.count({ where }),
+    ]);
+    return { items: rows.map(toBatchView), total, page, limit };
+  }
+
+  async findById(id: string): Promise<BatchRecord | null> {
+    const row = await this.db.batch.findUnique({ where: { id }, select: recordSelect });
+    return row ? toBatchRecord(row) : null;
+  }
+
+  async findViewById(id: string, today: string): Promise<BatchView | null> {
+    const row = await this.db.batch.findUnique({ where: { id }, select: viewSelect(today) });
+    return row ? toBatchView(row) : null;
+  }
+
+  async nameTaken(centerId: string, name: string, excludeId?: string): Promise<boolean> {
+    const count = await this.db.batch.count({
+      where: { centerId, status: { not: 'CLOSED' }, name: { equals: name, mode: 'insensitive' }, ...(excludeId ? { id: { not: excludeId } } : {}) },
+    });
+    return count > 0;
+  }
+
+  async create(input: NewBatch, createdBy: string): Promise<BatchRecord> {
+    const row = await this.db.batch.create({
+      data: { ...input, validFrom: isoToDate(input.validFrom), validTo: input.validTo ? isoToDate(input.validTo) : null, createdBy },
+      select: recordSelect,
+    });
+    return toBatchRecord(row);
+  }
+
+  async update(id: string, patch: BatchPatch): Promise<BatchRecord> {
+    const { validFrom, validTo, ...rest } = patch;
+    const row = await this.db.batch.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(validFrom !== undefined ? { validFrom: isoToDate(validFrom) } : {}),
+        ...(validTo !== undefined ? { validTo: validTo ? isoToDate(validTo) : null } : {}),
+      },
+      select: recordSelect,
+    });
+    return toBatchRecord(row);
+  }
+
+  async setGeneratedThrough(id: string, date: string | null): Promise<void> {
+    await this.db.batch.update({ where: { id }, data: { generatedThrough: date ? isoToDate(date) : null } });
+  }
+
+  async close(id: string, at: Date): Promise<BatchRecord> {
+    return toBatchRecord(await this.db.batch.update({ where: { id }, data: { status: 'CLOSED', closedAt: at }, select: recordSelect }));
+  }
+
+  async listActive(): Promise<BatchRecord[]> {
+    const rows = await this.db.batch.findMany({ where: { status: 'ACTIVE' }, select: recordSelect, orderBy: { createdAt: 'asc' } });
+    return rows.map(toBatchRecord);
+  }
+
+  countActiveForCenter(centerId: string): Promise<number> {
+    return this.db.batch.count({ where: { centerId, status: { not: 'CLOSED' } } });
+  }
+
+  countActiveForProgram(programId: string): Promise<number> {
+    return this.db.batch.count({ where: { programId, status: { not: 'CLOSED' } } });
+  }
+}

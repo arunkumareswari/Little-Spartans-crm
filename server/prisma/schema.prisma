@@ -1,0 +1,552 @@
+// Little Spartans: database schema (foundation slice).
+// Source of truth: docs/design/02_LLD.md section 1. Payments and B2B tables are out of scope (v1.1).
+// Conventions: snake_case tables/columns, uuid PKs, timestamptz in UTC, soft delete on master data.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity & Access ──────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  SUPER_COACH
+  COACH
+  PARENT
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  email             String?    @unique
+  phoneE164         String?    @unique @map("phone_e164")
+  fullName          String     @map("full_name")
+  passwordHash      String?    @map("password_hash")
+  status            UserStatus @default(INVITED)
+  mustResetPassword Boolean    @default(false) @map("must_reset_password")
+  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  totpSecretEnc     Bytes?     @map("totp_secret_enc")
+  /// Last accepted TOTP time-step; blocks replay of the same code.
+  mfaLastStep       Int?       @map("mfa_last_step")
+  failedLoginCount  Int        @default(0) @map("failed_login_count")
+  lockedUntil       DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles       UserRole[]
+  sessions    AuthSession[]
+  tokens      AuthToken[]
+  acceptances DocumentAcceptance[]
+  parent      Parent?
+
+  @@map("users")
+}
+
+model UserRole {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      Role
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedBy String?  @map("granted_by") @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@map("user_roles")
+}
+
+/// Data-driven RBAC: adding a permission to a role needs no code change.
+model RolePermission {
+  role       Role
+  permission String
+
+  @@id([role, permission])
+  @@map("role_permissions")
+}
+
+model AuthSession {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  activeRole Role      @map("active_role")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+enum AuthTokenPurpose {
+  INVITE
+  PASSWORD_RESET
+  MFA_CHALLENGE
+  LOGIN_OTP
+}
+
+/// Single-use secrets (invite links, reset links, MFA challenges, login OTPs).
+/// Only an HMAC of the secret is stored; attempts are capped.
+model AuthToken {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  purpose    AuthTokenPurpose
+  tokenHash  String           @unique @map("token_hash")
+  expiresAt  DateTime         @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?        @map("consumed_at") @db.Timestamptz(3)
+  attempts   Int              @default(0)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("auth_tokens")
+}
+
+enum LegalDocumentType {
+  TERMS
+  PARENT_DOS_DONTS
+  PRIVACY_NOTICE
+  COACH_CODE
+}
+
+model LegalDocument {
+  id                 String            @id @default(uuid(7)) @db.Uuid
+  type               LegalDocumentType
+  version            String
+  contentMd          String            @map("content_md")
+  requiresAcceptance Boolean           @default(true) @map("requires_acceptance")
+  publishedAt        DateTime?         @map("published_at") @db.Timestamptz(3)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  acceptances DocumentAcceptance[]
+
+  @@unique([type, version])
+  @@map("legal_documents")
+}
+
+model DocumentAcceptance {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  legalDocumentId String   @map("legal_document_id") @db.Uuid
+  scrolledToEnd   Boolean  @map("scrolled_to_end")
+  acceptedAt      DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+  ip              String?
+  userAgent       String?  @map("user_agent")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  legalDocument LegalDocument @relation(fields: [legalDocumentId], references: [id])
+
+  @@unique([userId, legalDocumentId])
+  @@map("document_acceptances")
+}
+
+// ─── Audit ──────────────────────────────────────────────────────────
+
+/// Append-only. The application never updates or deletes rows (see migration trigger).
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   Role?    @map("actor_role")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  before      Json?
+  after       Json?
+  reason      String?
+  ip          String?
+  requestId   String?  @map("request_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Master data: centres and programs ─────────────────────────────
+
+enum VenueType {
+  INDOOR
+  OUTDOOR
+  MIXED
+}
+
+enum RecordStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Center {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  name              String       @unique
+  address           String
+  geoLat            Decimal?     @map("geo_lat") @db.Decimal(9, 6)
+  geoLng            Decimal?     @map("geo_lng") @db.Decimal(9, 6)
+  venueType         VenueType    @default(INDOOR) @map("venue_type")
+  spaceDetails      String?      @map("space_details")
+  venueManagerName  String?      @map("venue_manager_name")
+  venueManagerPhone String?      @map("venue_manager_phone")
+  status            RecordStatus @default(ACTIVE)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?      @map("created_by") @db.Uuid
+  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  batches  Batch[]
+  holidays Holiday[]
+
+  @@map("centers")
+}
+
+enum ProgramFamily {
+  MULTI_SPORTS
+  GYMNASTICS
+  YOGA
+  JUDO
+}
+
+model Program {
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  name                 String        @unique
+  family               ProgramFamily
+  minAgeMonths         Int           @map("min_age_months")
+  maxAgeMonths         Int           @map("max_age_months")
+  defaultSessionsTotal Int           @default(24) @map("default_sessions_total")
+  termWeeks            Int           @default(12) @map("term_weeks")
+  descriptionMd        String?       @map("description_md")
+  philosophyMd         String?       @map("philosophy_md")
+  structureMd          String?       @map("structure_md")
+  status               RecordStatus  @default(ACTIVE)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?       @map("created_by") @db.Uuid
+  deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  batches    Batch[]
+  enrolments Enrolment[]
+
+  @@map("programs")
+}
+
+// ─── Scheduling: batches, sessions, holidays (Module 1) ────────────
+// Plan: docs/design/modules/01_batches_sessions.md. Time rules: server/src/lib/time-ist.ts.
+// Check constraints (see the migration SQL): batch time order, holiday scope/date shape.
+
+enum BatchStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+  HOLIDAY
+}
+
+/// REGULAR = generated from the batch rule; RESCHEDULE = created by moving another session.
+enum SessionOrigin {
+  REGULAR
+  RESCHEDULE
+}
+
+enum HolidayScope {
+  GLOBAL
+  CENTER
+  BATCH
+}
+
+enum HolidayReason {
+  PUBLIC
+  RAIN
+  OTHER
+}
+
+model Batch {
+  id               String      @id @default(uuid(7)) @db.Uuid
+  programId        String      @map("program_id") @db.Uuid
+  centerId         String      @map("center_id") @db.Uuid
+  name             String
+  /// ISO weekdays 1..7 (Mon = 1), sorted, unique, non-empty.
+  daysOfWeek       Int[]       @map("days_of_week")
+  /// "HH:mm" in IST.
+  startTime        String      @map("start_time")
+  endTime          String      @map("end_time")
+  capacity         Int
+  validFrom        DateTime    @map("valid_from") @db.Date
+  /// null = open-ended.
+  validTo          DateTime?   @map("valid_to") @db.Date
+  status           BatchStatus @default(ACTIVE)
+  /// Last date the session generator has covered.
+  generatedThrough DateTime?   @map("generated_through") @db.Date
+  closedAt         DateTime?   @map("closed_at") @db.Timestamptz(3)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?     @map("created_by") @db.Uuid
+
+  program    Program     @relation(fields: [programId], references: [id])
+  center     Center      @relation(fields: [centerId], references: [id])
+  sessions   Session[]
+  holidays   Holiday[]
+  enrolments Enrolment[]
+
+  @@index([centerId, status])
+  @@index([programId, status])
+  @@map("batches")
+}
+
+model Session {
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  batchId                String        @map("batch_id") @db.Uuid
+  origin                 SessionOrigin @default(REGULAR)
+  /// The date the batch rule produced; null for RESCHEDULE sessions. Makes generation idempotent.
+  occurrenceDate         DateTime?     @map("occurrence_date") @db.Date
+  /// Where it actually happens (IST calendar date).
+  sessionDate            DateTime      @map("session_date") @db.Date
+  startAt                DateTime      @map("start_at") @db.Timestamptz(3)
+  endAt                  DateTime      @map("end_at") @db.Timestamptz(3)
+  status                 SessionStatus @default(SCHEDULED)
+  holidayId              String?       @map("holiday_id") @db.Uuid
+  rescheduledToSessionId String?       @unique @map("rescheduled_to_session_id") @db.Uuid
+  cancelReason           String?       @map("cancel_reason")
+  /// Read by Module 6 (compensation credits).
+  compCreditGranted      Boolean       @default(false) @map("comp_credit_granted")
+  cancelledAt            DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy            String?       @map("cancelled_by") @db.Uuid
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  batch           Batch    @relation(fields: [batchId], references: [id])
+  holiday         Holiday? @relation(fields: [holidayId], references: [id])
+  rescheduledTo   Session? @relation("Reschedule", fields: [rescheduledToSessionId], references: [id])
+  rescheduledFrom Session? @relation("Reschedule")
+
+  @@unique([batchId, occurrenceDate])
+  @@index([sessionDate])
+  @@index([batchId, sessionDate])
+  @@map("sessions")
+}
+
+model Holiday {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  scope     HolidayScope
+  centerId  String?       @map("center_id") @db.Uuid
+  batchId   String?       @map("batch_id") @db.Uuid
+  dateFrom  DateTime      @map("date_from") @db.Date
+  dateTo    DateTime      @map("date_to") @db.Date
+  reason    HolidayReason
+  note      String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy String?       @map("created_by") @db.Uuid
+  /// Soft delete: history matters (sessions reference holidays).
+  deletedAt DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  center   Center?   @relation(fields: [centerId], references: [id])
+  batch    Batch?    @relation(fields: [batchId], references: [id])
+  sessions Session[]
+
+  @@index([dateFrom, dateTo])
+  @@map("holidays")
+}
+
+/// Transactional outbox: written in the same transaction as the change.
+/// Module 7 turns unprocessed rows into WhatsApp/in-app notifications.
+model DomainEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([processedAt, createdAt])
+  @@map("domain_events")
+}
+
+// ─── Kids, parents and enrolments (Module 3) ───────────────────────
+// Plan: docs/design/modules/03_kids_enrolments.md. Check constraints and the
+// one-primary-guardian index live in the migration SQL.
+
+enum Relationship {
+  MOTHER
+  FATHER
+  GUARDIAN
+  OTHER
+}
+
+enum Gender {
+  FEMALE
+  MALE
+  OTHER
+}
+
+/// ANONYMISED has no behaviour yet (data-retention task).
+enum ChildStatus {
+  ACTIVE
+  ANONYMISED
+}
+
+enum ConsentPurpose {
+  DATA_PROCESSING
+  PHOTO_VIDEO_CAPTURE
+  WHATSAPP_UTILITY
+}
+
+enum ConsentMethod {
+  PAPER
+  PORTAL_CHECKBOX
+}
+
+/// ON_BREAK is added by Module 6.
+enum EnrolmentStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+/// PAYMENT is reserved for a future payment module (scope change v1.1).
+enum EnrolmentSource {
+  MANUAL
+}
+
+model Parent {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  userId        String       @unique @map("user_id") @db.Uuid
+  fullName      String       @map("full_name")
+  phoneE164     String       @unique @map("phone_e164")
+  email         String?
+  relationship  Relationship
+  whatsappOptIn Boolean      @default(false) @map("whatsapp_opt_in")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy     String?      @map("created_by") @db.Uuid
+
+  user          User           @relation(fields: [userId], references: [id])
+  guardianships Guardianship[]
+  consents      Consent[]
+
+  @@map("parents")
+}
+
+model Child {
+  id                   String      @id @default(uuid(7)) @db.Uuid
+  /// "LS-2026-0001" (rule K-01).
+  code                 String      @unique
+  firstName            String      @map("first_name")
+  lastName             String?     @map("last_name")
+  dob                  DateTime    @db.Date
+  gender               Gender?
+  specialNeeds         Boolean     @default(false) @map("special_needs")
+  /// AES-256-GCM. Never returned by list/detail endpoints.
+  specialNeedsNotesEnc Bytes?      @map("special_needs_notes_enc")
+  medicalNotesEnc      Bytes?      @map("medical_notes_enc")
+  status               ChildStatus @default(ACTIVE)
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?     @map("created_by") @db.Uuid
+
+  guardianships Guardianship[]
+  consents      Consent[]
+  enrolments    Enrolment[]
+
+  @@index([firstName])
+  @@index([lastName])
+  @@map("children")
+}
+
+model Guardianship {
+  parentId   String   @map("parent_id") @db.Uuid
+  childId    String   @map("child_id") @db.Uuid
+  isPrimary  Boolean  @map("is_primary")
+  canConsent Boolean  @default(true) @map("can_consent")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  parent Parent @relation(fields: [parentId], references: [id])
+  child  Child  @relation(fields: [childId], references: [id])
+
+  @@id([parentId, childId])
+  @@index([childId])
+  @@map("guardianships")
+}
+
+/// Append-only in code: only withdrawnAt changes.
+model Consent {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  childId       String         @map("child_id") @db.Uuid
+  parentId      String         @map("parent_id") @db.Uuid
+  purpose       ConsentPurpose
+  policyVersion String         @map("policy_version")
+  method        ConsentMethod
+  evidenceNote  String?        @map("evidence_note")
+  recordedBy    String         @map("recorded_by") @db.Uuid
+  grantedAt     DateTime       @default(now()) @map("granted_at") @db.Timestamptz(3)
+  withdrawnAt   DateTime?      @map("withdrawn_at") @db.Timestamptz(3)
+
+  child  Child  @relation(fields: [childId], references: [id])
+  parent Parent @relation(fields: [parentId], references: [id])
+
+  @@index([childId, purpose])
+  @@map("consents")
+}
+
+model Enrolment {
+  id                    String          @id @default(uuid(7)) @db.Uuid
+  childId               String          @map("child_id") @db.Uuid
+  batchId               String          @map("batch_id") @db.Uuid
+  /// Always the batch's program (K-20).
+  programId             String          @map("program_id") @db.Uuid
+  /// A term is renewed at most once.
+  renewalOfId           String?         @unique @map("renewal_of_id") @db.Uuid
+  /// 1 = first, 2+ = re-enrolled (BR-12).
+  termNo                Int             @default(1) @map("term_no")
+  source                EnrolmentSource @default(MANUAL)
+  paymentNote           String?         @map("payment_note")
+  startDate             DateTime        @map("start_date") @db.Date
+  firstSessionDate      DateTime        @map("first_session_date") @db.Date
+  /// Equal in Module 3; Module 6 extends endDate for breaks.
+  baseEndDate           DateTime        @map("base_end_date") @db.Date
+  endDate               DateTime        @map("end_date") @db.Date
+  sessionsTotal         Int             @map("sessions_total")
+  status                EnrolmentStatus @default(ACTIVE)
+  ageBandOverrideReason String?         @map("age_band_override_reason")
+  withdrawnOn           DateTime?       @map("withdrawn_on") @db.Date
+  withdrawReason        String?         @map("withdraw_reason")
+  activatedBy           String          @map("activated_by") @db.Uuid
+  activatedAt           DateTime        @default(now()) @map("activated_at") @db.Timestamptz(3)
+  version               Int             @default(1)
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  child     Child      @relation(fields: [childId], references: [id])
+  batch     Batch      @relation(fields: [batchId], references: [id])
+  program   Program    @relation(fields: [programId], references: [id])
+  renewalOf Enrolment? @relation("Renewal", fields: [renewalOfId], references: [id])
+  renewedBy Enrolment? @relation("Renewal")
+
+  @@index([batchId, status])
+  @@index([childId])
+  @@index([endDate])
+  @@map("enrolments")
+}
+
+/// Per-year kid counters ("kid:2026"), bumped inside the enrolling transaction (K-01).
+model IdSequence {
+  name  String @id
+  value Int
+
+  @@map("id_sequences")
+}

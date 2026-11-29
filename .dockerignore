@@ -1,0 +1,13 @@
+# Root-context build (web image): keep the build small and keep secrets and the old prototype out.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+.git
+.claude
+docs
+server
+infra/docker-compose*
+src
+public
+*.png

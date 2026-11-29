@@ -1,0 +1,90 @@
+name: Deploy
+
+# Manual only: nothing deploys by itself. Run it from the Actions tab.
+# The `production` environment should have "Required reviewers" turned on (Settings > Environments),
+# so a deploy also waits for an approval click. Setup steps: docs/deployment.md.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy
+        required: true
+        default: main
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      owner: ${{ steps.meta.outputs.owner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - id: meta
+        run: |
+          echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - name: Log in to GitHub Container Registry
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the API image
+        run: |
+          docker build -t "ghcr.io/${{ steps.meta.outputs.owner }}/little-spartans-api:${{ steps.meta.outputs.tag }}" ./server
+          docker push "ghcr.io/${{ steps.meta.outputs.owner }}/little-spartans-api:${{ steps.meta.outputs.tag }}"
+      - name: Build and push the web image
+        run: |
+          docker build -f web/Dockerfile -t "ghcr.io/${{ steps.meta.outputs.owner }}/little-spartans-web:${{ steps.meta.outputs.tag }}" .
+          docker push "ghcr.io/${{ steps.meta.outputs.owner }}/little-spartans-web:${{ steps.meta.outputs.tag }}"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      OWNER: ${{ needs.build.outputs.owner }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Prepare SSH (the server's host key is pinned, never trusted on first use)
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copy the compose file
+        run: scp -i ~/.ssh/deploy_key infra/docker-compose.prod.yml "$VPS_USER@$VPS_HOST:/opt/little-spartans/docker-compose.prod.yml"
+      - name: Pull the new images and restart
+        env:
+          GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER }}
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_PULL_TOKEN" | ssh -i ~/.ssh/deploy_key "$VPS_USER@$VPS_HOST" "docker login ghcr.io -u '$GHCR_PULL_USER' --password-stdin"
+          ssh -i ~/.ssh/deploy_key "$VPS_USER@$VPS_HOST" "cd /opt/little-spartans && echo '$TAG' > .image-tag && export IMAGE_TAG='$TAG' && docker compose --env-file .env.prod -f docker-compose.prod.yml pull && docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --remove-orphans"
+      - name: Wait for the site to answer
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "https://$APP_DOMAIN/api/v1/health" | grep -q '"status":"ok"'; then echo "healthy"; exit 0; fi
+            sleep 5
+          done
+          echo "The site did not become healthy. On the server: docker compose logs api" >&2
+          exit 1

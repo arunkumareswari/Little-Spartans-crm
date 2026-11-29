@@ -1,0 +1,216 @@
+import type { ActorContext, Clock } from '../../core/context.js';
+import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../../core/errors.js';
+import type { ConfirmedChange, Page } from '../../core/pagination.js';
+import type { UnitOfWork } from '../../db/unit-of-work.js';
+import { istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
+import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { CenterRepository } from '../centers/center.repository.js';
+import type { DomainEventRepository } from '../events/domain-event.repository.js';
+import type { ProgramRepository } from '../programs/program.repository.js';
+import { NoEnrolmentListener, type EnrolmentCalendarListener } from './enrolment-listener.js';
+import type { BatchFilter, BatchRepository } from './batch.repository.js';
+import { defaultBatchName, matchesRule, normaliseBatchShape } from './calendar.js';
+import type { HolidayRepository } from './holiday.repository.js';
+import type { BatchRecord, BatchView, SessionRecord } from './scheduling.types.js';
+import type { SessionDependencies } from './session-dependencies.js';
+import type { SessionGenerator } from './session-generator.js';
+import type { SessionRepository } from './session.repository.js';
+
+export type BatchRepos = {
+  batches: BatchRepository;
+  classSessions: SessionRepository;
+  holidays: HolidayRepository;
+  events: DomainEventRepository;
+  audit: AuditRepository;
+  centers: Pick<CenterRepository, 'findById'>;
+  programs: Pick<ProgramRepository, 'findById'>;
+};
+
+export interface CreateBatchInput {
+  programId: string;
+  centerId: string;
+  name?: string | undefined;
+  daysOfWeek: number[];
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  validFrom: string;
+  validTo: string | null;
+}
+
+export type UpdateBatchInput = Partial<CreateBatchInput>;
+
+const NO_LISTENER = new NoEnrolmentListener();
+const SCHEDULE_CHANGED_REASON = 'Batch schedule changed';
+
+/** Batches (CLS-02): create, edit, close. Plan S-01 … S-09 and S-30 … S-34. */
+export class BatchService {
+  constructor(
+    private readonly deps: {
+      uow: UnitOfWork<BatchRepos>;
+      generator: SessionGenerator;
+      dependencies: SessionDependencies;
+      clock: Clock;
+      enrolments?: EnrolmentCalendarListener;
+    },
+  ) {}
+
+  private get listener(): EnrolmentCalendarListener {
+    return this.deps.enrolments ?? NO_LISTENER;
+  }
+
+  list(filter: Omit<BatchFilter, 'today'>): Promise<Page<BatchView>> {
+    return this.deps.uow.repos.batches.list({ ...filter, today: todayIst(this.deps.clock.now()) });
+  }
+
+  async get(id: string): Promise<BatchView> {
+    const batch = await this.deps.uow.repos.batches.findViewById(id, todayIst(this.deps.clock.now()));
+    if (!batch) throw new NotFoundError('Batch', id);
+    return batch;
+  }
+
+  async create(actor: ActorContext, input: CreateBatchInput): Promise<{ batch: BatchView; generatedSessions: number }> {
+    const shape = normaliseBatchShape(input); // S-01..S-04: always rejects through the promise, never throws synchronously
+    return this.deps.uow.run(async (repos) => {
+      const { batches, audit } = repos;
+      const [program, center] = await this.requireActiveParents(repos, input.programId, input.centerId);
+
+      const name = input.name?.trim() || defaultBatchName(program.name, shape.daysOfWeek, shape.startTime); // S-06
+      if (await batches.nameTaken(input.centerId, name)) throw new ConflictError(`A batch named “${name}” already exists at ${center.name}. Choose a different name.`);
+
+      const created = await batches.create({ ...shape, programId: input.programId, centerId: input.centerId, name }, actor.userId);
+      const generatedSessions = await this.deps.generator.generate(repos, created, { skipPast: true });
+      const batch = (await batches.findViewById(created.id, todayIst(this.deps.clock.now())))!;
+      await audit.append(auditFrom(actor, { action: 'batch.create', entityType: 'batch', entityId: created.id, after: { ...created, generatedSessions } }));
+      return { batch, generatedSessions };
+    });
+  }
+
+  update(
+    actor: ActorContext,
+    id: string,
+    input: UpdateBatchInput,
+    change: ConfirmedChange,
+  ): Promise<{ batch: BatchView; removedSessions: number; addedSessions: number }> {
+    return this.deps.uow.run(async (repos) => {
+      const { batches, classSessions, events, audit } = repos;
+      const before = await this.requireOpenBatch(batches, id);
+
+      if ((input.centerId && input.centerId !== before.centerId) || (input.programId && input.programId !== before.programId)) {
+        throw new BusinessRuleError('BATCH_IDENTITY_LOCKED', 'A batch cannot move to another centre or program. Close it and create a new batch instead.');
+      }
+
+      const shape = normaliseBatchShape({
+        daysOfWeek: input.daysOfWeek ?? before.daysOfWeek,
+        startTime: input.startTime ?? before.startTime,
+        endTime: input.endTime ?? before.endTime,
+        capacity: input.capacity ?? before.capacity,
+        validFrom: input.validFrom ?? before.validFrom,
+        validTo: input.validTo !== undefined ? input.validTo : before.validTo,
+      });
+      const days = (a: number[], b: number[]) => a.length === b.length && a.every((d, i) => d === b[i]);
+      const timeChanged = shape.startTime !== before.startTime || shape.endTime !== before.endTime;
+      const daysChanged = !days(shape.daysOfWeek, before.daysOfWeek);
+      const scheduleChanged = timeChanged || daysChanged || shape.validFrom !== before.validFrom || shape.validTo !== before.validTo;
+
+      const name = await this.nameAfterEdit(repos, before, input.name, shape, daysChanged || timeChanged);
+      if (name.toLowerCase() !== before.name.toLowerCase() && (await batches.nameTaken(before.centerId, name, id))) {
+        throw new ConflictError(`A batch named “${name}” already exists at this centre. Choose a different name.`);
+      }
+
+      const after = await batches.update(id, { ...shape, name });
+      let removedSessions = 0;
+      let addedSessions = 0;
+
+      if (scheduleChanged) {
+        const today = todayIst(this.deps.clock.now());
+        const open = await classSessions.futureRegularOpen(id, today); // S-30
+        const beforeDates = new Set(open.map((s) => s.sessionDate));
+
+        const stale = open.filter((s) => !matchesRule(after, s.sessionDate));
+        const keep = open.filter((s) => matchesRule(after, s.sessionDate));
+        if (timeChanged) {
+          for (const s of keep) await classSessions.updateTimes(s.id, istDateTimeToUtc(s.sessionDate, after.startTime), istDateTimeToUtc(s.sessionDate, after.endTime)); // S-31
+        }
+        await this.removeOrCancel(repos, stale, actor); // S-32
+
+        await batches.setGeneratedThrough(id, today); // S-33
+        await this.deps.generator.generate(repos, { ...after, generatedThrough: today }, { skipPast: false });
+
+        await this.listener.batchCalendarChanged(repos, actor, id); // K-33: refuses when a kid could no longer finish
+        const afterDates = new Set((await classSessions.futureRegularOpen(id, today)).map((s) => s.sessionDate));
+        const removedDates = [...beforeDates].filter((d) => !afterDates.has(d)).sort();
+        const addedDates = [...afterDates].filter((d) => !beforeDates.has(d)).sort();
+        removedSessions = removedDates.length;
+        addedSessions = addedDates.length;
+        if (removedDates.length > 0 || addedDates.length > 0 || timeChanged) {
+          await events.append('BATCH_SCHEDULE_CHANGED', { batchId: id, removedDates, addedDates, timeChanged }); // S-34
+        }
+      }
+
+      await audit.append(
+        auditFrom(actor, { action: 'batch.update', entityType: 'batch', entityId: id, before, after: { ...after, removedSessions, addedSessions }, reason: change.reason }),
+      );
+      return { batch: (await batches.findViewById(id, todayIst(this.deps.clock.now())))!, removedSessions, addedSessions };
+    });
+  }
+
+  close(actor: ActorContext, id: string, change: ConfirmedChange): Promise<BatchView> {
+    return this.deps.uow.run(async (repos) => {
+      const { batches, classSessions, audit } = repos;
+      const before = await this.requireOpenBatch(batches, id);
+      const today = todayIst(this.deps.clock.now());
+      await this.listener.assertBatchCanClose(repos, id); // K-34
+
+      await this.removeOrCancel(repos, await classSessions.futureRegularOpen(id, today), actor); // S-08 via S-30
+      await batches.close(id, this.deps.clock.now());
+      await audit.append(auditFrom(actor, { action: 'batch.close', entityType: 'batch', entityId: id, before, reason: change.reason }));
+      return (await batches.findViewById(id, today))!;
+    });
+  }
+
+  /**
+   * S-06 follow-up: a name the system generated ("Program · Tue/Thu 16:00") must not go stale when days or time change.
+   * A name the admin typed is kept; resending the current name is not a rename.
+   */
+  private async nameAfterEdit(
+    repos: BatchRepos,
+    before: BatchRecord,
+    requested: string | undefined,
+    shape: { daysOfWeek: number[]; startTime: string },
+    daysOrTimeChanged: boolean,
+  ): Promise<string> {
+    const typed = requested?.trim();
+    if (typed && typed !== before.name) return typed;
+    if (!daysOrTimeChanged) return before.name;
+    const program = await repos.programs.findById(before.programId);
+    const wasGenerated = program !== null && before.name === defaultBatchName(program.name, before.daysOfWeek, before.startTime);
+    return wasGenerated ? defaultBatchName(program.name, shape.daysOfWeek, shape.startTime) : before.name;
+  }
+
+  /** S-32: delete sessions nobody depends on; cancel the ones that carry data. */
+  private async removeOrCancel(repos: BatchRepos, sessions: SessionRecord[], actor: ActorContext): Promise<void> {
+    if (sessions.length === 0) return;
+    const ids = sessions.map((s) => s.id);
+    const withData = await this.deps.dependencies.hasDependents(ids);
+    await repos.classSessions.deleteMany(ids.filter((id) => !withData.has(id)));
+    await repos.classSessions.cancelMany([...withData], { reason: SCHEDULE_CHANGED_REASON, at: this.deps.clock.now(), by: actor.userId, compCreditGranted: false });
+  }
+
+  private async requireOpenBatch(batches: BatchRepository, id: string): Promise<BatchRecord> {
+    const batch = await batches.findById(id);
+    if (!batch) throw new NotFoundError('Batch', id);
+    if (batch.status === 'CLOSED') throw new BusinessRuleError('BATCH_CLOSED', 'This batch is closed and can no longer be changed.'); // S-08
+    return batch;
+  }
+
+  /** S-05: both must exist and be ACTIVE. */
+  private async requireActiveParents(repos: BatchRepos, programId: string, centerId: string) {
+    const [program, center] = await Promise.all([repos.programs.findById(programId), repos.centers.findById(centerId)]);
+    const problems: { path: string; message: string }[] = [];
+    if (!program || program.status !== 'ACTIVE') problems.push({ path: 'programId', message: 'Choose an active program' });
+    if (!center || center.status !== 'ACTIVE') problems.push({ path: 'centerId', message: 'Choose an active centre' });
+    if (problems.length > 0) throw new ValidationError('Please fix the highlighted fields', problems);
+    return [program!, center!] as const;
+  }
+}

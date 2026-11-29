@@ -1,0 +1,1 @@
+CREATE DATABASE ls_test;
