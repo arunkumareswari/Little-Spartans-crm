@@ -3,7 +3,9 @@ import { ErrorState } from '../../components/ui/States';
 import { FullPageSpinner } from '../../components/ui/Spinner';
 import { homePathFor } from '../../config/navigation';
 import { AppShell } from '../../layouts/AppShell';
+import { TermsGate } from '../legal/TermsGate';
 import { useCurrentUser, type Role } from './api';
+import { MfaSetupGate } from './MfaSetupGate';
 
 /** Renders the portal shell for signed-in users; sends everyone else to /login. */
 export function RequireAuth() {
@@ -13,6 +15,9 @@ export function RequireAuth() {
   if (isLoading) return <FullPageSpinner />;
   if (isError) return <div className="p-6"><ErrorState error={error} onRetry={() => void refetch()} /></div>;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // Gates are enforced by the server too; showing them here just explains what to do next.
+  if (user.gates.includes('MFA_SETUP_REQUIRED')) return <MfaSetupGate />;
+  if (user.gates.includes('TERMS_PENDING')) return <TermsGate />;
   return <AppShell user={user} />;
 }
 

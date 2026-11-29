@@ -547,3 +547,14 @@ All of these must be filterable by **location, age, centre and program**.
     - add URL routing so deep links work for tickets and records
     - lazy-load portals
     - add a feature-flag module for `FEATURE_PAYMENTS` / `FEATURE_EVENTS` / `FEATURE_B2B`
+
+
+---
+
+## Update: Module 0 (Identity) on branch `feat/identity`
+
+New app (`web/` + `server/`), not the legacy prototype. Covers: staff invite and accept (single-use link), password reset,
+parent WhatsApp-OTP sign-in (replaces the guessable "child name + birth year" password, BA §5.3), TOTP 2FA mandatory for
+admin and super coach, forced scroll-to-accept Terms / Do's & Don'ts (CUST-06 without the invoice step, BR-10),
+audit log, suspend/reactivate, last-admin protection. Requirements: PLAT-01, PLAT-02, PLAT-03 (partial), CUST-06, CUST-02 (secure variant).
+Not yet: parent consent per purpose (DPDP), delivery of OTP/invite by WhatsApp/email (Module 7).

@@ -6,6 +6,9 @@ import { HomeRedirect, RequireAuth, RequireRole } from '../features/auth/guards'
 import { LoginPage } from '../features/auth/LoginPage';
 
 const PlaceholderPage = lazy(() => import('../pages/PlaceholderPage'));
+const AcceptInvitePage = lazy(() => import('../features/auth/AcceptInvitePage'));
+const ForgotPasswordPage = lazy(() => import('../features/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('../features/auth/ResetPasswordPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
 
 /**
@@ -15,6 +18,8 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
  */
 const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/admin/classes': lazy(() => import('../features/centers/ClassesPage')),
+  '/admin/setup/staff': lazy(() => import('../features/users/StaffPage')),
+  '/admin/setup/settings': lazy(() => import('../features/legal/LegalSettingsPage')),
 };
 
 function withSuspense(node: React.ReactNode) {
@@ -30,6 +35,9 @@ function routeFor(nav: RoleNavigation, item: NavItem): RouteObject {
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
+  { path: '/accept-invite', element: withSuspense(<AcceptInvitePage />) },
+  { path: '/forgot-password', element: withSuspense(<ForgotPasswordPage />) },
+  { path: '/reset-password', element: withSuspense(<ResetPasswordPage />) },
   {
     element: <RequireAuth />,
     children: [

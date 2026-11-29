@@ -34,10 +34,27 @@ routes (HTTP: validation, auth guard, status codes)
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/v1/health` | public |
-| POST | `/api/v1/auth/login` | public (rate-limited, account lockout) |
-| POST | `/api/v1/auth/logout` | signed in |
-| GET | `/api/v1/auth/me` | signed in |
+| POST | `/api/v1/auth/login` | public. Returns `AUTHENTICATED` or `MFA_REQUIRED` (rate-limited, account lockout) |
+| POST | `/api/v1/auth/mfa/verify` | public, needs the short-lived `ls_mfa` challenge cookie |
+| POST | `/api/v1/auth/mfa/setup`, `/mfa/enable` | signed in (authenticator app enrolment) |
+| POST | `/api/v1/auth/otp/request`, `/otp/verify` | public (parent sign-in with a WhatsApp code) |
+| POST | `/api/v1/auth/invite/inspect`, `/invite/accept` | public (single-use invite link) |
+| POST | `/api/v1/auth/password/forgot`, `/password/reset` | public (single-use reset link) |
+| POST | `/api/v1/auth/logout`, GET `/auth/me` | signed in (works while a gate is pending) |
+| GET/POST/PATCH | `/api/v1/users`, `/users/:id`, POST `/users/:id/resend-invite` | `user:manage` (admin) |
+| GET/POST | `/api/v1/legal-documents`; GET `/pending`, `/:id`; POST `/:id/accept` | publish: `legal:publish`; read/accept: any signed-in user |
 | GET | `/api/v1/centers`, `/centers/:id` | signed in |
 | POST/PATCH/DELETE | `/api/v1/centers…` | `master:write` (admin) |
-| GET | `/api/v1/programs?ageMonths=` , `/programs/:id` | signed in |
+| GET | `/api/v1/programs?ageMonths=`, `/programs/:id` | signed in |
 | POST/PATCH/DELETE | `/api/v1/programs…` | `master:write` (admin) |
+
+## Access gates
+A signed-in session can be restricted until a step is done. While a gate is pending, every endpoint except
+`/auth/me`, `/auth/logout`, `/auth/mfa/*` and `/legal-documents` answers `403` with the gate as `code`:
+- `MFA_SETUP_REQUIRED`: roles in `MFA_REQUIRED_ROLES` (default admin and super coach) must enable an authenticator app.
+- `TERMS_PENDING`: the latest Terms / Do's & Don'ts for the user's role must be accepted (BR-10).
+
+## Secrets (never commit)
+`AUTH_SECRET` (hashes one-time codes and links) and `FIELD_ENCRYPTION_KEY` (encrypts 2FA secrets; later coach KYC).
+Generate with the commands in `.env.example`. Until Module 7 adds WhatsApp/email delivery, OTPs and invite links are
+printed in the server log outside production (`LogNotifier`); invite links are also shown to the admin in the app.

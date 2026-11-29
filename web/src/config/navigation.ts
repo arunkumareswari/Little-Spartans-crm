@@ -67,9 +67,9 @@ const admin: RoleNavigation = {
     { path: 'reports', label: 'Reports', icon: BarChart3, summary: 'Lead and customer statistics by location, age, centre and program.', requirements: ['BI-01', 'BI-02'] },
   ],
   secondary: [
-    { path: 'setup/staff', label: 'Staff & coaches', icon: ShieldCheck, summary: 'Coach master data and staff accounts.', requirements: ['COACH-01', 'COACH-04'] },
+    { path: 'setup/staff', label: 'Staff & accounts', icon: ShieldCheck, summary: 'Coach master data and staff accounts.', requirements: ['COACH-01', 'COACH-04'] },
     { path: 'setup/tickets', label: 'Tickets', icon: LifeBuoy, summary: 'Parent tickets and coach complaints.', requirements: ['FDBK-04'] },
-    { path: 'setup/settings', label: 'Settings', icon: Settings, summary: 'Terms & conditions, templates and permissions.', requirements: ['CUST-06', 'MSG-05', 'PLAT-01'] },
+    { path: 'setup/settings', label: 'Settings', icon: Settings, summary: 'Terms, Do’s & Don’ts and other documents people must accept.', requirements: ['CUST-06', 'MSG-05', 'PLAT-01'] },
   ],
 };
 
