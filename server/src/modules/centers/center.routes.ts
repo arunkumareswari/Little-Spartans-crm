@@ -15,7 +15,7 @@ const centerInput = z.object({
   spaceDetails: z.string().trim().max(1000).nullable().optional(),
   venueManagerName: z.string().trim().max(120).nullable().optional(),
   venueManagerPhone: indianPhone.nullable().optional(),
-  status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+  // No `status` here: a centre is opened and closed only through /deactivate and /activate.
 });
 
 const centerSchema = z.object({
@@ -61,6 +61,18 @@ export const centerRoutes: FastifyPluginAsyncZod<{ centerService: CenterService 
       schema: { params: idParams, body: centerInput.partial().refine((b) => Object.keys(b).length > 0, 'Nothing to update'), response: { 200: centerSchema } },
     },
     async (request) => centerService.update(getAuth(request), request.params.id, request.body),
+  );
+
+  app.post(
+    '/:id/deactivate',
+    { preHandler: requirePermission('master:write'), schema: { params: idParams, body: confirmedChangeSchema, response: { 200: centerSchema } } },
+    async (request) => centerService.deactivate(getAuth(request), request.params.id, request.body),
+  );
+
+  app.post(
+    '/:id/activate',
+    { preHandler: requirePermission('master:write'), schema: { params: idParams, body: confirmedChangeSchema, response: { 200: centerSchema } } },
+    async (request) => centerService.activate(getAuth(request), request.params.id, request.body),
   );
 
   app.delete(

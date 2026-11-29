@@ -44,8 +44,37 @@ export class CenterService {
       if (input.name && input.name.toLowerCase() !== before.name.toLowerCase()) {
         await this.assertNameAvailable(centers, input.name);
       }
-      const after = await centers.update(id, input);
+      // Status has its own rules (deactivate/activate); a plain edit must never change it.
+      const { status: _status, ...changes } = input;
+      const after = await centers.update(id, changes);
       await audit.append(auditFrom(actor, { action: 'center.update', entityType: 'center', entityId: id, before, after }));
+      return after;
+    });
+  }
+
+  /**
+   * Closing a branch keeps its history (batches, sessions, kids) and hides it from new batches and
+   * holidays. Not allowed while open batches still run there: close them first.
+   */
+  deactivate(actor: ActorContext, id: string, change: ConfirmedChange): Promise<Center> {
+    return this.uow.run(async ({ centers, audit, batches }) => {
+      const before = await this.requireCenter(centers, id);
+      if (before.status === 'INACTIVE') throw new ConflictError(`${before.name} is already inactive.`);
+      if ((await batches.countActiveForCenter(id)) > 0) {
+        throw new BusinessRuleError('HAS_ACTIVE_BATCHES', `${before.name} still has open batches. Close them before deactivating the centre.`);
+      }
+      const after = await centers.update(id, { status: 'INACTIVE' });
+      await audit.append(auditFrom(actor, { action: 'center.deactivate', entityType: 'center', entityId: id, before, after, reason: change.reason }));
+      return after;
+    });
+  }
+
+  activate(actor: ActorContext, id: string, change: ConfirmedChange): Promise<Center> {
+    return this.uow.run(async ({ centers, audit }) => {
+      const before = await this.requireCenter(centers, id);
+      if (before.status === 'ACTIVE') throw new ConflictError(`${before.name} is already active.`);
+      const after = await centers.update(id, { status: 'ACTIVE' });
+      await audit.append(auditFrom(actor, { action: 'center.activate', entityType: 'center', entityId: id, before, after, reason: change.reason }));
       return after;
     });
   }
@@ -62,6 +91,12 @@ export class CenterService {
         auditFrom(actor, { action: 'center.delete', entityType: 'center', entityId: id, before, reason: change.reason }),
       );
     });
+  }
+
+  private async requireCenter(centers: CenterRepository, id: string): Promise<Center> {
+    const center = await centers.findById(id);
+    if (!center) throw new NotFoundError('Centre', id);
+    return center;
   }
 
   private async assertNameAvailable(centers: CenterRepository, name: string): Promise<void> {

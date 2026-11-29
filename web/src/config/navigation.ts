@@ -49,7 +49,7 @@ export interface RoleNavigation {
 
 /**
  * Admin navigation follows the real daily workflow (UX review §IA):
- * Today → Leads → Demos → Enrolments → Classes → Attendance → Comp & Breaks → Messages → Reports.
+ * Today → Leads → Demos → Kids → Classes → Attendance → Comp & Breaks → Messages → Reports.
  */
 const admin: RoleNavigation = {
   role: 'ADMIN',
@@ -59,7 +59,7 @@ const admin: RoleNavigation = {
     { path: '', label: 'Today', icon: Home, summary: 'What needs action today: priority enquiries, demos, expiring enrolments.', requirements: ['BI-01', 'BI-02', 'LEAD-06'] },
     { path: 'leads', label: 'Leads', icon: UserPlus, summary: 'All enquiries (website, Instagram, WhatsApp, phone) in one funnel.', requirements: ['LEAD-01', 'LEAD-03', 'LEAD-06', 'LEAD-07'] },
     { path: 'demos', label: 'Demos', icon: CalendarCheck, summary: 'Scheduled demos by centre, date and program; follow-ups.', requirements: ['DEMO-02', 'DEMO-03', 'DEMO-08', 'DEMO-09'] },
-    { path: 'enrolments', label: 'Enrolments', icon: Users, summary: 'Kids and parents by program and location; Mark as Enrolled; renewals.', requirements: ['CUST-01', 'CUST-03', 'CUST-04', 'CUST-05', 'SESS-01'] },
+    { path: 'kids', label: 'Kids', icon: Users, summary: 'Kids with their parents and enrolments, by branch and program: enrol, renew, withdraw.', requirements: ['CUST-01', 'CUST-03', 'CUST-04', 'CUST-05', 'SESS-01'] },
     { path: 'classes', label: 'Classes', icon: Building2, summary: 'Centres, programs, batches and holidays.', requirements: ['CLS-01', 'CLS-02', 'CLS-03'] },
     { path: 'attendance', label: 'Attendance', icon: ClipboardCheck, summary: 'Session attendance with audited overrides.', requirements: ['SESS-04', 'PLAT-03'] },
     { path: 'comp-breaks', label: 'Comp & Breaks', icon: RefreshCcw, summary: 'Compensation class requests and break requests.', requirements: ['COMP-03', 'COMP-04', 'COMP-07', 'COMP-09'] },

@@ -1,11 +1,12 @@
-import { MapPin, Phone, Plus, Search } from 'lucide-react';
+import { MapPin, Pencil, Phone, Plus, Search } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Spinner } from '../../components/ui/Spinner';
 import { EmptyState, ErrorState } from '../../components/ui/States';
 import { hasPermission, useCurrentUser } from '../auth/api';
-import { useCenters, type VenueType } from './api';
+import { ConfirmChangeDialog } from '../users/ConfirmChangeDialog';
+import { useCenters, useSetCenterActive, type Center, type VenueType } from './api';
 import { CenterFormDialog } from './CenterFormDialog';
 
 const VENUE_LABEL: Record<VenueType, string> = { INDOOR: 'Indoor', OUTDOOR: 'Outdoor', MIXED: 'Indoor + outdoor' };
@@ -13,7 +14,9 @@ const VENUE_LABEL: Record<VenueType, string> = { INDOOR: 'Indoor', OUTDOOR: 'Out
 export function CentersTab() {
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search.trim());
-  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState<{ open: boolean; center: Center | null }>({ open: false, center: null });
+  const [toggling, setToggling] = useState<Center | null>(null);
+  const setActive = useSetCenterActive();
   const { data: user } = useCurrentUser();
   const centers = useCenters({ search: deferredSearch || undefined });
   const canEdit = hasPermission(user, 'master:write');
@@ -35,7 +38,7 @@ export function CentersTab() {
           />
         </div>
         {canEdit && (
-          <Button onClick={() => setFormOpen(true)}>
+          <Button onClick={() => setForm({ open: true, center: null })}>
             <Plus className="h-5 w-5" aria-hidden="true" /> Add Centre
           </Button>
         )}
@@ -53,7 +56,7 @@ export function CentersTab() {
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {centers.data.items.map((c) => (
             <li key={c.id}>
-              <Card className="h-full">
+              <Card className={`h-full ${c.status === 'INACTIVE' ? 'bg-slate-50' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-lg font-bold">{c.name}</h3>
                   <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-navy-800">{VENUE_LABEL[c.venueType]}</span>
@@ -73,14 +76,39 @@ export function CentersTab() {
                     </span>
                   </p>
                 )}
-                {c.status === 'INACTIVE' && <p className="mt-3 text-sm font-semibold text-slate-600">Inactive</p>}
+                {c.status === 'INACTIVE' && (
+                  <p className="mt-3 text-sm font-semibold text-slate-700">Inactive: closed for new batches. History is kept.</p>
+                )}
+                {canEdit && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="secondary" onClick={() => setForm({ open: true, center: c })}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</Button>
+                    <Button variant="ghost" onClick={() => { setActive.reset(); setToggling(c); }}>{c.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}</Button>
+                  </div>
+                )}
               </Card>
             </li>
           ))}
         </ul>
       )}
 
-      <CenterFormDialog open={formOpen} onClose={() => setFormOpen(false)} />
+      <CenterFormDialog open={form.open} center={form.center} onClose={() => setForm({ open: false, center: null })} />
+      {toggling && (
+        <ConfirmChangeDialog
+          open
+          title={toggling.status === 'ACTIVE' ? 'Deactivate centre' : 'Reactivate centre'}
+          description={
+            toggling.status === 'ACTIVE'
+              ? `${toggling.name} will no longer be offered for new batches or holidays. Its history stays. Close its open batches first.`
+              : `${toggling.name} will be available for new batches again.`
+          }
+          confirmLabel={toggling.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
+          danger={toggling.status === 'ACTIVE'}
+          pending={setActive.isPending}
+          error={setActive.error}
+          onConfirm={(reason) => setActive.mutate({ id: toggling.id, active: toggling.status !== 'ACTIVE', reason }, { onSuccess: () => setToggling(null) })}
+          onClose={() => setToggling(null)}
+        />
+      )}
     </section>
   );
 }

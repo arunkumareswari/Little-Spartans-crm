@@ -17,6 +17,7 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
  * Each page is lazy-loaded so a parent never downloads admin code.
  */
 const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
+  '/admin': lazy(() => import('../features/today/TodayPage')),
   '/admin/classes': lazy(() => import('../features/centers/ClassesPage')),
   '/admin/setup/staff': lazy(() => import('../features/users/StaffPage')),
   '/admin/setup/settings': lazy(() => import('../features/legal/LegalSettingsPage')),

@@ -60,7 +60,7 @@ describe('RBAC matrix (plan §6)', () => {
     ['GET /batches', 'GET', 'ADMIN', 200], ['GET /batches', 'GET', 'SUPER_COACH', 200], ['GET /batches', 'GET', 'COACH', 403], ['GET /batches', 'GET', 'PARENT', 403], ['GET /batches', 'GET', null, 401],
     ['GET /sessions', 'GET', 'ADMIN', 200], ['GET /sessions', 'GET', 'SUPER_COACH', 200], ['GET /sessions', 'GET', 'COACH', 403], ['GET /sessions', 'GET', null, 401],
     ['GET /holidays', 'GET', 'ADMIN', 200], ['GET /holidays', 'GET', 'COACH', 200], ['GET /holidays', 'GET', 'PARENT', 200], ['GET /holidays', 'GET', null, 401],
-  ])('%s as %s → %i', async (label, method, role, expected) => {
+  ])('%s [%s] as %s → %i', async (label, method, role, expected) => {
     const url = label.split(' ')[1]! + (label.includes('sessions') || label.includes('holidays') ? '?from=2026-12-01&to=2026-12-31' : '');
     expect((await call(method as 'GET', url, role)).statusCode).toBe(expected);
   });
@@ -162,6 +162,45 @@ describe('batches and generated sessions', () => {
     expect((await call('DELETE', `/programs/${movers}`, 'ADMIN', CONFIRM)).json().code).toBe('HAS_ACTIVE_BATCHES');
     await call('POST', `/batches/${id}/close`, 'ADMIN', CONFIRM);
     expect((await call('DELETE', `/centers/${kkNagar}`, 'ADMIN', CONFIRM)).statusCode).toBe(204);
+  });
+});
+
+describe('closing a branch (deactivate / activate)', () => {
+  it('is blocked while batches are open, then hides the centre from new batches; history stays; reactivation works', async () => {
+    const batchId = await createBatch();
+
+    const blocked = await call('POST', `/centers/${kkNagar}/deactivate`, 'ADMIN', { confirm: true, reason: 'Moving out' });
+    expect(blocked.statusCode).toBe(422);
+    expect(blocked.json().code).toBe('HAS_ACTIVE_BATCHES');
+    expect((await call('POST', `/centers/${kkNagar}/deactivate`, 'ADMIN', {})).statusCode).toBe(400); // confirm + reason are required
+
+    await call('POST', `/batches/${batchId}/close`, 'ADMIN', CONFIRM);
+    const closed = await call('POST', `/centers/${kkNagar}/deactivate`, 'ADMIN', { confirm: true, reason: 'Lease ended' });
+    expect(closed.statusCode).toBe(200);
+    expect(closed.json().status).toBe('INACTIVE');
+    expect((await call('GET', '/centers', 'ADMIN')).json().items.find((c: { id: string }) => c.id === kkNagar).status).toBe('INACTIVE'); // still listed, with history
+
+    const newBatch2 = await call('POST', '/batches', 'ADMIN', newBatch());
+    expect(newBatch2.statusCode).toBe(400); // S-05: only active centres
+    expect(newBatch2.json().errors).toEqual([expect.objectContaining({ path: 'centerId' })]);
+    expect((await call('POST', `/centers/${kkNagar}/deactivate`, 'ADMIN', { confirm: true, reason: 'Again' })).statusCode).toBe(409);
+
+    const reopened = await call('POST', `/centers/${kkNagar}/activate`, 'ADMIN', { confirm: true, reason: 'Reopened' });
+    expect(reopened.json().status).toBe('ACTIVE');
+    expect((await call('POST', '/batches', 'ADMIN', newBatch())).statusCode).toBe(201);
+
+    const audit = await ctx.prisma.auditLog.findMany({ where: { action: { in: ['center.deactivate', 'center.activate'] } }, orderBy: { createdAt: 'asc' } });
+    expect(audit.map((a) => [a.action, a.reason])).toEqual([['center.deactivate', 'Lease ended'], ['center.activate', 'Reopened']]);
+  });
+
+  it('only admins can open or close a branch, and a plain edit cannot change the status', async () => {
+    for (const role of ['SUPER_COACH', 'COACH', 'PARENT'] as const) {
+      expect((await call('POST', `/centers/${kilpauk}/deactivate`, role, { confirm: true, reason: 'x y z' })).statusCode).toBe(403);
+    }
+    expect((await call('POST', `/centers/${kilpauk}/deactivate`, null, { confirm: true, reason: 'x y z' })).statusCode).toBe(401);
+    const patch = await call('PATCH', `/centers/${kilpauk}`, 'ADMIN', { status: 'INACTIVE', address: 'New address, Kilpauk' });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json()).toMatchObject({ status: 'ACTIVE', address: 'New address, Kilpauk' });
   });
 });
 

@@ -42,3 +42,21 @@ export function useCreateCenter() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: centersKey }),
   });
 }
+
+export function useUpdateCenter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...input }: Partial<CenterInput> & { id: string }) => api.patch<Center>(`/centers/${id}`, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: centersKey }),
+  });
+}
+
+/** Close a branch (deactivate) or reopen it. History stays; the server refuses while open batches run there. */
+export function useSetCenterActive() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, active, reason }: { id: string; active: boolean; reason: string }) =>
+      api.post<Center>(`/centers/${id}/${active ? 'activate' : 'deactivate'}`, { confirm: true, reason }),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: centersKey }), queryClient.invalidateQueries({ queryKey: ['batches'] })]),
+  });
+}

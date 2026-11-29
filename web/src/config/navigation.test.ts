@@ -4,7 +4,7 @@ import { fullPath, NAVIGATION } from './navigation';
 describe('navigation config', () => {
   it('admin has the 9 workflow items in order (UX review IA)', () => {
     expect(NAVIGATION.ADMIN.items.map((i) => i.label)).toEqual([
-      'Today', 'Leads', 'Demos', 'Enrolments', 'Classes', 'Attendance', 'Comp & Breaks', 'Messages', 'Reports',
+      'Today', 'Leads', 'Demos', 'Kids', 'Classes', 'Attendance', 'Comp & Breaks', 'Messages', 'Reports',
     ]);
   });
 
@@ -18,6 +18,11 @@ describe('navigation config', () => {
     for (const item of [...nav.items, ...nav.secondary]) {
       expect(item.requirements.length).toBeGreaterThan(0);
     }
+  });
+
+  it('has no separate Parents page: guardians live inside the kid record', () => {
+    const labels = Object.values(NAVIGATION).flatMap((n) => [...n.items, ...n.secondary]).map((i) => i.label.toLowerCase());
+    expect(labels.filter((l) => l === 'parents' || l === 'people management')).toEqual([]);
   });
 
   it('does not expose out-of-scope modules (payments, B2B, competitions)', () => {

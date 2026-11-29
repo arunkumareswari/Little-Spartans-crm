@@ -85,7 +85,7 @@ export function DeclareHolidayDialog({ open, onClose }: { open: boolean; onClose
           {form.scope === 'CENTER' && (
             <SelectField label="Centre" name="centerId" value={form.centerId} error={err('centerId')} onChange={(e) => set('centerId', e.target.value)}>
               <option value="">Choose a centre</option>
-              {centers.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {centers.data?.items.filter((c) => c.status === 'ACTIVE').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </SelectField>
           )}
           {form.scope === 'BATCH' && (
