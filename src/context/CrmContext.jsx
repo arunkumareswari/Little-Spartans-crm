@@ -78,6 +78,13 @@ import {
   verifyPassword,
 } from '../services/passwordService';
 import {
+  saveUserIdentity,
+  findUserIdentity,
+  getAllUserIdentities,
+  removeUserIdentity,
+  SEED_IDENTITY_ACCOUNTS,
+} from '../services/authIdentityService';
+import {
   INITIAL_CHILD_JOURNEYS,
   INITIAL_DEVELOPMENT_SUBMISSIONS,
   SUBMISSION_STATUSES,
@@ -393,6 +400,25 @@ export function CrmProvider({ children }) {
             });
           }
         });
+
+        // Auto-sync shared database user identities into userAccounts
+        try {
+          const sharedIdentities = getAllUserIdentities();
+          sharedIdentities.forEach((ident) => {
+            const normEmail = (ident.email || '').toLowerCase().trim();
+            const existingIdx = mergedAccounts.findIndex(a => 
+              (a.email && a.email.toLowerCase().trim() === normEmail) ||
+              (a.id && ident.id && a.id === ident.id)
+            );
+            if (existingIdx >= 0) {
+              mergedAccounts[existingIdx] = { ...mergedAccounts[existingIdx], ...ident };
+            } else {
+              mergedAccounts.push(ident);
+            }
+          });
+        } catch (e) {
+          console.warn('[CrmContext] Error loading shared user identities:', e);
+        }
 
         // Auto-sync parent accounts for all enrolled parents matching locations
         const parentAccounts = migratedParents.map((p) => {
@@ -3661,9 +3687,13 @@ export function CrmProvider({ children }) {
     const performer = currentUser?.name ? `${currentUser.name} (${currentUser.badge || currentUser.role || 'Admin'})` : (currentPortal === 'super_coach' ? 'Super Coach' : 'Admin (Super Admin)');
     const performerRole = currentUser?.badge || currentUser?.role || (currentPortal === 'super_coach' ? 'Super Coach' : 'Super Admin');
 
+    const rawPass = coachPayload.password || 'Spartan2026';
+    const pHash = coachPayload.passwordHash || hashPassword(rawPass);
+
     const newCoach = {
       ...coachPayload,
       id: coachId,
+      passwordHash: pHash,
       status: coachPayload.status || 'Active',
       rating: coachPayload.rating || '5.0',
       activeBatches: coachPayload.activeBatches || 0,
@@ -3681,10 +3711,45 @@ export function CrmProvider({ children }) {
       ]
     };
 
-    setData((prev) => ({
-      ...prev,
-      coaches: [...(prev.coaches || []), newCoach]
-    }));
+    const newAccountForCoach = {
+      id: coachId,
+      name: newCoach.name,
+      email: (newCoach.email || '').trim().toLowerCase(),
+      phone: newCoach.phone || '+91 98401 11223',
+      role: 'coach',
+      center: newCoach.center || 'KK NAGAR',
+      locations: newCoach.assignedLocations,
+      status: newCoach.status || 'Active',
+      isTemporaryPassword: false,
+      mustChangePassword: false,
+      passwordStatus: 'Set',
+      passwordHash: pHash,
+      createdAt: new Date().toISOString().split('T')[0],
+      lastLogin: 'Never',
+      permissions: ['MARK_CLASS_ATTENDANCE', 'UPDATE_STUDENT_PERFORMANCE', 'VIEW_ASSIGNED_CLASSES'],
+      notes: newCoach.specialization || 'Academy Coach'
+    };
+
+    if (newAccountForCoach.email) {
+      try {
+        saveUserIdentity(newAccountForCoach);
+      } catch (e) {
+        console.warn('[CrmContext] Error saving user identity for coach:', e);
+      }
+    }
+
+    setData((prev) => {
+      const existingAccounts = prev.userAccounts || [];
+      const hasAcc = existingAccounts.some(a => 
+        (newAccountForCoach.email && a.email && a.email.toLowerCase().trim() === newAccountForCoach.email) ||
+        a.id === coachId
+      );
+      return {
+        ...prev,
+        coaches: [...(prev.coaches || []), newCoach],
+        userAccounts: hasAcc ? existingAccounts : [newAccountForCoach, ...existingAccounts]
+      };
+    });
 
     logSettingsAudit({
       category: 'Coach Management',
@@ -3904,6 +3969,7 @@ export function CrmProvider({ children }) {
             assignedBatches: [],
             rating: 5.0,
             status: 'Active',
+            passwordHash: pHash,
             avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
           },
           ...nextCoaches,
@@ -3924,6 +3990,7 @@ export function CrmProvider({ children }) {
             phone: newAccount.phone,
             assignedLocations: locs,
             role: 'super_coach',
+            passwordHash: pHash,
           },
           ...nextSuperCoaches,
         ];
@@ -3938,6 +4005,13 @@ export function CrmProvider({ children }) {
         userAccounts: [newAccount, ...(prev.userAccounts || [])]
       };
     });
+
+    // Persist new user identity into shared database (IndexedDB + memory cache)
+    try {
+      saveUserIdentity(newAccount);
+    } catch (e) {
+      console.warn('[CrmContext] Error saving user identity to shared DB:', e);
+    }
 
     logSettingsAudit({
       category: 'Access & Security',
@@ -3971,12 +4045,28 @@ export function CrmProvider({ children }) {
     }
 
     const pHash = hashPassword(resolvedPassword);
-    const target = (data.userAccounts || []).find(a => a.id === accountId);
+    const target = (data.userAccounts || []).find(a => 
+      a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())
+    );
+
+    if (target) {
+      try {
+        saveUserIdentity({
+          ...target,
+          passwordHash: pHash,
+          passwordStatus: isTemporary ? 'Reset Required' : 'Set',
+          isTemporaryPassword: !!isTemporary,
+          mustChangePassword: !!isTemporary,
+        });
+      } catch (e) {
+        console.warn('[CrmContext] Error updating reset password in shared DB:', e);
+      }
+    }
 
     setData(prev => ({
       ...prev,
       userAccounts: (prev.userAccounts || []).map(a => 
-        a.id === accountId
+        (a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase()))
           ? {
               ...a,
               passwordHash: pHash,
@@ -3989,6 +4079,11 @@ export function CrmProvider({ children }) {
               },
             }
           : a
+      ),
+      coaches: (prev.coaches || []).map(c => 
+        (c.id === accountId || (c.email && c.email.toLowerCase() === String(accountId).toLowerCase()))
+          ? { ...c, passwordHash: pHash }
+          : c
       )
     }));
 
@@ -4011,18 +4106,37 @@ export function CrmProvider({ children }) {
   };
 
   const toggleAccountStatus = (accountId, newStatus = null, reason = '') => {
+    let nextStatus = newStatus;
+    const target = (data.userAccounts || []).find(a => 
+      a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())
+    );
+    if (target && !nextStatus) {
+      nextStatus = target.status === 'Active' ? 'Inactive' : 'Active';
+    }
+    if (!nextStatus) nextStatus = 'Active';
+
+    if (target) {
+      try {
+        saveUserIdentity({
+          ...target,
+          status: nextStatus,
+          statusReason: reason || target.statusReason
+        });
+      } catch (e) {
+        console.warn('[CrmContext] Error updating status in shared DB:', e);
+      }
+    }
+
     setData(prev => ({
       ...prev,
       userAccounts: (prev.userAccounts || []).map(a => {
-        if (a.id === accountId) {
-          const nextStatus = newStatus || (a.status === 'Active' ? 'Inactive' : 'Active');
+        if (a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())) {
           return { ...a, status: nextStatus, statusReason: reason || a.statusReason };
         }
         return a;
       }),
       coaches: (prev.coaches || []).map(c => {
-        if (c.id === accountId || c.email === accountId) {
-          const nextStatus = newStatus || (c.status === 'Active' ? 'Inactive' : 'Active');
+        if (c.id === accountId || (c.email && c.email.toLowerCase() === String(accountId).toLowerCase())) {
           return { ...c, status: nextStatus };
         }
         return c;
@@ -4034,17 +4148,70 @@ export function CrmProvider({ children }) {
       action: 'Toggle Account Status',
       field: accountId,
       oldValue: 'Status Changed',
-      newValue: newStatus || 'Toggled'
+      newValue: nextStatus || 'Toggled'
     });
 
     addToast('Account status updated successfully.', 'success');
   };
 
+  const updateAccount = (accountId, updates) => {
+    if (!accountId || !updates) return;
+
+    let updatedTarget = null;
+    setData(prev => {
+      const nextAccounts = (prev.userAccounts || []).map(a => {
+        if (a.id === accountId || (a.email && updates.email && a.email.toLowerCase() === updates.email.toLowerCase())) {
+          updatedTarget = { ...a, ...updates };
+          return updatedTarget;
+        }
+        return a;
+      });
+
+      const nextCoaches = (prev.coaches || []).map(c => {
+        if (c.id === accountId || (c.email && updates.email && c.email.toLowerCase() === updates.email.toLowerCase())) {
+          return { 
+            ...c, 
+            ...updates, 
+            name: updates.name || c.name, 
+            phone: updates.phone || c.phone, 
+            assignedLocations: updates.locations || c.assignedLocations 
+          };
+        }
+        return c;
+      });
+
+      return {
+        ...prev,
+        userAccounts: nextAccounts,
+        coaches: nextCoaches
+      };
+    });
+
+    if (updatedTarget) {
+      try {
+        saveUserIdentity(updatedTarget);
+      } catch (e) {
+        console.warn('[CrmContext] Error saving updated account to shared DB:', e);
+      }
+    }
+
+    addToast('Account updated successfully.', 'success');
+  };
+
   const deleteAccount = (accountId, accountEmail) => {
+    try {
+      removeUserIdentity(accountId, accountEmail);
+    } catch (e) {
+      console.warn('[CrmContext] Error removing identity from shared DB:', e);
+    }
+
     setData(prev => ({
       ...prev,
       userAccounts: (prev.userAccounts || []).filter(
         a => a.id !== accountId && (!accountEmail || (a.email && a.email.toLowerCase() !== accountEmail.toLowerCase()))
+      ),
+      coaches: (prev.coaches || []).filter(
+        c => c.id !== accountId && (!accountEmail || (c.email && c.email.toLowerCase() !== accountEmail.toLowerCase()))
       ),
       parents: (prev.parents || []).map(p =>
         (accountEmail && p.email && p.email.toLowerCase() === accountEmail.toLowerCase())
@@ -7736,6 +7903,7 @@ export function CrmProvider({ children }) {
         addFeedback,
         registerCompetition,
         createAccount,
+        updateAccount,
         resetAccountPassword,
         toggleAccountStatus,
         deleteAccount,

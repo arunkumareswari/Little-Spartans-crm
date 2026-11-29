@@ -175,6 +175,7 @@ export default function AccessManagementModule() {
     deleteAccount, 
     data, 
     createAccount, 
+    updateAccount,
     resetAccountPassword, 
     toggleAccountStatus 
   } = useCrm();
@@ -686,6 +687,10 @@ export default function AccessManagementModule() {
       });
 
       if (!result.success) return;
+
+      if (result.account) {
+        setUsers(prev => [result.account, ...prev.filter(u => u.email !== result.account.email && u.id !== result.account.id)]);
+      }
     } else {
       const newUser = {
         id: `USR-${String(users.length + 1).padStart(3, '0')}`,
@@ -792,6 +797,17 @@ export default function AccessManagementModule() {
     e.preventDefault();
     if (!selectedUser) return;
 
+    if (updateAccount) {
+      updateAccount(selectedUser.id, {
+        name: formName.trim(),
+        email: formEmail.trim().toLowerCase(),
+        phone: formPhone.trim(),
+        role: formRole,
+        locations: formLocations,
+        notes: formNotes
+      });
+    }
+
     setUsers(users.map(u => {
       if (u.id === selectedUser.id) {
         return {
@@ -825,6 +841,13 @@ export default function AccessManagementModule() {
 
   const handleSaveLocations = () => {
     if (!selectedUser) return;
+
+    if (updateAccount) {
+      updateAccount(selectedUser.id, {
+        locations: formLocations
+      });
+    }
+
     setUsers(users.map(u => {
       if (u.id === selectedUser.id) {
         return { ...u, locations: formLocations };

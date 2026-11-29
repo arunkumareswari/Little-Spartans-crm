@@ -11,6 +11,12 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import SportsBallsCorner from './SportsBallsCorner';
 import { verifyPassword } from '../../services/passwordService';
+import { 
+  findUserIdentity, 
+  saveUserIdentity, 
+  normalizeIdentityInput, 
+  extractPhoneDigits 
+} from '../../services/authIdentityService';
 
 export default function SpartzenLoginPage() {
   const { login, addToast, setCurrentPortal, data } = useCrm();
@@ -38,29 +44,38 @@ export default function SpartzenLoginPage() {
     }
 
     const rawInput = emailOrPhone.toLowerCase().trim();
+    const cleanPass = password.trim();
     const phoneDigits = emailOrPhone.replace(/\D/g, '');
+    const normInput = normalizeIdentityInput(rawInput);
 
-    // Normalize domain shorthands (e.g. admin@littlespartans -> admin@littlespartans.co.in)
-    let input = rawInput;
-    if (rawInput.endsWith('@littlespartans')) {
-      input = `${rawInput}.co.in`;
-    } else if (rawInput.endsWith('@littlespartans.com')) {
-      input = rawInput.replace('@littlespartans.com', '@littlespartans.co.in');
+    // 1. Search persistent shared user identity records
+    let matchedAccount = findUserIdentity(normInput) || findUserIdentity(rawInput);
+
+    // 2. Check against registered user accounts in CRM Context
+    if (!matchedAccount) {
+      matchedAccount = (data?.userAccounts || []).find(
+        (a) =>
+          (a.email && (
+            a.email.toLowerCase().trim() === normInput || 
+            a.email.toLowerCase().trim() === rawInput ||
+            normalizeIdentityInput(a.email) === normInput
+          )) ||
+          (phoneDigits.length >= 10 && a.phone && extractPhoneDigits(a.phone) === phoneDigits.slice(-10)) ||
+          (a.id && (a.id.toLowerCase() === rawInput || a.id.toLowerCase() === normInput))
+      );
     }
 
-    // 1. Check against registered user accounts in CRM Context
-    let matchedAccount = (data?.userAccounts || []).find(
-      (a) =>
-        (a.email && (a.email.toLowerCase().trim() === input || a.email.toLowerCase().trim() === rawInput)) ||
-        (phoneDigits.length >= 10 && a.phone && a.phone.replace(/\D/g, '') === phoneDigits)
-    );
-
-    // 2. Check against coaches in CRM Context
+    // 3. Check against coaches in CRM Context
     if (!matchedAccount) {
       const matchedCoach = (data?.coaches || []).find(
         (c) =>
-          (c.email && (c.email.toLowerCase().trim() === input || c.email.toLowerCase().trim() === rawInput)) ||
-          (phoneDigits.length >= 10 && c.phone && c.phone.replace(/\D/g, '') === phoneDigits)
+          (c.email && (
+            c.email.toLowerCase().trim() === normInput || 
+            c.email.toLowerCase().trim() === rawInput ||
+            normalizeIdentityInput(c.email) === normInput
+          )) ||
+          (phoneDigits.length >= 10 && c.phone && extractPhoneDigits(c.phone) === phoneDigits.slice(-10)) ||
+          (c.id && c.id.toLowerCase() === rawInput)
       );
       if (matchedCoach) {
         matchedAccount = {
@@ -71,12 +86,16 @@ export default function SpartzenLoginPage() {
       }
     }
 
-    // 3. Check against super coaches in CRM Context
+    // 4. Check against super coaches in CRM Context
     if (!matchedAccount) {
       const matchedSC = (data?.superCoaches || []).find(
         (sc) =>
-          (sc.email && (sc.email.toLowerCase().trim() === input || sc.email.toLowerCase().trim() === rawInput)) ||
-          (phoneDigits.length >= 10 && sc.phone && sc.phone.replace(/\D/g, '') === phoneDigits)
+          (sc.email && (
+            sc.email.toLowerCase().trim() === normInput || 
+            sc.email.toLowerCase().trim() === rawInput ||
+            normalizeIdentityInput(sc.email) === normInput
+          )) ||
+          (phoneDigits.length >= 10 && sc.phone && extractPhoneDigits(sc.phone) === phoneDigits.slice(-10))
       );
       if (matchedSC) {
         matchedAccount = {
@@ -87,12 +106,15 @@ export default function SpartzenLoginPage() {
       }
     }
 
-    // 4. Check against parents in CRM Context
+    // 5. Check against parents in CRM Context
     if (!matchedAccount) {
       const matchedParent = (data?.parents || []).find(
         (p) =>
-          (p.email && (p.email.toLowerCase().trim() === input || p.email.toLowerCase().trim() === rawInput)) ||
-          (phoneDigits.length >= 10 && p.phone && p.phone.replace(/\D/g, '') === phoneDigits)
+          (p.email && (
+            p.email.toLowerCase().trim() === normInput || 
+            p.email.toLowerCase().trim() === rawInput
+          )) ||
+          (phoneDigits.length >= 10 && p.phone && extractPhoneDigits(p.phone) === phoneDigits.slice(-10))
       );
       if (matchedParent) {
         matchedAccount = {
@@ -103,16 +125,14 @@ export default function SpartzenLoginPage() {
       }
     }
 
-    // 5. Standard role aliases & smart matching (handles admin@littlespartans, admin, director, coach, etc.)
+    // 6. Standard role aliases & smart matching (handles admin@littlespartans, director, coach, etc.)
     if (!matchedAccount) {
       if (
-        input === 'admin@littlespartans.co.in' ||
+        normInput === 'admin@littlespartans.co.in' ||
         rawInput === 'admin@littlespartans' ||
         rawInput === 'admin@littlespartans.com' ||
         rawInput === 'admin' ||
-        rawInput.includes('admin') ||
         rawInput === 'director' ||
-        rawInput.includes('director') ||
         rawInput.startsWith('admin@') ||
         rawInput.includes('balavivek')
       ) {
@@ -124,7 +144,7 @@ export default function SpartzenLoginPage() {
           status: 'Active'
         };
       } else if (
-        input === 'supercoach@littlespartans.co.in' ||
+        normInput === 'supercoach@littlespartans.co.in' ||
         rawInput === 'supercoach@littlespartans' ||
         rawInput === 'supercoach@littlespartans.com' ||
         rawInput === 'supercoach' ||
@@ -141,11 +161,10 @@ export default function SpartzenLoginPage() {
           status: 'Active'
         };
       } else if (
-        input === 'coach@littlespartans.co.in' ||
+        normInput === 'coach@littlespartans.co.in' ||
         rawInput === 'coach@littlespartans' ||
         rawInput === 'coach@littlespartans.com' ||
         rawInput === 'coach' ||
-        rawInput.includes('coach') ||
         rawInput.startsWith('coach@') ||
         rawInput.includes('arun') ||
         rawInput.includes('vikram')
@@ -158,7 +177,7 @@ export default function SpartzenLoginPage() {
           status: 'Active'
         };
       } else if (
-        input.includes('parent') ||
+        normInput.includes('parent') ||
         rawInput.includes('parent') ||
         rawInput.startsWith('parent@') ||
         rawInput.includes('karthik') ||
@@ -187,7 +206,6 @@ export default function SpartzenLoginPage() {
     }
 
     let isValidPass = false;
-    const cleanPass = password.trim();
     const lowerPass = cleanPass.toLowerCase();
     const acceptedDemoPasswords = [
       'spartan2026',
@@ -213,8 +231,6 @@ export default function SpartzenLoginPage() {
       isValidPass = verifyPassword(cleanPass, matchedAccount.passwordHash);
     } else if (matchedAccount.password) {
       isValidPass = matchedAccount.password === cleanPass;
-    } else {
-      isValidPass = true;
     }
 
     if (!isValidPass) {
@@ -229,6 +245,13 @@ export default function SpartzenLoginPage() {
     else if (rLower === 'parent') resolvedRole = 'parent';
     else if (rLower === 'support') resolvedRole = 'support';
     else if (rLower === 'admin' || rLower === 'super_admin') resolvedRole = 'admin';
+
+    try {
+      saveUserIdentity({
+        ...matchedAccount,
+        lastLogin: 'Just now'
+      });
+    } catch (e) {}
 
     setCurrentPortal(resolvedRole);
     login(resolvedRole, matchedAccount);
