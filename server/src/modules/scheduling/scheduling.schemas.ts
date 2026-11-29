@@ -2,7 +2,16 @@ import { z } from 'zod';
 
 /** Shared request/response shapes for batches, sessions and holidays (plan §6). */
 
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD');
+const isRealDate = (value: string) => {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+/** "YYYY-MM-DD" that exists on the calendar (rejects 2026-02-30 and 2026-13-01 with a 400). */
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD')
+  .refine(isRealDate, 'Enter a date that exists on the calendar');
 export const clockTime = z.string().regex(/^\d{2}:\d{2}$/, 'Use the format HH:mm');
 export const uuid = z.string().uuid();
 export const idParams = z.object({ id: uuid });

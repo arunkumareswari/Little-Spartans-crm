@@ -201,4 +201,26 @@ describe('BatchFormDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create Batch' }));
     expect(await screen.findByText('The end time must be after the start time')).toBeInTheDocument();
   });
+
+  it('editing without touching the name does not send it, so an automatic name can follow the new schedule', async () => {
+    const batch = {
+      id: 'b1', programId: 'p1', centerId: 'c1', name: 'Multi-Sports Movers · Tue/Thu 16:00', daysOfWeek: [2, 4], startTime: '16:00', endTime: '17:00', capacity: 12,
+      validFrom: '2026-12-01', validTo: null, status: 'ACTIVE', center: { id: 'c1', name: 'KK Nagar' }, program: { id: 'p1', name: 'Multi-Sports Movers', minAgeMonths: 30, maxAgeMonths: 42 }, upcomingSessions: 17,
+    };
+    const calls = mockApi({
+      'GET /centers': () => page(centres),
+      'GET /programs': () => page([]),
+      'PATCH /batches/b1': () => json(200, { batch, addedSessions: 16, removedSessions: 14 }),
+    });
+    wrap(<BatchFormDialog open batch={batch as never} onClose={() => undefined} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Tue/ }));
+    await user.click(screen.getByRole('button', { name: 'Mon' }));
+    await user.type(screen.getByLabelText('Reason for the change'), 'New timetable');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Saved. 16 sessions added, 14 removed.')).toBeInTheDocument();
+    const body = calls.find((c) => c.key === 'PATCH /batches/b1')!.body!;
+    expect(body).toMatchObject({ confirm: true, reason: 'New timetable', daysOfWeek: [1, 4] });
+    expect(body).not.toHaveProperty('name');
+  });
 });

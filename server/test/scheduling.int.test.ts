@@ -244,6 +244,16 @@ describe('cancel and reschedule', () => {
     expect(res.json().code).toBe('TARGET_CLASH');
   });
 
+  it('impossible calendar dates are a 400, never a 500', async () => {
+    for (const url of ['/sessions?from=2026-02-30&to=2026-03-05', '/holidays?from=2026-13-01&to=2026-12-31']) {
+      const res = await call('GET', url, 'ADMIN');
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('VALIDATION_ERROR');
+    }
+    const batch = await call('POST', '/batches', 'ADMIN', newBatch({ validFrom: '2026-02-30' }));
+    expect(batch.statusCode).toBe(400);
+  });
+
   it('sessions listing needs a range of at most 62 days', async () => {
     expect((await call('GET', '/sessions?from=2026-12-01&to=2027-03-01', 'ADMIN')).statusCode).toBe(400);
     expect((await call('GET', '/sessions?to=2026-12-01', 'ADMIN')).statusCode).toBe(400);

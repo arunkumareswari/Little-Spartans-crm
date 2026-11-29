@@ -137,6 +137,28 @@ describe('BatchService', () => {
       expect(w.classSessions.sessions).toHaveLength(17);
     });
 
+    it('an auto-generated name follows the schedule; a custom name is kept; resending the same name is not a rename', async () => {
+      const auto = (await service.create(w.admin, input())).batch; // "Multi-Sports Movers · Tue/Thu 16:00"
+      const custom = (await service.create(w.admin, input({ name: 'Saturday Stars', daysOfWeek: [6] }))).batch;
+
+      const moved = await service.update(w.admin, auto.id, { daysOfWeek: [1, 3], startTime: '17:00', endTime: '18:00', name: auto.name }, CONFIRM);
+      expect(moved.batch.name).toBe('Multi-Sports Movers · Mon/Wed 17:00');
+
+      const kept = await service.update(w.admin, custom.id, { daysOfWeek: [7] }, CONFIRM);
+      expect(kept.batch.name).toBe('Saturday Stars');
+
+      const renamed = await service.update(w.admin, moved.batch.id, { name: 'Evening Movers', daysOfWeek: [2] }, CONFIRM);
+      expect(renamed.batch.name).toBe('Evening Movers');
+      const afterRename = await service.update(w.admin, moved.batch.id, { daysOfWeek: [5] }, CONFIRM);
+      expect(afterRename.batch.name).toBe('Evening Movers'); // now custom, no longer auto
+    });
+
+    it('a name that is only a capacity or validity change stays as it is', async () => {
+      const { batch } = await service.create(w.admin, input());
+      const result = await service.update(w.admin, batch.id, { capacity: 20 }, CONFIRM);
+      expect(result.batch.name).toBe('Multi-Sports Movers · Tue/Thu 16:00');
+    });
+
     it('centre and program cannot be changed here (no rule defines what happens to sessions)', async () => {
       const { batch } = await service.create(w.admin, input());
       await expect(service.update(w.admin, batch.id, { centerId: KILPAUK }, CONFIRM)).rejects.toMatchObject({ code: 'BATCH_IDENTITY_LOCKED' });

@@ -60,7 +60,9 @@ export function BatchFormDialog({ open, batch, onClose }: { open: boolean; batch
       daysOfWeek: form.daysOfWeek, startTime: form.startTime, endTime: form.endTime, capacity: Number(form.capacity),
       validFrom: form.validFrom, validTo: form.validTo || null,
     };
-    if (editing) update.mutate({ id: batch.id, ...shape, name: form.name.trim() || undefined, reason: form.reason.trim() });
+    // Send the name only when the admin changed it, so an auto-generated name can follow the new schedule.
+    const renamed = editing && form.name.trim() !== batch.name && form.name.trim() !== '';
+    if (editing) update.mutate({ id: batch.id, ...shape, ...(renamed ? { name: form.name.trim() } : {}), reason: form.reason.trim() });
     else create.mutate({ ...shape, programId: form.programId, centerId: form.centerId, ...(form.name.trim() ? { name: form.name.trim() } : {}) });
   };
 

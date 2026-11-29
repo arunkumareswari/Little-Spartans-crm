@@ -101,15 +101,15 @@ export class BatchService {
         validFrom: input.validFrom ?? before.validFrom,
         validTo: input.validTo !== undefined ? input.validTo : before.validTo,
       });
-      const name = input.name?.trim() || before.name;
+      const days = (a: number[], b: number[]) => a.length === b.length && a.every((d, i) => d === b[i]);
+      const timeChanged = shape.startTime !== before.startTime || shape.endTime !== before.endTime;
+      const daysChanged = !days(shape.daysOfWeek, before.daysOfWeek);
+      const scheduleChanged = timeChanged || daysChanged || shape.validFrom !== before.validFrom || shape.validTo !== before.validTo;
+
+      const name = await this.nameAfterEdit(repos, before, input.name, shape, daysChanged || timeChanged);
       if (name.toLowerCase() !== before.name.toLowerCase() && (await batches.nameTaken(before.centerId, name, id))) {
         throw new ConflictError(`A batch named “${name}” already exists at this centre. Choose a different name.`);
       }
-
-      const days = (a: number[], b: number[]) => a.length === b.length && a.every((d, i) => d === b[i]);
-      const timeChanged = shape.startTime !== before.startTime || shape.endTime !== before.endTime;
-      const scheduleChanged =
-        timeChanged || !days(shape.daysOfWeek, before.daysOfWeek) || shape.validFrom !== before.validFrom || shape.validTo !== before.validTo;
 
       const after = await batches.update(id, { ...shape, name });
       let removedSessions = 0;
@@ -158,6 +158,25 @@ export class BatchService {
       await audit.append(auditFrom(actor, { action: 'batch.close', entityType: 'batch', entityId: id, before, reason: change.reason }));
       return (await batches.findViewById(id, today))!;
     });
+  }
+
+  /**
+   * S-06 follow-up: a name the system generated ("Program · Tue/Thu 16:00") must not go stale when days or time change.
+   * A name the admin typed is kept; resending the current name is not a rename.
+   */
+  private async nameAfterEdit(
+    repos: BatchRepos,
+    before: BatchRecord,
+    requested: string | undefined,
+    shape: { daysOfWeek: number[]; startTime: string },
+    daysOrTimeChanged: boolean,
+  ): Promise<string> {
+    const typed = requested?.trim();
+    if (typed && typed !== before.name) return typed;
+    if (!daysOrTimeChanged) return before.name;
+    const program = await repos.programs.findById(before.programId);
+    const wasGenerated = program !== null && before.name === defaultBatchName(program.name, before.daysOfWeek, before.startTime);
+    return wasGenerated ? defaultBatchName(program.name, shape.daysOfWeek, shape.startTime) : before.name;
   }
 
   /** S-32: delete sessions nobody depends on; cancel the ones that carry data. */
