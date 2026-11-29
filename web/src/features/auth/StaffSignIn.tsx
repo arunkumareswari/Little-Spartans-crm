@@ -1,13 +1,21 @@
+import { ArrowRight, Lock, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
-import { PasswordField } from '../../components/ui/PasswordField';
 import { useLogin, useMfaVerify, type CurrentUser } from './api';
 import { FormError } from './AuthLayout';
+import { IconInput } from './IconInput';
 import { authErrorMessage } from './errors';
 
-/** Email + password; admins and super coaches then enter a 6-digit authenticator code. */
-export function StaffSignIn({ onSignedIn }: { onSignedIn: (user: CurrentUser) => void }) {
+/** A mobile number, not an email: 10+ digits and no @. */
+export const looksLikeMobile = (value: string): boolean => !value.includes('@') && value.replace(/\D/g, '').length >= 10;
+
+/**
+ * One form for everyone: email + password (admins and super coaches then enter an authenticator code).
+ * A mobile number sends the person to the WhatsApp code instead.
+ */
+export function StaffSignIn({ onSignedIn, onUseCode }: { onSignedIn: (user: CurrentUser) => void; onUseCode: (phone: string) => void }) {
   const login = useLogin();
   const verify = useMfaVerify();
   const [email, setEmail] = useState('');
@@ -17,6 +25,7 @@ export function StaffSignIn({ onSignedIn }: { onSignedIn: (user: CurrentUser) =>
 
   const submitPassword = (e: FormEvent) => {
     e.preventDefault();
+    if (looksLikeMobile(email)) return onUseCode(email); // mobile numbers sign in with a code
     login.mutate(
       { email, password },
       {
@@ -60,13 +69,20 @@ export function StaffSignIn({ onSignedIn }: { onSignedIn: (user: CurrentUser) =>
   }
 
   return (
-    <form className="space-y-4" onSubmit={submitPassword} noValidate>
-      <Field label="Email" name="email" type="email" inputMode="email" autoComplete="username" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
-      <PasswordField label="Password" name="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+    <form className="space-y-3" onSubmit={submitPassword} noValidate>
+      <IconInput label="Email or mobile number" icon={Mail} name="email" inputMode="email" autoComplete="username" spellCheck={false} autoCapitalize="none" placeholder="Email or mobile number" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <IconInput label="Password" icon={Lock} secret name="password" autoComplete="current-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <div className="flex justify-end">
+        <Link to="/forgot-password" className="flex min-h-tap items-center text-sm font-bold text-brand-600 underline-offset-2 hover:underline">Forgot password?</Link>
+      </div>
       <FormError message={login.isError ? authErrorMessage(login.error) : null} />
-      <Button type="submit" fullWidth loading={login.isPending}>
-        Sign In
+      <Button type="submit" fullWidth loading={login.isPending} className="text-base">
+        Sign In <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Button>
+      <p className="text-center text-sm text-slate-700">
+        No password yet?{' '}
+        <button type="button" onClick={() => onUseCode(looksLikeMobile(email) ? email : '')} className="min-h-tap font-semibold text-brand-600 underline-offset-2 hover:underline">Get a WhatsApp code</button>
+      </p>
     </form>
   );
 }
