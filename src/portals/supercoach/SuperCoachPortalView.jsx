@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Calendar,
   CheckCircle2,
+  Check,
   Clock,
   AlertTriangle,
   Award,

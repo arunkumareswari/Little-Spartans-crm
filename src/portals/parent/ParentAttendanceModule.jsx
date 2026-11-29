@@ -53,6 +53,14 @@ export default function ParentAttendanceModule({
   );
   const [isChildDropdownOpen, setIsChildDropdownOpen] = useState(false);
 
+  useEffect(() => {
+    if (propActiveChild?.id) {
+      setInternalActiveChildId(propActiveChild.id);
+    } else if (myChildren[0]?.id && !internalActiveChildId) {
+      setInternalActiveChildId(myChildren[0].id);
+    }
+  }, [propActiveChild, myChildren]);
+
   const activeChild = useMemo(() => {
     return (
       myChildren.find(c => c.id === internalActiveChildId || c.childId === internalActiveChildId) ||
@@ -250,6 +258,10 @@ export default function ParentAttendanceModule({
   // Submit Leave Request
   const handleSubmitLeave = (e) => {
     e.preventDefault();
+    if (!activeChild?.id) {
+      addToast('Please select an athlete.', 'error');
+      return;
+    }
     if (!leaveDate || !leaveReason) {
       addToast('Please provide leave date and reason.', 'error');
       return;

@@ -1280,7 +1280,7 @@ export default function ProgramsAchievementsModule({
                   </div>
                   <h4 className="text-base font-black text-[#172B50] mt-3">{cert.title}</h4>
                   <p className="text-xs font-medium text-slate-600 mt-1">
-                    Awarded to <span className="font-bold text-[#172B50]">{activeChild.name}</span> for demonstrated excellence in {cert.program}.
+                    Awarded to <span className="font-bold text-[#172B50]">{activeChild?.name || 'Athlete'}</span> for demonstrated excellence in {cert.program}.
                   </p>
                   <div className="flex items-center gap-3 mt-4 text-[11px] font-bold text-slate-500">
                     <span>Issued: {cert.issueDate}</span>
