@@ -33,7 +33,7 @@ Platform for Little Spartans (kids' sports academy, Chennai): Admin, Super Coach
 
 ## Commands
 - Database: `docker compose -f infra/docker-compose.dev.yml up -d`
-- First run in `server/`: `npm ci` → `npm run db:generate` (npm ci deletes the generated Prisma client; no postinstall because the Dockerfile runs npm ci before the schema is copied) → `npx prisma migrate deploy` → `npm run db:seed` → `npm run dev`.
+- First run in `server/`: `npm ci` (its postinstall regenerates the Prisma client when `prisma/schema.prisma` exists; the Dockerfile runs npm ci before the schema is copied, so it skips there) → `npx prisma migrate deploy` → `npm run db:seed` → `npm run dev`.
 - Port 5432 taken (for example by Windows PostgreSQL)? Put `LS_DB_PORT=5433` in `infra/.env` (git-ignored) and use that port in `server/.env` `DATABASE_URL`.
 - `server/`: `npm run dev` · `npm test` (uses `ls_test` DB) · `npm run typecheck` · `npm run build`
 - `web/`: `npm run dev` (proxies `/api` to :3000) · `npm test` · `npm run build`
