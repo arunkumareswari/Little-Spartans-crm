@@ -18,6 +18,7 @@ const NotFoundPage = lazy(() => import('../pages/NotFoundPage'));
  */
 const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   '/admin': lazy(() => import('../features/today/TodayPage')),
+  '/admin/kids': lazy(() => import('../features/kids/KidsPage')),
   '/admin/classes': lazy(() => import('../features/centers/ClassesPage')),
   '/admin/setup/staff': lazy(() => import('../features/users/StaffPage')),
   '/admin/setup/settings': lazy(() => import('../features/legal/LegalSettingsPage')),
