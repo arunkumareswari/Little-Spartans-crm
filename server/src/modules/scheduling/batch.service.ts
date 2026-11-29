@@ -7,6 +7,7 @@ import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { CenterRepository } from '../centers/center.repository.js';
 import type { DomainEventRepository } from '../events/domain-event.repository.js';
 import type { ProgramRepository } from '../programs/program.repository.js';
+import { NoEnrolmentListener, type EnrolmentCalendarListener } from './enrolment-listener.js';
 import type { BatchFilter, BatchRepository } from './batch.repository.js';
 import { defaultBatchName, matchesRule, normaliseBatchShape } from './calendar.js';
 import type { HolidayRepository } from './holiday.repository.js';
@@ -39,6 +40,7 @@ export interface CreateBatchInput {
 
 export type UpdateBatchInput = Partial<CreateBatchInput>;
 
+const NO_LISTENER = new NoEnrolmentListener();
 const SCHEDULE_CHANGED_REASON = 'Batch schedule changed';
 
 /** Batches (CLS-02): create, edit, close. Plan S-01 … S-09 and S-30 … S-34. */
@@ -49,8 +51,13 @@ export class BatchService {
       generator: SessionGenerator;
       dependencies: SessionDependencies;
       clock: Clock;
+      enrolments?: EnrolmentCalendarListener;
     },
   ) {}
+
+  private get listener(): EnrolmentCalendarListener {
+    return this.deps.enrolments ?? NO_LISTENER;
+  }
 
   list(filter: Omit<BatchFilter, 'today'>): Promise<Page<BatchView>> {
     return this.deps.uow.repos.batches.list({ ...filter, today: todayIst(this.deps.clock.now()) });
@@ -130,6 +137,7 @@ export class BatchService {
         await batches.setGeneratedThrough(id, today); // S-33
         await this.deps.generator.generate(repos, { ...after, generatedThrough: today }, { skipPast: false });
 
+        await this.listener.batchCalendarChanged(repos, actor, id); // K-33: refuses when a kid could no longer finish
         const afterDates = new Set((await classSessions.futureRegularOpen(id, today)).map((s) => s.sessionDate));
         const removedDates = [...beforeDates].filter((d) => !afterDates.has(d)).sort();
         const addedDates = [...afterDates].filter((d) => !beforeDates.has(d)).sort();
@@ -152,6 +160,7 @@ export class BatchService {
       const { batches, classSessions, audit } = repos;
       const before = await this.requireOpenBatch(batches, id);
       const today = todayIst(this.deps.clock.now());
+      await this.listener.assertBatchCanClose(repos, id); // K-34
 
       await this.removeOrCancel(repos, await classSessions.futureRegularOpen(id, today), actor); // S-08 via S-30
       await batches.close(id, this.deps.clock.now());

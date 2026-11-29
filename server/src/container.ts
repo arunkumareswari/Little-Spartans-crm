@@ -27,6 +27,9 @@ import { UserAdminService } from './modules/identity/user-admin.service.js';
 import { PrismaLegalRepository } from './modules/legal/legal.repository.js';
 import { LegalService } from './modules/legal/legal.service.js';
 import { ProgramService } from './modules/programs/program.service.js';
+import { EnrolmentService } from './modules/kids/enrolment.service.js';
+import { KidQueryService } from './modules/kids/kid-query.service.js';
+import { KidService } from './modules/kids/kid.service.js';
 import { BatchService } from './modules/scheduling/batch.service.js';
 import { HolidayService } from './modules/scheduling/holiday.service.js';
 import { NoDependencies, type SessionDependencies } from './modules/scheduling/session-dependencies.js';
@@ -45,6 +48,9 @@ export interface Container {
   batchService: BatchService;
   holidayService: HolidayService;
   sessionService: SessionService;
+  kidQueryService: KidQueryService;
+  kidService: KidService;
+  enrolmentService: EnrolmentService;
   health: HealthCheck;
 }
 
@@ -78,6 +84,8 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const gates = new AccessGatePolicy(legal, config.mfaRequiredRoles);
   const accountService = new AccountService({ users, tokens, sessions, audit, hasher, tokenHasher, notifier, clock, appBaseUrl: config.appBaseUrl });
 
+  const enrolmentService = new EnrolmentService({ uow, cipher, clock });
+
   return {
     authService: new AuthService({ users, sessions, tokens, permissions, audit, hasher, tokenHasher, cipher, guard, issuer, gates, clock }),
     otpLoginService: new OtpLoginService({ users, tokens, audit, tokenHasher, notifier, guard, issuer, clock }),
@@ -87,9 +95,12 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     legalService: new LegalService({ legal, audit, gates, clock }),
     centerService: new CenterService(uow, clock),
     programService: new ProgramService(uow, clock),
-    batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: overrides.sessionDependencies ?? new NoDependencies(), clock }),
-    holidayService: new HolidayService({ uow, clock }),
-    sessionService: new SessionService({ uow, clock }),
+    batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: overrides.sessionDependencies ?? new NoDependencies(), clock, enrolments: enrolmentService }),
+    holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),
+    sessionService: new SessionService({ uow, clock, enrolments: enrolmentService }),
+    kidQueryService: new KidQueryService({ uow, clock }),
+    kidService: new KidService({ uow, cipher, clock }),
+    enrolmentService,
     health: { pingDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) },
   };
 }

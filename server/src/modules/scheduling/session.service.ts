@@ -1,3 +1,4 @@
+import { NoEnrolmentListener, type EnrolmentCalendarListener } from './enrolment-listener.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
@@ -44,8 +45,14 @@ export const MAX_LIST_RANGE_DAYS = 62;
 const toLink = (s: SessionRecord): SessionLink => ({ id: s.id, sessionDate: s.sessionDate, startAt: s.startAt, endAt: s.endAt, status: s.status });
 
 /** Class sessions: calendar reads plus one-off cancel and reschedule. Plan S-50 … S-54. */
+const NO_LISTENER = new NoEnrolmentListener();
+
 export class SessionService {
-  constructor(private readonly deps: { uow: UnitOfWork<SessionRepos>; clock: Clock }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<SessionRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener }) {}
+
+  private get listener(): EnrolmentCalendarListener {
+    return this.deps.enrolments ?? NO_LISTENER;
+  }
 
   async list(filter: SessionListFilter): Promise<SessionView[]> {
     const problems: FieldProblem[] = [];
@@ -69,7 +76,8 @@ export class SessionService {
 
   /** S-50. */
   cancel(actor: ActorContext, id: string, change: ConfirmedChange, options: { grantCompCredit?: boolean | undefined }): Promise<SessionRecord> {
-    return this.deps.uow.run(async ({ classSessions, events, audit }) => {
+    return this.deps.uow.run(async (repos) => {
+      const { classSessions, events, audit } = repos;
       const session = await classSessions.findById(id);
       if (!session) throw new NotFoundError('Session', id);
       if (session.status !== 'SCHEDULED' || session.sessionDate < todayIst(this.deps.clock.now())) {
@@ -77,6 +85,7 @@ export class SessionService {
       }
       const compCreditGranted = options.grantCompCredit === true;
       const cancelled = await classSessions.cancel(id, { reason: change.reason, at: this.deps.clock.now(), by: actor.userId, compCreditGranted });
+      await this.listener.batchCalendarChanged(repos, actor, session.batchId); // K-33: no comp credit moves the end date
       await events.append('SESSION_CANCELLED', { sessionId: id, compCreditGranted }); // S-54
       await audit.append(auditFrom(actor, { action: 'session.cancel', entityType: 'session', entityId: id, before: session, after: cancelled, reason: change.reason }));
       return cancelled;
@@ -85,7 +94,8 @@ export class SessionService {
 
   /** S-51 … S-54. */
   reschedule(actor: ActorContext, id: string, change: ConfirmedChange, target: RescheduleTarget): Promise<{ from: SessionRecord; to: SessionRecord }> {
-    return this.deps.uow.run(async ({ classSessions, holidays, batches, events, audit }) => {
+    return this.deps.uow.run(async (repos) => {
+      const { classSessions, holidays, batches, events, audit } = repos;
       const now = this.deps.clock.now();
       const session = await classSessions.findById(id);
       if (!session) throw new NotFoundError('Session', id);
@@ -121,6 +131,7 @@ export class SessionService {
       });
       await classSessions.markRescheduled(id, created.id);
       // M3: move the roster (enrolled kids, demo bookings) from `session` to `created` here.
+      await this.listener.batchCalendarChanged(repos, actor, session.batchId); // K-33
       await events.append('SESSION_RESCHEDULED', { fromSessionId: id, toSessionId: created.id }); // S-54
       await audit.append(auditFrom(actor, { action: 'session.reschedule', entityType: 'session', entityId: id, before: session, after: created, reason: change.reason }));
       return { from: { ...session, status: 'RESCHEDULED', rescheduledToSessionId: created.id }, to: created };

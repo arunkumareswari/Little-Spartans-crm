@@ -23,7 +23,7 @@ export interface UpdateKidInput {
   gender?: Gender | null;
   specialNeeds?: boolean;
   /** Needed when the new date of birth puts a running enrolment outside its age band (K-60). */
-  ageBandOverrideReason?: string | undefined;
+  ageBandOverrideReason?: string | null | undefined;
 }
 
 export interface UpdateGuardianInput {

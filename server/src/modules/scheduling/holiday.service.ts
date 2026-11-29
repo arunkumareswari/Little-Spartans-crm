@@ -1,3 +1,4 @@
+import { NoEnrolmentListener, type EnrolmentCalendarListener } from './enrolment-listener.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { NotFoundError, ValidationError } from '../../core/errors.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
@@ -40,8 +41,14 @@ export const MAX_HOLIDAY_DAYS = 92;
 export const MAX_NOTE_LENGTH = 200;
 
 /** Holiday calendar (MSG-02): public and rain holidays by scope. Plan S-40 … S-46. */
+const NO_LISTENER = new NoEnrolmentListener();
+
 export class HolidayService {
-  constructor(private readonly deps: { uow: UnitOfWork<HolidayRepos>; clock: Clock }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<HolidayRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener }) {}
+
+  private get listener(): EnrolmentCalendarListener {
+    return this.deps.enrolments ?? NO_LISTENER;
+  }
 
   list(range: { from: string; to: string }): Promise<HolidayRecord[]> {
     return this.deps.uow.repos.holidays.overlapping(range);
@@ -75,13 +82,15 @@ export class HolidayService {
       const sessionIds = affected.map((s) => s.id);
       await classSessions.setHoliday(sessionIds, holiday.id);
       await events.append('HOLIDAY_DECLARED', { holidayId: holiday.id, sessionIds }); // S-45
+      await this.listener.scopeCalendarChanged(repos, actor, scope); // K-33
       await audit.append(auditFrom(actor, { action: 'holiday.declare', entityType: 'holiday', entityId: holiday.id, after: { ...holiday, affectedSessions: sessionIds.length } }));
       return { dryRun: false, holiday, affectedSessions: sessionIds.length };
     });
   }
 
   remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
-    return this.deps.uow.run(async ({ holidays, classSessions, events, audit }) => {
+    return this.deps.uow.run(async (repos) => {
+      const { holidays, classSessions, events, audit } = repos;
       const holiday = await holidays.findById(id);
       if (!holiday) throw new NotFoundError('Holiday', id);
       const today = todayIst(this.deps.clock.now());
@@ -101,6 +110,7 @@ export class HolidayService {
       for (const [holidayId, ids] of repoint) await classSessions.setHoliday(ids, holidayId);
       await classSessions.clearHoliday(restore);
 
+      await this.listener.scopeCalendarChanged(repos, actor, { batchId: holiday.batchId, centerId: holiday.centerId }); // K-33
       await events.append('HOLIDAY_REMOVED', { holidayId: id, sessionIds: sessions.map((s) => s.id) }); // S-45
       await audit.append(auditFrom(actor, { action: 'holiday.remove', entityType: 'holiday', entityId: id, before: holiday, reason: change.reason }));
     });

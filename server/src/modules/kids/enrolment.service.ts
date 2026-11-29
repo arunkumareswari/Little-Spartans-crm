@@ -176,6 +176,14 @@ export class EnrolmentService implements EnrolmentCalendarListener {
 
   // ─── Module 1 hooks (K-33, K-34) ──────────────────────────────────
 
+  async scopeCalendarChanged(txRepos: unknown, actor: ActorContext, scope: { batchId?: string | null; centerId?: string | null }): Promise<void> {
+    const repos = txRepos as CalendarListenerRepos;
+    if (scope.batchId) return this.batchCalendarChanged(txRepos, actor, scope.batchId);
+    for (const batch of await repos.batches.listActive()) {
+      if (!scope.centerId || batch.centerId === scope.centerId) await this.batchCalendarChanged(txRepos, actor, batch.id);
+    }
+  }
+
   async batchCalendarChanged(txRepos: unknown, actor: ActorContext, batchId: string): Promise<void> {
     const repos = txRepos as CalendarListenerRepos; // the container passes the transaction's repositories
     const batch = await repos.batches.findById(batchId);
