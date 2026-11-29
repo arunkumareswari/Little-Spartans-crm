@@ -5,7 +5,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { FormError } from '../auth/AuthLayout';
 import { authErrorMessage } from '../auth/errors';
 import { useEnrolKid } from './api';
-import { blankEnrolForm, STEP_TITLES, stepOfError, toEnrolInput, type EnrolForm, type Step } from './enrolForm';
+import { blankEnrolForm, STEP_TITLES, stepOfError, toEnrolInput, type EnrolForm, type SetField, type Step } from './enrolForm';
 import { EnrolStepClass } from './EnrolStepClass';
 import { EnrolStepConsent } from './EnrolStepConsent';
 import { EnrolStepKid } from './EnrolStepKid';
@@ -26,7 +26,7 @@ export function EnrolKidDialog({ open, onClose }: { open: boolean; onClose: () =
     enrol.reset();
   }, [open]);
 
-  const set = <K extends keyof EnrolForm>(key: K, value: EnrolForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set: SetField = (key, value) => setForm((f) => ({ ...f, [key]: typeof value === 'function' ? (value as (p: typeof f[typeof key]) => typeof f[typeof key])(f[key]) : value }));
   const stepOk: Record<Step, boolean> = {
     1: form.firstName.trim().length > 0 && form.dob !== '',
     2: form.guardians.every((g) => g.phone.trim().length >= 5 && g.fullName.trim().length > 0 && !g.phoneProblem),

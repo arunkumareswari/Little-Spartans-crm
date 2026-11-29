@@ -1,12 +1,12 @@
 import { Field } from '../../components/ui/Field';
 import { formatDateMedium } from '../../lib/dates';
 import { formatPhone, formatAge } from './format';
-import { ageAt, type EnrolForm } from './enrolForm';
+import { ageAt, type EnrolForm, type SetField } from './enrolForm';
 import { todayIst } from '../../lib/dates';
 
 interface Props {
   form: EnrolForm;
-  set: <K extends keyof EnrolForm>(key: K, value: EnrolForm[K]) => void;
+  set: SetField;
 }
 
 function Check({ id, label, hint, checked, onChange, required }: { id: string; label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void; required?: boolean }) {

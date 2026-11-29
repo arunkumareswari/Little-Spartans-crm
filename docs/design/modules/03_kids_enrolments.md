@@ -1,6 +1,6 @@
 # Module 3: Kids & Enrolments: implementation plan
 
-**Status:** ready to implement · **Planned:** 29 Nov 2026 · **Branch:** `feat/kids-enrolments` (from `feat/centres-today-nav`)
+**Status:** implemented (tasks 1–11; task 12 verification done on the branch) · **Planned:** 29 Nov 2026 · **Branch:** `feat/kids-enrolments` (from `feat/centres-today-nav`)
 **Requirements:** CUST-01 (manual onboarding, scope change v1.1 §2), CUST-03, CUST-04, CUST-05, SESS-01, BR-09, BR-11, BR-12, BR-13; DPDP consent (02_business_analysis §5.3).
 **Read with:** `docs/requirements/04_scope_change_v1.1.md` §2–3, `docs/design/02_LLD.md` §1.1–1.2 (PARENTS, CHILDREN, GUARDIANSHIPS, CONSENTS, ENROLMENTS), `docs/design/modules/01_batches_sessions.md` (calendar + holidays), `CLAUDE.md`. Where this plan and the LLD differ, **this plan wins**.
 
@@ -237,6 +237,15 @@ Setup: batch **"Gamers Tue/Thu 17:00"** at KK Nagar, program Multi-Sports Gamers
 - **RBAC:** SUPER_COACH, COACH, PARENT get 403 on every endpoint; anonymous 401. `GET /kids/:id/sensitive` writes an audit row each time.
 
 > All dates and ages above were computed with Python on 29 Nov 2026.
+
+## 10b. Implementation notes (deviations and decisions, 29 Nov 2026)
+
+- Service-level rules live as pure functions with one test per rule ID (`enrolment-rules.ts`, `enrolment-calendar.ts`, `enrolment-phase.ts`, `age.ts`, `kid-code.ts`: 28 tests). Orchestration (K-04…K-12, K-20…K-34, K-50, K-60…K-62) is covered by `server/test/kids.int.test.ts` against the real database, as in Module 1.
+- Module 1 calls Module 3 through the port `EnrolmentCalendarListener` (`scheduling/enrolment-listener.ts`), optional in each constructor, so Module 1 unit tests are unchanged. Holiday **dry-run** does not report "would break enrolments" yet (only the real declare refuses).
+- The list endpoint loads matching kids with their enrolments and derives phase, flags and sessions left in memory, then pages. Fine for a few thousand kids; move to SQL if the academy outgrows it.
+- Withdraw sets the effective date; no `sessions_left` is shown for withdrawn terms.
+- New permissions need the seed to run once after deploy (see `docs/deployment.md`).
+- Found in the browser check: the parent lookup resolved after the admin had typed a name and overwrote it (stale state). Fixed with functional updates, with a regression test.
 
 ## 11. Questions for the client (do not block Module 3)
 

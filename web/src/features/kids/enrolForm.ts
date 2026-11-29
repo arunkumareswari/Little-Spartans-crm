@@ -83,3 +83,6 @@ export function ageAt(dob: string, onDate: string): number {
   const [oy, om, od] = onDate.split('-').map(Number) as [number, number, number];
   return (oy - dy) * 12 + (om - dm) - (od < dd ? 1 : 0);
 }
+
+/** Sets one field. Pass a function to update from the latest value (needed after async work such as the parent lookup). */
+export type SetField = <K extends keyof EnrolForm>(key: K, value: EnrolForm[K] | ((previous: EnrolForm[K]) => EnrolForm[K])) => void;

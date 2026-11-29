@@ -5,7 +5,7 @@ import { addDays, todayIst } from '../../lib/dates';
 import { FormError } from '../auth/AuthLayout';
 import { authErrorMessage } from '../auth/errors';
 import { useAddEnrolment, type EnrolmentView, type KidDetail } from './api';
-import { blankEnrolForm, type EnrolForm } from './enrolForm';
+import { blankEnrolForm, type EnrolForm, type SetField } from './enrolForm';
 import { EnrolStepClass } from './EnrolStepClass';
 
 interface Props {
@@ -28,7 +28,7 @@ export function RenewDialog({ open, kid, renewing, onClose }: Props) {
     add.reset();
   }, [open, renewing?.id]);
 
-  const set = <K extends keyof EnrolForm>(key: K, value: EnrolForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set: SetField = (key, value) => setForm((f) => ({ ...f, [key]: typeof value === 'function' ? (value as (p: typeof f[typeof key]) => typeof f[typeof key])(f[key]) : value }));
   const submit = () =>
     add.mutate(
       {

@@ -145,6 +145,35 @@ describe('Kids list', () => {
   });
 });
 
+describe('Enrol dialog: parent lookup timing', () => {
+  it('a slow parent lookup does not wipe the name typed while it was running', async () => {
+    let finish: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => { finish = resolve; });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const key = String(input).replace('/api/v1', '').split('?')[0];
+      if (key === '/auth/me') return json(200, admin);
+      if (key === '/kids/summary') return json(200, { running: 0, endingSoon: 0, upcoming: 0 });
+      if (key === '/parents/lookup') { await slow; return json(200, { found: false }); }
+      return page([]);
+    });
+    renderAt('/admin/kids');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Enrol New Kid/ }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('First name'), 'Diya');
+    await user.type(within(dialog).getByLabelText('Date of birth'), '2022-08-01');
+    await user.click(within(dialog).getByRole('button', { name: 'Next' }));
+    await user.type(within(dialog).getByLabelText('Mobile number'), '98400 12345');
+    await user.tab(); // starts the (slow) lookup
+    await user.type(within(dialog).getByLabelText('Full name'), 'Priya Raman');
+    finish();
+    await vi.waitFor(() => expect(within(dialog).getByLabelText('Full name')).toHaveValue('Priya Raman'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(dialog).getByLabelText('Full name')).toHaveValue('Priya Raman');
+    expect(within(dialog).getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+});
+
 describe('Kid detail', () => {
   const routes = (extra: Record<string, () => Response> = {}) => ({ 'GET /auth/me': () => json(200, admin), 'GET /kids/k1': () => json(200, detail()), ...extra });
 

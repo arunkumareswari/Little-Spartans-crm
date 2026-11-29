@@ -8,12 +8,12 @@ import { useBatches } from '../batches/api';
 import { useCenters } from '../centers/api';
 import { monthsToYears } from '../programs/api';
 import { usePreviewEnrolment } from './api';
-import { ageAt, kidFieldError, type EnrolForm } from './enrolForm';
+import { ageAt, kidFieldError, type EnrolForm, type SetField } from './enrolForm';
 import { formatAge } from './format';
 
 interface Props {
   form: EnrolForm;
-  set: <K extends keyof EnrolForm>(key: K, value: EnrolForm[K]) => void;
+  set: SetField;
   error: unknown;
   /** Reports whether this step may continue (no blocking problem, reason given when outside the age band). */
   onReady: (ready: boolean) => void;

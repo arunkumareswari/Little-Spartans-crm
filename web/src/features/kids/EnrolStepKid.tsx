@@ -2,11 +2,11 @@ import { Field } from '../../components/ui/Field';
 import { SelectField } from '../../components/ui/SelectField';
 import { todayIst } from '../../lib/dates';
 import type { Gender } from './api';
-import { kidFieldError, type EnrolForm } from './enrolForm';
+import { kidFieldError, type EnrolForm, type SetField } from './enrolForm';
 
 interface Props {
   form: EnrolForm;
-  set: <K extends keyof EnrolForm>(key: K, value: EnrolForm[K]) => void;
+  set: SetField;
   error: unknown;
 }
 

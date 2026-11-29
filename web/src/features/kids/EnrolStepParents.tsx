@@ -5,19 +5,20 @@ import { SelectField } from '../../components/ui/SelectField';
 import { authErrorMessage } from '../auth/errors';
 import { ApiError } from '../../lib/api';
 import { useParentLookup, type Relationship } from './api';
-import { blankGuardian, kidFieldError, type EnrolForm, type GuardianForm } from './enrolForm';
+import { blankGuardian, kidFieldError, type EnrolForm, type SetField, type GuardianForm } from './enrolForm';
 import { RELATIONSHIP_LABEL } from './format';
 
 interface Props {
   form: EnrolForm;
-  set: <K extends keyof EnrolForm>(key: K, value: EnrolForm[K]) => void;
+  set: SetField;
   error: unknown;
 }
 
 /** Step 2: one or two parents. The phone comes first: if it belongs to a parent we already know, we link them instead of creating a second record. */
 export function EnrolStepParents({ form, set, error }: Props) {
   const lookup = useParentLookup();
-  const update = (i: number, patch: Partial<GuardianForm>) => set('guardians', form.guardians.map((g, idx) => (idx === i ? { ...g, ...patch } : g)));
+  // Functional update: the lookup finishes after the admin may have typed more, and must not wipe that.
+  const update = (i: number, patch: Partial<GuardianForm>) => set('guardians', (list) => list.map((g, idx) => (idx === i ? { ...g, ...patch } : g)));
 
   const check = async (i: number) => {
     const g = form.guardians[i]!;

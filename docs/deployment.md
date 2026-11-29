@@ -40,6 +40,7 @@ GitHub Actions ──build──▶ ghcr.io (api + web images, tagged with the c
 
 ## Later deploys and rollback
 - Deploy = run the workflow again. Migrations run automatically before the API starts.
+- **After a release that adds permissions** (Module 3 added `customer:list`, `child_sensitive:read/write`), run the seed command above once without the `SEED_ADMIN_*` variables. It is idempotent. Until then admins get 403 on the new pages.
 - Rollback = run the workflow with an older commit as `ref`. **Database migrations are not rolled back**; write
   migrations so the previous version still works (add columns first, remove them in a later release).
 
