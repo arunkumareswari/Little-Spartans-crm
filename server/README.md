@@ -47,6 +47,21 @@ routes (HTTP: validation, auth guard, status codes)
 | POST/PATCH/DELETE | `/api/v1/centers…` | `master:write` (admin) |
 | GET | `/api/v1/programs?ageMonths=`, `/programs/:id` | signed in |
 | POST/PATCH/DELETE | `/api/v1/programs…` | `master:write` (admin) |
+| GET | `/api/v1/batches`, `/batches/:id` | `schedule:read` (admin, super coach) |
+| POST/PATCH, POST `/batches/:id/close` | `/api/v1/batches…` | `master:write` (admin); edits and close need `{confirm, reason}` |
+| GET | `/api/v1/sessions?from&to` (max 62 days), `/sessions/:id` | `schedule:read` |
+| POST | `/api/v1/sessions/:id/cancel`, `/reschedule` | `session:event` (admin), `{confirm, reason}` |
+| GET | `/api/v1/holidays?from&to` | any signed-in user |
+| POST/DELETE | `/api/v1/holidays` (`dryRun` previews), `/holidays/:id` | `master:write` (admin) |
+
+## Scheduling (Module 1)
+Plan and rule IDs (S-01 … S-54): `docs/design/modules/01_batches_sessions.md`.
+- Business time is IST (fixed +05:30). Dates are `YYYY-MM-DD` strings; see `src/lib/time-ist.ts`.
+- Batches generate dated sessions 56 days ahead. Run the top-up daily: `npm run job:sessions` (Module 7 will schedule it).
+- Every parent-facing change (cancel, reschedule, holiday, schedule change) also writes a row to `domain_events` in the
+  same transaction. Module 7 turns those rows into WhatsApp messages.
+- `SessionDependencies` (in `modules/scheduling`) is where later modules declare what attaches to a session
+  (demos, rosters, attendance); such sessions are cancelled instead of deleted when a schedule changes.
 
 ## Access gates
 A signed-in session can be restricted until a step is done. While a gate is pending, every endpoint except

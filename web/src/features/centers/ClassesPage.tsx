@@ -1,4 +1,5 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { BatchesTab } from '../batches/BatchesTab';
 import { HolidaysTab } from '../holidays/HolidaysTab';
@@ -16,10 +17,17 @@ const TABS = [
 
 /** Admin → Classes: centres, programs, batches, calendar and holidays (CLS-01..03, MSG-02). Each tab has its own URL. */
 export default function ClassesPage() {
+  const { pathname } = useLocation();
+  const tabs = useRef<HTMLElement>(null);
+  // On phones the five tabs scroll sideways: keep the current one in view.
+  useEffect(() => {
+    tabs.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
+  }, [pathname]);
+
   return (
     <>
       <PageHeader title="Classes" description="Centres, programs, batches, calendar and holidays. Coaches are assigned by the super coach." />
-      <nav aria-label="Classes sections" className="mb-6 flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 shadow-sm">
+      <nav ref={tabs} aria-label="Classes sections" className="mb-6 flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 shadow-sm">
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}

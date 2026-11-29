@@ -558,3 +558,19 @@ parent WhatsApp-OTP sign-in (replaces the guessable "child name + birth year" pa
 admin and super coach, forced scroll-to-accept Terms / Do's & Don'ts (CUST-06 without the invoice step, BR-10),
 audit log, suspend/reactivate, last-admin protection. Requirements: PLAT-01, PLAT-02, PLAT-03 (partial), CUST-06, CUST-02 (secure variant).
 Not yet: parent consent per purpose (DPDP), delivery of OTP/invite by WhatsApp/email (Module 7).
+
+
+---
+
+## Update: Module 1 (Batches, sessions, holidays) on branch `feat/batches-sessions`
+
+| ID | Status | Evidence |
+|---|---|---|
+| CLS-02 Sessions / batches (day, timing, batch size, program) | ✅ Implemented | `server/src/modules/scheduling/*`, Classes > Batches, Calendar |
+| CLS-01 Centres: delete blocked while batches use them | ✅ Implemented | S-09, `catalogue-delete-rules.test.ts` |
+| CLS-04 Admin cannot assign coaches | ✅ Kept | no coach assignment in admin routes; `coach_assignment:write` is super coach only |
+| MSG-02 Class events (cancel, reschedule, holiday) | 🟡 Partial | recorded in `domain_events` and shown in the calendar; WhatsApp/in-app sending is Module 7 |
+| SESS-01 Remaining sessions and end date per child | ❌ Module 3 | needs enrolments |
+
+Open client questions: Q1 (do holidays or academy cancellations give comp credits; `compCreditGranted` is stored per cancelled session),
+Q2 (overlapping batches at one centre are allowed), Q3 (real timetable per centre), Q4 (automatic WhatsApp for holidays).

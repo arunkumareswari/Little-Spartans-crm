@@ -34,6 +34,8 @@ export function CalendarTab() {
   const go = (monday: string) => update({ week: monday === mondayOf(today) ? null : monday });
 
   const byDate = groupByDate(sessions.data?.items ?? []);
+  // Seven columns need ~170px each, so they appear only from 2xl. Below that the days stack (two columns from sm)
+  // and times and names stay on one line.
 
   return (
     <section aria-labelledby="calendar-heading">
@@ -58,7 +60,7 @@ export function CalendarTab() {
       {sessions.isLoading && <Spinner />}
 
       {sessions.data && (
-        <ol className="grid gap-3 md:grid-cols-7">
+        <ol className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-7">
           {weekDates(week).map((date) => {
             const items = byDate.get(date) ?? [];
             const isToday = date === today;

@@ -12,8 +12,8 @@ export function SessionChip({ session, onOpen }: { session: ClassSession; onOpen
       onClick={onOpen}
       className={`block min-h-tap w-full rounded-xl border p-3 text-left transition-shadow duration-150 hover:shadow-md ${info.surface}`}
     >
-      <span className={`block font-semibold ${info.strike ? 'line-through' : ''}`}>{formatTimeRange(session.startAt, session.endAt)}</span>
-      <span className="block break-words text-sm">{session.batch.name}</span>
+      <span className={`block whitespace-nowrap font-semibold ${info.strike ? 'line-through' : ''}`}>{formatTimeRange(session.startAt, session.endAt)}</span>
+      <span className="block break-words text-sm">{session.program.name}</span>
       <span className="block text-xs opacity-80">{session.center.name}</span>
       {Icon && (
         <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold">
