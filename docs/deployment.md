@@ -33,7 +33,7 @@ GitHub Actions ──build──▶ ghcr.io (api + web images, tagged with the c
    ```bash
    cd /opt/little-spartans
    IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
-     -e SEED_ADMIN_EMAIL=you@example.com -e SEED_ADMIN_NAME="Your Name" -e SEED_ADMIN_PASSWORD='<12+ chars>' \
+     -e SEED_ADMIN_EMAIL=you@example.com -e SEED_ADMIN_NAME="Your Name" -e SEED_ADMIN_PASSWORD='<8+ chars>' \
      api npx tsx prisma/seed.ts
    ```
 3. Open the domain, sign in on the *Coach / Staff* tab, set up 2FA.

@@ -250,7 +250,7 @@ Setup: batch **"Gamers Tue/Thu 17:00"** at KK Nagar, program Multi-Sports Gamers
 ## 10c. Parent sign-in change (29 Nov 2026, owner decision)
 
 Parents can now sign in with **email + password** as well as the WhatsApp code (BR-08 original). Parents never use an authenticator app (TOTP stays for ADMIN and SUPER_COACH only, configurable with `MFA_REQUIRED_ROLES`; production forces it for ADMIN).
-- Password minimum: parents 8, staff 12 (`PARENT_PASSWORD_MIN_LENGTH`, `STAFF_PASSWORD_MIN_LENGTH`). Easy passwords (12345678, password, aaaaaaaa, …) are refused for everyone; the existing 15-minute lockout and login rate limit apply.
+- Password minimum: **8 characters for every role** (`PASSWORD_MIN_LENGTH`, never below 8). Easy passwords (12345678, password, aaaaaaaa, …) are refused for everyone; the existing 15-minute lockout and login rate limit apply.
 - The admin never sets a parent's password. Kid record → Parents → **Send login link** creates a one-time 72-hour link (also emailed when email is configured) and offers copy and WhatsApp share. Needs the parent's email (entered at enrolment, or edited later). The link is never written to the audit log (`guardian.invite` records only the parent id).
 - Emails are unique across accounts (`EMAIL_IN_USE`).
 

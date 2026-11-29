@@ -41,7 +41,7 @@ describe('staff invite → accept → sign in', () => {
 
     const weak = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/invite/accept', headers: json, payload: { token, password: 'short' } });
     expect(weak.statusCode).toBe(400);
-    expect(weak.json().errors).toEqual([{ path: 'password', message: 'Use at least 12 characters' }]);
+    expect(weak.json().errors).toEqual([{ path: 'password', message: 'Use at least 8 characters' }]);
 
     const accept = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/invite/accept', headers: json, payload: { token, password: 'football-every-saturday' } });
     expect(accept.statusCode).toBe(204);

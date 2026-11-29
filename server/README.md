@@ -8,7 +8,7 @@ docker compose -f ../infra/docker-compose.dev.yml up -d   # Postgres (ls_dev + l
 cp .env.example .env                                     # then edit
 npm install
 npx prisma migrate deploy
-SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='<12+ chars>' npm run db:seed
+SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='<8+ chars>' npm run db:seed
 npm run dev                                              # http://localhost:3000/api/v1/health
 ```
 

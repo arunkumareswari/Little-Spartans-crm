@@ -1,7 +1,7 @@
 import type { Clock } from '../../core/context.js';
 import { InvalidTokenError } from '../../core/errors.js';
 import type { Notifier } from '../../integrations/notifier.js';
-import { assertPasswordPolicy, PASSWORD_MIN_LENGTH_DEFAULTS, type PasswordHasher } from '../../lib/password-hasher.js';
+import { assertPasswordPolicy, PASSWORD_POLICY, type PasswordHasher } from '../../lib/password-hasher.js';
 import { randomLinkToken, type TokenHasher } from '../../lib/token-hasher.js';
 import type { AuditRepository } from '../audit/audit.repository.js';
 import type { AuthTokenRepository, SessionRepository, UserRecord, UserRepository } from './identity.repository.js';
@@ -21,8 +21,8 @@ export interface AccountServiceDeps {
   notifier: Notifier;
   clock: Clock;
   appBaseUrl: string;
-  /** Parents may use shorter passwords than staff; both refuse easy-to-guess ones. */
-  passwordMinLength?: { parent: number; staff: number };
+  /** Same minimum for every role. Easy-to-guess passwords are always refused. */
+  passwordMinLength?: number;
 }
 
 /**
@@ -53,12 +53,6 @@ export class AccountService {
     return link;
   }
 
-  private passwordRules(user: UserRecord): { minLength: number } {
-    const limits = this.deps.passwordMinLength ?? PASSWORD_MIN_LENGTH_DEFAULTS;
-    const parentOnly = user.roles.length > 0 && user.roles.every((r) => r === 'PARENT');
-    return { minLength: parentOnly ? limits.parent : limits.staff };
-  }
-
   /** Lets the accept-invite page greet the person before they choose a password. */
   async inspectInvite(token: string): Promise<{ fullName: string; email: string | null }> {
     const user = await this.userForToken('INVITE', token);
@@ -69,7 +63,7 @@ export class AccountService {
     const { users, tokens, hasher, clock, audit } = this.deps;
     const user = await this.userForToken('INVITE', token);
     if (user.status === 'SUSPENDED') throw new InvalidTokenError();
-    assertPasswordPolicy(password, user.email, this.passwordRules(user));
+    assertPasswordPolicy(password, user.email, { minLength: this.deps.passwordMinLength ?? PASSWORD_POLICY.minLength });
 
     await users.setPassword(user.id, await hasher.hash(password));
     if (user.status === 'INVITED') await users.setStatus(user.id, 'ACTIVE');
@@ -111,7 +105,7 @@ export class AccountService {
     const { users, tokens, sessions, hasher, clock, audit } = this.deps;
     const user = await this.userForToken('PASSWORD_RESET', token);
     if (user.status !== 'ACTIVE') throw new InvalidTokenError();
-    assertPasswordPolicy(password, user.email, this.passwordRules(user));
+    assertPasswordPolicy(password, user.email, { minLength: this.deps.passwordMinLength ?? PASSWORD_POLICY.minLength });
 
     const now = clock.now();
     await users.setPassword(user.id, await hasher.hash(password));

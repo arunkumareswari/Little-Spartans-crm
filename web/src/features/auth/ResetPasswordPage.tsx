@@ -45,7 +45,7 @@ export default function ResetPasswordPage() {
           label="New password"
           name="new-password"
           autoComplete="new-password"
-          hint="Parents: at least 8 characters. Staff: at least 12. Avoid easy ones like 12345678."
+          hint="At least 8 characters. Avoid easy ones like 12345678."
           error={fieldErrorFor(reset.error, 'password')}
           value={password}
           onChange={(e) => setPassword(e.target.value)}

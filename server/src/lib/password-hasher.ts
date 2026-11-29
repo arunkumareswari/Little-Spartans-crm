@@ -25,12 +25,10 @@ export class Argon2PasswordHasher implements PasswordHasher {
 }
 
 export const PASSWORD_POLICY = {
-  /** Staff default (and what the seed script requires). Parents get a shorter minimum, see PASSWORD_MIN_LENGTH_DEFAULTS. */
-  minLength: 12,
+  /** One rule for every role (admin, super coach, coach, parent). Configurable with PASSWORD_MIN_LENGTH, never below 8. */
+  minLength: 8,
   maxLength: 128,
 } as const;
-
-export const PASSWORD_MIN_LENGTH_DEFAULTS = { parent: 8, staff: 12 } as const;
 
 /** The passwords people actually pick first. Short passwords are only safe if these are refused. */
 const COMMON_PASSWORDS = new Set([
