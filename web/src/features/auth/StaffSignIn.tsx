@@ -70,13 +70,13 @@ export function StaffSignIn({ onSignedIn, onUseCode }: { onSignedIn: (user: Curr
 
   return (
     <form className="space-y-3" onSubmit={submitPassword} noValidate>
-      <IconInput label="Email or mobile number" icon={Mail} name="email" inputMode="email" autoComplete="username" spellCheck={false} autoCapitalize="none" placeholder="Email or mobile number" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <IconInput label="Password" icon={Lock} secret name="password" autoComplete="current-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <IconInput label="Email or mobile number" icon={Mail} name="email" inputMode="email" autoComplete="username" spellCheck={false} autoCapitalize="none" placeholder="Enter your email or mobile number" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <IconInput label="Password" icon={Lock} secret name="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <div className="flex justify-end">
-        <Link to="/forgot-password" className="flex min-h-tap items-center text-sm font-bold text-brand-600 underline-offset-2 hover:underline">Forgot password?</Link>
+        <Link to="/forgot-password" className="flex min-h-tap items-center py-1 text-sm font-bold text-brand-600 underline-offset-2 hover:underline">Forgot password?</Link>
       </div>
       <FormError message={login.isError ? authErrorMessage(login.error) : null} />
-      <Button type="submit" fullWidth loading={login.isPending} className="text-base">
+      <Button type="submit" fullWidth loading={login.isPending} className="!bg-brand-500 text-lg font-bold hover:!bg-brand-600 disabled:!bg-brand-500/60">
         Sign In <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Button>
       <p className="text-center text-sm text-slate-700">
