@@ -576,6 +576,30 @@ export function migrateAllRecordsToUnifiedId(stateSnapshot) {
     };
   });
 
+  // 5. Update childJourneys so journeys are indexed by Unified Journey IDs and student IDs
+  const existingJourneys = stateSnapshot.childJourneys || {};
+  const migratedJourneys = { ...existingJourneys };
+  Object.entries(existingJourneys).forEach(([k, j]) => {
+    if (oldStudentIdToUnifiedMap.has(k)) {
+      const newId = oldStudentIdToUnifiedMap.get(k);
+      migratedJourneys[newId] = {
+        ...j,
+        childId: newId,
+        unifiedJourneyId: newId
+      };
+    }
+    if (j && j.name) {
+      const matchSt = migratedStudents.find(st => isSameChildName(st.name, j.name));
+      if (matchSt) {
+        migratedJourneys[matchSt.id] = {
+          ...j,
+          childId: matchSt.id,
+          unifiedJourneyId: matchSt.unifiedJourneyId || matchSt.id
+        };
+      }
+    }
+  });
+
   unifiedRegistry.saveToStorage();
 
   return {
@@ -583,6 +607,7 @@ export function migrateAllRecordsToUnifiedId(stateSnapshot) {
     enquiries: migratedEnquiries,
     demos: migratedDemos,
     students: migratedStudents,
-    parents: migratedParents
+    parents: migratedParents,
+    childJourneys: migratedJourneys
   };
 }

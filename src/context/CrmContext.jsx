@@ -171,6 +171,10 @@ export function CrmProvider({ children }) {
           'karthik iyer', 'karthik sundaram', 'lakshmi chandran'
         ]);
 
+        const DUMMY_CLR_IDS = new Set(['CLR-001', 'CLR-002', 'CLR-003', 'CLR-DUMMY-1', 'CLR-DUMMY-2']);
+        const DUMMY_CONV_IDS = new Set(['CONV-001', 'CONV-002', 'CONV-003', 'CONV-DUMMY-1']);
+        const DUMMY_BCAST_IDS = new Set(['BCAST-001', 'BCAST-002', 'BCAST-003', 'BCAST-DUMMY-1']);
+
         const isDummyEnquiry = (e) => {
           if (!e) return true;
           if (e.id && /^ENQ-0(0[1-9]|1[0-9]|20)$/.test(e.id)) return true;

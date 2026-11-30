@@ -60,6 +60,7 @@ export default function EquipmentManagementModule({
     submitEquipmentReport,
     submitEquipmentRequest,
     reviewEquipmentRequest,
+    verifyEquipmentReport,
     fulfillEquipmentRequest,
     confirmEquipmentCheck,
     adminApproveEquipmentReport,
@@ -456,7 +457,7 @@ export default function EquipmentManagementModule({
         action: reviewForm.status,
         notes: reviewForm.notes
       });
-    } else if (verifyEquipmentReport) {
+    } else if (typeof verifyEquipmentReport !== 'undefined') {
       verifyEquipmentReport(selectedRequest.id, {
         reviewer: currentUser?.name || 'Super Coach',
         status: reviewForm.status,

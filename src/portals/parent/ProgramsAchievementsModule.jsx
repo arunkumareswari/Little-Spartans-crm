@@ -91,7 +91,7 @@ export default function ProgramsAchievementsModule({
     if (propActiveChild) return propActiveChild;
     if (myChildren && myChildren.length > 0) {
       if (selectedChildId) {
-        const found = myChildren.find((c) => c.id === selectedChildId);
+        const found = myChildren.find((c) => c.id === selectedChildId || c.unifiedJourneyId === selectedChildId);
         if (found) return found;
       }
       return myChildren[0];
@@ -109,11 +109,59 @@ export default function ProgramsAchievementsModule({
     };
   }, [propActiveChild, myChildren, selectedChildId, data.students]);
 
+  // Declared alias to ensure safe access throughout the component
+  const selectedChild = activeChild;
+
   // Resolve child's development journey from centralized CRM context
   const childJourney = useMemo(() => {
-    if (!activeChild?.id) return null;
     const journeys = data.childJourneys || INITIAL_CHILD_JOURNEYS || {};
-    return journeys[activeChild.id] || null;
+    if (!activeChild) {
+      return Object.values(journeys)[0] || INITIAL_CHILD_JOURNEYS['STU-LS-002'];
+    }
+
+    // 1. Direct ID match
+    if (activeChild.id && journeys[activeChild.id]) {
+      return journeys[activeChild.id];
+    }
+    // 2. Unified ID match
+    if (activeChild.unifiedJourneyId && journeys[activeChild.unifiedJourneyId]) {
+      return journeys[activeChild.unifiedJourneyId];
+    }
+    // 3. Match by childId property inside journey
+    const byChildId = Object.values(journeys).find(
+      (j) => (activeChild.id && j.childId === activeChild.id) ||
+             (activeChild.unifiedJourneyId && j.childId === activeChild.unifiedJourneyId)
+    );
+    if (byChildId) return byChildId;
+
+    // 4. Match by child name (e.g. "Aarav K" or "Diya K")
+    if (activeChild.name) {
+      const normActiveName = activeChild.name.toLowerCase().trim();
+      const byName = Object.values(journeys).find((j) => {
+        if (!j?.name) return false;
+        const normJName = j.name.toLowerCase().trim();
+        return normJName === normActiveName ||
+               normJName.startsWith(normActiveName.split(' ')[0]) ||
+               normActiveName.startsWith(normJName.split(' ')[0]);
+      });
+      if (byName) return byName;
+    }
+
+    // 5. Fallback: Return first available journey customized for the active child so it NEVER crashes
+    const fallbackJourney = Object.values(journeys)[0] || INITIAL_CHILD_JOURNEYS['STU-LS-002'];
+    if (fallbackJourney) {
+      return {
+        ...fallbackJourney,
+        childId: activeChild.id || fallbackJourney.childId,
+        unifiedJourneyId: activeChild.unifiedJourneyId || activeChild.id,
+        name: activeChild.name || fallbackJourney.name,
+        age: activeChild.age || fallbackJourney.age,
+        program: activeChild.program || fallbackJourney.program,
+        batch: activeChild.batch || fallbackJourney.batch,
+        center: activeChild.center || fallbackJourney.center
+      };
+    }
+    return INITIAL_CHILD_JOURNEYS['STU-LS-002'];
   }, [data.childJourneys, activeChild]);
 
   // Badge Details Modal State (Centered Popup Modal)
@@ -461,10 +509,10 @@ export default function ProgramsAchievementsModule({
                   Our Quarterly Skill Trail
                 </span>
                 <h3 className="text-xl sm:text-2xl font-black text-[#172B50] mt-0.5">
-                  {childJourney.trailTitle || 'The Autumn Adventure'}
+                  {childJourney?.trailTitle || 'The Autumn Adventure'}
                 </h3>
                 <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1 max-w-md">
-                  {childJourney.trailSubtitle || 'Four little discoveries. Three months of moving, connecting and growing.'}
+                  {childJourney?.trailSubtitle || 'Four little discoveries. Three months of moving, connecting and growing.'}
                 </p>
               </div>
 
@@ -571,7 +619,7 @@ export default function ProgramsAchievementsModule({
                 {/* BADGE 1: JUMPING (Locomotor) - COMPLETED */}
                 <div
                   onClick={() => {
-                    const b = childJourney.pathwayBadges?.[0] || {
+                    const b = childJourney?.pathwayBadges?.[0] || {
                       badgeId: 'BADGE-FM-JUMP',
                       name: 'Jumping',
                       category: 'Locomotor',
@@ -605,7 +653,7 @@ export default function ProgramsAchievementsModule({
                 {/* BADGE 2: TAKING TURNS (Social & Emotional) - COMPLETED */}
                 <div
                   onClick={() => {
-                    const b = childJourney.pathwayBadges?.[1] || {
+                    const b = childJourney?.pathwayBadges?.[1] || {
                       badgeId: 'BADGE-FM-TURNS',
                       name: 'Taking Turns',
                       category: 'Social & Emotional',
@@ -648,7 +696,7 @@ export default function ProgramsAchievementsModule({
                 {/* BADGE 3: HOPPING (Locomotor) - IN PROGRESS 60% */}
                 <div
                   onClick={() => {
-                    const b = childJourney.pathwayBadges?.[2] || {
+                    const b = childJourney?.pathwayBadges?.[2] || {
                       badgeId: 'BADGE-FM-HOP',
                       name: 'Hopping',
                       category: 'Locomotor',
@@ -685,7 +733,7 @@ export default function ProgramsAchievementsModule({
                 {/* BADGE 4: BALANCING (Stability) - LOCKED */}
                 <div
                   onClick={() => {
-                    const b = childJourney.pathwayBadges?.[3] || {
+                    const b = childJourney?.pathwayBadges?.[3] || {
                       badgeId: 'BADGE-FM-BAL',
                       name: 'Balancing',
                       category: 'Stability',
@@ -712,7 +760,7 @@ export default function ProgramsAchievementsModule({
                 {/* BADGE 5: THROWING (Object Control) - LOCKED */}
                 <div
                   onClick={() => {
-                    const b = childJourney.pathwayBadges?.[4] || {
+                    const b = childJourney?.pathwayBadges?.[4] || {
                       badgeId: 'BADGE-FM-THROW',
                       name: 'Throwing',
                       category: 'Object Control',
@@ -793,7 +841,7 @@ export default function ProgramsAchievementsModule({
 
                 {/* 3x2 Grid of Badges */}
                 <div className="grid grid-cols-3 gap-3 my-4">
-                  {(childJourney.earnedBadges || [
+                  {(childJourney?.earnedBadges || [
                     { id: 'BADGE-FM-JUMP', name: 'Jumping', iconType: 'rabbit', category: 'Locomotor', date: 'Oct 10, 2026' },
                     { id: 'BADGE-FM-TURNS', name: 'Taking Turns', iconType: 'fox_bear', category: 'Social & Emotional', date: 'Oct 31, 2026' },
                     { id: 'BADGE-FM-RUN', name: 'Running', iconType: 'sprinter', category: 'Locomotor', date: 'Sep 15, 2026' },
@@ -804,7 +852,7 @@ export default function ProgramsAchievementsModule({
                     <div
                       key={eb.id}
                       onClick={() => {
-                        const pathwayMatch = childJourney.pathwayBadges?.find((b) => b.badgeId === eb.id || b.name === eb.name);
+                        const pathwayMatch = childJourney?.pathwayBadges?.find((b) => b.badgeId === eb.id || b.name === eb.name);
                         if (pathwayMatch) {
                           handleBadgeClick(pathwayMatch);
                         } else {
@@ -854,7 +902,7 @@ export default function ProgramsAchievementsModule({
 
                 {/* List of 3 Milestones */}
                 <div className="space-y-3.5 my-3.5">
-                  {(childJourney.milestones || [
+                  {(childJourney?.milestones || [
                     {
                       id: 'm1',
                       title: 'Level 1 Foundational Movement Complete',
@@ -917,7 +965,7 @@ export default function ProgramsAchievementsModule({
                   <div>
                     <h4 className="text-sm font-black text-[#172B50]">Development Profile</h4>
                     <p className="text-[10px] font-bold text-slate-400">
-                      Latest Assessment &bull; {childJourney.developmentProfile?.assessmentDate || 'Nov 10, 2026'}
+                      Latest Assessment &bull; {childJourney?.developmentProfile?.assessmentDate || 'Nov 10, 2026'}
                     </p>
                   </div>
                   <button
@@ -993,7 +1041,7 @@ export default function ProgramsAchievementsModule({
                 {/* Key Observations Checklist */}
                 <div className="space-y-1.5 pt-1">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Key Observations</span>
-                  {(childJourney.developmentProfile?.keyObservations || [
+                  {(childJourney?.developmentProfile?.keyObservations || [
                     'Good balance and body control',
                     'Improved coordination and agility',
                     'Shows great teamwork',
@@ -1037,7 +1085,7 @@ export default function ProgramsAchievementsModule({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(childJourney.milestones || []).map((ms, idx) => (
+            {(childJourney?.milestones || []).map((ms, idx) => (
               <div key={idx} className="p-4 rounded-2xl border border-slate-200 bg-[#FAFBFD] hover:border-purple-300 transition-all flex items-start gap-4">
                 <div className="w-12 h-12 rounded-2xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
                   <Trophy className="w-6 h-6" />
@@ -1053,7 +1101,7 @@ export default function ProgramsAchievementsModule({
                   <div className="flex items-center gap-3 mt-3 text-[11px] font-bold text-slate-400">
                     <span>Achieved: {ms.achievedDate}</span>
                     <span>&bull;</span>
-                    <span>Coach: {ms.coach || childJourney.coachName}</span>
+                    <span>Coach: {ms.coach || childJourney?.coachName || 'Academy Coach'}</span>
                   </div>
                 </div>
               </div>
@@ -1080,7 +1128,7 @@ export default function ProgramsAchievementsModule({
             <div className="text-right">
               <span className="text-xs font-bold text-slate-400 block">Assessment Date</span>
               <span className="text-xs font-black text-[#172B50]">
-                {childJourney.developmentProfile?.assessmentDate || 'Nov 10, 2026'}
+                {childJourney?.developmentProfile?.assessmentDate || 'Nov 10, 2026'}
               </span>
             </div>
           </div>
@@ -1264,7 +1312,7 @@ export default function ProgramsAchievementsModule({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {(childJourney.certificates || []).map((cert) => (
+            {(childJourney?.certificates || []).map((cert) => (
               <div
                 key={cert.id}
                 className="p-5 rounded-3xl border-2 border-[#172B50]/15 bg-gradient-to-br from-white to-[#FFF9F3] hover:border-[#F4510B]/50 transition-all shadow-2xs flex flex-col justify-between"
@@ -1422,12 +1470,12 @@ export default function ProgramsAchievementsModule({
           title={`All Earned Badges (${kpiStats.badges})`}
         >
           <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
-            {(childJourney.earnedBadges || []).map((b) => (
+            {(childJourney?.earnedBadges || []).map((b) => (
               <div
                 key={b.id}
                 onClick={() => {
                   setIsAllBadgesModalOpen(false);
-                  const pathwayMatch = childJourney.pathwayBadges?.find(
+                  const pathwayMatch = childJourney?.pathwayBadges?.find(
                     (pb) => pb.badgeId === b.id || pb.name === b.name
                   );
                   handleBadgeClick(pathwayMatch || { ...b, status: BADGE_STATUSES.COMPLETED });
@@ -1456,7 +1504,7 @@ export default function ProgramsAchievementsModule({
           title={`All Unlocked Milestones (${kpiStats.milestones})`}
         >
           <div className="p-4 space-y-3">
-            {(childJourney.milestones || []).map((m) => (
+            {(childJourney?.milestones || []).map((m) => (
               <div key={m.id} className="p-3.5 rounded-2xl border border-slate-200 bg-[#FAFBFD] flex items-start gap-3">
                 <div className="w-9 h-9 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0">
                   <Trophy className="w-5 h-5" />
@@ -1465,35 +1513,7 @@ export default function ProgramsAchievementsModule({
                   <h4 className="text-xs font-black text-[#172B50]">{m.title}</h4>
                   <p className="text-xs font-medium text-slate-600 mt-0.5">{m.description}</p>
                   <span className="text-[10px] font-bold text-slate-400 mt-1 block">
-                    Achieved {m.achievedDate} &bull; Verified by {m.coach || childJourney.coachName}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Modal>
-      )}
-
-      {/* ========================================================================= */}
-      {/* 12. MODAL: ALL MILESTONES                                                 */}
-      {/* ========================================================================= */}
-      {isAllMilestonesModalOpen && (
-        <Modal
-          isOpen={isAllMilestonesModalOpen}
-          onClose={() => setIsAllMilestonesModalOpen(false)}
-          title={`All Unlocked Milestones (${kpiStats.milestones})`}
-        >
-          <div className="p-4 space-y-3">
-            {(childJourney.milestones || []).map((m) => (
-              <div key={m.id} className="p-3.5 rounded-2xl border border-slate-200 bg-[#FAFBFD] flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0">
-                  <Trophy className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-[#172B50]">{m.title}</h4>
-                  <p className="text-xs font-medium text-slate-600 mt-0.5">{m.description}</p>
-                  <span className="text-[10px] font-bold text-slate-400 mt-1 block">
-                    Achieved {m.achievedDate} &bull; Verified by {m.coach || childJourney.coachName}
+                    Achieved {m.achievedDate} &bull; Verified by {m.coach || childJourney?.coachName || 'Academy Coach'}
                   </span>
                 </div>
               </div>
@@ -1639,7 +1659,7 @@ export default function ProgramsAchievementsModule({
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 col-span-2 sm:col-span-1">
                     <span className="text-[10px] text-slate-400 font-bold block uppercase">Child</span>
                     <span className="font-black text-[#172B50] truncate block mt-0.5">
-                      {selectedBadgeModal.childName || selectedChild?.name} (Age {selectedBadgeModal.childAge || selectedChild?.age})
+                      {selectedBadgeModal.childName || selectedChild?.name || activeChild?.name || 'Athlete'} (Age {selectedBadgeModal.childAge || selectedChild?.age || activeChild?.age || 6})
                     </span>
                   </div>
                 </div>
