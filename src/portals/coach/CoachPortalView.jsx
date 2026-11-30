@@ -2078,7 +2078,7 @@ export default function CoachPortalView() {
               onClick={() => setIsLeaveOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-xs hover:brightness-110 cursor-pointer self-start sm:self-auto transition-all"
             >
-              <CalendarPlus className="w-4 h-4" />
+              {typeof CalendarPlus !== 'undefined' && CalendarPlus ? <CalendarPlus className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
               <span>Apply for Leave</span>
             </button>
           </div>

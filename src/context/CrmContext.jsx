@@ -519,6 +519,7 @@ export function CrmProvider({ children }) {
           childDevelopmentSubmissions: (Array.isArray(parsed.childDevelopmentSubmissions) && parsed.childDevelopmentSubmissions.length > 0)
             ? parsed.childDevelopmentSubmissions
             : INITIAL_DEVELOPMENT_SUBMISSIONS,
+          scheduleDayNotes: parsed.scheduleDayNotes && typeof parsed.scheduleDayNotes === 'object' ? parsed.scheduleDayNotes : {},
         };
         return migrateAllRecordsToUnifiedId(builtState);
       }
@@ -532,6 +533,7 @@ export function CrmProvider({ children }) {
       brandPalette: getStoredBrandPalette(),
       childJourneys: INITIAL_CHILD_JOURNEYS,
       childDevelopmentSubmissions: INITIAL_DEVELOPMENT_SUBMISSIONS,
+      scheduleDayNotes: {},
     });
   });
 
@@ -5051,6 +5053,84 @@ export function CrmProvider({ children }) {
     return checkScheduleConflict(candidate, data.classSchedules || [], excludeId);
   };
 
+  const saveScheduleDayNote = (dateYmd, noteText) => {
+    if (!dateYmd) return;
+    setData((prev) => {
+      const updatedNotes = {
+        ...(prev.scheduleDayNotes || {}),
+        [dateYmd]: String(noteText || '').trim(),
+      };
+      return {
+        ...prev,
+        scheduleDayNotes: updatedNotes,
+      };
+    });
+    addToast(`Notes saved for ${dateYmd}`, 'success');
+  };
+
+  const duplicateDaySchedules = (sourceDateYmd, targetDateYmd) => {
+    if (!sourceDateYmd || !targetDateYmd) {
+      addToast('Please select source and target dates.', 'error');
+      return { success: false, error: 'Source and target dates required' };
+    }
+    if (sourceDateYmd === targetDateYmd) {
+      addToast('Target date must be different from source date.', 'error');
+      return { success: false, error: 'Dates must differ' };
+    }
+    const sourceSchedules = (data.classSchedules || []).filter(
+      (s) => s.date === sourceDateYmd && s.status !== 'Cancelled'
+    );
+    if (sourceSchedules.length === 0) {
+      addToast(`No active sessions found on ${sourceDateYmd} to copy.`, 'warning');
+      return { success: false, error: 'No sessions found on source date' };
+    }
+
+    const d = new Date(`${targetDateYmd}T00:00:00`);
+    const targetWeekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()] || 'Monday';
+
+    const created = [];
+    const skipped = [];
+    const existingPool = [...(data.classSchedules || [])];
+
+    for (const src of sourceSchedules) {
+      const candidate = {
+        ...src,
+        id: `SCH-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`,
+        date: targetDateYmd,
+        weekday: targetWeekday,
+        status: 'Scheduled',
+        replacement: null,
+        completedAt: null,
+        cancelledAt: null,
+        createdAt: new Date().toISOString(),
+      };
+
+      const conflict = checkScheduleConflict(candidate, existingPool);
+      if (conflict.hasConflict) {
+        skipped.push({ session: src.batch || src.className, reason: conflict.message });
+      } else {
+        created.push(candidate);
+        existingPool.push(candidate);
+      }
+    }
+
+    if (created.length === 0) {
+      addToast(`Could not copy: all sessions conflict or already exist on ${targetDateYmd}.`, 'error');
+      return { success: false, skipped };
+    }
+
+    setData((prev) => ({
+      ...prev,
+      classSchedules: [...created, ...(prev.classSchedules || [])],
+    }));
+
+    addToast(
+      `Successfully copied ${created.length} session(s) to ${targetDateYmd}${skipped.length > 0 ? ` (${skipped.length} skipped due to conflicts)` : ''}!`,
+      'success'
+    );
+    return { success: true, createdCount: created.length, skippedCount: skipped.length };
+  };
+
   // --- Module 3: Emergency Coach Replacement Logic ---
   const assignEmergencyCoachReplacement = (scheduleId, payload) => {
     const { replacementCoachId, replacementCoachName, replacementCoachAvatar, reason } = payload || {};
@@ -8043,6 +8123,8 @@ export function CrmProvider({ children }) {
         cancelClassSchedule,
         completeClassSchedule,
         checkScheduleConflictLive,
+        saveScheduleDayNote,
+        duplicateDaySchedules,
         markNotificationsRead,
         // Programs & Classes Separate Management Modules
         addLocation,

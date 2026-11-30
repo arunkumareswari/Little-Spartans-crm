@@ -51,10 +51,19 @@ export function formatYmd(dateObj) {
 }
 
 export function checkScheduleConflict(candidate, existingSchedules = [], excludeId = null) {
-  const { location, coachId, coachName, additionalCoaches = [], date, startTime, endTime, venue } = candidate;
+  const { location, coachId, coachName, additionalCoaches = [], date, startTime, endTime, venue, batch, program } = candidate;
 
   if (!date || !startTime || !endTime) {
     return { hasConflict: false };
+  }
+
+  // 1. Invalid start and end times check
+  if (startTime >= endTime) {
+    return {
+      hasConflict: true,
+      type: 'time',
+      message: 'Invalid Time: Session end time must be later than start time.',
+    };
   }
 
   const activeSchedules = existingSchedules.filter(
@@ -66,7 +75,25 @@ export function checkScheduleConflict(candidate, existingSchedules = [], exclude
   );
 
   for (const existing of activeSchedules) {
+    // 2. Existing duplicate session check (same location, batch, date, and exact start/end time)
+    if (
+      location &&
+      batch &&
+      existing.location === location &&
+      existing.batch === batch &&
+      existing.startTime === startTime &&
+      existing.endTime === endTime
+    ) {
+      return {
+        hasConflict: true,
+        type: 'duplicate',
+        message: `Duplicate Session: An identical session for "${batch}" at ${location} (${startTime} – ${endTime}) already exists on this date.`,
+        conflictingSchedule: existing,
+      };
+    }
+
     if (isTimeOverlapping(startTime, endTime, existing.startTime, existing.endTime)) {
+      // 3. Coach time conflict check
       const existingCoachIds = new Set(
         [existing.coachId, ...(existing.additionalCoaches || []).map((c) => c.coachId)].filter(Boolean)
       );
@@ -77,16 +104,27 @@ export function checkScheduleConflict(candidate, existingSchedules = [], exclude
         return {
           hasConflict: true,
           type: 'coach',
-          message: `Coach Conflict: ${coachName || 'Assigned Coach'} is already scheduled for "${existing.batch || existing.program}" at ${existing.location} (${existing.startTime} - ${existing.endTime}) on this date.`,
+          message: `Coach Conflict: ${coachName || 'Assigned Coach'} is already scheduled for "${existing.batch || existing.program}" at ${existing.location} (${existing.startTime} – ${existing.endTime}) on this date.`,
           conflictingSchedule: existing,
         };
       }
 
+      // 4. Venue time conflict check
       if (location && venue && existing.location === location && existing.venue === venue) {
         return {
           hasConflict: true,
           type: 'venue',
-          message: `Venue Conflict: "${venue}" at ${location} is already booked for "${existing.batch || existing.program}" (${existing.startTime} - ${existing.endTime}) on this date.`,
+          message: `Venue Conflict: "${venue}" at ${location} is already booked for "${existing.batch || existing.program}" (${existing.startTime} – ${existing.endTime}) on this date.`,
+          conflictingSchedule: existing,
+        };
+      }
+
+      // 5. Batch scheduling conflict check (overlapping time for same batch)
+      if (location && batch && existing.location === location && existing.batch === batch) {
+        return {
+          hasConflict: true,
+          type: 'batch',
+          message: `Batch Conflict: "${batch}" at ${location} is already scheduled for "${existing.program}" (${existing.startTime} – ${existing.endTime}) during this time window.`,
           conflictingSchedule: existing,
         };
       }
