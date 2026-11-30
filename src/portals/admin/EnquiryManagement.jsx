@@ -371,7 +371,7 @@ export default function EnquiryManagement() {
         const parent = (enq.parentName || '').toLowerCase();
         const phone = (enq.phone || '').toLowerCase();
         const email = (enq.email || '').toLowerCase();
-        const id = (enq.id || '').toLowerCase();
+        const id = (enq.unifiedJourneyId || enq.id || '').toLowerCase();
         if (!child.includes(q) && !parent.includes(q) && !phone.includes(q) && !email.includes(q) && !id.includes(q)) {
           return false;
         }
@@ -1490,7 +1490,7 @@ export default function EnquiryManagement() {
                           className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left font-mono text-xs"
                           title="Click to view full enquiry details"
                         >
-                          {enq.id}
+                          {enq.unifiedJourneyId || enq.id}
                         </button>
                       </td>
 
@@ -2872,7 +2872,7 @@ export default function EnquiryManagement() {
       <Modal
         isOpen={Boolean(detailEnquiry)}
         onClose={() => setDetailEnquiryId(null)}
-        title={detailEnquiry ? `Enquiry Details: ${detailEnquiry.id}` : 'Enquiry Details'}
+        title={detailEnquiry ? `Child Journey Details: ${detailEnquiry.unifiedJourneyId || detailEnquiry.id}` : 'Enquiry Details'}
         subtitle={
           detailEnquiry
             ? `${detailEnquiry.center} • ${detailEnquiry.interestedProgram} • Status: ${detailEnquiry.resolvedStatus}`
@@ -2892,8 +2892,8 @@ export default function EnquiryManagement() {
               <div className="flex flex-wrap items-center justify-between gap-2.5 p-3.5 rounded-2xl bg-[#FFF9F5] border border-[#F4510B20]">
                 <div className="flex flex-wrap items-center gap-3">
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Enquiry ID</span>
-                    <span className="font-mono font-black text-sm text-[#172B50]">{detailEnquiry.id}</span>
+                    <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Unified Journey ID</span>
+                    <span className="font-mono font-black text-sm text-[#172B50]">{detailEnquiry.unifiedJourneyId || detailEnquiry.id}</span>
                   </div>
                   <div className="h-6 w-px bg-[#172B5015]" />
                   <div>

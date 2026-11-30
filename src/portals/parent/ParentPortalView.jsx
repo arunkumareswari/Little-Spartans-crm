@@ -1668,7 +1668,7 @@ export default function ParentPortalView() {
                     <div>
                       <h3 className="text-lg font-black text-[#172B50]">{child.name}</h3>
                       <p className="text-xs font-bold text-[#F4510B]">
-                        {child.rank || 'Spartan'} • Kid ID: <span className="font-mono font-bold text-[#172B50]">{child.id}</span>
+                        {child.rank || 'Spartan'} • Kid ID: <span className="font-mono font-bold text-[#172B50]">{child.unifiedJourneyId || child.id}</span>
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-xs font-black bg-[#172B50] text-white">

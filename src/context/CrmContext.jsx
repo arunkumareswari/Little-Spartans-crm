@@ -28,6 +28,13 @@ import {
   normalizePhoneDigits,
 } from '../services/enrollmentService';
 import {
+  generateUnifiedJourneyId,
+  resolveChildUnifiedJourneyId,
+  recordUnifiedJourneyActivity,
+  getUnifiedJourneyActivities,
+  migrateAllRecordsToUnifiedId
+} from '../services/unifiedIdService';
+import {
   validateDemoPayload,
   buildDemoRecord,
   rescheduleDemoRecord,
@@ -443,7 +450,7 @@ export function CrmProvider({ children }) {
           }
         });
 
-        return {
+        const builtState = {
           ...initialAcademyData,
           ...parsed,
           students: migratedStudents.filter(s => !isDummyStudent(s)),
@@ -509,18 +516,19 @@ export function CrmProvider({ children }) {
             ? parsed.childDevelopmentSubmissions
             : INITIAL_DEVELOPMENT_SUBMISSIONS,
         };
+        return migrateAllRecordsToUnifiedId(builtState);
       }
     } catch (e) {
       console.error('Error loading stored CRM data', e);
     }
-    return {
+    return migrateAllRecordsToUnifiedId({
       ...initialAcademyData,
       equipment: initialEquipmentInventory,
       equipmentReports: initialEquipmentReports,
       brandPalette: getStoredBrandPalette(),
       childJourneys: INITIAL_CHILD_JOURNEYS,
       childDevelopmentSubmissions: INITIAL_DEVELOPMENT_SUBMISSIONS,
-    };
+    });
   });
 
   // Authenticated user session account
@@ -1171,9 +1179,60 @@ export function CrmProvider({ children }) {
     const enqDate = enquiryData.enquiryDate || todayYmd;
     const createdAt = enquiryData.createdAt || (enquiryData.enquiryDate ? `${enquiryData.enquiryDate}T10:00:00.000Z` : nowIso);
 
+    // 1. Resolve permanent Unified Journey ID (LS-KKN-2026-001)
+    const resolution = resolveChildUnifiedJourneyId(data, {
+      childName: enquiryData.childName,
+      parentName: enquiryData.parentName,
+      parentPhone: enquiryData.phone,
+      parentEmail: enquiryData.email,
+      center: centerName,
+      existingUnifiedId: enquiryData.unifiedJourneyId
+    });
+
+    const unifiedJourneyId = resolution.unifiedJourneyId;
+
+    if (resolution.isReturning) {
+      // Returning child (e.g. parent returns after weeks/months with repeat enquiry)!
+      const existingEnq = (data.enquiries || []).find(e => 
+        (e.unifiedJourneyId === unifiedJourneyId || e.id === unifiedJourneyId)
+      );
+
+      recordUnifiedJourneyActivity(unifiedJourneyId, {
+        action: 'Repeat Enquiry Received',
+        author: 'Admin Desk',
+        note: `Returning parent submitted another enquiry for "${enquiryData.childName}" (${enquiryData.interestedProgram || 'Program'}). Retained permanent Unified Journey ID: ${unifiedJourneyId}.`,
+        program: enquiryData.interestedProgram || enquiryData.program,
+        center: centerName
+      });
+
+      if (existingEnq) {
+        const updatedEnq = {
+          ...existingEnq,
+          ...enquiryData,
+          id: unifiedJourneyId,
+          unifiedJourneyId,
+          stage: 'Active',
+          lastParentResponse: todayYmd,
+          enquiryDate: enqDate,
+          repeatEnquiryCount: (existingEnq.repeatEnquiryCount || 1) + 1,
+          updatedAt: nowIso
+        };
+
+        setData(prev => ({
+          ...prev,
+          enquiries: (prev.enquiries || []).map(e => (e.id === existingEnq.id || e.unifiedJourneyId === unifiedJourneyId) ? updatedEnq : e)
+        }));
+
+        addToast(`Returning child "${updatedEnq.childName}" recognized! Retained Unified Journey ID: ${unifiedJourneyId}.`, 'success');
+        return updatedEnq;
+      }
+    }
+
+    // New Child Registration
     const newEnq = {
       ...enquiryData,
-      id: generateUniquePrefixedId(data.enquiries || [], 'ENQ'),
+      id: unifiedJourneyId,
+      unifiedJourneyId: unifiedJourneyId,
       center: centerName,
       location: centerName,
       source: enquiryData.source || ENQUIRY_SOURCES.MANUAL,
@@ -1183,11 +1242,20 @@ export function CrmProvider({ children }) {
       stage: enquiryData.stage || 'New',
       demoId: enquiryData.demoId || null,
     };
+
+    recordUnifiedJourneyActivity(unifiedJourneyId, {
+      action: 'Initial Enquiry Registered',
+      author: 'Admin Desk',
+      note: `Initial enquiry registered for "${newEnq.childName}" under Unified Journey ID: ${unifiedJourneyId} (${newEnq.source}).`,
+      program: newEnq.interestedProgram || newEnq.program,
+      center: centerName
+    });
+
     setData(prev => ({
       ...prev,
       enquiries: [newEnq, ...(prev.enquiries || [])]
     }));
-    addToast(`New enquiry for "${newEnq.childName}" registered (${newEnq.source}).`);
+    addToast(`New enquiry for "${newEnq.childName}" registered with Unified Journey ID: ${unifiedJourneyId}.`);
     return newEnq;
   };
 
@@ -1271,31 +1339,86 @@ export function CrmProvider({ children }) {
       return { success: false, errors: validation.errors };
     }
 
-    const newDemo = buildDemoRecord(demoPayload, data.demos || []);
+    // Resolve unified journey ID across enquiry and demo
+    const matchedEnq = demoPayload.enquiryId 
+      ? (data.enquiries || []).find(e => e.id === demoPayload.enquiryId || e.unifiedJourneyId === demoPayload.enquiryId)
+      : null;
+
+    const resolution = resolveChildUnifiedJourneyId(data, {
+      childName: demoPayload.childName,
+      parentName: demoPayload.parentName,
+      parentPhone: demoPayload.phone,
+      parentEmail: demoPayload.email,
+      center: demoPayload.location || matchedEnq?.center || 'KK NAGAR',
+      existingUnifiedId: demoPayload.unifiedJourneyId || matchedEnq?.unifiedJourneyId || (demoPayload.id && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(demoPayload.id) ? demoPayload.id : null)
+    });
+
+    const unifiedJourneyId = resolution.unifiedJourneyId;
+
+    const newDemoRecord = buildDemoRecord({
+      ...demoPayload,
+      enquiryId: unifiedJourneyId,
+      unifiedJourneyId: unifiedJourneyId
+    }, data.demos || []);
+
+    const finalDemo = {
+      ...newDemoRecord,
+      id: unifiedJourneyId,
+      unifiedJourneyId: unifiedJourneyId,
+      enquiryId: unifiedJourneyId
+    };
+
+    recordUnifiedJourneyActivity(unifiedJourneyId, {
+      action: 'Demo Scheduled',
+      author: 'Admin Desk',
+      note: `Demo scheduled for "${finalDemo.childName}" on ${finalDemo.demoDate} at ${finalDemo.demoTime} (${finalDemo.location}). Retained Unified Journey ID: ${unifiedJourneyId}.`,
+      date: finalDemo.demoDate,
+      time: finalDemo.demoTime,
+      location: finalDemo.location,
+      coachName: finalDemo.coachName || 'Unassigned'
+    });
     
     setData(prev => {
       let updatedEnquiries = prev.enquiries || [];
-      if (newDemo.enquiryId) {
-        updatedEnquiries = updatedEnquiries.map(e => {
-          if (e.id === newDemo.enquiryId) {
-            return {
-              ...e,
-              demoId: newDemo.id,
-              stage: 'Demo Scheduled',
-            };
-          }
-          return e;
-        });
+      updatedEnquiries = updatedEnquiries.map(e => {
+        if (e.id === unifiedJourneyId || e.unifiedJourneyId === unifiedJourneyId || (matchedEnq && e.id === matchedEnq.id)) {
+          return {
+            ...e,
+            demoId: unifiedJourneyId,
+            stage: 'Demo Scheduled',
+          };
+        }
+        return e;
+      });
+
+      // If a demo record for this unified ID already exists, update with latest while keeping all history
+      const existingDemoIndex = (prev.demos || []).findIndex(d => d.id === unifiedJourneyId || d.unifiedJourneyId === unifiedJourneyId);
+      let updatedDemos;
+      if (existingDemoIndex >= 0) {
+        const prevDemo = prev.demos[existingDemoIndex];
+        const combinedHistory = [
+          ...(finalDemo.history || []),
+          ...(prevDemo.history || [])
+        ];
+        const mergedDemo = {
+          ...prevDemo,
+          ...finalDemo,
+          history: combinedHistory
+        };
+        updatedDemos = prev.demos.map((d, i) => i === existingDemoIndex ? mergedDemo : d);
+      } else {
+        updatedDemos = [finalDemo, ...(prev.demos || [])];
       }
+
       return {
         ...prev,
-        demos: [newDemo, ...(prev.demos || [])],
+        demos: updatedDemos,
         enquiries: updatedEnquiries,
       };
     });
 
-    addToast(`Demo ${newDemo.id} scheduled for ${newDemo.childName} on ${newDemo.demoDate} at ${newDemo.location}.`, 'success');
-    return { success: true, demo: newDemo };
+    addToast(`Demo scheduled for ${finalDemo.childName} on ${finalDemo.demoDate} (Unified Journey ID: ${unifiedJourneyId}).`, 'success');
+    return { success: true, demo: finalDemo };
   };
 
   const updateDemo = (id, updates) => {
@@ -1783,15 +1906,14 @@ export function CrmProvider({ children }) {
       phone: parentPhone,
     });
 
-    const commonMemberId = (existingParent?.id && existingParent.id.startsWith('LS-'))
-      ? existingParent.id
-      : generateCommonMemberId(data.students || [], data.parents || [], finalLocation);
+    // Retain child's permanent Unified Journey ID across Demo -> Enrolment
+    const unifiedJourneyId = demo.unifiedJourneyId ||
+      (demo.id && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(demo.id) ? demo.id : null) ||
+      (demo.enquiryId && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(demo.enquiryId) ? demo.enquiryId : null) ||
+      generateUnifiedJourneyId(data, finalLocation);
 
-    const studentId = (existingParent && existingParent.children && existingParent.children.length > 0)
-      ? generateCommonMemberId(data.students || [], data.parents || [], finalLocation)
-      : commonMemberId;
-
-    const parentId = existingParent ? existingParent.id : commonMemberId;
+    const studentId = unifiedJourneyId;
+    const parentId = existingParent ? existingParent.id : `PAR-${phoneDigits.slice(-4) || '001'}`;
     const parentPassword = generateParentPassword(parentPhone);
     const today = new Date().toISOString().split('T')[0];
     const nowIso = new Date().toISOString();
@@ -1837,9 +1959,18 @@ export function CrmProvider({ children }) {
       nextParents = [resolvedParent, ...(data.parents || [])];
     }
 
+    recordUnifiedJourneyActivity(studentId, {
+      action: 'Converted from Demo to Student',
+      author: 'Admin Desk',
+      note: `Student enrolled after attending demo. Unified Journey ID retained: ${studentId}.`,
+      program: finalProgram,
+      location: finalLocation
+    });
+
     // Create new Student record
     const newStudent = {
       id: studentId,
+      unifiedJourneyId: studentId,
       name: childName,
       dob: demo.dob || '',
       age: computedAge,
@@ -7991,6 +8122,11 @@ export function CrmProvider({ children }) {
         updateParentAcknowledgementText,
         publishNewTermsVersion,
         resetTermsDataToDefault,
+        // Unified Journey ID System Actions
+        generateUnifiedJourneyId: (center, yr) => generateUnifiedJourneyId(data, center, yr),
+        resolveChildUnifiedJourneyId: (childDetails) => resolveChildUnifiedJourneyId(data, childDetails),
+        recordUnifiedJourneyActivity,
+        getUnifiedJourneyActivities,
         // Coach Attendance Storage & Authorization
         getAttendancePhoto,
         saveAttendancePhoto,

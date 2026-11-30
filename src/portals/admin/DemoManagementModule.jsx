@@ -802,9 +802,9 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                         <button
                           type="button"
                           onClick={() => setDetailDemo(demo)}
-                          className="font-extrabold text-[#172B50] hover:text-[#F4510B] cursor-pointer block"
+                          className="font-extrabold text-[#172B50] hover:text-[#F4510B] cursor-pointer block font-mono"
                         >
-                          {demo.id}
+                          {demo.unifiedJourneyId || demo.id}
                         </button>
                         <div className="flex items-center gap-1.5 text-[11px] text-[#172B50] opacity-70 mt-0.5">
                           <CalendarDays className="w-3 h-3 text-[#F4510B]" />
@@ -1358,7 +1358,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(detailDemo)}
         onClose={() => setDetailDemo(null)}
-        title={detailDemo ? `Demo Class Dossier: ${detailDemo.id}` : 'Demo Details'}
+        title={detailDemo ? `Demo Class Dossier: ${detailDemo.unifiedJourneyId || detailDemo.id}` : 'Demo Details'}
         subtitle={detailDemo ? `${detailDemo.childName} • ${detailDemo.location}` : ''}
         maxWidth="max-w-2xl"
       >
@@ -1697,7 +1697,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(editingDemo)}
         onClose={() => setEditingDemo(null)}
-        title={editingDemo ? `Edit Demo: ${editingDemo.id}` : 'Edit Demo'}
+        title={editingDemo ? `Edit Demo: ${editingDemo.unifiedJourneyId || editingDemo.id}` : 'Edit Demo'}
         subtitle="Modify athlete details, demo date, location and contact info"
         maxWidth="max-w-xl"
       >

@@ -255,7 +255,7 @@ export function validateDemoPayload(payload, activeLocations = []) {
  */
 export function buildDemoRecord(payload, existingDemos = [], createdBy = 'Admin') {
   const count = existingDemos.length + 1;
-  const id = `DEMO-${String(count).padStart(3, '0')}`;
+  const id = payload.unifiedJourneyId || (payload.id && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(payload.id) ? payload.id : (payload.enquiryId && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(payload.enquiryId) ? payload.enquiryId : `DEMO-${String(count).padStart(3, '0')}`));
   const now = new Date().toISOString();
 
   const computedAge = payload.dob ? calculateAgeFromDob(payload.dob) : null;
@@ -263,7 +263,8 @@ export function buildDemoRecord(payload, existingDemos = [], createdBy = 'Admin'
 
   return {
     id,
-    enquiryId: payload.enquiryId || '',
+    unifiedJourneyId: payload.unifiedJourneyId || id,
+    enquiryId: payload.enquiryId || id,
     childName: payload.childName.trim(),
     childAge,
     gender: payload.gender || 'Male',

@@ -732,7 +732,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                               {student.name}
                             </div>
                             <div className="text-[11px] font-mono font-bold text-[#F4510B]/80 mt-0.5">
-                              {student.rollNo || student.id}
+                              {student.unifiedJourneyId || student.rollNo || student.id}
                             </div>
                           </div>
                         </div>

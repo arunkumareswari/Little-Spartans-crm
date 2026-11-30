@@ -554,7 +554,7 @@ export default function StudentManagement() {
                     {/* 1. Kid ID */}
                     <td className="py-3.5 px-5 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 font-black text-[#F4510B] bg-[#FFF5ED] px-2.5 py-1 rounded-lg border border-[#F4510B30] text-xs font-mono tracking-wide shadow-2xs">
-                        {student.id}
+                        {student.unifiedJourneyId || student.id}
                       </span>
                     </td>
 
@@ -751,7 +751,7 @@ export default function StudentManagement() {
           isOpen={!!viewStudent}
           onClose={() => setViewStudent(null)}
           title={`Spartan Profile: ${viewStudent.name}`}
-          subtitle={`Student ID: ${viewStudent.id} • Joined: ${viewStudent.joinDate}`}
+          subtitle={`Student ID: ${viewStudent.unifiedJourneyId || viewStudent.id} • Joined: ${viewStudent.joinDate}`}
         >
           <div className="space-y-4">
             
@@ -766,7 +766,7 @@ export default function StudentManagement() {
                 <div className="flex items-center gap-2 mb-1">
                   <h4 className="text-base font-extrabold text-[#172B50]">{viewStudent.name}</h4>
                   <span className="font-extrabold text-[#F4510B] bg-white px-2 py-0.5 rounded-md border border-[#F4510B30] text-xs font-mono tracking-wide">
-                    {viewStudent.id}
+                    {viewStudent.unifiedJourneyId || viewStudent.id}
                   </span>
                 </div>
                 <p className="text-xs font-bold text-[#F4510B]">{viewStudent.rank} • {viewStudent.status || 'Active'}</p>
@@ -1055,7 +1055,7 @@ export default function StudentManagement() {
       <Modal
         isOpen={Boolean(editingStudent)}
         onClose={() => setEditingStudent(null)}
-        title={editingStudent ? `Edit Student: ${editingStudent.id}` : 'Edit Student'}
+        title={editingStudent ? `Edit Student: ${editingStudent.unifiedJourneyId || editingStudent.id}` : 'Edit Student'}
         subtitle="Update athlete, program, academy location, or guardian contact details"
       >
         {editingStudent && (

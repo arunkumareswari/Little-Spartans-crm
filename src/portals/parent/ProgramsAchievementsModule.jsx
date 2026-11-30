@@ -1187,7 +1187,7 @@ export default function ProgramsAchievementsModule({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
                 <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block">Student Identity</span>
                 <p className="text-sm font-black text-[#172B50]">{activeChild.name}</p>
-                <p className="text-xs font-semibold text-slate-500">Kid ID: <span className="font-mono text-[#F4510B] font-bold">{activeChild.id || activeChild.childId || '—'}</span></p>
+                <p className="text-xs font-semibold text-slate-500">Kid ID: <span className="font-mono text-[#F4510B] font-bold">{activeChild.unifiedJourneyId || activeChild.id || activeChild.childId || '—'}</span></p>
                 <p className="text-xs font-medium text-slate-500">Age: {activeChild.age ? `${activeChild.age} Years` : '—'} &bull; Batch: {activeChild.batch || activeChild.batchName || 'General'}</p>
               </div>
 
