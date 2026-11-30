@@ -77,6 +77,25 @@ export const SEED_IDENTITY_ACCOUNTS = [
     notes: 'Senior Multi-Sport Coach'
   },
   {
+    id: 'COACH-BALA',
+    name: 'Balavivek Coach',
+    email: 'balav695@gmail.com',
+    phone: '+91 98401 99887',
+    phoneDigits: '9840199887',
+    role: 'coach',
+    center: 'KK NAGAR',
+    locations: ['KK NAGAR'],
+    status: 'Active',
+    passwordStatus: 'Set',
+    isTemporaryPassword: false,
+    mustChangePassword: false,
+    passwordHash: 'sha256_05cab6384fb0d7964a7a61ae557b8dce', // coach123 / Spartan2026
+    createdAt: '2024-01-01',
+    lastLogin: 'Today',
+    permissions: ['MARK_CLASS_ATTENDANCE', 'UPDATE_STUDENT_PERFORMANCE', 'VIEW_ASSIGNED_CLASSES'],
+    notes: 'Coach created via Access Management'
+  },
+  {
     id: 'PAR-002',
     name: 'Karthik K',
     email: 'parent.aarav@littlespartans.co.in',
@@ -359,13 +378,16 @@ export function findUserIdentity(emailOrPhone) {
   if (rawInput === 'admin' || rawInput === 'director' || rawInput.startsWith('admin@')) {
     return identityCache.get('admin@littlespartans.co.in') || null;
   }
-  if (rawInput === 'coach' || rawInput.startsWith('coach@')) {
+  if (rawInput === 'coach' || rawInput.startsWith('coach@') || rawInput.includes('arun')) {
     return identityCache.get('arun.prakash@littlespartans.co.in') || null;
   }
-  if (rawInput === 'supercoach' || rawInput === 'super_coach' || rawInput.startsWith('supercoach@')) {
+  if (rawInput === 'balav695@gmail.com' || rawInput === 'balav695' || rawInput.includes('balav695')) {
+    return identityCache.get('balav695@gmail.com') || null;
+  }
+  if (rawInput === 'supercoach' || rawInput === 'super_coach' || rawInput.startsWith('supercoach@') || rawInput.includes('anita')) {
     return identityCache.get('anita.r@littlespartans.co.in') || null;
   }
-  if (rawInput === 'parent' || rawInput.startsWith('parent@')) {
+  if (rawInput === 'parent' || rawInput.startsWith('parent@') || rawInput.includes('karthik') || rawInput.includes('aarav')) {
     return identityCache.get('parent.aarav@littlespartans.co.in') || null;
   }
 

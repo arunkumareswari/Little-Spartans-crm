@@ -1,57 +1,126 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
 
-export function AnimatedCounter({ value, duration = 1100, padZero = false }) {
-  const [displayValue, setDisplayValue] = useState(() => String(value ?? '0'));
+export function AnimatedCounter({ value, duration = 1000, padZero = false }) {
+  const parseValue = (val) => {
+    if (val === null || val === undefined || val === '') return null;
+    const str = String(val).trim();
+    const cleaned = str.replace(/,/g, '');
+    const match = cleaned.match(/^([^0-9.-]*)(-?[0-9]+(?:\.[0-9]+)?)(.*)$/);
+    if (!match) return null;
+
+    const prefix = match[1] || '';
+    const num = parseFloat(match[2]);
+    const suffix = match[3] || '';
+    if (isNaN(num)) return null;
+
+    const decParts = match[2].split('.');
+    const decimals = decParts.length > 1 ? decParts[1].length : 0;
+    const isZeroPadded = padZero || (match[2].length > 1 && match[2].startsWith('0') && !match[2].startsWith('0.'));
+    const isCurrency = prefix.includes('₹') || prefix.includes('$') || prefix.toLowerCase().includes('rs');
+
+    return { prefix, num, suffix, decimals, isZeroPadded, isCurrency, raw: str };
+  };
+
+  const formatNumber = (num, parsed) => {
+    const { prefix, suffix, decimals, isZeroPadded, isCurrency } = parsed;
+    let formatted = decimals > 0 ? num.toFixed(decimals) : String(Math.round(num));
+
+    if (isCurrency) {
+      const intPart = Math.round(num);
+      formatted = intPart.toLocaleString('en-IN');
+    } else if (isZeroPadded && Math.round(num) < 10 && Math.round(num) >= 0) {
+      formatted = `0${Math.round(num)}`;
+    }
+
+    return `${prefix}${formatted}${suffix}`;
+  };
+
+  const parsedTarget = parseValue(value);
+  const [displayValue, setDisplayValue] = useState(() => {
+    if (!parsedTarget) return String(value ?? '');
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return formatNumber(parsedTarget.num, parsedTarget);
+    return formatNumber(0, parsedTarget);
+  });
+
+  const prevNumRef = useRef(null);
+  const animFrameRef = useRef(null);
 
   useEffect(() => {
-    const strVal = String(value ?? 0);
-    const cleaned = strVal.replace(/,/g, '');
-    const match = cleaned.match(/^([^0-9]*)([0-9]+(?:\.[0-9]+)?)([^0-9]*)$/);
-
-    if (!match) {
-      setDisplayValue(strVal);
+    if (!parsedTarget) {
+      setDisplayValue(String(value ?? ''));
+      prevNumRef.current = null;
       return;
     }
 
-    const prefix = match[1] || '';
-    const targetNum = parseFloat(match[2]);
-    const suffix = match[3] || '';
-    const isZeroPadded = padZero || (match[2].length > 1 && match[2].startsWith('0'));
-    const isCurrency = prefix.includes('₹') || prefix.includes('$');
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (isNaN(targetNum)) {
-      setDisplayValue(strVal);
+    const targetNum = parsedTarget.num;
+
+    // Check if user prefers reduced motion
+    if (prefersReducedMotion) {
+      setDisplayValue(formatNumber(targetNum, parsedTarget));
+      prevNumRef.current = targetNum;
       return;
+    }
+
+    // Prevent unnecessary repeated animations during normal component re-renders
+    if (prevNumRef.current !== null && prevNumRef.current === targetNum) {
+      return;
+    }
+
+    // Determine starting number: animate from previous value if available, else from 0
+    const startNum = prevNumRef.current !== null ? prevNumRef.current : 0;
+    const diff = targetNum - startNum;
+
+    // If no change, ensure correct formatting and exit
+    if (diff === 0 && prevNumRef.current !== null) {
+      setDisplayValue(formatNumber(targetNum, parsedTarget));
+      return;
+    }
+
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
     }
 
     let startTimestamp = null;
-    let animId;
+    const animDuration = Math.max(400, duration);
 
     const step = (timestamp) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const elapsed = timestamp - startTimestamp;
-      const progress = Math.min(elapsed / duration, 1);
-      // Ease out cubic
+      const progress = Math.min(elapsed / animDuration, 1);
+
+      // Smooth ease-out cubic curve (dynamic start, gentle deceleration to stop)
       const ease = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(targetNum * ease);
+      const current = startNum + diff * ease;
 
-      let formatted = `${current}`;
-      if (isCurrency) {
-        formatted = current.toLocaleString('en-IN');
-      } else if (isZeroPadded && current < 10) {
-        formatted = `0${current}`;
-      }
-
-      setDisplayValue(`${prefix}${formatted}${suffix}`);
+      setDisplayValue(formatNumber(current, parsedTarget));
 
       if (progress < 1) {
-        animId = requestAnimationFrame(step);
+        animFrameRef.current = requestAnimationFrame(step);
+      } else {
+        setDisplayValue(formatNumber(targetNum, parsedTarget));
+        prevNumRef.current = targetNum;
+        animFrameRef.current = null;
       }
     };
 
-    animId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(animId);
+    animFrameRef.current = requestAnimationFrame(step);
+
+    return () => {
+      if (animFrameRef.current) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+    };
   }, [value, duration, padZero]);
 
   return <>{displayValue}</>;

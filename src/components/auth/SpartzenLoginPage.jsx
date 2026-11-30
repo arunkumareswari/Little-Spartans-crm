@@ -167,7 +167,8 @@ export default function SpartzenLoginPage() {
         rawInput === 'coach' ||
         rawInput.startsWith('coach@') ||
         rawInput.includes('arun') ||
-        rawInput.includes('vikram')
+        rawInput.includes('vikram') ||
+        rawInput.includes('balav695')
       ) {
         matchedAccount = (data?.coaches || [])[0] ? { ...data.coaches[0], role: 'coach' } : {
           id: 'COACH-ARUN',

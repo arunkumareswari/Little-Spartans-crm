@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import { AnimatedCounter } from '../../components/common/KpiCard';
 import { getCommonLocations } from '../../services/locationService';
 import { calculateDemoMetrics } from '../../services/demoService';
 
@@ -586,12 +587,12 @@ export default function AdminDashboard() {
                 NEW ENQUIRIES
               </span>
               <span className="text-2xl sm:text-[30px] font-black text-[#172B50] leading-none mt-1 block tracking-tight">
-                {totalEnquiriesCount}
+                <AnimatedCounter value={totalEnquiriesCount} />
               </span>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#DCFCE7] text-[#16A34A] border border-[#BBF7D0] shrink-0 select-none">
-            +{todayEnquiriesCount} today
+            +<AnimatedCounter value={todayEnquiriesCount} /> today
           </span>
         </div>
 
@@ -609,12 +610,12 @@ export default function AdminDashboard() {
                 NEW DEMOS
               </span>
               <span className="text-2xl sm:text-[30px] font-black text-[#172B50] leading-none mt-1 block tracking-tight">
-                {totalDemosCount}
+                <AnimatedCounter value={totalDemosCount} />
               </span>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#F3E8FF] text-[#9333EA] border border-[#E9D5FF] shrink-0 select-none">
-            {scheduledDemosCount} scheduled
+            <AnimatedCounter value={scheduledDemosCount} /> scheduled
           </span>
         </div>
 
@@ -632,12 +633,12 @@ export default function AdminDashboard() {
                 DEMO ASSIGNS
               </span>
               <span className="text-2xl sm:text-[30px] font-black text-[#172B50] leading-none mt-1 block tracking-tight">
-                {assignedDemosCount}
+                <AnimatedCounter value={assignedDemosCount} />
               </span>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#CCFBF1] text-[#0F766E] border border-[#99F6E4] shrink-0 select-none">
-            {inProgressAssignsCount} in progress
+            <AnimatedCounter value={inProgressAssignsCount} /> in progress
           </span>
         </div>
 
@@ -658,12 +659,12 @@ export default function AdminDashboard() {
                 ENROLLED
               </span>
               <span className="text-2xl sm:text-[30px] font-black text-[#172B50] leading-none mt-1 block tracking-tight">
-                {totalEnrolledCount}
+                <AnimatedCounter value={totalEnrolledCount} />
               </span>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3] shrink-0 select-none">
-            +{todayEnrolledCount} today
+            +<AnimatedCounter value={todayEnrolledCount} /> today
           </span>
         </div>
 
@@ -762,7 +763,7 @@ export default function AdminDashboard() {
                 </h2>
               </div>
               <span className="text-[10px] font-extrabold text-[#0284C7] bg-white px-2 py-0.5 rounded-full border border-[#0284C725] select-none shadow-2xs">
-                {totalDemosCount} Demos
+                <AnimatedCounter value={totalDemosCount} /> Demos
               </span>
             </div>
 
@@ -782,7 +783,7 @@ export default function AdminDashboard() {
                 </div>
                 <div className="flex items-baseline justify-between mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none">
-                    {completedDemosCount}
+                    <AnimatedCounter value={completedDemosCount} />
                   </span>
                   <span className="text-[8.5px] font-bold text-[#172B50]/50 tracking-wider uppercase">
                     FINALIZED
@@ -806,7 +807,7 @@ export default function AdminDashboard() {
                 </div>
                 <div className="flex items-baseline justify-between mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none">
-                    {cancelledDemosCount}
+                    <AnimatedCounter value={cancelledDemosCount} />
                   </span>
                   <span className="text-[8.5px] font-bold text-[#172B50]/50 tracking-wider uppercase">
                     DECLINED
@@ -825,7 +826,7 @@ export default function AdminDashboard() {
                   <span>Conversion Rate</span>
                 </div>
                 <span className="text-[11px] font-black text-[#0284C7]">
-                  {demoConversionPct}% Success
+                  <AnimatedCounter value={`${demoConversionPct}%`} /> Success
                 </span>
               </div>
 
@@ -901,7 +902,7 @@ export default function AdminDashboard() {
                   Locations
                 </span>
                 <span className="text-[9.5px] font-medium text-[#172B50]/60 mt-0.5 leading-tight">
-                  {activeLocationsCount} Active Centers
+                  <AnimatedCounter value={activeLocationsCount} /> Active Centers
                 </span>
               </button>
 
@@ -918,7 +919,7 @@ export default function AdminDashboard() {
                   Equipment &amp; Kits
                 </span>
                 <span className="text-[9.5px] font-medium text-[#172B50]/60 mt-0.5 leading-tight">
-                  {activeEquipmentCount} Active Items
+                  <AnimatedCounter value={activeEquipmentCount} /> Active Items
                 </span>
               </button>
             </div>
@@ -937,7 +938,7 @@ export default function AdminDashboard() {
               }}
               className="text-[11px] font-black text-[#16A34A] hover:text-[#15803d] flex items-center gap-1 group cursor-pointer transition-colors"
             >
-              <span>View All ({activeLocationsCount + activeEquipmentCount})</span>
+              <span>View All (<AnimatedCounter value={activeLocationsCount + activeEquipmentCount} />)</span>
               <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
@@ -1046,7 +1047,7 @@ export default function AdminDashboard() {
               onClick={() => setCurrentView('enquiries')}
               className="text-[11px] font-black text-[#F4510B] hover:text-[#d44105] flex items-center gap-1 group cursor-pointer transition-colors"
             >
-              <span>View All ({allEnquiries.length})</span>
+              <span>View All (<AnimatedCounter value={allEnquiries.length} />)</span>
               <ArrowRight className="w-2.5 h-2.5 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
@@ -1148,7 +1149,7 @@ export default function AdminDashboard() {
               onClick={() => setCurrentView('demos')}
               className="text-[11px] font-black text-[#0284C7] hover:text-[#0369a1] flex items-center gap-1 group cursor-pointer transition-colors"
             >
-              <span>View All ({allDemos.length})</span>
+              <span>View All (<AnimatedCounter value={allDemos.length} />)</span>
               <ArrowRight className="w-2.5 h-2.5 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
@@ -1262,7 +1263,7 @@ export default function AdminDashboard() {
               }}
               className="text-[11px] font-black text-[#16A34A] hover:text-[#15803d] flex items-center gap-1 group cursor-pointer transition-colors"
             >
-              <span>View All ({allStudents.length})</span>
+              <span>View All (<AnimatedCounter value={allStudents.length} />)</span>
               <ArrowRight className="w-2.5 h-2.5 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
