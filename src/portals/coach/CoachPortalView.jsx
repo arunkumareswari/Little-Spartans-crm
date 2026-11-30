@@ -74,6 +74,7 @@ import SportsEventsModule from '../admin/SportsEventsModule';
 import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
+import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 
 export default function CoachPortalView() {
   const { 
@@ -2120,12 +2121,8 @@ export default function CoachPortalView() {
           </div>
 
           {coachAttSubView === 'mark_session' ? (
-            <AttendanceManagement 
-              initialLocation={coachProfile.center || 'KK NAGAR'}
-              initialCoach={coachProfile.name}
-              fixedLocation={true}
-              fixedCoach={true}
-              portalRole="coach"
+            <CoachStudentAttendanceModule 
+              coachProfile={coachProfile}
             />
           ) : coachAttSubView === 'my_leaves' ? (
             <CoachLeaveRequestsManager mode="coach" coachProfile={coachProfile} />
