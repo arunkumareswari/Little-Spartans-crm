@@ -154,7 +154,6 @@ export default function Sidebar() {
       children: [
         { id: 'batches', label: 'Create Batch', view: 'programs', subTab: 'batches' },
         { id: 'schedules', label: 'Class Schedule', view: 'programs', subTab: 'schedules' },
-        { id: 'evaluations', label: 'Evaluation Reviews', view: 'evaluations' },
       ],
     },
     {
@@ -162,8 +161,6 @@ export default function Sidebar() {
       label: 'Attendance Management',
       icon: CalendarCheck,
       children: [
-        { id: 'attendance_overview', label: 'Attendance Overview', view: 'attendance_compensation', subTab: 'attendance_overview' },
-        { id: 'location_wise', label: 'Location Attendance', view: 'attendance_compensation', subTab: 'location_wise' },
         { id: 'student_attendance', label: 'Kids Attendance', view: 'attendance_compensation', subTab: 'student_attendance' },
         { id: 'coach_attendance', label: 'Coach Attendance', view: 'attendance_compensation', subTab: 'coach_attendance' },
         { id: 'leave_requests', label: 'Leave Requests', view: 'attendance_compensation', subTab: 'leave_requests' },
@@ -261,7 +258,7 @@ export default function Sidebar() {
     if (child.view === 'programs' && ['batches', 'schedules'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
-    if (child.view === 'attendance_compensation' && ['attendance_overview', 'location_wise', 'student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation'].includes(currentView)) {
+    if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
     if (child.view === 'settings' || child.view === 'terms_policies') {
@@ -280,7 +277,7 @@ export default function Sidebar() {
     if (child.subTab) {
       if (child.view === 'people' && !activeSubTab) return child.subTab === 'students';
       if (child.view === 'programs' && !activeSubTab) return child.subTab === 'batches';
-      if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'attendance_overview';
+      if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'student_attendance';
       if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'packages';
       if (child.view === 'equipment' && !activeSubTab) return child.subTab === 'inventory';
       if (child.view === 'access_management' && !activeSubTab) return child.subTab === 'overview';
