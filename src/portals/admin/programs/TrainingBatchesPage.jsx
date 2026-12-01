@@ -20,6 +20,7 @@ import {
 import { useCrm } from '../../../context/CrmContext';
 import { getCommonLocations } from '../../../services/locationService';
 import Modal from '../../../components/common/Modal';
+import { getBatchMetrics, parseBatchTiming } from '../../../services/programCatalogService';
 
 export default function TrainingBatchesPage({ onNavigateModule }) {
   const {
@@ -44,12 +45,18 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
   const [editingBatch, setEditingBatch] = useState(null);
   const [batchForm, setBatchForm] = useState({
     center: activeLocations[0]?.name || '',
+    locationId: activeLocations[0]?.id || '',
     program: activePrograms[0]?.name || '',
+    programId: activePrograms[0]?.id || '',
     name: '',
+    description: '',
     ageGroup: '',
     level: 'Beginner',
     capacity: '20',
     coachId: '',
+    availableDays: 'Mon, Wed, Fri',
+    startTime: '4:30 PM',
+    endTime: '5:30 PM',
     schedule: 'Mon, Wed, Fri • 4:30 PM - 5:30 PM',
     status: 'Active',
   });
@@ -67,8 +74,10 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       const matchesStatus = statusFilter === 'All' || cStatus === statusFilter;
       const matchesSearch =
         !q ||
+        cls.id?.toLowerCase().includes(q) ||
         cls.name?.toLowerCase().includes(q) ||
         cls.program?.toLowerCase().includes(q) ||
+        cls.description?.toLowerCase().includes(q) ||
         cls.coach?.toLowerCase().includes(q);
       return matchesLocation && matchesProgram && matchesStatus && matchesSearch;
     });
@@ -95,7 +104,8 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
   }, [data.students, managingBatch, studentSearch]);
 
   const openCreateModal = () => {
-    const defaultLoc = locationFilter !== 'All' ? locationFilter : activeLocations[0]?.name || '';
+    const defaultLocName = locationFilter !== 'All' ? locationFilter : activeLocations[0]?.name || '';
+    const defaultLocObj = activeLocations.find((l) => l.name === defaultLocName) || activeLocations[0];
     const defaultProgObj =
       (programFilter !== 'All'
         ? activePrograms.find((p) => p.name === programFilter)
@@ -103,13 +113,19 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
 
     setEditingBatch(null);
     setBatchForm({
-      center: defaultLoc,
+      center: defaultLocObj?.name || defaultLocName,
+      locationId: defaultLocObj?.id || '',
       program: defaultProgObj?.name || '',
+      programId: defaultProgObj?.id || '',
       name: '',
+      description: '',
       ageGroup: defaultProgObj?.ageGroup || '5 - 10 Yrs',
-      level: 'Beginner',
+      level: defaultProgObj?.skillLevel || 'Beginner',
       capacity: '20',
       coachId: '',
+      availableDays: 'Mon, Wed, Fri',
+      startTime: '4:30 PM',
+      endTime: '5:30 PM',
       schedule: 'Mon, Wed, Fri • 4:30 PM - 5:30 PM',
       status: 'Active',
     });
@@ -117,59 +133,84 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
   };
 
   const openEditModal = (batch) => {
+    const parsedTiming = parseBatchTiming(batch);
+    const matchedProg = (data.programs || []).find((p) => p.id === batch.programId || p.name === batch.program);
+    const matchedLoc = activeLocations.find((l) => l.id === batch.locationId || l.name === (batch.center || batch.location));
     setEditingBatch(batch);
     setBatchForm({
-      center: batch.center || activeLocations[0]?.name || '',
+      center: batch.center || batch.location || activeLocations[0]?.name || '',
+      locationId: batch.locationId || matchedLoc?.id || '',
       program: batch.program || activePrograms[0]?.name || '',
+      programId: batch.programId || matchedProg?.id || '',
       name: batch.name || '',
+      description: batch.description || '',
       ageGroup: batch.ageGroup || '',
       level: batch.level || 'Beginner',
       capacity: String(batch.capacity || 15),
       coachId: batch.coachId || '',
-      schedule: batch.schedule || '',
+      availableDays: batch.availableDays || parsedTiming.availableDays || 'Mon, Wed, Fri',
+      startTime: batch.startTime || parsedTiming.startTime || '4:30 PM',
+      endTime: batch.endTime || parsedTiming.endTime || '5:30 PM',
+      schedule: batch.schedule || batch.timing || '',
       status: batch.status || 'Active',
     });
     setIsBatchModalOpen(true);
   };
 
   const handleProgramChangeInForm = (programName) => {
-    const prog = activePrograms.find((p) => p.name === programName);
+    const prog = (data.programs || []).find((p) => p.name === programName);
     setBatchForm((prev) => ({
       ...prev,
       program: programName,
+      programId: prog?.id || '',
       ageGroup: prev.ageGroup || prog?.ageGroup || '',
+      level: prev.level || prog?.skillLevel || 'Beginner',
     }));
   };
 
   const handleSaveBatch = (e) => {
     e.preventDefault();
+    const matchedLoc = (data.locations || []).find((l) => l.name === batchForm.center);
+    const matchedProg = (data.programs || []).find((p) => p.name === batchForm.program);
+    const combinedSchedule =
+      batchForm.availableDays && batchForm.startTime && batchForm.endTime
+        ? `${batchForm.availableDays} • ${batchForm.startTime} - ${batchForm.endTime}`
+        : batchForm.schedule;
+    const payload = {
+      ...batchForm,
+      location: batchForm.center,
+      locationId: matchedLoc?.id || batchForm.locationId || '',
+      programId: matchedProg?.id || batchForm.programId || '',
+      schedule: combinedSchedule,
+      timing: combinedSchedule,
+    };
+
     if (editingBatch) {
       const selectedCoach = (data.coaches || []).find((c) => c.id === batchForm.coachId);
       const res = updateBatch(editingBatch.id, {
-        ...batchForm,
+        ...payload,
         coach: selectedCoach?.name || editingBatch.coach || 'Unassigned',
       });
       if (res.success) setIsBatchModalOpen(false);
     } else {
-      const res = createBatch(batchForm);
+      const res = createBatch(payload);
       if (res.success) setIsBatchModalOpen(false);
     }
   };
 
   // Helper to resolve enrolled & waitlisted student lists cleanly from state
   const getBatchRosterState = (batch) => {
-    const locationStudents = (data.students || []).filter((s) => s.center === batch.center);
-    const idSet = new Set(batch.enrolledStudentIds || []);
-    locationStudents.forEach((s) => {
-      if ((s.enrolledClasses || []).includes(batch.name)) {
-        idSet.add(s.id);
-      }
+    const metrics = getBatchMetrics(batch, {
+      confirmedEnrollments: data.programEnrollments || [],
+      students: data.students || [],
     });
-    const enrolledStudents = locationStudents.filter((s) => idSet.has(s.id));
+    const idSet = new Set(metrics.enrolledIds);
+    const allStudents = data.students || [];
+    const enrolledStudents = allStudents.filter((s) => idSet.has(s.id));
     const waitlistIds = (batch.waitlistStudentIds || []).filter((sid) => !idSet.has(sid));
-    const waitlistStudents = locationStudents.filter((s) => waitlistIds.includes(s.id));
+    const waitlistStudents = allStudents.filter((s) => waitlistIds.includes(s.id));
     return {
-      enrolledIds: enrolledStudents.map((s) => s.id),
+      enrolledIds: metrics.enrolledIds,
       waitlistIds: waitlistStudents.map((s) => s.id),
       enrolledStudents,
       waitlistStudents,
@@ -479,6 +520,9 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-500">
+                        {batch.id}
+                      </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B25]">
                         <MapPin className="w-2.5 h-2.5" /> {batch.center}
                       </span>
@@ -492,9 +536,17 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                       )}
                     </div>
                     <h3 className="text-base font-extrabold text-[#172B50] mt-2">{batch.name}</h3>
-                    <p className="text-xs text-[#172B50] opacity-70 mt-0.5">
+                    {batch.description && (
+                      <p className="text-xs text-slate-600 mt-1 line-clamp-2">{batch.description}</p>
+                    )}
+                    <p className="text-xs text-[#172B50] opacity-70 mt-1">
                       Lead Coach: <strong className="text-[#172B50]">{batch.coach || 'Unassigned'}</strong> • Level: {batch.level || 'Beginner'}
                     </p>
+                    {(batch.schedule || batch.timing) && (
+                      <p className="text-[11px] font-semibold text-[#F4510B] mt-1">
+                        {batch.schedule || batch.timing}
+                      </p>
+                    )}
                   </div>
 
                   <span
@@ -567,6 +619,17 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-slate-200 cursor-pointer"
                     >
                       <Edit3 className="w-3 h-3" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleBatchStatus(batch.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        bStatus === 'Active'
+                          ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <Power className="w-3 h-3" /> {bStatus === 'Active' ? 'Deactivate' : 'Activate'}
                     </button>
                     <button
                       type="button"
@@ -702,6 +765,53 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                 <option value="Paused">Paused</option>
                 <option value="Inactive">Inactive</option>
               </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#172B50] mb-1">Batch Description</label>
+            <textarea
+              rows={2}
+              value={batchForm.description}
+              onChange={(e) => setBatchForm({ ...batchForm, description: e.target.value })}
+              placeholder="Optional session focus, equipment required, or skill group notes..."
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">Available Days *</label>
+              <input
+                type="text"
+                required
+                value={batchForm.availableDays}
+                onChange={(e) => setBatchForm({ ...batchForm, availableDays: e.target.value })}
+                placeholder="Mon, Wed, Fri"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">Start Time *</label>
+              <input
+                type="text"
+                required
+                value={batchForm.startTime}
+                onChange={(e) => setBatchForm({ ...batchForm, startTime: e.target.value })}
+                placeholder="4:30 PM"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">End Time *</label>
+              <input
+                type="text"
+                required
+                value={batchForm.endTime}
+                onChange={(e) => setBatchForm({ ...batchForm, endTime: e.target.value })}
+                placeholder="5:30 PM"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+              />
             </div>
           </div>
 

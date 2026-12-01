@@ -40,6 +40,17 @@ import {
   migrateAllRecordsToUnifiedId
 } from '../services/unifiedIdService';
 import {
+  ENROLLMENT_REQUEST_STATUSES,
+  CONFIRMED_ENROLLMENT_STATUSES,
+  isProgramAvailableAtLocation,
+  getBatchMetrics,
+  doesChildSatisfyAge,
+  findExistingChildProgramState,
+  parseBatchTiming,
+  normalizeName,
+  normalizeLoc
+} from '../services/programCatalogService';
+import {
   validateDemoPayload,
   buildDemoRecord,
   rescheduleDemoRecord,
@@ -524,6 +535,8 @@ export function CrmProvider({ children }) {
           childDevelopmentSubmissions: (Array.isArray(parsed.childDevelopmentSubmissions) && parsed.childDevelopmentSubmissions.length > 0)
             ? parsed.childDevelopmentSubmissions
             : INITIAL_DEVELOPMENT_SUBMISSIONS,
+          programEnrollmentRequests: Array.isArray(parsed.programEnrollmentRequests) ? parsed.programEnrollmentRequests : [],
+          programEnrollments: Array.isArray(parsed.programEnrollments) ? parsed.programEnrollments : [],
           scheduleDayNotes: parsed.scheduleDayNotes && typeof parsed.scheduleDayNotes === 'object' ? parsed.scheduleDayNotes : {},
         };
         return migrateAllRecordsToUnifiedId(builtState);
@@ -808,6 +821,8 @@ export function CrmProvider({ children }) {
       programs: initialAcademyData.programs,
       childJourneys: INITIAL_CHILD_JOURNEYS,
       childDevelopmentSubmissions: INITIAL_DEVELOPMENT_SUBMISSIONS,
+      programEnrollmentRequests: [],
+      programEnrollments: [],
     });
     addToast('All dummy records cleared across all portals');
   };
@@ -6267,6 +6282,10 @@ export function CrmProvider({ children }) {
   };
 
   const addProgram = (programPayload) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can create programs.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const name = (programPayload.name || '').trim();
     if (!name) {
       addToast('Program name is required.', 'error');
@@ -6280,18 +6299,57 @@ export function CrmProvider({ children }) {
       return { success: false };
     }
 
+    const coverImage =
+      programPayload.coverImage ||
+      programPayload.image ||
+      'https://images.unsplash.com/photo-1517466787929-bc90951d0974?w=800&auto=format&fit=crop&q=80';
+
+    const minAge = Number(programPayload.minAge) || 3;
+    const maxAge = Math.max(minAge, Number(programPayload.maxAge) || 14);
+    const locationsList = Array.isArray(programPayload.locations) ? programPayload.locations : [];
+    const locationIds = locationsList
+      .map((locName) => (data.locations || []).find((l) => normalizeLoc(l.name) === normalizeLoc(locName))?.id)
+      .filter(Boolean);
+
+    const highlights = Array.isArray(programPayload.highlights)
+      ? programPayload.highlights
+      : String(programPayload.highlights || '')
+          .split(/\n|•|,/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+    const objectives = Array.isArray(programPayload.objectives)
+      ? programPayload.objectives
+      : String(programPayload.objectives || '')
+          .split(/\n|•/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
     const newProgram = {
-      id: programPayload.id || `PRG-${Math.floor(100 + Math.random() * 900)}`,
+      id: programPayload.id || `PROG-${Math.floor(100 + Math.random() * 900)}`,
       name,
+      category: (programPayload.category || name).trim(),
+      coverImage,
+      image: coverImage,
       description: (programPayload.description || '').trim(),
-      ageGroup: (programPayload.ageGroup || 'All Ages').trim(),
+      highlights,
+      skills: highlights,
+      objectives,
+      minAge,
+      maxAge,
+      skillLevel: (programPayload.skillLevel || 'Beginner to Advanced').trim(),
+      ageGroup: (programPayload.ageGroup || `Ages ${minAge} – ${maxAge}`).trim(),
       duration: (programPayload.duration || '60 mins / session').trim(),
+      programType: (programPayload.programType || 'Ongoing Term').trim(),
       feeMonthly: Number(programPayload.feeMonthly) || 0,
-      eligibility: (programPayload.eligibility || 'Open enrollment').trim(),
-      locations: Array.isArray(programPayload.locations) ? programPayload.locations : [],
+      eligibility: (programPayload.eligibility || `Ages ${minAge} – ${maxAge}`).trim(),
+      locations: locationsList,
+      locationIds,
       icon: programPayload.icon || '🏆',
       studentsCount: 0,
       status: programPayload.status || 'Active',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     setData((prev) => ({
@@ -6312,6 +6370,10 @@ export function CrmProvider({ children }) {
   };
 
   const updateProgram = (id, updates) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can edit programs.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.programs || []).find((p) => p.id === id);
     if (!existing) {
       addToast('Program not found.', 'error');
@@ -6326,6 +6388,29 @@ export function CrmProvider({ children }) {
       return { success: false };
     }
 
+    const coverImage = updates.coverImage !== undefined
+      ? updates.coverImage
+      : updates.image !== undefined
+      ? updates.image
+      : (existing.coverImage || existing.image);
+
+    const highlights = updates.highlights !== undefined
+      ? (Array.isArray(updates.highlights)
+          ? updates.highlights
+          : String(updates.highlights || '').split(/\n|•/).map((s) => s.trim()).filter(Boolean))
+      : (existing.highlights || existing.skills || []);
+
+    const objectives = updates.objectives !== undefined
+      ? (Array.isArray(updates.objectives)
+          ? updates.objectives
+          : String(updates.objectives || '').split(/\n|•/).map((s) => s.trim()).filter(Boolean))
+      : (existing.objectives || []);
+
+    const locationsList = Array.isArray(updates.locations) ? updates.locations : (existing.locations || []);
+    const locationIds = locationsList
+      .map((locName) => (data.locations || []).find((l) => normalizeLoc(l.name) === normalizeLoc(locName))?.id)
+      .filter(Boolean);
+
     const oldName = existing.name;
     setData((prev) => ({
       ...prev,
@@ -6335,16 +6420,29 @@ export function CrmProvider({ children }) {
               ...p,
               ...updates,
               name: nextName,
+              coverImage,
+              image: coverImage,
+              highlights,
+              skills: highlights,
+              objectives,
+              locations: locationsList,
+              locationIds,
+              minAge: updates.minAge !== undefined ? Number(updates.minAge) || p.minAge : p.minAge,
+              maxAge: updates.maxAge !== undefined ? Number(updates.maxAge) || p.maxAge : p.maxAge,
               feeMonthly:
                 updates.feeMonthly !== undefined ? Number(updates.feeMonthly) || 0 : p.feeMonthly,
+              updatedAt: new Date().toISOString(),
             }
           : p
       ),
       classes: (prev.classes || []).map((c) =>
-        c.program === oldName ? { ...c, program: nextName } : c
+        c.programId === id || c.program === oldName ? { ...c, programId: id, program: nextName } : c
       ),
       classSchedules: (prev.classSchedules || []).map((s) =>
-        s.program === oldName ? { ...s, program: nextName } : s
+        s.programId === id || s.program === oldName ? { ...s, programId: id, program: nextName } : s
+      ),
+      programEnrollments: (prev.programEnrollments || []).map((e) =>
+        e.programId === id || e.programName === oldName ? { ...e, programId: id, programName: nextName } : e
       ),
     }));
 
@@ -6361,13 +6459,17 @@ export function CrmProvider({ children }) {
   };
 
   const toggleProgramStatus = (id) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can change program status.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.programs || []).find((p) => p.id === id);
     if (!existing) return { success: false };
     const nextStatus = existing.status === 'Inactive' ? 'Active' : 'Inactive';
     setData((prev) => ({
       ...prev,
       programs: (prev.programs || []).map((p) =>
-        p.id === id ? { ...p, status: nextStatus } : p
+        p.id === id ? { ...p, status: nextStatus, updatedAt: new Date().toISOString() } : p
       ),
     }));
 
@@ -6385,6 +6487,10 @@ export function CrmProvider({ children }) {
 
   // --- Module 2: Training Batches (Location -> Program -> Batch -> Students/Waitlist) ---
   const createBatch = (batchPayload) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can create training batches.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const name = (batchPayload.name || '').trim();
     const center = (batchPayload.center || '').trim();
     const program = (batchPayload.program || '').trim();
@@ -6395,7 +6501,7 @@ export function CrmProvider({ children }) {
 
     const duplicate = (data.classes || []).some(
       (c) =>
-        c.center === center &&
+        normalizeLoc(c.center) === normalizeLoc(center) &&
         c.name.trim().toLowerCase() === name.toLowerCase()
     );
     if (duplicate) {
@@ -6403,23 +6509,41 @@ export function CrmProvider({ children }) {
       return { success: false };
     }
 
+    const matchedProgram = (data.programs || []).find(
+      (p) => p.id === batchPayload.programId || normalizeName(p.name) === normalizeName(program)
+    );
+    const matchedLocation = (data.locations || []).find(
+      (l) => l.id === batchPayload.locationId || normalizeLoc(l.name) === normalizeLoc(center)
+    );
+
     const primaryCoach = (data.coaches || []).find((c) => c.id === batchPayload.coachId);
     const capacity = Math.max(1, parseInt(batchPayload.capacity, 10) || 15);
     const enrolledIds = Array.isArray(batchPayload.enrolledStudentIds)
       ? batchPayload.enrolledStudentIds
       : [];
 
+    const availableDays = (batchPayload.availableDays || '').trim() || parseBatchTiming(batchPayload).availableDays;
+    const startTime = (batchPayload.startTime || '').trim() || parseBatchTiming(batchPayload).startTime;
+    const endTime = (batchPayload.endTime || '').trim() || parseBatchTiming(batchPayload).endTime;
+    const scheduleStr = (batchPayload.schedule || `${availableDays} • ${startTime} - ${endTime}`).trim();
+
     const newBatch = {
-      id: batchPayload.id || `CLS-${Math.floor(100 + Math.random() * 900)}`,
+      id: batchPayload.id || `BATCH-${Math.floor(100 + Math.random() * 900)}`,
       name,
-      program,
-      center,
-      ageGroup: (batchPayload.ageGroup || 'All Ages').trim(),
+      programId: matchedProgram?.id || batchPayload.programId || '',
+      program: matchedProgram?.name || program,
+      locationId: matchedLocation?.id || batchPayload.locationId || '',
+      center: matchedLocation?.name || center,
+      description: (batchPayload.description || '').trim(),
+      ageGroup: (batchPayload.ageGroup || matchedProgram?.ageGroup || 'All Ages').trim(),
       level: batchPayload.level || 'Beginner',
       coachId: primaryCoach?.id || batchPayload.coachId || '',
       coach: primaryCoach?.name || batchPayload.coach || 'Unassigned',
       additionalCoaches: batchPayload.additionalCoaches || [],
-      schedule: (batchPayload.schedule || 'Flexible Weekly Slots').trim(),
+      availableDays,
+      startTime,
+      endTime,
+      schedule: scheduleStr,
       capacity,
       enrolledStudentIds: enrolledIds,
       waitlistStudentIds: Array.isArray(batchPayload.waitlistStudentIds)
@@ -6427,6 +6551,7 @@ export function CrmProvider({ children }) {
         : [],
       enrolled: enrolledIds.length,
       status: batchPayload.status || 'Active',
+      createdAt: new Date().toISOString(),
     };
 
     setData((prev) => ({
@@ -6457,6 +6582,10 @@ export function CrmProvider({ children }) {
   };
 
   const updateBatch = (id, updates) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can edit training batches.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.classes || []).find((c) => c.id === id);
     if (!existing) {
       addToast('Training batch not found.', 'error');
@@ -6464,13 +6593,22 @@ export function CrmProvider({ children }) {
     }
     const nextName = (updates.name || existing.name).trim();
     const nextCenter = updates.center || existing.center;
+    const nextProgram = updates.program || existing.program;
     const duplicate = (data.classes || []).some(
-      (c) => c.id !== id && c.center === nextCenter && c.name.trim().toLowerCase() === nextName.toLowerCase()
+      (c) => c.id !== id && normalizeLoc(c.center) === normalizeLoc(nextCenter) && c.name.trim().toLowerCase() === nextName.toLowerCase()
     );
     if (duplicate) {
       addToast(`Batch "${nextName}" already exists at ${nextCenter}.`, 'error');
       return { success: false };
     }
+
+    const matchedProgram = (data.programs || []).find((p) => normalizeName(p.name) === normalizeName(nextProgram));
+    const matchedLocation = (data.locations || []).find((l) => normalizeLoc(l.name) === normalizeLoc(nextCenter));
+
+    const availableDays = updates.availableDays !== undefined ? updates.availableDays : (existing.availableDays || parseBatchTiming(existing).availableDays);
+    const startTime = updates.startTime !== undefined ? updates.startTime : (existing.startTime || parseBatchTiming(existing).startTime);
+    const endTime = updates.endTime !== undefined ? updates.endTime : (existing.endTime || parseBatchTiming(existing).endTime);
+    const nextSchedule = updates.schedule || `${availableDays} • ${startTime} - ${endTime}`;
 
     const oldName = existing.name;
     const nextCapacity =
@@ -6485,17 +6623,27 @@ export function CrmProvider({ children }) {
               ...updates,
               name: nextName,
               center: nextCenter,
+              locationId: matchedLocation?.id || c.locationId || '',
+              program: nextProgram,
+              programId: matchedProgram?.id || c.programId || '',
+              availableDays,
+              startTime,
+              endTime,
+              schedule: nextSchedule,
               capacity: nextCapacity,
+              updatedAt: new Date().toISOString(),
             }
           : c
       ),
       classSchedules: (prev.classSchedules || []).map((s) =>
-        s.batchId === id || s.batch === oldName
+        s.batchId === id || (s.batch === oldName && normalizeLoc(s.location) === normalizeLoc(existing.center))
           ? {
               ...s,
               batch: nextName,
-              program: updates.program || s.program,
+              program: nextProgram,
               location: nextCenter,
+              startTime: updates.startTime || s.startTime,
+              endTime: updates.endTime || s.endTime,
               capacity: nextCapacity,
             }
           : s
@@ -6506,6 +6654,19 @@ export function CrmProvider({ children }) {
           clsName === oldName ? nextName : clsName
         ),
       })),
+      programEnrollments: (prev.programEnrollments || []).map((enr) =>
+        enr.batchId === id
+          ? {
+              ...enr,
+              batchName: nextName,
+              programName: nextProgram,
+              locationName: nextCenter,
+              availableDays,
+              startTime,
+              endTime,
+            }
+          : enr
+      ),
     }));
 
     logSettingsAudit({
@@ -6513,7 +6674,7 @@ export function CrmProvider({ children }) {
       action: 'Update Batch',
       field: `${oldName} (${id})`,
       oldValue: `${existing.program} | Cap: ${existing.capacity}`,
-      newValue: `${updates.program || existing.program} | Cap: ${nextCapacity}`
+      newValue: `${nextProgram} | Cap: ${nextCapacity} | ${nextSchedule}`
     });
 
     addToast(`Training Batch "${nextName}" updated.`, 'info');
@@ -6521,13 +6682,17 @@ export function CrmProvider({ children }) {
   };
 
   const toggleBatchStatus = (id, forcedStatus = null) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can change batch status.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.classes || []).find((c) => c.id === id);
     if (!existing) return { success: false };
     const nextStatus = forcedStatus || (existing.status === 'Inactive' ? 'Active' : 'Inactive');
     setData((prev) => ({
       ...prev,
       classes: (prev.classes || []).map((c) =>
-        c.id === id ? { ...c, status: nextStatus } : c
+        c.id === id ? { ...c, status: nextStatus, updatedAt: new Date().toISOString() } : c
       ),
     }));
 
@@ -6541,6 +6706,422 @@ export function CrmProvider({ children }) {
 
     addToast(`Batch "${existing.name}" marked as ${nextStatus}.`, nextStatus === 'Active' ? 'success' : 'warning');
     return { success: true, status: nextStatus };
+  };
+
+  // =========================================================================
+  // Parent Enrollment Requests & Admin Confirmation Workflow
+  // =========================================================================
+  const submitProgramEnrollmentRequest = ({
+    childId,
+    programId,
+    locationName,
+    batchId,
+    notes = ''
+  }) => {
+    const student = (data.students || []).find(
+      (s) => s.id === childId || s.childId === childId
+    );
+    if (!student) {
+      addToast('Selected child profile not found.', 'error');
+      return { success: false, error: 'Child not found' };
+    }
+
+    // Security check: When in Parent Portal, validate ownership strictly
+    if (currentPortal === 'parent') {
+      const parentAcc = currentUser;
+      const ownsChild =
+        (parentAcc?.id && student.parentId === parentAcc.id) ||
+        (parentAcc?.email && student.parentEmail?.toLowerCase() === parentAcc.email.toLowerCase()) ||
+        (parentAcc?.name && student.parentName?.toLowerCase() === parentAcc.name.toLowerCase()) ||
+        (Array.isArray(parentAcc?.children) && parentAcc.children.includes(student.name));
+      if (!ownsChild) {
+        addToast('Permission denied: You can only request enrollment for your own linked children.', 'error');
+        return { success: false, error: 'Unauthorized child access' };
+      }
+    }
+
+    const program = (data.programs || []).find(
+      (p) => p.id === programId || normalizeName(p.name) === normalizeName(programId)
+    );
+    if (!program || (program.status || 'Active') !== 'Active') {
+      addToast('Selected program is inactive or unavailable for enrollment.', 'error');
+      return { success: false, error: 'Program unavailable' };
+    }
+
+    const activeLocations = (data.locations || []).filter((l) => l.status !== 'Inactive');
+    if (!isProgramAvailableAtLocation(program, locationName, activeLocations)) {
+      addToast(`${program.name} is not offered at ${locationName}.`, 'error');
+      return { success: false, error: 'Location unavailable for program' };
+    }
+
+    const batch = (data.classes || []).find((c) => c.id === batchId);
+    if (
+      !batch ||
+      (batch.status || 'Active') !== 'Active' ||
+      normalizeLoc(batch.center) !== normalizeLoc(locationName) ||
+      (normalizeName(batch.program) !== normalizeName(program.name) && batch.programId !== program.id)
+    ) {
+      addToast('Selected batch is inactive or does not match the program & location.', 'error');
+      return { success: false, error: 'Invalid batch selection' };
+    }
+
+    const ageCheck = doesChildSatisfyAge(student, batch.ageGroup ? batch : program);
+    if (!ageCheck.eligible) {
+      addToast(ageCheck.reason, 'error');
+      return { success: false, error: ageCheck.reason };
+    }
+
+    const metrics = getBatchMetrics(batch, {
+      confirmedEnrollments: data.programEnrollments || [],
+      students: data.students || []
+    });
+    if (metrics.availableSeats <= 0) {
+      addToast(`Batch "${batch.name}" is currently full (0 seats remaining). Please select another batch.`, 'error');
+      return { success: false, error: 'Batch capacity reached' };
+    }
+
+    const existingCheck = findExistingChildProgramState({
+      childId: student.id,
+      programId: program.id,
+      programName: program.name,
+      enrollmentRequests: data.programEnrollmentRequests || [],
+      confirmedEnrollments: data.programEnrollments || [],
+      student
+    });
+    if (existingCheck.exists) {
+      addToast(
+        `${student.name} already has a "${existingCheck.type}" status for ${program.name}. Duplicate request prevented.`,
+        'warning'
+      );
+      return { success: false, error: `Existing status: ${existingCheck.type}`, existing: existingCheck };
+    }
+
+    const matchedLocation = (data.locations || []).find(
+      (l) => normalizeLoc(l.name) === normalizeLoc(locationName)
+    );
+    const parentObj = (data.parents || []).find((p) => p.id === student.parentId);
+    const timing = parseBatchTiming(batch);
+    const nowIso = new Date().toISOString();
+    const newReq = {
+      id: `ENR-REQ-${Date.now().toString().slice(-6)}`,
+      parentId: parentObj?.id || student.parentId || currentUser?.id || '',
+      parentName: parentObj?.name || student.parentName || currentUser?.name || 'Parent',
+      parentContact: parentObj?.phone || student.parentPhone || currentUser?.phone || '—',
+      parentEmail: parentObj?.email || student.parentEmail || currentUser?.email || '',
+      childId: student.id,
+      childName: student.name,
+      childAge: student.age || '',
+      programId: program.id,
+      programName: program.name,
+      locationId: matchedLocation?.id || batch.locationId || '',
+      locationName: matchedLocation?.name || batch.center || locationName,
+      preferredBatchId: batch.id,
+      preferredBatchName: batch.name,
+      availableDays: timing.availableDays,
+      startTime: timing.startTime,
+      endTime: timing.endTime,
+      requestDate: nowIso.split('T')[0],
+      submittedAt: nowIso,
+      status: ENROLLMENT_REQUEST_STATUSES.PENDING,
+      notes: String(notes || '').trim(),
+      adminNotes: '',
+      rejectionReason: '',
+      createdBy: currentUser?.name || 'Parent'
+    };
+
+    const adminNotif = createNotificationRecord({
+      targetRole: 'admin',
+      targetLocation: newReq.locationName,
+      title: 'New Program Enrollment Request',
+      message: `${newReq.parentName} requested enrollment for ${newReq.childName} in ${newReq.programName} (${newReq.preferredBatchName} • ${newReq.locationName}).`,
+      type: 'info'
+    });
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollmentRequests: [newReq, ...(prev.programEnrollmentRequests || [])],
+      notifications: [adminNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Program Enrollment',
+      action: 'Submit Enrollment Request',
+      field: `${newReq.childName} -> ${newReq.programName}`,
+      oldValue: '—',
+      newValue: `${newReq.id} (${newReq.preferredBatchName} • ${newReq.locationName})`
+    });
+
+    addToast(`Enrollment request submitted for ${student.name} (${program.name}). Pending Admin Approval!`, 'success');
+    return { success: true, request: newReq };
+  };
+
+  const approveProgramEnrollmentRequest = ({ requestId, batchId = null, adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can approve enrollment requests.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
+    const req = (data.programEnrollmentRequests || []).find((r) => r.id === requestId);
+    if (!req) {
+      addToast('Enrollment request not found.', 'error');
+      return { success: false, error: 'Request not found' };
+    }
+    if (req.status === ENROLLMENT_REQUEST_STATUSES.APPROVED) {
+      addToast('This enrollment request has already been approved.', 'info');
+      return { success: false, error: 'Already approved' };
+    }
+
+    const chosenBatchId = batchId || req.preferredBatchId;
+    const batch = (data.classes || []).find((c) => c.id === chosenBatchId);
+    if (!batch || (batch.status || 'Active') !== 'Active') {
+      addToast('Assigned training batch is invalid or inactive.', 'error');
+      return { success: false, error: 'Invalid batch' };
+    }
+
+    const program = (data.programs || []).find(
+      (p) => p.id === req.programId || normalizeName(p.name) === normalizeName(req.programName)
+    );
+    if (program && (program.status || 'Active') !== 'Active') {
+      addToast('Cannot approve enrollment for an inactive program.', 'error');
+      return { success: false, error: 'Program inactive' };
+    }
+
+    const metrics = getBatchMetrics(batch, {
+      confirmedEnrollments: data.programEnrollments || [],
+      students: data.students || []
+    });
+    if (!metrics.enrolledIds.includes(req.childId) && metrics.availableSeats <= 0) {
+      addToast(`Batch "${batch.name}" is at full capacity (${metrics.capacity}/${metrics.capacity}). Please assign another batch.`, 'error');
+      return { success: false, error: 'Batch full' };
+    }
+
+    // Prevent duplicate confirmed enrollment
+    const dupConfirmed = (data.programEnrollments || []).some(
+      (e) =>
+        normalizeName(e.childId) === normalizeName(req.childId) &&
+        (e.programId === req.programId || normalizeName(e.programName) === normalizeName(req.programName)) &&
+        e.status === CONFIRMED_ENROLLMENT_STATUSES.ENROLLED
+    );
+    if (dupConfirmed) {
+      addToast('Child already has an active confirmed enrollment in this program.', 'warning');
+      return { success: false, error: 'Duplicate confirmed enrollment' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const adminName = currentUser?.name || 'Admin';
+    const timing = parseBatchTiming(batch);
+
+    const confirmedEnrollment = {
+      id: `ENR-${Date.now().toString().slice(-6)}`,
+      requestId: req.id,
+      parentId: req.parentId,
+      parentName: req.parentName,
+      childId: req.childId,
+      childName: req.childName,
+      programId: req.programId || program?.id || '',
+      programName: req.programName,
+      locationId: batch.locationId || req.locationId || '',
+      locationName: batch.center || req.locationName,
+      batchId: batch.id,
+      batchName: batch.name,
+      availableDays: timing.availableDays,
+      startTime: timing.startTime,
+      endTime: timing.endTime,
+      status: CONFIRMED_ENROLLMENT_STATUSES.ENROLLED,
+      enrollmentDate: nowIso.split('T')[0],
+      confirmationDate: nowIso.split('T')[0],
+      confirmedAt: nowIso,
+      createdBy: req.createdBy || req.parentName,
+      approvedBy: adminName,
+      adminNotes: String(adminNotes || '').trim()
+    };
+
+    const parentNotif = createNotificationRecord({
+      targetRole: 'parent',
+      targetParentId: req.parentId || '',
+      targetLocation: confirmedEnrollment.locationName,
+      title: `Enrollment Confirmed: ${req.childName}`,
+      message: `${req.childName} has been confirmed in ${req.programName} (${batch.name} • ${batch.center}). View details in My Enrolled Programs.`,
+      type: 'success'
+    });
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollmentRequests: (prev.programEnrollmentRequests || []).map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              status: ENROLLMENT_REQUEST_STATUSES.APPROVED,
+              assignedBatchId: batch.id,
+              assignedBatchName: batch.name,
+              approvedBy: adminName,
+              approvedAt: nowIso,
+              adminNotes: String(adminNotes || '').trim(),
+              enrollmentId: confirmedEnrollment.id
+            }
+          : r
+      ),
+      programEnrollments: [confirmedEnrollment, ...(prev.programEnrollments || [])],
+      classes: (prev.classes || []).map((c) => {
+        if (c.id !== batch.id) return c;
+        const nextIds = Array.from(new Set([...(c.enrolledStudentIds || []), req.childId]));
+        return {
+          ...c,
+          enrolledStudentIds: nextIds,
+          enrolled: nextIds.length
+        };
+      }),
+      students: (prev.students || []).map((st) => {
+        if (st.id !== req.childId) return st;
+        const nextEnrolled = Array.from(new Set([...(st.enrolledClasses || []), batch.name]));
+        return {
+          ...st,
+          center: batch.center || st.center,
+          program: st.program || req.programName,
+          batch: st.batch || batch.name,
+          batchName: st.batchName || batch.name,
+          enrolledClasses: nextEnrolled,
+          coachName: batch.coach && batch.coach !== 'Unassigned' ? batch.coach : st.coachName
+        };
+      }),
+      notifications: [parentNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Program Enrollment',
+      action: 'Approve Enrollment Request',
+      field: `${req.childName} • ${req.programName}`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Confirmed in ${batch.name} (${batch.center}) by ${adminName}`
+    });
+
+    addToast(`Approved enrollment for ${req.childName} in ${req.programName} (${batch.name})!`, 'success');
+    return { success: true, enrollment: confirmedEnrollment };
+  };
+
+  const rejectProgramEnrollmentRequest = ({ requestId, rejectionReason = '', adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can reject enrollment requests.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
+    const req = (data.programEnrollmentRequests || []).find((r) => r.id === requestId);
+    if (!req) {
+      addToast('Enrollment request not found.', 'error');
+      return { success: false, error: 'Request not found' };
+    }
+    if (req.status === ENROLLMENT_REQUEST_STATUSES.APPROVED) {
+      addToast('Cannot reject an already approved enrollment request.', 'warning');
+      return { success: false, error: 'Already approved' };
+    }
+    if (!String(rejectionReason || '').trim()) {
+      addToast('Please provide a rejection reason.', 'error');
+      return { success: false, error: 'Rejection reason required' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const adminName = currentUser?.name || 'Admin';
+    const cleanReason = rejectionReason.trim();
+
+    const parentNotif = createNotificationRecord({
+      targetRole: 'parent',
+      targetParentId: req.parentId || '',
+      targetLocation: req.locationName,
+      title: `Enrollment Request Update: ${req.childName}`,
+      message: `Your enrollment request for ${req.childName} in ${req.programName} was not approved: "${cleanReason}".`,
+      type: 'warning'
+    });
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollmentRequests: (prev.programEnrollmentRequests || []).map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              status: ENROLLMENT_REQUEST_STATUSES.REJECTED,
+              rejectionReason: cleanReason,
+              adminNotes: String(adminNotes || '').trim(),
+              rejectedBy: adminName,
+              rejectedAt: nowIso
+            }
+          : r
+      ),
+      notifications: [parentNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Program Enrollment',
+      action: 'Reject Enrollment Request',
+      field: `${req.childName} • ${req.programName}`,
+      oldValue: req.status,
+      newValue: `Rejected by ${adminName}: ${cleanReason}`
+    });
+
+    addToast(`Enrollment request ${req.id} rejected.`, 'info');
+    return { success: true };
+  };
+
+  const updateConfirmedEnrollmentBatch = ({ enrollmentId, newBatchId, adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can modify confirmed batch assignments.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
+    const existing = (data.programEnrollments || []).find((e) => e.id === enrollmentId);
+    if (!existing) {
+      addToast('Confirmed enrollment not found.', 'error');
+      return { success: false, error: 'Enrollment not found' };
+    }
+    const nextBatch = (data.classes || []).find((c) => c.id === newBatchId);
+    if (!nextBatch || (nextBatch.status || 'Active') !== 'Active') {
+      addToast('Selected target batch is invalid or inactive.', 'error');
+      return { success: false, error: 'Invalid target batch' };
+    }
+    const timing = parseBatchTiming(nextBatch);
+    const oldBatchId = existing.batchId;
+    const oldBatchName = existing.batchName;
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollments: (prev.programEnrollments || []).map((e) =>
+        e.id === enrollmentId
+          ? {
+              ...e,
+              batchId: nextBatch.id,
+              batchName: nextBatch.name,
+              locationName: nextBatch.center || e.locationName,
+              availableDays: timing.availableDays,
+              startTime: timing.startTime,
+              endTime: timing.endTime,
+              adminNotes: adminNotes || e.adminNotes,
+              updatedAt: new Date().toISOString()
+            }
+          : e
+      ),
+      classes: (prev.classes || []).map((c) => {
+        if (c.id === oldBatchId && oldBatchId !== nextBatch.id) {
+          const nextIds = (c.enrolledStudentIds || []).filter((id) => id !== existing.childId);
+          return { ...c, enrolledStudentIds: nextIds, enrolled: nextIds.length };
+        }
+        if (c.id === nextBatch.id) {
+          const nextIds = Array.from(new Set([...(c.enrolledStudentIds || []), existing.childId]));
+          return { ...c, enrolledStudentIds: nextIds, enrolled: nextIds.length };
+        }
+        return c;
+      }),
+      students: (prev.students || []).map((st) => {
+        if (st.id !== existing.childId) return st;
+        const filtered = (st.enrolledClasses || []).filter((name) => name !== oldBatchName);
+        return {
+          ...st,
+          center: nextBatch.center || st.center,
+          batch: nextBatch.name,
+          batchName: nextBatch.name,
+          enrolledClasses: Array.from(new Set([...filtered, nextBatch.name])),
+          coachName: nextBatch.coach && nextBatch.coach !== 'Unassigned' ? nextBatch.coach : st.coachName
+        };
+      })
+    }));
+
+    addToast(`Updated ${existing.childName} batch assignment to ${nextBatch.name}.`, 'success');
+    return { success: true };
   };
 
   const deleteBatch = (id) => {
@@ -8594,6 +9175,10 @@ export function CrmProvider({ children }) {
         deleteBatch,
         updateBatchEnrollment,
         assignCoachesToBatch,
+        submitProgramEnrollmentRequest,
+        approveProgramEnrollmentRequest,
+        rejectProgramEnrollmentRequest,
+        updateConfirmedEnrollmentBatch,
         // Super Coach & Sports Equipment Management Actions
         addEquipmentItem,
         updateEquipmentItem,

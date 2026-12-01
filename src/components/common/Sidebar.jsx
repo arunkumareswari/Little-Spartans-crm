@@ -152,7 +152,9 @@ export default function Sidebar() {
       label: 'Programs & Classes',
       icon: Calendar,
       children: [
-        { id: 'batches', label: 'Create Batch', view: 'programs', subTab: 'batches' },
+        { id: 'programs', label: 'Programs', view: 'programs', subTab: 'programs' },
+        { id: 'batches', label: 'Training Batches', view: 'programs', subTab: 'batches' },
+        { id: 'enrollment_requests', label: 'Enrollment Requests', view: 'programs', subTab: 'enrollment_requests' },
         { id: 'schedules', label: 'Class Schedule', view: 'programs', subTab: 'schedules' },
       ],
     },
@@ -255,7 +257,7 @@ export default function Sidebar() {
         }
       }
     }
-    if (child.view === 'programs' && ['batches', 'schedules'].includes(currentView)) {
+    if (child.view === 'programs' && ['batches', 'schedules', 'enrollment_requests'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
     if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation'].includes(currentView)) {
@@ -276,7 +278,7 @@ export default function Sidebar() {
     if (child.view !== currentView) return false;
     if (child.subTab) {
       if (child.view === 'people' && !activeSubTab) return child.subTab === 'students';
-      if (child.view === 'programs' && !activeSubTab) return child.subTab === 'batches';
+      if (child.view === 'programs' && !activeSubTab) return child.subTab === 'programs';
       if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'student_attendance';
       if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'packages';
       if (child.view === 'equipment' && !activeSubTab) return child.subTab === 'inventory';
