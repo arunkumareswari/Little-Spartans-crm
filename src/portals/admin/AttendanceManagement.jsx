@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   MapPin,
   Calendar,
@@ -15,16 +15,77 @@ import {
   User,
   Hash,
   ChevronDown,
-  RotateCcw
+  RotateCcw,
+  MoreHorizontal,
+  Edit3,
+  CheckCircle2,
+  XCircle,
+  History,
+  AlertCircle,
+  ShieldCheck,
+  Phone,
+  Send,
+  Lock,
+  Eye
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { getCommonLocations } from '../../services/locationService';
 import {
   ATTENDANCE_STATUSES,
+  ATTENDANCE_APPROVAL_STATUSES,
   filterStudentsForAttendance,
   getSavedAttendanceRecord,
   resolveStudentBatch,
+  getAttendanceBatchSubmissions,
+  isChildActivelyEnrolledInBatch
 } from '../../services/attendanceService';
+import Modal from '../../components/common/Modal';
+
+function formatReadableTimestamp(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
+function ApprovalStatusBadge({ status }) {
+  if (!status || status === ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+        <span>Not Submitted</span>
+      </span>
+    );
+  }
+  if (status === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+        <span>Approved</span>
+      </span>
+    );
+  }
+  if (status === ATTENDANCE_APPROVAL_STATUSES.REJECTED) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
+        <XCircle className="w-3 h-3 text-rose-600" />
+        <span>Rejected</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-800 border border-amber-200">
+      <Clock className="w-3 h-3 text-amber-600" />
+      <span>Pending Approval</span>
+    </span>
+  );
+}
 
 export default function AttendanceManagement({
   initialLocation,
@@ -35,8 +96,16 @@ export default function AttendanceManagement({
   fixedCoach = false,
   portalRole = 'admin',
 } = {}) {
-  const { data, saveBatchAttendance, addToast } = useCrm();
+  const {
+    data,
+    saveBatchAttendance,
+    approveAttendanceBatch,
+    rejectAttendanceBatch,
+    editSingleStudentAttendanceRecord,
+    addToast
+  } = useCrm();
 
+  const todayYmd = useMemo(() => new Date().toISOString().split('T')[0], []);
   const allLocations = getCommonLocations(data);
   const commonLocations = useMemo(() => {
     if (allowedLocations && allowedLocations.length > 0) {
@@ -48,11 +117,18 @@ export default function AttendanceManagement({
   const defaultLoc = initialLocation || (allowedLocations && allowedLocations[0]) || 'All';
   const defaultCoach = initialCoach || 'All';
 
+  // Primary View Switch: 'register' | 'review_queue'
+  const [adminViewMode, setAdminViewMode] = useState('register');
+  const [queueStatusFilter, setQueueStatusFilter] = useState('Pending Admin Approval');
+
+  // Dependent Filters
   const [selectedLocation, setSelectedLocation] = useState(defaultLoc);
-  const [selectedDate, setSelectedDate] = useState('2026-11-11');
   const [selectedProgram, setSelectedProgram] = useState('All');
   const [selectedBatchId, setSelectedBatchId] = useState('All');
+  const [selectedScheduleId, setSelectedScheduleId] = useState('');
+  const [selectedDate, setSelectedDate] = useState(todayYmd);
   const [selectedCoach, setSelectedCoach] = useState(defaultCoach);
+  const [selectedApprovalStatus, setSelectedApprovalStatus] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -61,6 +137,41 @@ export default function AttendanceManagement({
   // Draft edits keyed by `${studentId}::${batchId}::${date}::${location}`
   const [draftStatuses, setDraftStatuses] = useState({});
 
+  // Three-dot Row Menu state (using fixed screen coordinates to avoid table clipping)
+  const [openMenuRow, setOpenMenuRow] = useState(null); // { row, top, right }
+
+  // Row & Batch Action Modals
+  const [editModalRow, setEditModalRow] = useState(null);
+  const [editNewStatus, setEditNewStatus] = useState('Present');
+  const [editReason, setEditReason] = useState('');
+  const [editConfirmed, setEditConfirmed] = useState(false);
+
+  const [approveModalTarget, setApproveModalTarget] = useState(null); // { batchId, batchName, date, location, studentIds?, studentName? }
+  const [approveNotes, setApproveNotes] = useState('');
+
+  const [rejectModalTarget, setRejectModalTarget] = useState(null); // { batchId, batchName, date, location, studentIds?, studentName? }
+  const [rejectReason, setRejectReason] = useState('');
+
+  const [historyModalRow, setHistoryModalRow] = useState(null);
+
+  // Close three-dot menu on outside click or scroll
+  useEffect(() => {
+    if (!openMenuRow) return;
+    const handleClose = (e) => {
+      if (!e.target.closest('.attendance-row-menu-container')) {
+        setOpenMenuRow(null);
+      }
+    };
+    const handleScroll = () => setOpenMenuRow(null);
+    document.addEventListener('mousedown', handleClose);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', handleClose);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [openMenuRow]);
+
+  // Scoped base classes & students
   const scopedBaseClasses = useMemo(() => {
     let list = data.classes || [];
     if (allowedLocations && allowedLocations.length > 0) {
@@ -77,12 +188,14 @@ export default function AttendanceManagement({
     return list;
   }, [data.students, allowedLocations]);
 
+  // Dependent: Location -> Classes
   const locationScopedClasses = useMemo(() => {
     return scopedBaseClasses.filter(
       c => selectedLocation === 'All' || c.center === selectedLocation
     );
   }, [scopedBaseClasses, selectedLocation]);
 
+  // Dependent: Location -> Programs
   const availablePrograms = useMemo(() => {
     const names = new Set();
     locationScopedClasses.forEach(c => {
@@ -96,11 +209,25 @@ export default function AttendanceManagement({
     return Array.from(names);
   }, [locationScopedClasses, scopedBaseStudents, selectedLocation]);
 
+  // Dependent: Location + Program -> Batches
   const availableBatches = useMemo(() => {
     return locationScopedClasses.filter(
       c => selectedProgram === 'All' || c.program === selectedProgram
     );
   }, [locationScopedClasses, selectedProgram]);
+
+  // Dependent: Batch -> Scheduled Sessions
+  const availableScheduledSessions = useMemo(() => {
+    return (data.classSchedules || [])
+      .filter(sch => {
+        if (sch.status === 'Cancelled') return false;
+        if (selectedLocation !== 'All' && sch.location !== selectedLocation) return false;
+        if (selectedProgram !== 'All' && sch.program !== selectedProgram) return false;
+        if (selectedBatchId !== 'All' && sch.batchId !== selectedBatchId) return false;
+        return true;
+      })
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.startTime || '').localeCompare(b.startTime || ''));
+  }, [data.classSchedules, selectedLocation, selectedProgram, selectedBatchId]);
 
   const availableCoaches = useMemo(() => {
     const coachNames = new Set();
@@ -115,8 +242,10 @@ export default function AttendanceManagement({
     return Array.from(coachNames);
   }, [locationScopedClasses, scopedBaseStudents, selectedLocation]);
 
+  // Dependent filter change handlers
   const handleLocationChange = (nextLocation) => {
     setSelectedLocation(nextLocation);
+    setSelectedScheduleId('');
     setCurrentPage(1);
 
     const nextClasses = scopedBaseClasses.filter(
@@ -150,6 +279,96 @@ export default function AttendanceManagement({
     }
   };
 
+  const handleProgramChange = (nextProg) => {
+    setSelectedProgram(nextProg);
+    setSelectedScheduleId('');
+    setCurrentPage(1);
+    if (selectedBatchId !== 'All') {
+      const stillValid = locationScopedClasses.some(
+        c => c.id === selectedBatchId && (nextProg === 'All' || c.program === nextProg)
+      );
+      if (!stillValid) setSelectedBatchId('All');
+    }
+  };
+
+  const handleBatchChange = (nextBatchId) => {
+    setSelectedBatchId(nextBatchId);
+    setSelectedScheduleId('');
+    setCurrentPage(1);
+  };
+
+  // Resolve Parent Info helper
+  const resolveParentDetails = (student, savedRecord) => {
+    if (student.parentId) {
+      const par = (data.parents || []).find(p => p.id === student.parentId);
+      if (par) {
+        return {
+          name: par.name || student.parentName || 'Parent',
+          phone: par.phone || par.mobile || student.parentPhone || '—'
+        };
+      }
+    }
+    if (student.parentName || student.parentPhone) {
+      return {
+        name: student.parentName || 'Registered Parent',
+        phone: student.parentPhone || student.phone || '—'
+      };
+    }
+    if (student.parentEmail) {
+      const acc = (data.userAccounts || []).find(
+        a => a.email && a.email.toLowerCase() === student.parentEmail.toLowerCase()
+      );
+      if (acc) {
+        return {
+          name: acc.name || 'Registered Parent',
+          phone: acc.phone || '—'
+        };
+      }
+    }
+    return {
+      name: savedRecord?.parentName || 'Registered Parent',
+      phone: savedRecord?.parentPhone || '—'
+    };
+  };
+
+  // =========================================================================
+  // AGGREGATED BATCH SUBMISSIONS FOR ADMIN REVIEW QUEUE
+  // =========================================================================
+  const allBatchSubmissions = useMemo(() => {
+    return getAttendanceBatchSubmissions({
+      attendanceRecords: data.attendanceRecords || [],
+      classes: data.classes || [],
+      classSchedules: data.classSchedules || []
+    });
+  }, [data.attendanceRecords, data.classes, data.classSchedules]);
+
+  const pendingSubmissionsCount = useMemo(() => {
+    return allBatchSubmissions.filter(s => s.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING).length;
+  }, [allBatchSubmissions]);
+
+  const approvedSubmissionsCount = useMemo(() => {
+    return allBatchSubmissions.filter(s => s.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED).length;
+  }, [allBatchSubmissions]);
+
+  const rejectedSubmissionsCount = useMemo(() => {
+    return allBatchSubmissions.filter(s => s.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED).length;
+  }, [allBatchSubmissions]);
+
+  const filteredBatchSubmissions = useMemo(() => {
+    return allBatchSubmissions.filter(sub => {
+      if (allowedLocations && allowedLocations.length > 0 && !allowedLocations.includes(sub.location)) return false;
+      if (selectedLocation !== 'All' && sub.location !== selectedLocation) return false;
+      if (selectedProgram !== 'All' && sub.program !== selectedProgram) return false;
+      if (selectedBatchId !== 'All' && sub.batchId !== selectedBatchId) return false;
+      if (selectedCoach !== 'All' && !sub.coachName?.toLowerCase().includes(selectedCoach.toLowerCase())) return false;
+      if (queueStatusFilter !== 'All' && sub.approvalStatus !== queueStatusFilter) return false;
+      return true;
+    });
+  }, [allBatchSubmissions, allowedLocations, selectedLocation, selectedProgram, selectedBatchId, selectedCoach, queueStatusFilter]);
+
+  // =========================================================================
+  // STUDENT ATTENDANCE REGISTER ROWS (STRICT DEPENDENT FILTERING)
+  // =========================================================================
   const filteredStudents = useMemo(() => {
     return filterStudentsForAttendance(scopedBaseStudents, scopedBaseClasses, {
       location: selectedLocation,
@@ -179,6 +398,8 @@ export default function AttendanceManagement({
       const savedStatus = savedRecord?.status || ATTENDANCE_STATUSES.NOT_MARKED;
       const currentStatus = draftStatuses[draftKey] || savedStatus;
       const isDirty = Boolean(draftStatuses[draftKey] && draftStatuses[draftKey] !== savedStatus);
+      const approvalStatus = savedRecord?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED;
+      const parentInfo = resolveParentDetails(student, savedRecord);
 
       return {
         student,
@@ -189,9 +410,11 @@ export default function AttendanceManagement({
         currentStatus,
         isDirty,
         savedRecord,
+        approvalStatus,
+        parentInfo
       };
     });
-  }, [filteredStudents, data.classes, data.attendanceRecords, selectedBatchId, selectedDate, draftStatuses]);
+  }, [filteredStudents, data.classes, data.attendanceRecords, data.parents, data.userAccounts, selectedBatchId, selectedDate, draftStatuses]);
 
   const totalStudents = studentRows.length;
   const presentCount = studentRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.PRESENT).length;
@@ -201,14 +424,30 @@ export default function AttendanceManagement({
   const dirtyRowsCount = studentRows.filter(r => r.isDirty).length;
 
   const displayedRows = useMemo(() => {
-    if (selectedStatus === 'All') return studentRows;
-    return studentRows.filter(r => r.currentStatus === selectedStatus);
-  }, [studentRows, selectedStatus]);
+    return studentRows.filter(r => {
+      if (selectedStatus !== 'All' && r.currentStatus !== selectedStatus) return false;
+      if (selectedApprovalStatus !== 'All' && r.approvalStatus !== selectedApprovalStatus) return false;
+      return true;
+    });
+  }, [studentRows, selectedStatus, selectedApprovalStatus]);
 
   const totalPages = Math.max(1, Math.ceil(displayedRows.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedRows = displayedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
+  const selectedBatchObj =
+    selectedBatchId !== 'All'
+      ? (data.classes || []).find(c => c.id === selectedBatchId)
+      : null;
+
+  const currentBatchSubmissionSummary = useMemo(() => {
+    if (selectedBatchId === 'All') return null;
+    return allBatchSubmissions.find(
+      s => s.batchId === selectedBatchId && s.date === selectedDate
+    ) || null;
+  }, [allBatchSubmissions, selectedBatchId, selectedDate]);
+
+  // Stage status inline
   const handleStageStatus = (row, status) => {
     setDraftStatuses(prev => ({
       ...prev,
@@ -216,7 +455,8 @@ export default function AttendanceManagement({
     }));
   };
 
-  const handleSaveAttendance = () => {
+  // Save attendance directly by Admin (either as Pending Approval or directly Approved with audit trail)
+  const handleSaveAttendance = (targetApprovalStatus = ATTENDANCE_APPROVAL_STATUSES.APPROVED) => {
     if (!selectedDate) {
       addToast('Please select a training date before saving attendance.', 'error');
       return;
@@ -235,6 +475,8 @@ export default function AttendanceManagement({
       return;
     }
 
+    const activeSchedule = availableScheduledSessions.find(s => s.id === selectedScheduleId || s.date === selectedDate);
+
     // Group writes strictly by location + batchId so branches are never mixed
     const groupedByLocationBatch = new Map();
     markableRows.forEach(row => {
@@ -250,6 +492,8 @@ export default function AttendanceManagement({
       groupedByLocationBatch.get(groupKey).entries.push({
         studentId: row.student.id,
         batchId: row.batch.id,
+        sessionStartTime: activeSchedule?.startTime || '',
+        sessionEndTime: activeSchedule?.endTime || '',
         status: row.currentStatus,
       });
     });
@@ -266,7 +510,11 @@ export default function AttendanceManagement({
         date: selectedDate,
         location: group.location,
         batchId: group.batchId,
-        markedBy: initialCoach || 'Admin Attendance',
+        approvalStatus: targetApprovalStatus,
+        reason: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+          ? 'Admin recorded and approved attendance for Parent Portal publishing'
+          : 'Admin created attendance and submitted to approval queue',
+        markedBy: initialCoach || undefined,
       });
       if (!res?.success) {
         allSucceeded = false;
@@ -284,19 +532,126 @@ export default function AttendanceManagement({
     }
   };
 
+  // Open Register directly from Approval Queue submission
+  const handleOpenSubmissionInRegister = (sub) => {
+    setSelectedLocation(sub.location || 'All');
+    setSelectedProgram(sub.program || 'All');
+    setSelectedBatchId(sub.batchId || 'All');
+    setSelectedDate(sub.date || todayYmd);
+    setSelectedCoach('All');
+    setSelectedApprovalStatus('All');
+    setSelectedStatus('All');
+    setCurrentPage(1);
+    setAdminViewMode('register');
+  };
+
+  // Three-dot Row Action Handlers
+  const handleOpenThreeDotMenu = (e, row) => {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 220;
+    const viewportHeight = window.innerHeight;
+    const spaceBelow = viewportHeight - rect.bottom;
+    const openUpward = spaceBelow < 210;
+
+    setOpenMenuRow({
+      row,
+      left: Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)),
+      top: openUpward ? Math.max(12, rect.top - 185) : rect.bottom + 6
+    });
+  };
+
+  const openEditRowModal = (row) => {
+    setOpenMenuRow(null);
+    setEditModalRow(row);
+    setEditNewStatus(row.currentStatus === ATTENDANCE_STATUSES.NOT_MARKED ? ATTENDANCE_STATUSES.PRESENT : row.currentStatus);
+    setEditReason('');
+    setEditConfirmed(false);
+  };
+
+  const handleConfirmRowEdit = (e) => {
+    e.preventDefault();
+    if (!editModalRow) return;
+    const { student, batch, savedRecord } = editModalRow;
+
+    if (batch && !isChildActivelyEnrolledInBatch(student, batch)) {
+      addToast(`Validation Error: ${student.name} does not belong to batch ${batch.name}.`, 'error');
+      return;
+    }
+
+    if (!editConfirmed) {
+      addToast('Please tick the confirmation checkbox before saving attendance correction.', 'warning');
+      return;
+    }
+
+    const res = editSingleStudentAttendanceRecord({
+      studentId: student.id,
+      batchId: batch?.id || savedRecord?.batchId,
+      date: selectedDate,
+      newStatus: editNewStatus,
+      reason: editReason.trim() || `Admin corrected status from ${editModalRow.currentStatus} to ${editNewStatus}`,
+      approvalStatus: savedRecord?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING
+    });
+
+    if (res?.success) {
+      setDraftStatuses(prev => {
+        const next = { ...prev };
+        delete next[editModalRow.draftKey];
+        return next;
+      });
+      setEditModalRow(null);
+    }
+  };
+
+  const handleConfirmApprove = (e) => {
+    e.preventDefault();
+    if (!approveModalTarget) return;
+    approveAttendanceBatch({
+      batchId: approveModalTarget.batchId,
+      date: approveModalTarget.date,
+      location: approveModalTarget.location,
+      studentIds: approveModalTarget.studentIds || null,
+      adminNotes: approveNotes.trim()
+    });
+    setApproveModalTarget(null);
+    setApproveNotes('');
+  };
+
+  const handleConfirmReject = (e) => {
+    e.preventDefault();
+    if (!rejectModalTarget) return;
+    if (!rejectReason.trim()) {
+      addToast('Please enter a rejection reason before returning to Coach.', 'error');
+      return;
+    }
+    rejectAttendanceBatch({
+      batchId: rejectModalTarget.batchId,
+      date: rejectModalTarget.date,
+      location: rejectModalTarget.location,
+      studentIds: rejectModalTarget.studentIds || null,
+      reason: rejectReason.trim()
+    });
+    setRejectModalTarget(null);
+    setRejectReason('');
+  };
+
   const handleExportData = () => {
     if (studentRows.length === 0) {
       addToast('No student records to export.', 'error');
       return;
     }
-    const headers = ['KID ID', 'KID NAME', 'PROGRAM', 'LOCATION', 'DATE', 'STATUS'];
+    const headers = ['KID ID', 'KID NAME', 'PARENT NAME', 'PARENT PHONE', 'PROGRAM', 'BATCH', 'LOCATION', 'DATE', 'STATUS', 'APPROVAL STATUS'];
     const rows = studentRows.map(r => [
       `"${r.student.id}"`,
       `"${r.student.name}"`,
+      `"${r.parentInfo.name}"`,
+      `"${r.parentInfo.phone}"`,
       `"${r.student.program || r.batch?.program || ''}"`,
+      `"${r.batch?.name || ''}"`,
       `"${r.student.center}"`,
       `"${selectedDate}"`,
       `"${r.currentStatus}"`,
+      `"${r.approvalStatus}"`
     ]);
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -309,50 +664,98 @@ export default function AttendanceManagement({
     addToast(`Exported ${studentRows.length} attendance record(s) to CSV.`, 'success');
   };
 
-  const selectedBatchObj =
-    selectedBatchId !== 'All'
-      ? (data.classes || []).find(c => c.id === selectedBatchId)
-      : null;
-
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
-      {/* 1. Daily Student Attendance Register Header & Filters Card */}
+      {/* 1. Header, View Switcher & Dependent Filters Card */}
       <div className="bg-white rounded-3xl border border-[#172B5014] p-5 sm:p-6 shadow-xs space-y-5">
-        {/* Top Row: Title & Action Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-[#F4510B]" />
-            <h2 className="text-xl font-black text-[#172B50] tracking-tight">
-              Daily Student Attendance Register
-            </h2>
+        {/* Top Row: Title, Mode Switch & Action Buttons */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2.5">
+              <Users className="w-5 h-5 text-[#F4510B]" />
+              <h2 className="text-xl font-black text-[#172B50] tracking-tight">
+                Daily Student Attendance Register
+              </h2>
+            </div>
+
+            {/* Sub-mode Toggle: Register vs Approval Queue */}
+            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-full border border-[#F4510B25] gap-1">
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('register')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                  adminViewMode === 'register'
+                    ? 'bg-[#172B50] text-white shadow-2xs'
+                    : 'text-[#172B50] hover:text-[#F4510B]'
+                }`}
+              >
+                Student Register
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('review_queue')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                  adminViewMode === 'review_queue'
+                    ? 'bg-[#F4510B] text-white shadow-2xs'
+                    : 'text-[#172B50] hover:text-[#F4510B]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Approval Queue</span>
+                {pendingSubmissionsCount > 0 && (
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                    adminViewMode === 'review_queue'
+                      ? 'bg-white text-[#F4510B]'
+                      : 'bg-[#F4510B] text-white'
+                  }`}>
+                    {pendingSubmissionsCount}
+                  </span>
+                )}
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2.5 self-start xl:self-auto">
             <button
               type="button"
               onClick={handleExportData}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-[#FFF4E8] text-[#172B50] border border-[#F4510B25] hover:bg-[#ffe7d1] shadow-2xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#F4510B25] hover:bg-[#ffe7d1] shadow-2xs transition-all cursor-pointer"
             >
               <Download className="w-4 h-4 text-[#F4510B]" />
               <span>Export Data</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleSaveAttendance}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs sm:text-sm font-bold bg-[#F4510B] text-white hover:bg-[#d94103] active:scale-95 shadow-[0_4px_14px_rgba(244,81,11,0.3)] transition-all cursor-pointer"
-            >
-              <Save className="w-4 h-4 text-white" />
-              <span>
-                Save Attendance{dirtyRowsCount > 0 ? ` (${dirtyRowsCount})` : ''}
-              </span>
-            </button>
+            {adminViewMode === 'register' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleSaveAttendance(ATTENDANCE_APPROVAL_STATUSES.PENDING)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-white text-[#172B50] border border-[#172B5025] hover:bg-[#FFF4E8] shadow-2xs transition-all cursor-pointer"
+                  title="Save and send to Approval Queue without publishing immediately"
+                >
+                  <Send className="w-3.5 h-3.5 text-[#F4510B]" />
+                  <span>Save &amp; Submit for Approval</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSaveAttendance(ATTENDANCE_APPROVAL_STATUSES.APPROVED)}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold bg-[#F4510B] text-white hover:bg-[#d94103] active:scale-95 shadow-[0_4px_14px_rgba(244,81,11,0.3)] transition-all cursor-pointer"
+                  title="Save, approve and publish directly to Parent Portal"
+                >
+                  <Save className="w-4 h-4 text-white" />
+                  <span>
+                    Save &amp; Approve{dirtyRowsCount > 0 ? ` (${dirtyRowsCount})` : ''}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Bottom Row: 4 Horizontal Filter Controls */}
+        {/* Dependent Filter Hierarchy: Location -> Program -> Batch -> Scheduled Session -> Date */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Academy Location */}
+          {/* 1. Academy Location */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
               Academy Location
@@ -379,28 +782,31 @@ export default function AttendanceManagement({
             </div>
           </div>
 
-          {/* Attendance Date */}
+          {/* 2. Sports Program */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-              Attendance Date
+              Sports Program
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
-              <Calendar className="w-4 h-4 text-[#172B50] shrink-0" />
-              <input
-                type="date"
-                aria-label="Attendance Date"
-                value={selectedDate}
-                onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none cursor-pointer"
-              />
-              <Calendar className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
+              <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
+              <select
+                aria-label="Filter by program"
+                value={selectedProgram}
+                onChange={(e) => handleProgramChange(e.target.value)}
+                className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
+              >
+                <option value="All">All Sports Programs</option>
+                {availablePrograms.map(p => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
 
-          {/* Batch / Class */}
+          {/* 3. Batch / Class */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
               Batch / Class
@@ -410,10 +816,7 @@ export default function AttendanceManagement({
               <select
                 aria-label="Filter by batch"
                 value={selectedBatchId}
-                onChange={(e) => {
-                  setSelectedBatchId(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => handleBatchChange(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
               >
                 <option value="All">All Batches</option>
@@ -427,53 +830,57 @@ export default function AttendanceManagement({
             </div>
           </div>
 
-          {/* Search Athlete */}
+          {/* 4. Scheduled Session */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-              Search Athlete
-            </label>
-            <div className="relative flex items-center bg-white border border-[#172B5018] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
-              <Search className="w-4 h-4 text-[#172B50]/40 shrink-0" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Name or ID..."
-                className="w-full bg-transparent border-0 text-xs sm:text-sm font-medium text-[#172B50] placeholder:text-[#172B50]/40 pl-2 outline-none"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Secondary Row: Sports Program, Coach & Status Dropdowns */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#172B500E]">
-          {/* Sports Program */}
-          <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-              Sports Program
+              Scheduled Session
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
-              <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
+              <Clock className="w-4 h-4 text-[#F4510B] shrink-0" />
               <select
-                aria-label="Filter by program"
-                value={selectedProgram}
+                aria-label="Select scheduled session"
+                value={selectedScheduleId}
                 onChange={(e) => {
-                  setSelectedProgram(e.target.value);
+                  const sid = e.target.value;
+                  setSelectedScheduleId(sid);
+                  const found = availableScheduledSessions.find(s => s.id === sid);
+                  if (found?.date) setSelectedDate(found.date);
                   setCurrentPage(1);
                 }}
                 className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
               >
-                <option value="All">All Sports Programs</option>
-                {availablePrograms.map(p => (
-                  <option key={p} value={p}>
-                    {p}
+                <option value="">All / Custom Date</option>
+                {availableScheduledSessions.map(sch => (
+                  <option key={sch.id} value={sch.id}>
+                    {sch.date} • {sch.startTime} ({sch.batch})
                   </option>
                 ))}
               </select>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
+            </div>
+          </div>
+        </div>
+
+        {/* Secondary Filter Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[#172B500E]">
+          {/* Session Date */}
+          <div>
+            <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+              Session Date
+            </label>
+            <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
+              <Calendar className="w-4 h-4 text-[#F4510B] shrink-0" />
+              <input
+                type="date"
+                aria-label="Session Date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                  setSelectedScheduleId('');
+                  setCurrentPage(1);
+                }}
+                className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-2 outline-none cursor-pointer"
+              />
             </div>
           </div>
 
@@ -507,406 +914,1037 @@ export default function AttendanceManagement({
             </div>
           </div>
 
-          {/* Attendance Status */}
+          {/* Approval Status */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-              Attendance Status
+              Approval Status
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
-              <Check className="w-4 h-4 text-[#F4510B] shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[#F4510B] shrink-0" />
               <select
-                aria-label="Filter by status"
-                value={selectedStatus}
+                aria-label="Filter by approval status"
+                value={adminViewMode === 'review_queue' ? queueStatusFilter : selectedApprovalStatus}
                 onChange={(e) => {
-                  setSelectedStatus(e.target.value);
-                  setCurrentPage(1);
+                  if (adminViewMode === 'review_queue') {
+                    setQueueStatusFilter(e.target.value);
+                  } else {
+                    setSelectedApprovalStatus(e.target.value);
+                    setCurrentPage(1);
+                  }
                 }}
                 className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
               >
-                <option value="All">All Statuses</option>
-                <option value={ATTENDANCE_STATUSES.PRESENT}>Present</option>
-                <option value={ATTENDANCE_STATUSES.ABSENT}>Absent</option>
-                <option value={ATTENDANCE_STATUSES.NOT_MARKED}>Not Marked</option>
+                <option value="All">All Approval Statuses</option>
+                <option value={ATTENDANCE_APPROVAL_STATUSES.PENDING}>Pending Approval</option>
+                <option value={ATTENDANCE_APPROVAL_STATUSES.APPROVED}>Approved</option>
+                <option value={ATTENDANCE_APPROVAL_STATUSES.REJECTED}>Rejected</option>
+                {adminViewMode === 'register' && (
+                  <option value={ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED}>Not Submitted</option>
+                )}
               </select>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
+
+          {/* Search Athlete */}
+          <div>
+            <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+              Search Athlete
+            </label>
+            <div className="relative flex items-center bg-white border border-[#172B5018] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
+              <Search className="w-4 h-4 text-[#172B50]/40 shrink-0" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Name or ID..."
+                className="w-full bg-transparent border-0 text-xs sm:text-sm font-medium text-[#172B50] placeholder:text-[#172B50]/40 pl-2 outline-none"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* 2. All Locations Student Register Table Card */}
-      <div className="bg-white rounded-3xl border border-[#172B5014] shadow-xs overflow-hidden">
-        {/* Table Subheader */}
-        <div className="px-5 py-4 border-b border-[#172B5012] bg-[#FFF4E8]/40 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] flex items-center justify-center shrink-0">
-              <Layers className="w-5 h-5 text-[#F4510B]" />
-            </div>
+      {/* ===================================================================== */}
+      {/* VIEW 1: ADMIN ATTENDANCE REVIEW & APPROVAL QUEUE                      */}
+      {/* ===================================================================== */}
+      {adminViewMode === 'review_queue' && (
+        <div className="bg-white rounded-3xl border border-[#172B5014] shadow-xs overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#172B5012] bg-[#FFF4E8]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-black text-[#172B50] tracking-tight">
-                {selectedBatchObj
-                  ? selectedBatchObj.name
-                  : selectedLocation === 'All'
-                  ? 'All Locations Student Register'
-                  : `${selectedLocation} Student Register`}
+                Attendance Submission Review Queue
               </h3>
               <p className="text-xs text-[#172B50]/65 font-medium mt-0.5">
-                Date: {selectedDate}
-                {selectedBatchObj
-                  ? ` • ${selectedBatchObj.schedule} • ${selectedBatchObj.coach}`
-                  : ' • Records strictly isolated by student academy branch'}
+                Verify Coach-submitted attendance, edit individual entries if needed, and approve to publish to Parent Portal.
               </p>
             </div>
-          </div>
 
-          {/* Status Filter Pills & Turnout Badge */}
-          <div className="flex items-center flex-wrap gap-2.5">
-            <div className="inline-flex items-center bg-white p-1 rounded-full border border-[#172B5014] shadow-2xs gap-1">
-              <button
-                type="button"
-                onClick={() => { setSelectedStatus('All'); setCurrentPage(1); }}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  selectedStatus === 'All'
-                    ? 'bg-[#172B50] text-white shadow-2xs'
-                    : 'text-[#172B50]/70 hover:text-[#172B50]'
-                }`}
-              >
-                All ({totalStudents})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setSelectedStatus(ATTENDANCE_STATUSES.PRESENT); setCurrentPage(1); }}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  selectedStatus === ATTENDANCE_STATUSES.PRESENT
-                    ? 'bg-emerald-600 text-white shadow-2xs'
-                    : 'text-emerald-700/80 hover:text-emerald-800'
-                }`}
-              >
-                Present ({presentCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setSelectedStatus(ATTENDANCE_STATUSES.ABSENT); setCurrentPage(1); }}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  selectedStatus === ATTENDANCE_STATUSES.ABSENT
-                    ? 'bg-[#F4510B] text-white shadow-2xs'
-                    : 'text-[#F4510B]/80 hover:text-[#F4510B]'
-                }`}
-              >
-                Absent ({absentCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => { setSelectedStatus(ATTENDANCE_STATUSES.NOT_MARKED); setCurrentPage(1); }}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  selectedStatus === ATTENDANCE_STATUSES.NOT_MARKED
-                    ? 'bg-slate-600 text-white shadow-2xs'
-                    : 'text-slate-600/80 hover:text-slate-800'
-                }`}
-              >
-                Not Marked ({notMarkedCount})
-              </button>
-            </div>
-
-            {/* Turnout Pill */}
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B25] shadow-2xs">
-              <Users className="w-3.5 h-3.5 text-[#F4510B]" />
-              <span>
-                {attendancePct}% Turnout ({presentCount}/{totalStudents})
-              </span>
+            {/* Status Switcher Pills */}
+            <div className="inline-flex items-center bg-white p-1 rounded-full border border-[#172B5014] shadow-2xs gap-1 flex-wrap">
+              {[
+                { id: ATTENDANCE_APPROVAL_STATUSES.PENDING, label: `Pending Approval (${pendingSubmissionsCount})` },
+                { id: ATTENDANCE_APPROVAL_STATUSES.APPROVED, label: `Approved (${approvedSubmissionsCount})` },
+                { id: ATTENDANCE_APPROVAL_STATUSES.REJECTED, label: `Rejected (${rejectedSubmissionsCount})` },
+                { id: 'All', label: `All (${allBatchSubmissions.length})` }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setQueueStatusFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    queueStatusFilter === tab.id
+                      ? 'bg-[#172B50] text-white shadow-2xs'
+                      : 'text-[#172B50]/75 hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
-        </div>
 
-        {/* Responsive Table with Exactly 5 Required Columns */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-[#FFF4E8] text-[#172B50] font-black uppercase tracking-wider text-[11px] border-y border-[#172B5012]">
-              <tr>
-                {/* 1. KID ID */}
-                <th className="py-3.5 px-5">
-                  <div className="flex items-center gap-1.5">
-                    <Hash className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>KID ID</span>
-                  </div>
-                </th>
-
-                {/* 2. KID NAME */}
-                <th className="py-3.5 px-5">
-                  <div className="flex items-center gap-1.5">
-                    <User className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>KID NAME</span>
-                  </div>
-                </th>
-
-                {/* 3. PROGRAM */}
-                <th className="py-3.5 px-5">
-                  <div className="flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>PROGRAM</span>
-                  </div>
-                </th>
-
-                {/* 4. LOCATION */}
-                <th className="py-3.5 px-5">
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>LOCATION</span>
-                  </div>
-                </th>
-
-                {/* 5. MARK ATTENDANCE (Far Right) */}
-                <th className="py-3.5 px-5 text-right">
-                  <div className="inline-flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>MARK ATTENDANCE</span>
-                  </div>
-                </th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-[#172B5010]">
-              {paginatedRows.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="p-0">
-                    {/* Centered Sports-themed Empty State matching reference image */}
-                    <div className="py-16 sm:py-20 relative overflow-hidden text-center flex flex-col items-center justify-center">
-                      {/* Running kids watermark bottom right */}
-                      <div className="absolute right-6 sm:right-12 bottom-3 sm:bottom-4 opacity-20 pointer-events-none select-none hidden sm:block">
-                        <svg className="w-44 h-32 text-[#F4510B]" viewBox="0 0 160 120" fill="currentColor">
-                          <circle cx="50" cy="25" r="12" />
-                          <path d="M45 40 L35 70 L20 85 L25 90 L40 75 L48 55 L60 70 L75 80 L80 72 L65 62 L55 45 Z" />
-                          <path d="M40 45 L25 55 L20 50 L35 40 Z" />
-                          <path d="M50 45 L65 52 L75 48 L73 40 L62 45 Z" />
-                          <circle cx="110" cy="20" r="14" />
-                          <path d="M105 37 L92 68 L75 82 L80 88 L98 73 L108 52 L122 68 L138 78 L142 70 L128 60 L116 42 Z" />
-                          <path d="M100 42 L82 52 L78 46 L95 37 Z" />
-                          <path d="M112 42 L128 50 L140 45 L138 37 L125 42 Z" />
-                        </svg>
-                      </div>
-
-                      {/* Warm cream bottom wave gradient */}
-                      <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[#FFF4E8]/60 to-transparent pointer-events-none" />
-
-                      {/* Vector graphic: User + Clipboard + Checklist */}
-                      <div className="relative mb-4 flex items-center justify-center">
-                        <div className="absolute inset-0 bg-[#FFF5ED] rounded-full blur-[2px] transform scale-110" />
-                        <svg 
-                          className="w-36 h-28 relative z-10 text-[#F4510B]" 
-                          viewBox="0 0 140 100" 
-                          fill="none" 
-                          xmlns="http://www.w3.org/2000/svg"
-                        >
-                          {/* Sparkles top right */}
-                          <path d="M96 16L102 10" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
-                          <path d="M106 24L113 22" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
-                          <path d="M102 32L108 34" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
-
-                          {/* Clipboard */}
-                          <rect x="42" y="14" width="46" height="62" rx="7" fill="#FFFFFF" stroke="#F4510B" strokeWidth="3" />
-                          {/* Clip top */}
-                          <path d="M54 14V10C54 7.8 55.8 6 58 6H72C74.2 6 76 7.8 76 10V14" stroke="#F4510B" strokeWidth="3" strokeLinecap="round" />
-                          <circle cx="65" cy="10" r="2" fill="#F4510B" />
-                          {/* Checklist rows */}
-                          <path d="M50 28L53.5 31.5L58 27" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                          <line x1="62" y1="29" x2="78" y2="29" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
-                          <path d="M50 40L53.5 43.5L58 39" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                          <line x1="62" y1="41" x2="75" y2="41" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
-                          <path d="M50 52L53.5 55.5L58 51" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                          <line x1="62" y1="53" x2="71" y2="53" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
-
-                          {/* User icon on left / front */}
-                          <g transform="translate(14, 38)">
-                            <circle cx="20" cy="12" r="9" fill="#FFF5ED" stroke="#F4510B" strokeWidth="3" />
-                            <path d="M8 38 C8 27, 13 23, 20 23 C27 23, 32 27, 32 38" fill="#FFF5ED" stroke="#F4510B" strokeWidth="3" strokeLinecap="round" />
-                          </g>
-                        </svg>
-                      </div>
-
-                      {/* Heading */}
-                      <h3 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight mb-1.5">
-                        No students found
-                      </h3>
-
-                      {/* Description */}
-                      <p className="text-xs sm:text-sm text-[#172B50]/70 max-w-md mx-auto mb-2 leading-relaxed">
-                        No students match the selected location, program, batch, coach, or search filters.
-                      </p>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                paginatedRows.map(row => {
-                  const { student, batch, currentStatus, isDirty } = row;
-                  return (
-                    <tr key={student.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
-                      {/* 1. KID ID */}
-                      <td className="py-3.5 px-5 whitespace-nowrap">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-mono font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
-                          {student.id}
-                        </span>
-                      </td>
-
-                      {/* 2. KID NAME */}
-                      <td className="py-3.5 px-5">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={
-                              student.avatar ||
-                              'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&auto=format&fit=crop&q=80'
-                            }
-                            alt={student.name}
-                            className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#172B5015] shrink-0"
-                          />
-                          <div>
-                            <span className="font-extrabold text-[#172B50] block leading-tight text-sm">
-                              {student.name}
-                            </span>
-                            <span className="text-[11px] text-[#172B50]/65 font-medium block mt-0.5">
-                              {student.age || '5'} yrs • {student.gender || 'Athlete'}
+          <div className="p-5">
+            {filteredBatchSubmissions.length === 0 ? (
+              <div className="py-14 text-center">
+                <ShieldCheck className="w-12 h-12 text-[#F4510B]/40 mx-auto mb-3" />
+                <h4 className="text-base font-black text-[#172B50]">
+                  No attendance submissions in {queueStatusFilter === 'All' ? 'this view' : queueStatusFilter}
+                </h4>
+                <p className="text-xs text-[#172B50]/60 mt-1 max-w-md mx-auto">
+                  When a Coach submits session attendance, it appears here for Admin verification before becoming visible to parents.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredBatchSubmissions.map(sub => (
+                  <div
+                    key={sub.key}
+                    className="rounded-2xl border border-[#172B5016] bg-[#FFFDFB] p-4 sm:p-5 shadow-2xs hover:border-[#F4510B]/40 transition-all flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-black text-[#172B50]">{sub.batchName}</span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#FFF4E8] text-[#F4510B] text-[10px] font-black border border-[#F4510B20]">
+                              {sub.location}
                             </span>
                           </div>
+                          <p className="text-xs font-semibold text-[#172B50]/70 mt-0.5">
+                            {sub.program} &bull; Coach: <span className="text-[#172B50] font-bold">{sub.coachName}</span>
+                          </p>
                         </div>
-                      </td>
+                        <ApprovalStatusBadge status={sub.approvalStatus} />
+                      </div>
 
-                      {/* 3. PROGRAM */}
-                      <td className="py-3.5 px-5">
-                        <span className="font-bold text-[#172B50] block">
-                          {student.program || batch?.program || 'Sports Program'}
-                        </span>
-                        {batch && (
-                          <span className="text-[10px] text-[#172B50]/65 block mt-0.5">
-                            Batch: {batch.name}
-                          </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#FFF4E8]/60 rounded-xl p-2.5 border border-[#172B500E] text-center">
+                        <div>
+                          <span className="text-[10px] font-bold text-[#172B50]/55 uppercase block">Total</span>
+                          <span className="text-sm font-black text-[#172B50]">{sub.totalStudents}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-emerald-700 uppercase block">Present</span>
+                          <span className="text-sm font-black text-emerald-700">{sub.presentCount}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-rose-700 uppercase block">Absent</span>
+                          <span className="text-sm font-black text-rose-700">{sub.absentCount}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold text-[#172B50]/55 uppercase block">Session</span>
+                          <span className="text-[11px] font-extrabold text-[#172B50]">{sub.date}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] text-[#172B50]/70 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Time Slot: <strong className="text-[#172B50]">{sub.sessionTime}</strong></span>
+                          <span>Submitted: <strong className="text-[#172B50]">{formatReadableTimestamp(sub.submittedAt)}</strong></span>
+                        </div>
+                        {sub.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && sub.approvedBy && (
+                          <div className="text-emerald-700 font-semibold">
+                            Approved by {sub.approvedBy} on {formatReadableTimestamp(sub.approvedAt)}
+                          </div>
                         )}
-                      </td>
-
-                      {/* 4. LOCATION */}
-                      <td className="py-3.5 px-5 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F4510B]">
-                          <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-                          <span>{student.center}</span>
-                        </span>
-                      </td>
-
-                      {/* 5. MARK ATTENDANCE */}
-                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-2">
-                          {/* Current status indicator */}
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
-                              currentStatus === ATTENDANCE_STATUSES.PRESENT
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : currentStatus === ATTENDANCE_STATUSES.ABSENT
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                : currentStatus === ATTENDANCE_STATUSES.LEAVE
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-                                ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                : 'bg-slate-100 text-[#172B50]/70 border border-[#172B5020]'
-                            }`}
-                          >
-                            {currentStatus === ATTENDANCE_STATUSES.PRESENT && <Check className="w-3 h-3 text-emerald-600" />}
-                            {currentStatus === ATTENDANCE_STATUSES.ABSENT && <X className="w-3 h-3 text-rose-600" />}
-                            {currentStatus === ATTENDANCE_STATUSES.LEAVE && <Clock className="w-3 h-3 text-amber-600" />}
-                            {currentStatus === ATTENDANCE_STATUSES.COMPENSATION && <RotateCcw className="w-3 h-3 text-purple-600" />}
-                            {currentStatus === ATTENDANCE_STATUSES.NOT_MARKED && <Clock className="w-3 h-3" />}
-                            <span>{currentStatus}</span>
-                            {isDirty && <span className="text-[9px] ml-0.5 opacity-80">(Edited)</span>}
-                          </span>
-
-                          {/* Present / Absent / Leave / Compensation Action Buttons */}
-                          <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-xl border border-[#172B5015] gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.PRESENT)}
-                              title="Mark Present (Green)"
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                currentStatus === ATTENDANCE_STATUSES.PRESENT
-                                  ? 'bg-emerald-600 text-white shadow-xs'
-                                  : 'text-[#172B50] hover:bg-white'
-                              }`}
-                            >
-                              Present
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.ABSENT)}
-                              title="Mark Absent (Red)"
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                currentStatus === ATTENDANCE_STATUSES.ABSENT
-                                  ? 'bg-rose-600 text-white shadow-xs'
-                                  : 'text-[#172B50] hover:bg-white'
-                              }`}
-                            >
-                              Absent
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.LEAVE)}
-                              title="Mark Leave (Amber)"
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                currentStatus === ATTENDANCE_STATUSES.LEAVE
-                                  ? 'bg-amber-600 text-white shadow-xs'
-                                  : 'text-[#172B50] hover:bg-white'
-                              }`}
-                            >
-                              Leave
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.COMPENSATION)}
-                              title="Mark Compensation (Purple)"
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-                                  ? 'bg-purple-600 text-white shadow-xs'
-                                  : 'text-[#172B50] hover:bg-white'
-                              }`}
-                            >
-                              Comp
-                            </button>
+                        {sub.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED && sub.rejectionReason && (
+                          <div className="text-rose-700 font-semibold bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200 mt-1">
+                            Rejection Reason: {sub.rejectionReason}
                           </div>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        )}
+                      </div>
+                    </div>
 
-        {/* Pagination Footer */}
-        <div className="px-5 py-3.5 bg-[#FFF4E8]/40 border-t border-[#172B5012] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#172B50]">
-          <span className="font-semibold opacity-75">
-            Page {safePage} of {totalPages} • {displayedRows.length} athlete{displayedRows.length === 1 ? '' : 's'}
-            {selectedStatus !== 'All' ? ` (${selectedStatus})` : ''}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              className="px-3 py-1.5 rounded-lg border border-[#172B5018] bg-white font-bold text-[#172B50] disabled:opacity-40 hover:bg-[#FFF4E8] inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Prev</span>
-            </button>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              className="px-3 py-1.5 rounded-lg border border-[#172B5018] bg-white font-bold text-[#172B50] disabled:opacity-40 hover:bg-[#FFF4E8] inline-flex items-center gap-1 transition-colors cursor-pointer"
-            >
-              <span>Next</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#172B5010]">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSubmissionInRegister(sub)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#172B5020] text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] text-xs font-bold transition-all cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Open Register</span>
+                      </button>
+
+                      {sub.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRejectModalTarget({
+                              batchId: sub.batchId,
+                              batchName: sub.batchName,
+                              date: sub.date,
+                              location: sub.location
+                            });
+                            setRejectReason('');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-bold transition-all cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      )}
+
+                      {sub.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setApproveModalTarget({
+                              batchId: sub.batchId,
+                              batchName: sub.batchName,
+                              date: sub.date,
+                              location: sub.location
+                            });
+                            setApproveNotes('');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4510B] text-white hover:bg-[#d94103] text-xs font-black shadow-2xs transition-all cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve &amp; Publish</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-      </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 2: STUDENT ATTENDANCE REGISTER TABLE (8 EXACT COLUMNS)           */}
+      {/* ===================================================================== */}
+      {adminViewMode === 'register' && (
+        <div className="bg-white rounded-3xl border border-[#172B5014] shadow-xs overflow-hidden">
+          {/* Batch Submission Review Banner (when reviewing a specific batch & date) */}
+          {currentBatchSubmissionSummary && (
+            <div className={`px-5 py-3.5 border-b flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+              currentBatchSubmissionSummary.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING
+                ? 'bg-amber-50/80 border-amber-200'
+                : currentBatchSubmissionSummary.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+                ? 'bg-rose-50/80 border-rose-200'
+                : 'bg-emerald-50/70 border-emerald-200'
+            }`}>
+              <div className="flex items-start sm:items-center gap-3">
+                <ApprovalStatusBadge status={currentBatchSubmissionSummary.approvalStatus} />
+                <div className="text-xs text-[#172B50]">
+                  <span className="font-bold">
+                    Submitted by {currentBatchSubmissionSummary.submittedByName}
+                  </span>{' '}
+                  on {formatReadableTimestamp(currentBatchSubmissionSummary.submittedAt)}
+                  {currentBatchSubmissionSummary.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+                    <span className="text-emerald-700 font-semibold ml-1.5">
+                      • Published to Parent Portal
+                    </span>
+                  )}
+                  {currentBatchSubmissionSummary.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING && (
+                    <span className="text-amber-800 font-semibold ml-1.5">
+                      • Hidden from Parents until Admin approves
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {currentBatchSubmissionSummary.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRejectModalTarget({
+                        batchId: currentBatchSubmissionSummary.batchId,
+                        batchName: currentBatchSubmissionSummary.batchName,
+                        date: currentBatchSubmissionSummary.date,
+                        location: currentBatchSubmissionSummary.location
+                      });
+                      setRejectReason('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-bold cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Reject Batch</span>
+                  </button>
+                )}
+
+                {currentBatchSubmissionSummary.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApproveModalTarget({
+                        batchId: currentBatchSubmissionSummary.batchId,
+                        batchName: currentBatchSubmissionSummary.batchName,
+                        date: currentBatchSubmissionSummary.date,
+                        location: currentBatchSubmissionSummary.location
+                      });
+                      setApproveNotes('');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-black shadow-2xs cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Approve &amp; Publish Batch</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Table Subheader */}
+          <div className="px-5 py-4 border-b border-[#172B5012] bg-[#FFF4E8]/40 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5 text-[#F4510B]" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-[#172B50] tracking-tight">
+                  {selectedBatchObj
+                    ? selectedBatchObj.name
+                    : selectedLocation === 'All'
+                    ? 'All Locations Student Register'
+                    : `${selectedLocation} Student Register`}
+                </h3>
+                <p className="text-xs text-[#172B50]/65 font-medium mt-0.5">
+                  Date: {selectedDate}
+                  {selectedBatchObj
+                    ? ` • ${selectedBatchObj.schedule} • ${selectedBatchObj.coach}`
+                    : ' • Records strictly isolated by academy branch & active batch enrollment'}
+                </p>
+              </div>
+            </div>
+
+            {/* Status Filter Pills & Turnout Badge */}
+            <div className="flex items-center flex-wrap gap-2.5">
+              <div className="inline-flex items-center bg-white p-1 rounded-full border border-[#172B5014] shadow-2xs gap-1">
+                <button
+                  type="button"
+                  onClick={() => { setSelectedStatus('All'); setCurrentPage(1); }}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    selectedStatus === 'All'
+                      ? 'bg-[#172B50] text-white shadow-2xs'
+                      : 'text-[#172B50]/70 hover:text-[#172B50]'
+                  }`}
+                >
+                  All ({totalStudents})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedStatus(ATTENDANCE_STATUSES.PRESENT); setCurrentPage(1); }}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    selectedStatus === ATTENDANCE_STATUSES.PRESENT
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'text-emerald-700/80 hover:text-emerald-800'
+                  }`}
+                >
+                  Present ({presentCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedStatus(ATTENDANCE_STATUSES.ABSENT); setCurrentPage(1); }}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    selectedStatus === ATTENDANCE_STATUSES.ABSENT
+                      ? 'bg-[#F4510B] text-white shadow-2xs'
+                      : 'text-[#F4510B]/80 hover:text-[#F4510B]'
+                  }`}
+                >
+                  Absent ({absentCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedStatus(ATTENDANCE_STATUSES.NOT_MARKED); setCurrentPage(1); }}
+                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    selectedStatus === ATTENDANCE_STATUSES.NOT_MARKED
+                      ? 'bg-slate-600 text-white shadow-2xs'
+                      : 'text-slate-600/80 hover:text-slate-800'
+                  }`}
+                >
+                  Not Marked ({notMarkedCount})
+                </button>
+              </div>
+
+              {/* Turnout Pill */}
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B25] shadow-2xs">
+                <Users className="w-3.5 h-3.5 text-[#F4510B]" />
+                <span>
+                  {attendancePct}% Turnout ({presentCount}/{totalStudents})
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Responsive Table with Exactly 8 Required Columns */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FFF4E8] text-[#172B50] font-black uppercase tracking-wider text-[11px] border-y border-[#172B5012]">
+                <tr>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <Hash className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Kid ID</span>
+                    </div>
+                  </th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Kid Name</span>
+                    </div>
+                  </th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <span>Parent Name</span>
+                  </th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <span>Parent Phone</span>
+                  </th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Program</span>
+                    </div>
+                  </th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Location</span>
+                    </div>
+                  </th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Mark Attendance</span>
+                    </div>
+                  </th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">
+                    <span>Actions</span>
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#172B5010]">
+                {paginatedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" className="p-0">
+                      <div className="py-16 sm:py-20 relative overflow-hidden text-center flex flex-col items-center justify-center">
+                        <Users className="w-12 h-12 text-[#F4510B]/40 mb-3" />
+                        <h3 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight mb-1">
+                          No students found
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[#172B50]/70 max-w-md mx-auto leading-relaxed">
+                          No actively enrolled students match the selected location, program, batch, coach, or approval filters.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedRows.map(row => {
+                    const { student, batch, currentStatus, isDirty, approvalStatus, parentInfo } = row;
+                    return (
+                      <tr key={student.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
+                        {/* 1. Kid ID */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-mono font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
+                            {student.id}
+                          </span>
+                        </td>
+
+                        {/* 2. Kid Name */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={
+                                student.avatar ||
+                                'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&auto=format&fit=crop&q=80'
+                              }
+                              alt={student.name}
+                              className="w-8 h-8 rounded-xl object-cover ring-1 ring-[#172B5015] shrink-0"
+                            />
+                            <div>
+                              <span className="font-extrabold text-[#172B50] block leading-tight text-sm">
+                                {student.name}
+                              </span>
+                              <span className="text-[11px] text-[#172B50]/65 font-medium block mt-0.5">
+                                {student.age || '5'} yrs &bull; {student.gender || 'Athlete'}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* 3. Parent Name */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-bold text-[#172B50]">
+                          {parentInfo.name}
+                        </td>
+
+                        {/* 4. Parent Phone */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#172B50]/80">
+                            <Phone className="w-3 h-3 text-[#F4510B] shrink-0" />
+                            <span>{parentInfo.phone}</span>
+                          </div>
+                        </td>
+
+                        {/* 5. Program */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="font-bold text-[#172B50] block">
+                            {student.program || batch?.program || 'Sports Program'}
+                          </span>
+                          {batch && (
+                            <span className="text-[10px] text-[#172B50]/65 block mt-0.5">
+                              Batch: {batch.name}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* 6. Location */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#F4510B]">
+                            <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
+                            <span>{student.center}</span>
+                          </span>
+                        </td>
+
+                        {/* 7. Mark Attendance */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {/* Attendance status badge */}
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                                  currentStatus === ATTENDANCE_STATUSES.PRESENT
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : currentStatus === ATTENDANCE_STATUSES.ABSENT
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : currentStatus === ATTENDANCE_STATUSES.LEAVE
+                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    : currentStatus === ATTENDANCE_STATUSES.COMPENSATION
+                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                    : 'bg-slate-100 text-[#172B50]/70 border border-[#172B5020]'
+                                }`}
+                              >
+                                {currentStatus === ATTENDANCE_STATUSES.PRESENT && <Check className="w-3 h-3 text-emerald-600" />}
+                                {currentStatus === ATTENDANCE_STATUSES.ABSENT && <X className="w-3 h-3 text-rose-600" />}
+                                {currentStatus === ATTENDANCE_STATUSES.LEAVE && <Clock className="w-3 h-3 text-amber-600" />}
+                                {currentStatus === ATTENDANCE_STATUSES.COMPENSATION && <RotateCcw className="w-3 h-3 text-purple-600" />}
+                                {currentStatus === ATTENDANCE_STATUSES.NOT_MARKED && <Clock className="w-3 h-3" />}
+                                <span>{currentStatus}</span>
+                                {isDirty && <span className="text-[9px] ml-0.5 opacity-80">(Edited)</span>}
+                              </span>
+
+                              {/* Approval status badge */}
+                              <ApprovalStatusBadge status={approvalStatus} />
+                            </div>
+
+                            {/* Quick P/A/L/C Stage Buttons */}
+                            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-xl border border-[#172B5015] gap-1 w-fit">
+                              <button
+                                type="button"
+                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.PRESENT)}
+                                title="Mark Present"
+                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                                  currentStatus === ATTENDANCE_STATUSES.PRESENT
+                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                    : 'text-[#172B50] hover:bg-white'
+                                }`}
+                              >
+                                P
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.ABSENT)}
+                                title="Mark Absent"
+                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                                  currentStatus === ATTENDANCE_STATUSES.ABSENT
+                                    ? 'bg-rose-600 text-white shadow-xs'
+                                    : 'text-[#172B50] hover:bg-white'
+                                }`}
+                              >
+                                A
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.LEAVE)}
+                                title="Mark Leave"
+                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                                  currentStatus === ATTENDANCE_STATUSES.LEAVE
+                                    ? 'bg-amber-600 text-white shadow-xs'
+                                    : 'text-[#172B50] hover:bg-white'
+                                }`}
+                              >
+                                L
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.COMPENSATION)}
+                                title="Mark Compensation"
+                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
+                                  currentStatus === ATTENDANCE_STATUSES.COMPENSATION
+                                    ? 'bg-purple-600 text-white shadow-xs'
+                                    : 'text-[#172B50] hover:bg-white'
+                                }`}
+                              >
+                                C
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* 8. Actions (Three Horizontal Dots) */}
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <div className="attendance-row-menu-container inline-block">
+                            <button
+                              type="button"
+                              aria-label={`Actions for ${student.name}`}
+                              onClick={(e) => handleOpenThreeDotMenu(e, row)}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-[#FFF4E8] hover:bg-[#F4510B] text-[#172B50] hover:text-white border border-[#172B5015] transition-all cursor-pointer"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="px-5 py-3.5 bg-[#FFF4E8]/40 border-t border-[#172B5012] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#172B50]">
+            <span className="font-semibold opacity-75">
+              Page {safePage} of {totalPages} &bull; {displayedRows.length} athlete{displayedRows.length === 1 ? '' : 's'}
+              {selectedStatus !== 'All' ? ` (${selectedStatus})` : ''}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg border border-[#172B5018] bg-white font-bold text-[#172B50] disabled:opacity-40 hover:bg-[#FFF4E8] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg border border-[#172B5018] bg-white font-bold text-[#172B50] disabled:opacity-40 hover:bg-[#FFF4E8] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* FLOATING THREE-HORIZONTAL-DOT ROW MENU                                */}
+      {/* ===================================================================== */}
+      {openMenuRow && (
+        <div
+          className="attendance-row-menu-container fixed z-[70] w-56 bg-white rounded-2xl border border-[#172B5018] shadow-xl py-1.5 animate-in fade-in zoom-in-95 duration-150"
+          style={{ top: `${openMenuRow.top}px`, left: `${openMenuRow.left}px` }}
+        >
+          <div className="px-3.5 py-1.5 border-b border-slate-100">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#172B50]/45 block">
+              {openMenuRow.row.student.name}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openEditRowModal(openMenuRow.row)}
+            className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <Edit3 className="w-3.5 h-3.5 text-[#F4510B]" />
+            <span>Edit Attendance</span>
+          </button>
+
+          {openMenuRow.row.savedRecord &&
+            openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenuRow.row;
+                  setOpenMenuRow(null);
+                  setApproveModalTarget({
+                    batchId: target.batch?.id || target.savedRecord?.batchId,
+                    batchName: target.batch?.name || target.savedRecord?.batchName,
+                    date: selectedDate,
+                    location: target.student.center,
+                    studentIds: [target.student.id],
+                    studentName: target.student.name
+                  });
+                  setApproveNotes('');
+                }}
+                className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer transition-colors"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Approve Attendance</span>
+              </button>
+            )}
+
+          {openMenuRow.row.savedRecord &&
+            openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenuRow.row;
+                  setOpenMenuRow(null);
+                  setRejectModalTarget({
+                    batchId: target.batch?.id || target.savedRecord?.batchId,
+                    batchName: target.batch?.name || target.savedRecord?.batchName,
+                    date: selectedDate,
+                    location: target.student.center,
+                    studentIds: [target.student.id],
+                    studentName: target.student.name
+                  });
+                  setRejectReason('');
+                }}
+                className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-50 flex items-center gap-2.5 cursor-pointer transition-colors"
+              >
+                <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                <span>Reject Attendance</span>
+              </button>
+            )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const target = openMenuRow.row;
+              setOpenMenuRow(null);
+              setHistoryModalRow(target);
+            }}
+            className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2.5 cursor-pointer transition-colors border-t border-slate-100"
+          >
+            <History className="w-3.5 h-3.5 text-[#172B50]/70" />
+            <span>View Change History</span>
+          </button>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 1: EDIT ATTENDANCE WITH REASON & CONFIRMATION                   */}
+      {/* ===================================================================== */}
+      {editModalRow && (
+        <Modal
+          isOpen={Boolean(editModalRow)}
+          onClose={() => setEditModalRow(null)}
+          title="Edit Student Attendance"
+          subtitle={`${editModalRow.student.name} (${editModalRow.student.id}) • ${selectedDate}`}
+        >
+          <form onSubmit={handleConfirmRowEdit} className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Batch &amp; Location</span>
+                <span className="font-bold text-[#172B50]">
+                  {editModalRow.batch?.name || 'Batch'} • {editModalRow.student.center}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Current Recorded Status</span>
+                <span className="font-black text-[#F4510B]">{editModalRow.currentStatus}</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-2">
+                Select Updated Attendance Status
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  ATTENDANCE_STATUSES.PRESENT,
+                  ATTENDANCE_STATUSES.ABSENT,
+                  ATTENDANCE_STATUSES.LEAVE,
+                  ATTENDANCE_STATUSES.COMPENSATION
+                ].map(st => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setEditNewStatus(st)}
+                    className={`py-2.5 px-3 rounded-xl text-xs font-black border transition-all cursor-pointer ${
+                      editNewStatus === st
+                        ? st === 'Present'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : st === 'Absent'
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-[#F4510B] text-white border-[#F4510B]'
+                        : 'bg-white text-[#172B50] border-slate-200 hover:bg-[#FFF4E8]'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                Correction Reason (Audit Log)
+              </label>
+              <textarea
+                rows="3"
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder="Explain why attendance status is being changed..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5020] text-xs font-medium text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+              />
+            </div>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editConfirmed}
+                onChange={(e) => setEditConfirmed(e.target.checked)}
+                className="mt-0.5 accent-[#F4510B]"
+              />
+              <span className="text-xs text-[#172B50] font-semibold leading-snug">
+                Confirm correction: Update status from <strong>{editModalRow.currentStatus}</strong> to{' '}
+                <strong>{editNewStatus}</strong> and record in permanent audit trail.
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setEditModalRow(null)}
+                className="px-4 py-2 rounded-xl border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black hover:bg-[#d94103] cursor-pointer"
+              >
+                Confirm &amp; Save Change
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 2: APPROVE & PUBLISH TO PARENT PORTAL                           */}
+      {/* ===================================================================== */}
+      {approveModalTarget && (
+        <Modal
+          isOpen={Boolean(approveModalTarget)}
+          onClose={() => setApproveModalTarget(null)}
+          title="Approve & Publish Attendance"
+          subtitle={
+            approveModalTarget.studentName
+              ? `${approveModalTarget.studentName} • ${approveModalTarget.batchName} (${approveModalTarget.date})`
+              : `${approveModalTarget.batchName} • ${approveModalTarget.location} (${approveModalTarget.date})`
+          }
+        >
+          <form onSubmit={handleConfirmApprove} className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-emerald-900 leading-relaxed">
+                Approving attendance will lock the approval status as <strong>Approved</strong>, notify the Coach, and immediately publish the attendance status to the linked <strong>Parent Portal</strong>.
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                Internal Admin Approval Notes (Optional, never shown to parents)
+              </label>
+              <textarea
+                rows="2"
+                value={approveNotes}
+                onChange={(e) => setApproveNotes(e.target.value)}
+                placeholder="Verified session roll call..."
+                className="w-full px-3.5 py-2 rounded-xl border border-[#172B5020] text-xs font-medium text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setApproveModalTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-700 cursor-pointer"
+              >
+                Approve &amp; Publish
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 3: REJECT & RETURN TO COACH                                     */}
+      {/* ===================================================================== */}
+      {rejectModalTarget && (
+        <Modal
+          isOpen={Boolean(rejectModalTarget)}
+          onClose={() => setRejectModalTarget(null)}
+          title="Reject Attendance Submission"
+          subtitle={
+            rejectModalTarget.studentName
+              ? `${rejectModalTarget.studentName} • ${rejectModalTarget.batchName} (${rejectModalTarget.date})`
+              : `${rejectModalTarget.batchName} • ${rejectModalTarget.location} (${rejectModalTarget.date})`
+          }
+        >
+          <form onSubmit={handleConfirmReject} className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-900 leading-relaxed">
+                Rejected records are <strong>never published</strong> to the Parent Portal. The submission will be unlocked and sent back to the Coach with your feedback for correction and resubmission.
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                Rejection Reason <span className="text-[#F4510B]">*</span>
+              </label>
+              <textarea
+                rows="3"
+                required
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="State what needs to be corrected by the Coach..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5020] text-xs font-medium text-[#172B50] focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setRejectModalTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-rose-600 text-white text-xs font-black hover:bg-rose-700 cursor-pointer"
+              >
+                Reject &amp; Return to Coach
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 4: IMMUTABLE AUDIT TRAIL / CHANGE HISTORY                       */}
+      {/* ===================================================================== */}
+      {historyModalRow && (
+        <Modal
+          isOpen={Boolean(historyModalRow)}
+          onClose={() => setHistoryModalRow(null)}
+          title="Attendance Change History & Audit Trail"
+          subtitle={`${historyModalRow.student.name} (${historyModalRow.student.id}) • ${historyModalRow.batch?.name || 'Batch'} • ${selectedDate}`}
+        >
+          <div className="space-y-4">
+            {!historyModalRow.savedRecord ? (
+              <div className="py-10 text-center text-xs text-[#172B50]/60">
+                No attendance has been submitted for this athlete on {selectedDate} yet.
+              </div>
+            ) : (
+              <>
+                <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <span className="text-[#172B50]/60 font-semibold block">Submitted By</span>
+                    <span className="font-bold text-[#172B50]">{historyModalRow.savedRecord.submittedByName || historyModalRow.savedRecord.markedBy}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#172B50]/60 font-semibold block">Submitted At</span>
+                    <span className="font-bold text-[#172B50]">{formatReadableTimestamp(historyModalRow.savedRecord.submittedAt || historyModalRow.savedRecord.createdAt)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#172B50]/60 font-semibold block">Approval Status</span>
+                    <ApprovalStatusBadge status={historyModalRow.approvalStatus} />
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  {(historyModalRow.savedRecord.auditTrail || []).length === 0 ? (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                      Recorded Status: <strong>{historyModalRow.savedRecord.status}</strong> on {formatReadableTimestamp(historyModalRow.savedRecord.createdAt)}.
+                    </div>
+                  ) : (
+                    [...(historyModalRow.savedRecord.auditTrail || [])].reverse().map((entry, idx) => (
+                      <div
+                        key={entry.id || idx}
+                        className="p-3.5 rounded-2xl bg-white border border-[#172B5015] shadow-2xs space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-black text-[#172B50]">{entry.action}</span>
+                          <span className="text-[11px] font-semibold text-[#172B50]/60">
+                            {formatReadableTimestamp(entry.timestamp)}
+                          </span>
+                        </div>
+                        <div className="text-[#172B50]/80">
+                          By: <strong className="text-[#172B50]">{entry.actorName}</strong> ({entry.actorRole})
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          {entry.oldStatus && (
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold">
+                              From: {entry.oldStatus}
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded-md bg-[#FFF4E8] text-[#F4510B] font-bold">
+                            Status: {entry.newStatus}
+                          </span>
+                          {entry.newApprovalStatus && (
+                            <ApprovalStatusBadge status={entry.newApprovalStatus} />
+                          )}
+                        </div>
+                        {entry.reason && (
+                          <p className="text-[11px] text-[#172B50]/70 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                            Reason: {entry.reason}
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-[#172B50]/60">
+                  <span className="inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3" />
+                    <span>Audit history is permanent and read-only.</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setHistoryModalRow(null)}
+                    className="px-4 py-1.5 rounded-xl bg-[#172B50] text-white font-bold hover:bg-[#F4510B] transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

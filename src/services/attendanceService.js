@@ -27,6 +27,59 @@ export const ATTENDANCE_STATUSES = {
   NOT_MARKED: 'Not Marked'
 };
 
+export const ATTENDANCE_APPROVAL_STATUSES = {
+  NOT_MARKED: 'Not Marked',
+  DRAFT: 'Draft',
+  SUBMITTED: 'Submitted',
+  PENDING: 'Pending Admin Approval',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected'
+};
+
+/**
+ * Validates whether an attendance record should be visible to parents in the Parent Portal.
+ * Coach-submitted attendance must NEVER become visible before Admin approval.
+ */
+export function isRecordVisibleToParent(record) {
+  if (!record) return false;
+  if (record.approvalStatus) {
+    return record.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED;
+  }
+  if (record.markedByRole === 'coach') {
+    return false;
+  }
+  // Legacy non-coach baseline fallback
+  return Boolean(record.status && record.status !== ATTENDANCE_STATUSES.NOT_MARKED);
+}
+
+/**
+ * Validates that an athlete is actively enrolled in the specified batch and center.
+ */
+export function isChildActivelyEnrolledInBatch(student, batch) {
+  if (!student || !batch) return false;
+  if (student.status && String(student.status).toLowerCase() === 'inactive') return false;
+  if (batch.center && student.center && String(batch.center).trim().toUpperCase() !== String(student.center).trim().toUpperCase()) {
+    return false;
+  }
+
+  const bId = String(batch.id || '').trim().toLowerCase();
+  const bName = String(batch.name || '').trim().toLowerCase();
+  const enrolled = Array.isArray(student.enrolledClasses)
+    ? student.enrolledClasses.map((x) => String(x).trim().toLowerCase())
+    : [];
+  const sBatchId = String(student.batchId || '').trim().toLowerCase();
+  const sBatchName = String(student.batch || student.batchName || '').trim().toLowerCase();
+
+  return Boolean(
+    (bId && enrolled.includes(bId)) ||
+    (bName && enrolled.includes(bName)) ||
+    (bId && sBatchId === bId) ||
+    (bName && sBatchName === bName) ||
+    (Array.isArray(batch.enrolledStudentIds) && batch.enrolledStudentIds.includes(student.id)) ||
+    (Array.isArray(batch.enrolledStudents) && batch.enrolledStudents.includes(student.name))
+  );
+}
+
 /**
  * Checks whether a user role is authorized to mark or update attendance
  * for a given location and batch.
@@ -171,17 +224,19 @@ export function filterStudentsForAttendance(
       return false;
     }
 
-    // 3. Batch filter: verify student belongs to the batch's location AND enrollment
+    // 3. Batch filter: verify student belongs to the batch's location AND active enrollment
     if (batchId !== 'All') {
-      const enrolled = Array.isArray(student.enrolledClasses)
-        ? student.enrolledClasses.includes(batchId)
-        : false;
-
-      if (!enrolled) {
-        return false;
-      }
-      if (selectedBatchObj && student.center !== selectedBatchObj.center) {
-        return false;
+      if (selectedBatchObj) {
+        if (!isChildActivelyEnrolledInBatch(student, selectedBatchObj)) {
+          return false;
+        }
+      } else {
+        const enrolled = Array.isArray(student.enrolledClasses)
+          ? student.enrolledClasses.includes(batchId)
+          : false;
+        if (!enrolled && student.batchId !== batchId && student.batch !== batchId && student.batchName !== batchId) {
+          return false;
+        }
       }
     }
 
@@ -265,7 +320,10 @@ export function upsertBatchAttendanceRecords(
     classSchedules = [],
     role,
     coachProfile = null,
-    markedBy = 'Admin'
+    markedBy = 'Admin',
+    approvalStatus = null,
+    reason = '',
+    submissionNotes = ''
   }
 ) {
   if (!date) {
@@ -303,6 +361,13 @@ export function upsertBatchAttendanceRecords(
   const nowIso = new Date().toISOString();
   let savedCount = 0;
 
+  // Determine effective default approval status
+  const defaultApprovalStatus = role === 'coach'
+    ? ATTENDANCE_APPROVAL_STATUSES.PENDING
+    : ATTENDANCE_APPROVAL_STATUSES.APPROVED;
+
+  const targetApprovalStatus = approvalStatus || defaultApprovalStatus;
+
   for (const entry of entries) {
     const { studentId, status } = entry;
     const student = students.find((s) => s.id === studentId);
@@ -324,6 +389,7 @@ export function upsertBatchAttendanceRecords(
     const effectiveCoachName = resolvedBatch?.coach || student.coachName || 'Assigned Coach';
 
     const compositeKey = `${date}::${effectiveBatchId}::${studentId}`;
+    const existingRec = recordMap.get(compositeKey);
 
     if (status === ATTENDANCE_STATUSES.NOT_MARKED) {
       // Remove any existing marked entry if explicitly reset to Not Marked
@@ -347,14 +413,39 @@ export function upsertBatchAttendanceRecords(
       };
     }
 
+    const existingAudit = Array.isArray(existingRec?.auditTrail) ? existingRec.auditTrail : [];
+    const statusChanged = existingRec ? existingRec.status !== status : true;
+    const approvalChanged = existingRec ? existingRec.approvalStatus !== targetApprovalStatus : true;
+
+    const nextAuditTrail = [...existingAudit];
+    if (statusChanged || approvalChanged || reason) {
+      nextAuditTrail.push({
+        id: `AUD-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: nowIso,
+        action: !existingRec
+          ? (role === 'coach' ? 'Submitted' : 'Created & Approved')
+          : (statusChanged ? 'Attendance Edited' : (approvalChanged ? `Status -> ${targetApprovalStatus}` : 'Updated')),
+        actorId: coachProfile?.id || (role === 'coach' ? 'COACH' : 'ADMIN'),
+        actorName: markedBy,
+        actorRole: role === 'coach' ? 'Coach' : 'Admin',
+        oldStatus: existingRec?.status || null,
+        newStatus: status,
+        oldApprovalStatus: existingRec?.approvalStatus || null,
+        newApprovalStatus: targetApprovalStatus,
+        reason: reason || (role === 'coach' ? 'Batch attendance submitted by Coach' : 'Attendance verified & saved by Admin')
+      });
+    }
+
     const updatedRecord = {
-      id: entry.id || `ATT-${date}-${effectiveBatchId}-${studentId}`,
+      id: entry.id || existingRec?.id || `ATT-${date}-${effectiveBatchId}-${studentId}`,
       childId: student.childId || student.id,
       studentId,
       childName: student.name,
       studentName: student.name,
       parentId: student.parentId || 'LS-KKN-2026-001',
       parentName: student.parentName || '',
+      parentPhone: student.parentPhone || student.phone || '',
+      parentEmail: student.parentEmail || student.email || '',
       coachId: effectiveCoachId,
       coachName: effectiveCoachName,
       locationId: student.locationId || (effectiveLocation === 'KK NAGAR' ? 'LOC-002' : 'LOC-001'),
@@ -365,14 +456,36 @@ export function upsertBatchAttendanceRecords(
       batchName: effectiveBatchName,
       sessionDate: date,
       date,
-      sessionStartTime: entry.sessionStartTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM'),
-      sessionEndTime: entry.sessionEndTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM'),
+      sessionStartTime: entry.sessionStartTime || existingRec?.sessionStartTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM'),
+      sessionEndTime: entry.sessionEndTime || existingRec?.sessionEndTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM'),
       status,
-      coachRemarks: entry.coachRemarks || entry.remarks || (status === ATTENDANCE_STATUSES.COMPENSATION ? 'Compensation Session' : ''),
-      compensationSessionId: entry.compensationSessionId || null,
+      approvalStatus: targetApprovalStatus,
+      submittedBy: role === 'coach' ? (coachProfile?.id || 'COACH') : (existingRec?.submittedBy || markedBy),
+      submittedByName: role === 'coach' ? (coachProfile?.name || markedBy) : (existingRec?.submittedByName || markedBy),
+      submittedByRole: role === 'coach' ? 'coach' : (existingRec?.submittedByRole || 'admin'),
+      submittedAt: role === 'coach' ? nowIso : (existingRec?.submittedAt || nowIso),
+      approvedBy: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+        ? (role === 'admin' ? markedBy : (existingRec?.approvedBy || markedBy))
+        : null,
+      approvedAt: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+        ? (existingRec?.approvedAt || nowIso)
+        : null,
+      rejectedBy: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+        ? (role === 'admin' ? markedBy : existingRec?.rejectedBy)
+        : null,
+      rejectedAt: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+        ? (existingRec?.rejectedAt || nowIso)
+        : null,
+      rejectionReason: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+        ? (reason || existingRec?.rejectionReason || 'Attendance returned for correction')
+        : null,
+      auditTrail: nextAuditTrail,
+      coachRemarks: entry.coachRemarks || entry.remarks || existingRec?.coachRemarks || (status === ATTENDANCE_STATUSES.COMPENSATION ? 'Compensation Session' : ''),
+      adminNotes: entry.adminNotes || submissionNotes || existingRec?.adminNotes || '',
+      compensationSessionId: entry.compensationSessionId || existingRec?.compensationSessionId || null,
       markedBy,
       markedByRole: role,
-      createdAt: entry.createdAt || nowIso,
+      createdAt: entry.createdAt || existingRec?.createdAt || nowIso,
       updatedAt: nowIso
     };
 
@@ -390,4 +503,100 @@ export function upsertBatchAttendanceRecords(
     records: nextRecords,
     savedCount
   };
+}
+
+/**
+ * Aggregates attendance records into high-level batch session submissions
+ * for Admin review queue, status filters, and approval/rejection workflows.
+ */
+export function getAttendanceBatchSubmissions({
+  attendanceRecords = [],
+  classes = [],
+  classSchedules = []
+} = {}) {
+  const groups = new Map();
+
+  attendanceRecords.forEach((rec) => {
+    if (!rec.date || !rec.batchId) return;
+    const key = `${rec.date}::${rec.batchId}`;
+
+    if (!groups.has(key)) {
+      const matchedBatch = classes.find((c) => c.id === rec.batchId);
+      const matchedSchedule = classSchedules.find(
+        (s) => (s.batchId === rec.batchId || s.batch === rec.batchName) && s.date === rec.date
+      );
+
+      groups.set(key, {
+        key,
+        date: rec.date,
+        batchId: rec.batchId,
+        batchName: rec.batchName || matchedBatch?.name || 'Batch',
+        location: rec.location || matchedBatch?.center || 'KK NAGAR',
+        program: rec.program || matchedBatch?.program || 'Sports',
+        coachId: rec.coachId || matchedBatch?.coachId || '',
+        coachName: rec.coachName || matchedBatch?.coach || 'Assigned Coach',
+        sessionTime: matchedSchedule
+          ? `${matchedSchedule.startTime} - ${matchedSchedule.endTime}`
+          : (rec.sessionStartTime && rec.sessionEndTime ? `${rec.sessionStartTime} - ${rec.sessionEndTime}` : (matchedBatch?.timing || '08:00 AM - 09:00 AM')),
+        submittedAt: rec.submittedAt || rec.createdAt,
+        submittedByName: rec.submittedByName || rec.markedBy || 'Coach',
+        submittedByRole: rec.submittedByRole || 'coach',
+        approvedBy: rec.approvedBy || null,
+        approvedAt: rec.approvedAt || null,
+        rejectedBy: rec.rejectedBy || null,
+        rejectedAt: rec.rejectedAt || null,
+        rejectionReason: rec.rejectionReason || null,
+        totalStudents: 0,
+        presentCount: 0,
+        absentCount: 0,
+        notMarkedCount: 0,
+        records: []
+      });
+    }
+
+    const group = groups.get(key);
+    group.totalStudents += 1;
+    if (rec.status === ATTENDANCE_STATUSES.PRESENT) group.presentCount += 1;
+    else if (rec.status === ATTENDANCE_STATUSES.ABSENT) group.absentCount += 1;
+    else group.notMarkedCount += 1;
+
+    // Latest audit / submission metadata
+    if (rec.submittedAt && (!group.submittedAt || rec.submittedAt > group.submittedAt)) {
+      group.submittedAt = rec.submittedAt;
+    }
+    if (rec.approvedAt && (!group.approvedAt || rec.approvedAt > group.approvedAt)) {
+      group.approvedAt = rec.approvedAt;
+    }
+    if (rec.rejectedAt && (!group.rejectedAt || rec.rejectedAt > group.rejectedAt)) {
+      group.rejectedAt = rec.rejectedAt;
+    }
+    if (rec.rejectionReason) {
+      group.rejectionReason = rec.rejectionReason;
+    }
+
+    group.records.push(rec);
+  });
+
+  // Determine overall batch approval status:
+  // If all Approved -> Approved
+  // Else if any Pending -> Pending Admin Approval
+  // Else if any Rejected -> Rejected
+  // Otherwise default to Pending Admin Approval
+  return Array.from(groups.values()).map((g) => {
+    const statuses = g.records.map((r) => r.approvalStatus);
+    let overallStatus = ATTENDANCE_APPROVAL_STATUSES.PENDING;
+
+    if (statuses.length > 0 && statuses.every((s) => s === ATTENDANCE_APPROVAL_STATUSES.APPROVED)) {
+      overallStatus = ATTENDANCE_APPROVAL_STATUSES.APPROVED;
+    } else if (statuses.some((s) => s === ATTENDANCE_APPROVAL_STATUSES.REJECTED)) {
+      overallStatus = ATTENDANCE_APPROVAL_STATUSES.REJECTED;
+    } else if (statuses.some((s) => s === ATTENDANCE_APPROVAL_STATUSES.PENDING)) {
+      overallStatus = ATTENDANCE_APPROVAL_STATUSES.PENDING;
+    }
+
+    return {
+      ...g,
+      approvalStatus: overallStatus
+    };
+  }).sort((a, b) => b.date.localeCompare(a.date) || (b.submittedAt || '').localeCompare(a.submittedAt || ''));
 }

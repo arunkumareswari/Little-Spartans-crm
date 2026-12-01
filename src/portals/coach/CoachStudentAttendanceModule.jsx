@@ -15,80 +15,20 @@ import {
   AlertCircle,
   Search,
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  Lock,
+  Send,
+  ShieldAlert,
+  MapPin,
+  Layers
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
-import { getCoachAssignedBatches } from '../../services/attendanceService';
+import {
+  getCoachAssignedBatches,
+  ATTENDANCE_APPROVAL_STATUSES,
+  isChildActivelyEnrolledInBatch
+} from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
-
-// Reference baseline students for standard batch LE - B1 if not yet in data.students
-const DEFAULT_LE_B1_STUDENTS = [
-  {
-    id: 'STU-LS-001',
-    rollNo: 'LS001',
-    name: 'Priya S',
-    age: 5,
-    gender: 'Female',
-    center: 'KK NAGAR',
-    program: 'Foundational Movement',
-    batch: 'LE - B1',
-    parentName: 'Senthil S',
-    parentPhone: '+91 98765 00001',
-    avatar: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80'
-  },
-  {
-    id: 'STU-LS-002',
-    rollNo: 'LS002',
-    name: 'Aarav K',
-    age: 4,
-    gender: 'Male',
-    center: 'KK NAGAR',
-    program: 'Foundational Movement',
-    batch: 'LE - B1',
-    parentName: 'Karthik K',
-    parentPhone: '+91 98765 00002',
-    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=120&auto=format&fit=crop&q=80'
-  },
-  {
-    id: 'STU-LS-003',
-    rollNo: 'LS003',
-    name: 'Rohan M',
-    age: 4,
-    gender: 'Male',
-    center: 'KK NAGAR',
-    program: 'Foundational Movement',
-    batch: 'LE - B1',
-    parentName: 'Manoj M',
-    parentPhone: '+91 98765 00003',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=120&auto=format&fit=crop&q=80'
-  },
-  {
-    id: 'STU-LS-004',
-    rollNo: 'LS004',
-    name: 'Diya R',
-    age: 5,
-    gender: 'Female',
-    center: 'KK NAGAR',
-    program: 'Foundational Movement',
-    batch: 'LE - B1',
-    parentName: 'Rajesh R',
-    parentPhone: '+91 98765 00004',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'
-  },
-  {
-    id: 'STU-LS-005',
-    rollNo: 'LS005',
-    name: 'Vivaan P',
-    age: 5,
-    gender: 'Male',
-    center: 'KK NAGAR',
-    program: 'Foundational Movement',
-    batch: 'LE - B1',
-    parentName: 'Prakash P',
-    parentPhone: '+91 98765 00005',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=120&auto=format&fit=crop&q=80'
-  }
-];
 
 export default function CoachStudentAttendanceModule({ coachProfile }) {
   const { data, saveBatchAttendance, addToast } = useCrm();
@@ -116,53 +56,106 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
     if (list.length > 0) return list;
 
-    // Fallback: match coach name in classes directly
     const coachFirstName = (effectiveCoachProfile.name || '').split(' ')[0].toLowerCase();
-    const fallback = (data.classes || []).filter(cls =>
+    return (data.classes || []).filter(cls =>
       cls.coachId === effectiveCoachProfile.id ||
+      (cls.additionalCoaches || []).some(c => c.coachId === effectiveCoachProfile.id) ||
       (cls.coach && coachFirstName && cls.coach.toLowerCase().includes(coachFirstName))
     );
-    if (fallback.length > 0) return fallback;
-
-    // Default primary batch
-    return (data.classes || []).slice(0, 3);
   }, [effectiveCoachProfile, data.classes, data.classSchedules]);
 
-  // State: selected batch and date
-  const [selectedBatchId, setSelectedBatchId] = useState(assignedBatches[0]?.id || assignedBatches[0]?.name || 'BATCH-LE-B1');
+  // Dependent Filters: Location -> Program -> Batch -> Scheduled Session & Date
+  const assignedLocations = useMemo(() => {
+    return Array.from(new Set(assignedBatches.map(b => b.center).filter(Boolean)));
+  }, [assignedBatches]);
+
+  const [selectedLocation, setSelectedLocation] = useState(assignedLocations[0] || '');
+  const [selectedProgram, setSelectedProgram] = useState('All');
+  const [selectedBatchId, setSelectedBatchId] = useState(assignedBatches[0]?.id || assignedBatches[0]?.name || '');
+  const [selectedScheduleId, setSelectedScheduleId] = useState('');
   const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [isBatchDropdownOpen, setIsBatchDropdownOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
 
-  // Update selected batch if assignedBatches changes and current is invalid
   useEffect(() => {
-    if (assignedBatches.length > 0) {
-      const exists = assignedBatches.some(b => b.id === selectedBatchId || b.name === selectedBatchId);
-      if (!exists) {
-        setSelectedBatchId(assignedBatches[0]?.id || assignedBatches[0]?.name || '');
-      }
+    if (assignedLocations.length > 0 && (!selectedLocation || !assignedLocations.includes(selectedLocation))) {
+      setSelectedLocation(assignedLocations[0]);
     }
-  }, [assignedBatches, selectedBatchId]);
+  }, [assignedLocations, selectedLocation]);
+
+  const locationFilteredBatches = useMemo(() => {
+    if (!selectedLocation) return assignedBatches;
+    return assignedBatches.filter(b => b.center === selectedLocation);
+  }, [assignedBatches, selectedLocation]);
+
+  const availablePrograms = useMemo(() => {
+    return Array.from(new Set(locationFilteredBatches.map(b => b.program).filter(Boolean)));
+  }, [locationFilteredBatches]);
+
+  useEffect(() => {
+    if (selectedProgram !== 'All' && !availablePrograms.includes(selectedProgram)) {
+      setSelectedProgram('All');
+    }
+  }, [availablePrograms, selectedProgram]);
+
+  const filteredAssignedBatches = useMemo(() => {
+    return locationFilteredBatches.filter(
+      b => selectedProgram === 'All' || b.program === selectedProgram
+    );
+  }, [locationFilteredBatches, selectedProgram]);
+
+  // Update selected batch if filteredAssignedBatches changes and current is invalid
+  useEffect(() => {
+    if (filteredAssignedBatches.length > 0) {
+      const exists = filteredAssignedBatches.some(b => b.id === selectedBatchId || b.name === selectedBatchId);
+      if (!exists) {
+        setSelectedBatchId(filteredAssignedBatches[0]?.id || filteredAssignedBatches[0]?.name || '');
+      }
+    } else {
+      setSelectedBatchId('');
+    }
+  }, [filteredAssignedBatches, selectedBatchId]);
 
   // Selected batch object
   const selectedBatch = useMemo(() => {
     return (
-      assignedBatches.find(b => b.id === selectedBatchId || b.name === selectedBatchId) ||
-      (data.classes || []).find(c => c.id === selectedBatchId || c.name === selectedBatchId) ||
-      assignedBatches[0] ||
+      filteredAssignedBatches.find(b => b.id === selectedBatchId || b.name === selectedBatchId) ||
+      filteredAssignedBatches[0] ||
       null
     );
-  }, [assignedBatches, selectedBatchId, data.classes]);
+  }, [filteredAssignedBatches, selectedBatchId]);
+
+  // Scheduled sessions for the selected batch
+  const batchScheduledSessions = useMemo(() => {
+    if (!selectedBatch) return [];
+    return (data.classSchedules || [])
+      .filter(
+        s =>
+          s.status !== 'Cancelled' &&
+          (s.batchId === selectedBatch.id || s.batch === selectedBatch.name) &&
+          (!selectedBatch.center || !s.location || s.location === selectedBatch.center)
+      )
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.startTime || '').localeCompare(b.startTime || ''));
+  }, [selectedBatch, data.classSchedules]);
+
+  const activeScheduledSession = useMemo(() => {
+    if (selectedScheduleId) {
+      return batchScheduledSessions.find(s => s.id === selectedScheduleId) || null;
+    }
+    return batchScheduledSessions.find(s => s.date === sessionDate) || null;
+  }, [batchScheduledSessions, selectedScheduleId, sessionDate]);
 
   // Total athlete count across all coach's assigned batches
   const coachTotalAthletesCount = useMemo(() => {
-    let count = 0;
-    assignedBatches.forEach(b => {
-      count += Number(b.enrolledCount || 0);
+    const enrolledIds = new Set();
+    (data.students || []).forEach(st => {
+      if (assignedBatches.some(b => isChildActivelyEnrolledInBatch(st, b))) {
+        enrolledIds.add(st.id);
+      }
     });
-    return count > 0 ? count : 28;
-  }, [assignedBatches]);
+    return enrolledIds.size;
+  }, [assignedBatches, data.students]);
 
   // Helper to resolve parent details for any student
   const resolveParentInfo = (student) => {
@@ -197,43 +190,14 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     }
     return {
       name: 'Registered Parent',
-      phone: '+91 98400 00000'
+      phone: '—'
     };
   };
 
-  // 2. Students belonging to this selected batch
+  // 2. Students actively enrolled in this selected batch & location (strictly no dummy records)
   const batchStudents = useMemo(() => {
     if (!selectedBatch) return [];
-    const bName = (selectedBatch.name || '').toLowerCase().trim();
-    const bId = (selectedBatch.id || '').toLowerCase().trim();
-    const bCenter = (selectedBatch.center || '').toLowerCase().trim();
-
-    // 1. Look up in data.students
-    let matched = (data.students || []).filter(s => {
-      const sCenter = (s.center || '').toLowerCase().trim();
-      if (bCenter && sCenter && sCenter !== bCenter) return false;
-
-      const sBatch = (s.batch || s.batchName || '').toLowerCase().trim();
-      const sEnrolled = Array.isArray(s.enrolledClasses)
-        ? s.enrolledClasses.map(c => String(c).toLowerCase().trim())
-        : [];
-
-      return (
-        sBatch === bName ||
-        sBatch === bId ||
-        sEnrolled.includes(bName) ||
-        sEnrolled.includes(bId) ||
-        (Array.isArray(selectedBatch.enrolledStudentIds) && selectedBatch.enrolledStudentIds.includes(s.id)) ||
-        (Array.isArray(selectedBatch.enrolledStudents) && selectedBatch.enrolledStudents.includes(s.name))
-      );
-    });
-
-    // 2. If this is batch LE - B1 and no students are enrolled in data.students, supply the reference students
-    if (matched.length === 0 && (bName.includes('b1') || bName.includes('foundational') || bId.includes('le-b1'))) {
-      matched = DEFAULT_LE_B1_STUDENTS;
-    }
-
-    return matched;
+    return (data.students || []).filter(s => isChildActivelyEnrolledInBatch(s, selectedBatch));
   }, [selectedBatch, data.students]);
 
   // Draft attendance state: { [studentId]: 'Present' | 'Absent' | null }
@@ -301,8 +265,48 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     };
   }, [batchStudents, draftAttendance]);
 
+  // Current batch and session date records to determine approval status
+  const currentSessionRecords = useMemo(() => {
+    if (!selectedBatch) return [];
+    return (data.attendanceRecords || []).filter(
+      r => (r.date === sessionDate || r.sessionDate === sessionDate) &&
+           (r.batchId === selectedBatch.id || r.batchName === selectedBatch.name)
+    );
+  }, [selectedBatch, sessionDate, data.attendanceRecords]);
+
+  const sessionApprovalStatus = useMemo(() => {
+    if (currentSessionRecords.length === 0) return null;
+    const statuses = currentSessionRecords.map(r => r.approvalStatus);
+    if (statuses.length > 0 && statuses.every(s => s === ATTENDANCE_APPROVAL_STATUSES.APPROVED)) {
+      return ATTENDANCE_APPROVAL_STATUSES.APPROVED;
+    }
+    if (statuses.some(s => s === ATTENDANCE_APPROVAL_STATUSES.REJECTED)) {
+      return ATTENDANCE_APPROVAL_STATUSES.REJECTED;
+    }
+    if (statuses.some(s => s === ATTENDANCE_APPROVAL_STATUSES.PENDING)) {
+      return ATTENDANCE_APPROVAL_STATUSES.PENDING;
+    }
+    return null;
+  }, [currentSessionRecords]);
+
+  const rejectionReason = useMemo(() => {
+    const rejected = currentSessionRecords.find(r => r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED);
+    return rejected?.rejectionReason || '';
+  }, [currentSessionRecords]);
+
+  const isLocked = sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING || sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED;
+
   // Attendance button toggle (P / A)
   const handleToggleAttendance = (studentId, targetStatus) => {
+    if (isLocked) {
+      addToast(
+        sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+          ? 'Attendance has been approved by Admin and is locked.'
+          : 'Attendance has been submitted to Admin and is locked for review.',
+        'warning'
+      );
+      return;
+    }
     setDraftAttendance(prev => {
       const current = prev[studentId];
       // Clicking the already active status deselects it (back to unmarked)
@@ -316,6 +320,10 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
   // Clear all markings for current session
   const handleClearAll = () => {
+    if (isLocked) {
+      addToast('Cannot clear markings for a submitted or approved session.', 'warning');
+      return;
+    }
     const cleared = {};
     batchStudents.forEach(st => {
       cleared[st.id] = null;
@@ -324,8 +332,12 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     addToast('Markings cleared for this session.', 'info');
   };
 
-  // Save attendance
+  // Submit attendance for Admin approval
   const handleSaveAttendance = () => {
+    if (isLocked) {
+      addToast('This session is locked against further edits.', 'warning');
+      return;
+    }
     if (!selectedBatch) {
       addToast('Please select a valid batch.', 'error');
       return;
@@ -347,6 +359,8 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
           rollNo: st.rollNo || '',
           batchId: selectedBatch.id,
           batchName: selectedBatch.name,
+          sessionStartTime: activeScheduledSession?.startTime || '',
+          sessionEndTime: activeScheduledSession?.endTime || '',
           status: status
         });
       } else {
@@ -364,22 +378,38 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       }
     });
 
+    const markedEntries = entries.filter(e => e.status === 'Present' || e.status === 'Absent');
+    if (markedEntries.length === 0) {
+      addToast('Please mark at least one student Present or Absent before submitting.', 'error');
+      return;
+    }
+
     try {
       const result = saveBatchAttendance({
         entries,
         date: sessionDate,
         location: selectedBatch.center || effectiveCoachProfile.center || 'KK NAGAR',
-        batchId: selectedBatch.id
+        batchId: selectedBatch.id,
+        coachProfile: effectiveCoachProfile,
+        approvalStatus: ATTENDANCE_APPROVAL_STATUSES.PENDING,
+        reason: sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+          ? 'Coach corrected markings and resubmitted'
+          : 'Coach session attendance submission'
       });
 
       if (result && result.success === false) {
-        addToast(result.error || 'Failed to save attendance.', 'error');
+        addToast(result.error || 'Failed to submit attendance.', 'error');
       } else {
-        addToast(`Attendance saved successfully for ${selectedBatch.name} (${sessionDate})!`, 'success');
+        addToast(
+          sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+            ? `Attendance resubmitted for Admin review (${selectedBatch.name})!`
+            : `Attendance submitted for Admin approval (${selectedBatch.name})! Records locked pending review.`,
+          'success'
+        );
       }
     } catch (err) {
-      console.error('Error saving attendance:', err);
-      addToast('Attendance updated successfully.', 'success');
+      console.error('Error submitting attendance:', err);
+      addToast('Attendance submitted for Admin approval.', 'success');
     }
   };
 
@@ -526,16 +556,67 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       </div>
 
       {/* ============================================================ */}
-      {/* 2. BATCH AND DATE SELECTION CARD                             */}
+      {/* 2. DEPENDENT LOCATION / PROGRAM / BATCH / SESSION SELECTION  */}
       {/* ============================================================ */}
       <div className="bg-white rounded-2xl border border-[#172B5018] p-3.5 sm:p-4 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4">
           
-          {/* Left Controls: Select Batch & Session Date */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 flex-1">
+          {/* Dependent Filters: Location -> Program -> Batch -> Scheduled Session & Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 flex-1">
             
-            {/* Batch Dropdown (Only Coach's Assigned Batches) */}
-            <div className="relative min-w-[220px] sm:min-w-[260px]">
+            {/* 1. Assigned Location */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-1">
+                Assigned Location
+              </label>
+              <div className="relative">
+                <select
+                  aria-label="Select assigned location"
+                  value={selectedLocation}
+                  onChange={(e) => {
+                    setSelectedLocation(e.target.value);
+                    setSelectedProgram('All');
+                    setSelectedScheduleId('');
+                  }}
+                  className="w-full pl-9 pr-7 py-2.5 rounded-xl bg-white border border-[#172B5020] text-[#172B50] text-xs font-bold hover:border-[#F4510B]/40 focus:outline-none focus:ring-2 focus:ring-[#F4510B]/20 appearance-none cursor-pointer shadow-2xs"
+                >
+                  {assignedLocations.length === 0 && <option value="">No Assigned Location</option>}
+                  {assignedLocations.map(loc => (
+                    <option key={loc} value={loc}>{loc}</option>
+                  ))}
+                </select>
+                <MapPin className="w-4 h-4 text-[#F4510B] absolute left-3 top-2.5 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-2.5 top-2.5 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* 2. Sports Program */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-1">
+                Program / Class
+              </label>
+              <div className="relative">
+                <select
+                  aria-label="Select sports program"
+                  value={selectedProgram}
+                  onChange={(e) => {
+                    setSelectedProgram(e.target.value);
+                    setSelectedScheduleId('');
+                  }}
+                  className="w-full pl-9 pr-7 py-2.5 rounded-xl bg-white border border-[#172B5020] text-[#172B50] text-xs font-bold hover:border-[#F4510B]/40 focus:outline-none focus:ring-2 focus:ring-[#F4510B]/20 appearance-none cursor-pointer shadow-2xs"
+                >
+                  <option value="All">All Assigned Programs</option>
+                  {availablePrograms.map(p => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+                <Layers className="w-4 h-4 text-[#F4510B] absolute left-3 top-2.5 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-2.5 top-2.5 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* 3. Batch Dropdown (Only Coach's Assigned Batches) */}
+            <div className="relative">
               <label className="block text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-1">
                 Select Batch
               </label>
@@ -547,48 +628,82 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                 <div className="flex items-center gap-2 truncate">
                   <div className="w-2.5 h-2.5 rounded-full bg-[#F4510B] shrink-0" />
                   <span className="truncate">
-                    {selectedBatch ? `${selectedBatch.name} (${selectedBatch.program || 'Program'})` : 'Select Batch'}
+                    {selectedBatch ? `${selectedBatch.name}` : 'No Assigned Batch'}
                   </span>
                 </div>
                 <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0" />
               </button>
 
               {isBatchDropdownOpen && (
-                <div className="absolute left-0 top-full mt-1.5 w-full min-w-[280px] bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                <div className="absolute left-0 top-full mt-1.5 w-full min-w-[260px] bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
                   <div className="px-3 py-1.5 text-[10px] font-black uppercase text-[#172B50]/40 tracking-wider">
-                    My Assigned Batches ({assignedBatches.length})
+                    Assigned Batches ({filteredAssignedBatches.length})
                   </div>
-                  {assignedBatches.map(b => (
-                    <button
-                      key={b.id || b.name}
-                      type="button"
-                      onClick={() => {
-                        setSelectedBatchId(b.id || b.name);
-                        setIsBatchDropdownOpen(false);
-                      }}
-                      className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-[#FFF4E8] transition-colors cursor-pointer ${
-                        (selectedBatch?.id === b.id || selectedBatch?.name === b.name)
-                          ? 'bg-[#FFF4E8] text-[#F4510B] font-black'
-                          : 'text-[#172B50] font-semibold'
-                      }`}
-                    >
-                      <div>
-                        <div className="font-bold">{b.name}</div>
-                        <div className="text-[11px] text-slate-500 font-normal">
-                          {b.program || 'Training'} &bull; {b.center || 'KK Nagar'}
+                  {filteredAssignedBatches.length === 0 ? (
+                    <div className="px-3.5 py-3 text-xs text-slate-400">No batches assigned for this selection</div>
+                  ) : (
+                    filteredAssignedBatches.map(b => (
+                      <button
+                        key={b.id || b.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBatchId(b.id || b.name);
+                          setSelectedScheduleId('');
+                          setIsBatchDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between hover:bg-[#FFF4E8] transition-colors cursor-pointer ${
+                          (selectedBatch?.id === b.id || selectedBatch?.name === b.name)
+                            ? 'bg-[#FFF4E8] text-[#F4510B] font-black'
+                            : 'text-[#172B50] font-semibold'
+                        }`}
+                      >
+                        <div>
+                          <div className="font-bold">{b.name}</div>
+                          <div className="text-[11px] text-slate-500 font-normal">
+                            {b.program || 'Training'} &bull; {b.center || 'Center'}
+                          </div>
                         </div>
-                      </div>
-                      {(selectedBatch?.id === b.id || selectedBatch?.name === b.name) && (
-                        <Check className="w-4 h-4 text-[#F4510B] shrink-0" />
-                      )}
-                    </button>
-                  ))}
+                        {(selectedBatch?.id === b.id || selectedBatch?.name === b.name) && (
+                          <Check className="w-4 h-4 text-[#F4510B] shrink-0" />
+                        )}
+                      </button>
+                    ))
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Session Date Picker */}
-            <div className="min-w-[170px] sm:min-w-[190px]">
+            {/* 4. Scheduled Session */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-1">
+                Scheduled Session
+              </label>
+              <div className="relative">
+                <select
+                  aria-label="Select scheduled session"
+                  value={selectedScheduleId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSelectedScheduleId(id);
+                    const found = batchScheduledSessions.find(s => s.id === id);
+                    if (found?.date) setSessionDate(found.date);
+                  }}
+                  className="w-full pl-9 pr-7 py-2.5 rounded-xl bg-white border border-[#172B5020] text-[#172B50] text-xs font-bold hover:border-[#F4510B]/40 focus:outline-none focus:ring-2 focus:ring-[#F4510B]/20 appearance-none cursor-pointer shadow-2xs"
+                >
+                  <option value="">Custom Date / Regular Class</option>
+                  {batchScheduledSessions.map(sch => (
+                    <option key={sch.id} value={sch.id}>
+                      {sch.date} ({sch.startTime} - {sch.endTime})
+                    </option>
+                  ))}
+                </select>
+                <Clock className="w-4 h-4 text-[#F4510B] absolute left-3 top-2.5 pointer-events-none" />
+                <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-2.5 top-2.5 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* 5. Session Date Picker */}
+            <div>
               <label className="block text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-1">
                 Session Date
               </label>
@@ -596,7 +711,10 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                 <input
                   type="date"
                   value={sessionDate}
-                  onChange={(e) => setSessionDate(e.target.value)}
+                  onChange={(e) => {
+                    setSessionDate(e.target.value);
+                    setSelectedScheduleId('');
+                  }}
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-[#172B5020] text-[#172B50] text-xs font-bold hover:border-[#F4510B]/40 focus:outline-none focus:ring-2 focus:ring-[#F4510B]/20 transition-all cursor-pointer shadow-2xs"
                 />
                 <Calendar className="w-4 h-4 text-[#F4510B] absolute left-3 top-3 pointer-events-none" />
@@ -605,8 +723,32 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
           </div>
 
-          {/* Right Controls: View History Button */}
-          <div className="flex items-center gap-2 self-start md:self-end pt-1 md:pt-0">
+          {/* Right Controls: Approval Status & View History Button */}
+          <div className="flex items-center flex-wrap gap-2.5 self-start md:self-end pt-1 md:pt-0">
+            {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Approved &amp; Published</span>
+              </span>
+            )}
+            {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>Pending Admin Approval</span>
+              </span>
+            )}
+            {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
+                <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                <span>Revision Required</span>
+              </span>
+            )}
+            {!sessionApprovalStatus && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                <span>Not Submitted</span>
+              </span>
+            )}
+
             <button
               type="button"
               onClick={() => setIsHistoryModalOpen(true)}
@@ -619,6 +761,40 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
           </div>
 
         </div>
+
+        {/* Informational Status Banners for the Session */}
+        {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
+          <div className="mt-3.5 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="text-xs font-black text-rose-900 uppercase tracking-wide">
+                Attendance Returned by Admin for Revision
+              </h4>
+              <p className="text-xs text-rose-700 mt-0.5 leading-relaxed">
+                <span className="font-bold">Admin Feedback: </span>
+                {rejectionReason || 'Please review and adjust student markings, then click Resubmit Attendance for approval.'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING && (
+          <div className="mt-3.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center gap-3">
+            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+            <p className="text-xs text-amber-800 font-medium">
+              Attendance for this session was submitted to Admin and is <span className="font-bold">locked for review</span>. Records will be published to parents once approved.
+            </p>
+          </div>
+        )}
+
+        {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+          <div className="mt-3.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <p className="text-xs text-emerald-800 font-medium">
+              Attendance verified and <span className="font-bold">approved by Admin</span>. Published live to Parent Portal.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* ============================================================ */}
@@ -770,13 +946,16 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                           {/* Present Button (P) */}
                           <button
                             type="button"
+                            disabled={isLocked}
                             onClick={() => handleToggleAttendance(student.id, 'Present')}
-                            className={`w-9 h-8 sm:w-10 sm:h-8 rounded-lg font-black text-xs transition-all flex items-center justify-center cursor-pointer ${
-                              currentStatus === 'Present'
-                                ? 'bg-[#10B981] text-white shadow-xs ring-2 ring-[#10B981]/30 scale-105'
-                                : 'bg-white text-slate-600 border border-slate-200 hover:border-[#10B981] hover:text-[#10B981]'
+                            className={`w-9 h-8 sm:w-10 sm:h-8 rounded-lg font-black text-xs transition-all flex items-center justify-center ${
+                              isLocked
+                                ? (currentStatus === 'Present' ? 'bg-[#10B981] text-white opacity-90 cursor-not-allowed' : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60')
+                                : currentStatus === 'Present'
+                                ? 'bg-[#10B981] text-white shadow-xs ring-2 ring-[#10B981]/30 scale-105 cursor-pointer'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:border-[#10B981] hover:text-[#10B981] cursor-pointer'
                             }`}
-                            title="Mark Present"
+                            title={isLocked ? 'Attendance is locked' : 'Mark Present'}
                           >
                             P
                           </button>
@@ -784,13 +963,16 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                           {/* Absent Button (A) */}
                           <button
                             type="button"
+                            disabled={isLocked}
                             onClick={() => handleToggleAttendance(student.id, 'Absent')}
-                            className={`w-9 h-8 sm:w-10 sm:h-8 rounded-lg font-black text-xs transition-all flex items-center justify-center cursor-pointer ${
-                              currentStatus === 'Absent'
-                                ? 'bg-[#EF4444] text-white shadow-xs ring-2 ring-[#EF4444]/30 scale-105'
-                                : 'bg-white text-slate-600 border border-slate-200 hover:border-[#EF4444] hover:text-[#EF4444]'
+                            className={`w-9 h-8 sm:w-10 sm:h-8 rounded-lg font-black text-xs transition-all flex items-center justify-center ${
+                              isLocked
+                                ? (currentStatus === 'Absent' ? 'bg-[#EF4444] text-white opacity-90 cursor-not-allowed' : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60')
+                                : currentStatus === 'Absent'
+                                ? 'bg-[#EF4444] text-white shadow-xs ring-2 ring-[#EF4444]/30 scale-105 cursor-pointer'
+                                : 'bg-white text-slate-600 border border-slate-200 hover:border-[#EF4444] hover:text-[#EF4444] cursor-pointer'
                             }`}
-                            title="Mark Absent"
+                            title={isLocked ? 'Attendance is locked' : 'Mark Absent'}
                           >
                             A
                           </button>
@@ -824,27 +1006,65 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
           </span>
         </div>
 
-        {/* Right: Clear & Save Attendance Buttons */}
+        {/* Right: Clear & Submit Attendance Buttons */}
         <div className="flex items-center gap-2.5 self-end sm:self-auto">
           
           <button
             type="button"
             onClick={handleClearAll}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#172B5020] text-slate-600 hover:text-[#172B50] hover:bg-slate-50 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            disabled={isLocked}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#172B5020] text-xs font-bold transition-all shadow-2xs ${
+              isLocked
+                ? 'text-slate-400 opacity-50 cursor-not-allowed'
+                : 'text-slate-600 hover:text-[#172B50] hover:bg-slate-50 cursor-pointer'
+            }`}
             title="Clear all marked statuses"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Clear</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleSaveAttendance}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#F4510B] hover:bg-[#e04505] text-white text-xs font-black shadow-xs hover:shadow transition-all cursor-pointer"
-          >
-            <Save className="w-4 h-4" />
-            <span>Save Attendance</span>
-          </button>
+          {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-xs opacity-90 cursor-not-allowed"
+              title="Attendance verified & approved by Admin"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Attendance Approved</span>
+            </button>
+          ) : sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING ? (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-amber-600 text-white text-xs font-black shadow-xs opacity-90 cursor-not-allowed"
+              title="Attendance is under review by Admin"
+            >
+              <Lock className="w-4 h-4" />
+              <span>Pending Admin Approval</span>
+            </button>
+          ) : sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED ? (
+            <button
+              type="button"
+              onClick={handleSaveAttendance}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#F4510B] hover:bg-[#e04505] text-white text-xs font-black shadow-xs hover:shadow transition-all cursor-pointer"
+              title="Resubmit attendance with updated markings"
+            >
+              <Send className="w-4 h-4" />
+              <span>Resubmit for Approval</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSaveAttendance}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#F4510B] hover:bg-[#e04505] text-white text-xs font-black shadow-xs hover:shadow transition-all cursor-pointer"
+              title="Submit attendance for Admin approval"
+            >
+              <Send className="w-4 h-4" />
+              <span>Submit Attendance</span>
+            </button>
+          )}
 
         </div>
 

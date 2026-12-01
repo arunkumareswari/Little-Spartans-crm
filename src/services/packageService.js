@@ -110,7 +110,7 @@ export function getStudentPackageAttendance(student, attendanceRecords = []) {
 
   // Sort chronological
   const records = [...attendanceRecords]
-    .filter((r) => r.studentId === student.id)
+    .filter((r) => r.studentId === student.id && (!r.approvalStatus || r.approvalStatus === 'Approved'))
     .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
   for (const rec of records) {
@@ -167,7 +167,7 @@ export function computeStudentPackage(student, attendanceRecords = [], asOfDate 
   const expiryDate = student.packageExpiryDate || (activationDate ? calculatePackageExpiryDate(activationDate) : null);
 
   if (!packageActivated) {
-    const allRecords = (attendanceRecords || []).filter(r => r.studentId === student.id);
+    const allRecords = (attendanceRecords || []).filter(r => r.studentId === student.id && (!r.approvalStatus || r.approvalStatus === 'Approved'));
     return {
       packageActivated: false,
       activationDate: null,
@@ -216,7 +216,7 @@ export function computeStudentPackage(student, attendanceRecords = [], asOfDate 
     reminderStatus = `Approaching Renewal (${classesRemaining} Left)`;
   }
 
-  const allRecords = (attendanceRecords || []).filter(r => r.studentId === student.id);
+  const allRecords = (attendanceRecords || []).filter(r => r.studentId === student.id && (!r.approvalStatus || r.approvalStatus === 'Approved'));
 
   return {
     packageActivated: true,

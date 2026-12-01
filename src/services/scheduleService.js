@@ -378,6 +378,10 @@ export function mergeScheduleAttendance(schedule, child, attendanceRecords = [])
     if (schedule.batchId && rec.batchId && rec.batchId !== schedule.batchId && rec.batchName !== schedule.batch) {
       return false;
     }
+    // Coach-submitted attendance must NEVER become visible to parents before Admin approval.
+    if (rec.approvalStatus && rec.approvalStatus !== 'Approved') {
+      return false;
+    }
     return true;
   });
 

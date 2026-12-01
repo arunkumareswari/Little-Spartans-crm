@@ -57,6 +57,7 @@ import {
   MON_FIRST_WEEKDAYS,
   formatYmd,
 } from '../../services/scheduleService';
+import { isRecordVisibleToParent } from '../../services/attendanceService';
 import { COMPENSATION_REASONS } from '../../services/compensationService';
 import {
   computeStudentPackage,
@@ -252,19 +253,23 @@ export default function ParentPortalView() {
 
   const todayYmd = formatYmd(new Date());
 
+  const approvedParentAttendanceRecords = useMemo(() => {
+    return (data.attendanceRecords || []).filter(isRecordVisibleToParent);
+  }, [data.attendanceRecords]);
+
   // Individual Class Package calculations for parent's children (24 classes, 3 months duration)
   const myChildrenPackages = useMemo(() => {
     return myChildren.map(child => ({
       child,
-      pkg: computeStudentPackage(child, data.attendanceRecords || [], todayYmd)
+      pkg: computeStudentPackage(child, approvedParentAttendanceRecords, todayYmd)
     }));
-  }, [myChildren, data.attendanceRecords, todayYmd]);
+  }, [myChildren, approvedParentAttendanceRecords, todayYmd]);
 
   // Active child package calculation
   const activeChildPkg = useMemo(() => {
     if (!activeChild) return null;
-    return computeStudentPackage(activeChild, data.attendanceRecords || [], todayYmd);
-  }, [activeChild, data.attendanceRecords, todayYmd]);
+    return computeStudentPackage(activeChild, approvedParentAttendanceRecords, todayYmd);
+  }, [activeChild, approvedParentAttendanceRecords, todayYmd]);
 
   // States for modals
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
@@ -424,8 +429,8 @@ export default function ParentPortalView() {
   const myPayments = (data.payments || []).filter(
     p => myChildIds.has(p.studentId) || myChildNames.has(p.studentName) || (parentProfile.name && p.parentName === parentProfile.name)
   );
-  const myAttendanceRecords = (data.attendanceRecords || []).filter(
-    r => myChildIds.has(r.studentId)
+  const myAttendanceRecords = approvedParentAttendanceRecords.filter(
+    r => myChildIds.has(r.studentId) || myChildIds.has(r.childId)
   );
   const myAttendanceCount = myAttendanceRecords.length;
 
@@ -439,12 +444,12 @@ export default function ParentPortalView() {
           ...sch,
           childId: child.id,
           childName: child.name,
-          attendanceStatus: mergeScheduleAttendance(sch, child, data.attendanceRecords || []),
+          attendanceStatus: mergeScheduleAttendance(sch, child, approvedParentAttendanceRecords),
         });
       });
     });
     return entries.sort((a, b) => `${a.date || ''}T${a.startTime || ''}`.localeCompare(`${b.date || ''}T${b.startTime || ''}`));
-  }, [myChildren, data.classSchedules, data.classes, data.attendanceRecords]);
+  }, [myChildren, data.classSchedules, data.classes, approvedParentAttendanceRecords]);
 
   const mySchedulesCount = synchronizedChildSessions.filter(s => s.status !== 'Cancelled').length;
   const upcomingChildSessions = synchronizedChildSessions.filter(
@@ -554,10 +559,10 @@ export default function ParentPortalView() {
 
   const activeChildAttendance = useMemo(() => {
     if (!activeChild) return [];
-    return (data.attendanceRecords || []).filter(
+    return approvedParentAttendanceRecords.filter(
       r => r.studentId === activeChild.id || r.childId === activeChild.id || (r.childName && activeChild.name && r.childName.toLowerCase() === activeChild.name.toLowerCase())
     );
-  }, [activeChild, data.attendanceRecords]);
+  }, [activeChild, approvedParentAttendanceRecords]);
 
   const attendancePercentage = useMemo(() => {
     if (!activeChild || activeChildAttendance.length === 0) return null;
@@ -2367,7 +2372,7 @@ export default function ParentPortalView() {
         title={packageHistoryChild ? `Attendance & Package Audit — ${packageHistoryChild.name}` : 'Package Audit'}
       >
         {packageHistoryChild && (() => {
-          const pkgInfo = computeStudentPackage(packageHistoryChild, data.attendanceRecords || [], todayYmd);
+          const pkgInfo = computeStudentPackage(packageHistoryChild, approvedParentAttendanceRecords, todayYmd);
           const statusCfg = PACKAGE_STATUS_CONFIG[pkgInfo.status] || PACKAGE_STATUS_CONFIG['Active'];
 
           return (
@@ -2515,7 +2520,7 @@ export default function ParentPortalView() {
         maxWidth="max-w-xl"
       >
         {selectedViewSession && (() => {
-          const childAttStatus = mergeScheduleAttendance(selectedViewSession, activeChild, data.attendanceRecords || []);
+          const childAttStatus = mergeScheduleAttendance(selectedViewSession, activeChild, approvedParentAttendanceRecords);
           return (
             <div className="space-y-4">
               {/* Header Card */}

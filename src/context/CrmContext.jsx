@@ -17,7 +17,12 @@ import {
   validateReplacementSlot,
   formatReplacementSlotLabel,
 } from '../services/compensationService';
-import { upsertBatchAttendanceRecords } from '../services/attendanceService';
+import {
+  upsertBatchAttendanceRecords,
+  ATTENDANCE_APPROVAL_STATUSES,
+  isRecordVisibleToParent,
+  isChildActivelyEnrolledInBatch
+} from '../services/attendanceService';
 import {
   executeEnquiryEnrollmentTransaction,
   generateUniquePrefixedId,
@@ -2128,11 +2133,40 @@ export function CrmProvider({ children }) {
     addToast(`Payment of ₹${paymentData.amount.toLocaleString()} received! Receipt generated.`);
   };
 
-  const saveBatchAttendance = ({ entries, date, location, batchId }) => {
-    const coachProfile = currentPortal === 'coach' ? data.coaches[0] : null;
-    const markedBy = currentPortal === 'coach'
-      ? (coachProfile?.name || 'Coach')
-      : ((data.userAccounts && data.userAccounts[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)'));
+  const saveBatchAttendance = ({
+    entries,
+    date,
+    location,
+    batchId,
+    approvalStatus = null,
+    reason = '',
+    submissionNotes = '',
+    markedBy: customMarkedBy = null,
+    coachProfile: customCoachProfile = null
+  }) => {
+    const resolvedCoach = currentPortal === 'coach'
+      ? (
+          customCoachProfile ||
+          (data.coaches || []).find(
+            c =>
+              (currentUser?.id && c.id === currentUser.id) ||
+              (currentUser?.email && c.email?.toLowerCase() === currentUser.email.toLowerCase())
+          ) ||
+          data.coaches?.[0] ||
+          null
+        )
+      : null;
+    const coachProfile = resolvedCoach;
+    const markedBy = customMarkedBy || (currentPortal === 'coach'
+      ? (coachProfile?.name || currentUser?.name || 'Coach')
+      : (currentUser?.name ? `${currentUser.name} (Admin)` : ((data.userAccounts && data.userAccounts[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)'))));
+
+    // Coach submissions are strictly Pending Admin Approval. Admin direct saves are Approved.
+    const effectiveApprovalStatus = approvalStatus || (
+      currentPortal === 'coach'
+        ? ATTENDANCE_APPROVAL_STATUSES.PENDING
+        : ATTENDANCE_APPROVAL_STATUSES.APPROVED
+    );
 
     // Map existing records to detect edits
     const prevMap = new Map();
@@ -2151,6 +2185,9 @@ export function CrmProvider({ children }) {
       role: currentPortal,
       coachProfile,
       markedBy,
+      approvalStatus: effectiveApprovalStatus,
+      reason,
+      submissionNotes
     });
 
     if (!result.success) {
@@ -2161,154 +2198,181 @@ export function CrmProvider({ children }) {
     const newNotifications = [];
     const newHistoryLogs = [];
     let updatedCompensationRequests = [...(data.compensationRequests || [])];
+    const targetBatch = (data.classes || []).find(c => c.id === batchId);
+    const batchName = targetBatch?.name || batchId;
 
-    entries.forEach(entry => {
-      const student = (data.students || []).find(s => s.id === entry.studentId);
-      if (!student) return;
+    // RULE: Coach-submitted attendance must NEVER notify parents before Admin approval
+    if (effectiveApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+      entries.forEach(entry => {
+        const student = (data.students || []).find(s => s.id === entry.studentId);
+        if (!student) return;
 
-      const prevRec = prevMap.get(`${date}::${entry.batchId || batchId}::${entry.studentId}`);
-      const prevStatus = prevRec?.status;
+        const prevRec = prevMap.get(`${date}::${entry.batchId || batchId}::${entry.studentId}`);
+        const prevStatus = prevRec?.status;
 
-      // 1. When marked Absent (by Coach or Admin)
-      if (entry.status === 'Absent') {
-        const notif = createNotificationRecord({
-          targetRole: 'parent',
-          targetParentId: student.parentId || '',
-          targetLocation: student.center,
-          title: `Absence Recorded: ${student.name}`,
-          message: `Your child ${student.name} was absent on ${date}. You may submit a compensation request in the Parent Portal.`,
-          type: 'warning',
-        });
-        newNotifications.push(notif);
+        // 1. When marked Absent (Approved)
+        if (entry.status === 'Absent') {
+          const notif = createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Absence Recorded: ${student.name}`,
+            message: `Your child ${student.name} was absent on ${date}. You may submit a compensation request in the Parent Portal.`,
+            type: 'warning',
+          });
+          newNotifications.push(notif);
 
-        newHistoryLogs.push({
-          id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          type: prevStatus ? 'Attendance Edited' : 'Attendance Marked',
-          studentId: student.id,
-          studentName: student.name,
-          parentName: student.parentName || '',
-          location: student.center,
-          program: student.program || '',
-          date,
-          details: `Marked Absent by ${markedBy}`,
-          actor: markedBy,
-          role: currentPortal === 'coach' ? 'Coach' : 'Admin',
-          status: 'Absent',
-        });
-      }
-      // 2. When edited from Absent to Present by Admin (Rule 8)
-      else if (prevStatus === 'Absent' && entry.status === 'Present') {
-        updatedCompensationRequests = updatedCompensationRequests.map(req => {
-          if (req.studentId === student.id && req.missedDate === date && req.status === 'Pending') {
-            return {
-              ...req,
-              status: 'Cancelled',
-              adminNotes: 'Attendance was updated from Absent to Present by Admin.',
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          return req;
-        });
+          newHistoryLogs.push({
+            id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            type: prevStatus ? 'Attendance Edited' : 'Attendance Marked',
+            studentId: student.id,
+            studentName: student.name,
+            parentName: student.parentName || '',
+            location: student.center,
+            program: student.program || '',
+            date,
+            details: `Marked Absent by ${markedBy}`,
+            actor: markedBy,
+            role: currentPortal === 'coach' ? 'Coach' : 'Admin',
+            status: 'Absent',
+          });
+        }
+        // 2. When edited from Absent to Present by Admin
+        else if (prevStatus === 'Absent' && entry.status === 'Present') {
+          updatedCompensationRequests = updatedCompensationRequests.map(req => {
+            if (req.studentId === student.id && req.missedDate === date && req.status === 'Pending') {
+              return {
+                ...req,
+                status: 'Cancelled',
+                adminNotes: 'Attendance was updated from Absent to Present by Admin.',
+                updatedAt: new Date().toISOString(),
+              };
+            }
+            return req;
+          });
 
-        const notif = createNotificationRecord({
-          targetRole: 'parent',
-          targetParentId: student.parentId || '',
-          targetLocation: student.center,
-          title: `Attendance Corrected: ${student.name}`,
-          message: `Attendance for ${student.name} on ${date} was updated to Present.`,
-          type: 'info',
-        });
-        newNotifications.push(notif);
+          const notif = createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Attendance Corrected: ${student.name}`,
+            message: `Attendance for ${student.name} on ${date} was updated to Present.`,
+            type: 'info',
+          });
+          newNotifications.push(notif);
 
-        newHistoryLogs.push({
-          id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          type: 'Attendance Edited',
-          studentId: student.id,
-          studentName: student.name,
-          parentName: student.parentName || '',
-          location: student.center,
-          program: student.program || '',
-          date,
-          details: `Changed from Absent to Present by ${markedBy}`,
-          actor: markedBy,
-          role: currentPortal === 'coach' ? 'Coach' : 'Admin',
-          status: 'Present',
-        });
-      }
-      // 3. When marked Present initially
-      else if (!prevStatus && entry.status === 'Present') {
-        newHistoryLogs.push({
-          id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          type: 'Attendance Marked',
-          studentId: student.id,
-          studentName: student.name,
-          parentName: student.parentName || '',
-          location: student.center,
-          program: student.program || '',
-          date,
-          details: `Marked Present by ${markedBy}`,
-          actor: markedBy,
-          role: currentPortal === 'coach' ? 'Coach' : 'Admin',
-          status: 'Present',
-        });
-      }
-    });
+          newHistoryLogs.push({
+            id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            type: 'Attendance Edited',
+            studentId: student.id,
+            studentName: student.name,
+            parentName: student.parentName || '',
+            location: student.center,
+            program: student.program || '',
+            date,
+            details: `Changed from Absent to Present by ${markedBy}`,
+            actor: markedBy,
+            role: currentPortal === 'coach' ? 'Coach' : 'Admin',
+            status: 'Present',
+          });
+        }
+        // 3. When marked Present initially
+        else if (!prevStatus && entry.status === 'Present') {
+          newHistoryLogs.push({
+            id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            type: 'Attendance Marked',
+            studentId: student.id,
+            studentName: student.name,
+            parentName: student.parentName || '',
+            location: student.center,
+            program: student.program || '',
+            date,
+            details: `Marked Present by ${markedBy}`,
+            actor: markedBy,
+            role: currentPortal === 'coach' ? 'Coach' : 'Admin',
+            status: 'Present',
+          });
+        }
+      });
+    } else {
+      // Pending Admin Approval (Coach Submission)
+      const adminNotif = createNotificationRecord({
+        targetRole: 'admin',
+        targetLocation: location || targetBatch?.center || 'KK NAGAR',
+        title: 'New Attendance Awaiting Approval',
+        message: `Coach ${markedBy} submitted attendance for ${batchName} (${date}) with ${result.savedCount} student(s). Review and approve required.`,
+        type: 'info',
+      });
+      newNotifications.push(adminNotif);
+
+      const coachNotif = createNotificationRecord({
+        targetRole: 'coach',
+        targetCoachId: coachProfile?.id || '',
+        targetLocation: location || targetBatch?.center || 'KK NAGAR',
+        title: 'Attendance Submitted for Approval',
+        message: `Attendance for ${batchName} on ${date} submitted successfully. Locked pending Admin review.`,
+        type: 'success',
+      });
+      newNotifications.push(coachNotif);
+    }
 
     // ------------------------------------------------------------------------
-    // Automatic Class Package Tracking & Reminder Automation
+    // Automatic Class Package Tracking & Reminder Automation (Approved Only)
     // ------------------------------------------------------------------------
     const studentPackageUpdates = {};
     const todayYmd = new Date().toISOString().split('T')[0];
 
-    (data.students || []).forEach(student => {
-      // Evaluate each student who has an active package
-      if (student.packageActivationDate) {
-        const pkg = computeStudentPackage(student, result.records, todayYmd);
-        
-        // 1. 20-Class Parent Reminder Automation
-        if (pkg.classesAttended >= PACKAGE_REMINDER_THRESHOLD && !student.reminder20Notified) {
-          const reminderNotif = createNotificationRecord({
-            targetRole: 'parent',
-            targetParentId: student.parentId || '',
-            targetLocation: student.center,
-            title: `Class Package Renewal Reminder: ${student.name}`,
-            message: `Your child ${student.name} has attended 20 of 24 classes (${pkg.classesRemaining} remaining). Package renewal is approaching.`,
-            type: 'warning'
-          });
-          newNotifications.push(reminderNotif);
+    if (effectiveApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+      (data.students || []).forEach(student => {
+        // Evaluate each student who has an active package
+        if (student.packageActivationDate) {
+          const pkg = computeStudentPackage(student, result.records, todayYmd);
+          
+          // 1. 20-Class Parent Reminder Automation
+          if (pkg.classesAttended >= PACKAGE_REMINDER_THRESHOLD && !student.reminder20Notified) {
+            const reminderNotif = createNotificationRecord({
+              targetRole: 'parent',
+              targetParentId: student.parentId || '',
+              targetLocation: student.center,
+              title: `Class Package Renewal Reminder: ${student.name}`,
+              message: `Your child ${student.name} has attended 20 of 24 classes (${pkg.classesRemaining} remaining). Package renewal is approaching.`,
+              type: 'warning'
+            });
+            newNotifications.push(reminderNotif);
 
-          studentPackageUpdates[student.id] = {
-            ...(studentPackageUpdates[student.id] || {}),
-            reminder20Notified: true,
-            reminder20Date: todayYmd,
-            packageStatus: PACKAGE_STATUSES.REMINDER_DUE
-          };
+            studentPackageUpdates[student.id] = {
+              ...(studentPackageUpdates[student.id] || {}),
+              reminder20Notified: true,
+              reminder20Date: todayYmd,
+              packageStatus: PACKAGE_STATUSES.REMINDER_DUE
+            };
+          }
+
+          // 2. 24-Class Package Completion & Renewal Notice
+          if (pkg.classesAttended >= PACKAGE_TOTAL_CLASSES && !student.completionNotified) {
+            const completionNotif = createNotificationRecord({
+              targetRole: 'parent',
+              targetParentId: student.parentId || '',
+              targetLocation: student.center,
+              title: `Package Completed - Renewal Due: ${student.name}`,
+              message: `${student.name} has completed all 24 classes of the package. Renewal is now due. Please contact the academy desk to enroll for the next term.`,
+              type: 'warning'
+            });
+            newNotifications.push(completionNotif);
+
+            studentPackageUpdates[student.id] = {
+              ...(studentPackageUpdates[student.id] || {}),
+              completionNotified: true,
+              completionDate: todayYmd,
+              packageStatus: PACKAGE_STATUSES.COMPLETED
+            };
+          }
         }
-
-        // 2. 24-Class Package Completion & Renewal Notice
-        if (pkg.classesAttended >= PACKAGE_TOTAL_CLASSES && !student.completionNotified) {
-          const completionNotif = createNotificationRecord({
-            targetRole: 'parent',
-            targetParentId: student.parentId || '',
-            targetLocation: student.center,
-            title: `Package Completed - Renewal Due: ${student.name}`,
-            message: `${student.name} has completed all 24 classes of the package. Renewal is now due. Please contact the academy desk to enroll for the next term.`,
-            type: 'warning'
-          });
-          newNotifications.push(completionNotif);
-
-          studentPackageUpdates[student.id] = {
-            ...(studentPackageUpdates[student.id] || {}),
-            completionNotified: true,
-            completionDate: todayYmd,
-            packageStatus: PACKAGE_STATUSES.COMPLETED
-          };
-        }
-      }
-    });
+      });
+    }
 
     setData(prev => ({
       ...prev,
@@ -2346,7 +2410,6 @@ export function CrmProvider({ children }) {
         : prev.students
     }));
 
-    const targetBatch = (data.classes || []).find(c => c.id === batchId);
     logSettingsAudit({
       category: 'Session & Attendance',
       action: 'Save Batch Attendance',
@@ -2371,6 +2434,391 @@ export function CrmProvider({ children }) {
       location: location || batch?.center || student?.center || '',
       batchId: classId,
     });
+  };
+
+  // ==========================================================================
+  // Attendance Approval Workflow: Admin Review, Approve, Reject & Row Edit
+  // ==========================================================================
+
+  const approveAttendanceBatch = ({ batchId, date, location, adminNotes = '', studentIds = null }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can approve and publish attendance.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const newNotifications = [];
+    let approvedCount = 0;
+    let alreadyApprovedCount = 0;
+    const targetBatch = (data.classes || []).find(c => c.id === batchId);
+    const batchName = targetBatch?.name || batchId;
+
+    const updatedAttendance = (data.attendanceRecords || []).map(rec => {
+      const isMatch = rec.date === date && (rec.batchId === batchId || rec.batchName === batchName) &&
+        (!studentIds || studentIds.includes(rec.studentId));
+
+      if (!isMatch) return rec;
+
+      // Prevent double approval and duplicate publishing
+      if (rec.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+        alreadyApprovedCount += 1;
+        return rec;
+      }
+
+      approvedCount += 1;
+      const existingAudit = Array.isArray(rec.auditTrail) ? rec.auditTrail : [];
+      const updatedAudit = [
+        ...existingAudit,
+        {
+          id: `AUD-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          action: 'Approved & Published',
+          actorId: adminId,
+          actorName: adminUser,
+          actorRole: 'Admin',
+          oldStatus: rec.status,
+          newStatus: rec.status,
+          oldApprovalStatus: rec.approvalStatus || 'Pending Admin Approval',
+          newApprovalStatus: 'Approved',
+          reason: adminNotes || 'Admin verified and approved attendance for Parent Portal publishing.'
+        }
+      ];
+
+      // Notify Parent ONLY upon Admin approval
+      const notif = createNotificationRecord({
+        targetRole: 'parent',
+        targetParentId: rec.parentId || '',
+        targetLocation: rec.location || location,
+        title: `Attendance Published: ${rec.studentName}`,
+        message: rec.status === 'Absent'
+          ? `Attendance published for ${rec.studentName} on ${date} (${rec.batchName || batchName}): Absent. You may submit a compensation request in the Parent Portal.`
+          : `Attendance published for ${rec.studentName} on ${date} (${rec.batchName || batchName}): ${rec.status}.`,
+        type: rec.status === 'Absent' ? 'warning' : 'success',
+      });
+      newNotifications.push(notif);
+
+      return {
+        ...rec,
+        approvalStatus: 'Approved',
+        approvedById: adminId,
+        approvedBy: adminUser,
+        approvedAt: nowIso,
+        adminNotes: adminNotes || rec.adminNotes || '',
+        auditTrail: updatedAudit,
+        updatedAt: nowIso
+      };
+    });
+
+    if (approvedCount === 0) {
+      if (alreadyApprovedCount > 0) {
+        addToast('Selected attendance record(s) are already approved and published.', 'info');
+        return { success: false, error: 'Already approved' };
+      }
+      addToast('No matching pending attendance records found to approve.', 'warning');
+      return { success: false, error: 'No matching records' };
+    }
+
+    // Notify Coach that attendance is approved & published
+    const coachApprovedNotif = createNotificationRecord({
+      targetRole: 'coach',
+      targetCoachId: targetBatch?.coachId || '',
+      targetLocation: location || targetBatch?.center || 'KK NAGAR',
+      title: 'Attendance Approved & Published',
+      message: `Attendance for ${batchName} on ${date} has been approved by ${adminUser} and published to Parent Portal.`,
+      type: 'success'
+    });
+    newNotifications.push(coachApprovedNotif);
+
+    // Check 20-class / 24-class package milestones on newly approved records
+    const studentPackageUpdates = {};
+    const todayYmd = nowIso.split('T')[0];
+    (data.students || []).forEach(student => {
+      if (student.packageActivationDate) {
+        const pkg = computeStudentPackage(student, updatedAttendance, todayYmd);
+        if (pkg.classesAttended >= PACKAGE_REMINDER_THRESHOLD && !student.reminder20Notified) {
+          newNotifications.push(createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Class Package Renewal Reminder: ${student.name}`,
+            message: `Your child ${student.name} has attended 20 of 24 classes (${pkg.classesRemaining} remaining). Package renewal is approaching.`,
+            type: 'warning'
+          }));
+          studentPackageUpdates[student.id] = {
+            ...(studentPackageUpdates[student.id] || {}),
+            reminder20Notified: true,
+            reminder20Date: todayYmd,
+            packageStatus: PACKAGE_STATUSES.REMINDER_DUE
+          };
+        }
+        if (pkg.classesAttended >= PACKAGE_TOTAL_CLASSES && !student.completionNotified) {
+          newNotifications.push(createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Package Completed - Renewal Due: ${student.name}`,
+            message: `${student.name} has completed all 24 classes of the package. Renewal is now due. Please contact the academy desk to enroll for the next term.`,
+            type: 'warning'
+          }));
+          studentPackageUpdates[student.id] = {
+            ...(studentPackageUpdates[student.id] || {}),
+            completionNotified: true,
+            completionDate: todayYmd,
+            packageStatus: PACKAGE_STATUSES.COMPLETED
+          };
+        }
+      }
+    });
+
+    // Update state
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: updatedAttendance,
+      notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80),
+      students: Object.keys(studentPackageUpdates).length > 0
+        ? (prev.students || []).map(s => studentPackageUpdates[s.id] ? { ...s, ...studentPackageUpdates[s.id] } : s)
+        : prev.students
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Approval',
+      action: 'Approve Attendance Batch',
+      field: `${batchName} • ${date}`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Approved by ${adminUser} (${approvedCount} student records published)`
+    });
+
+    addToast(`Approved & published ${approvedCount} attendance record(s) for ${batchName} (${date})!`, 'success');
+    return { success: true, count: approvedCount };
+  };
+
+  const rejectAttendanceBatch = ({ batchId, date, location, reason = '', studentIds = null }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can reject attendance submissions.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const rejectionReason = reason.trim() || 'Attendance returned for correction by Admin.';
+    let rejectedCount = 0;
+    const targetBatch = (data.classes || []).find(c => c.id === batchId);
+    const batchName = targetBatch?.name || batchId;
+
+    const updatedAttendance = (data.attendanceRecords || []).map(rec => {
+      const isMatch = rec.date === date && (rec.batchId === batchId || rec.batchName === batchName) &&
+        (!studentIds || studentIds.includes(rec.studentId));
+
+      if (!isMatch) return rec;
+      if (rec.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED) return rec;
+
+      rejectedCount += 1;
+      const existingAudit = Array.isArray(rec.auditTrail) ? rec.auditTrail : [];
+      const updatedAudit = [
+        ...existingAudit,
+        {
+          id: `AUD-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          action: 'Rejected',
+          actorId: adminId,
+          actorName: adminUser,
+          actorRole: 'Admin',
+          oldStatus: rec.status,
+          newStatus: rec.status,
+          oldApprovalStatus: rec.approvalStatus || 'Pending Admin Approval',
+          newApprovalStatus: 'Rejected',
+          reason: rejectionReason
+        }
+      ];
+
+      return {
+        ...rec,
+        approvalStatus: 'Rejected',
+        rejectedById: adminId,
+        rejectedBy: adminUser,
+        rejectedAt: nowIso,
+        rejectionReason,
+        approvedBy: null,
+        approvedById: null,
+        approvedAt: null,
+        auditTrail: updatedAudit,
+        updatedAt: nowIso
+      };
+    });
+
+    if (rejectedCount === 0) {
+      addToast('No eligible attendance records found to reject.', 'warning');
+      return { success: false, error: 'No matching records' };
+    }
+
+    // Notify Coach that attendance is returned for correction (never notify Parent)
+    const coachRejectionNotif = createNotificationRecord({
+      targetRole: 'coach',
+      targetCoachId: targetBatch?.coachId || '',
+      targetLocation: location || targetBatch?.center || 'KK NAGAR',
+      title: 'Attendance Returned for Revision',
+      message: `Attendance for ${batchName} on ${date} was rejected by Admin: "${rejectionReason}". Please review, correct markings, and resubmit.`,
+      type: 'error'
+    });
+
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: updatedAttendance,
+      notifications: [coachRejectionNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Approval',
+      action: 'Reject Attendance Batch',
+      field: `${batchName} • ${date}`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Rejected by ${adminUser}: ${rejectionReason}`
+    });
+
+    addToast(`Attendance for ${batchName} (${date}) rejected and returned to Coach for correction.`, 'info');
+    return { success: true, count: rejectedCount };
+  };
+
+  const editSingleStudentAttendanceRecord = ({ studentId, batchId, date, newStatus, reason = '', approvalStatus = null }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can edit attendance records.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const student = (data.students || []).find(s => s.id === studentId);
+    if (!student) {
+      addToast('Student not found.', 'error');
+      return { success: false, error: 'Student not found' };
+    }
+
+    const resolvedBatch = (data.classes || []).find(c => c.id === batchId);
+    if (resolvedBatch && !isChildActivelyEnrolledInBatch(student, resolvedBatch)) {
+      addToast(`Validation failed: ${student.name} is not actively enrolled in ${resolvedBatch.name}.`, 'error');
+      return { success: false, error: 'Child does not belong to the selected batch' };
+    }
+
+    const recIndex = (data.attendanceRecords || []).findIndex(
+      r => r.studentId === studentId && (r.date === date || r.sessionDate === date) && (r.batchId === batchId || !batchId)
+    );
+
+    const prevRec = recIndex >= 0 ? data.attendanceRecords[recIndex] : null;
+    const oldStatus = prevRec?.status || 'Not Marked';
+    const effectiveApproval = approvalStatus || prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING;
+
+    const existingAudit = Array.isArray(prevRec?.auditTrail) ? prevRec.auditTrail : [];
+    const updatedAudit = [
+      ...existingAudit,
+      {
+        id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 6)}`,
+        timestamp: nowIso,
+        action: 'Attendance Edited',
+        actorId: adminId,
+        actorName: adminUser,
+        actorRole: 'Admin',
+        oldStatus,
+        newStatus,
+        oldApprovalStatus: prevRec?.approvalStatus || 'Not Marked',
+        newApprovalStatus: effectiveApproval,
+        reason: reason || `Admin edited attendance from ${oldStatus} to ${newStatus}`
+      }
+    ];
+
+    let newNotifications = [];
+
+    // Notify parent ONLY if effectiveApproval is Approved
+    if (effectiveApproval === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+      if (newStatus === 'Absent') {
+        newNotifications.push(createNotificationRecord({
+          targetRole: 'parent',
+          targetParentId: student.parentId || '',
+          targetLocation: student.center,
+          title: `Absence Recorded: ${student.name}`,
+          message: `Your child ${student.name} was marked absent on ${date}. You may submit a compensation request in the Parent Portal.`,
+          type: 'warning',
+        }));
+      } else if (oldStatus === 'Absent' && newStatus === 'Present') {
+        newNotifications.push(createNotificationRecord({
+          targetRole: 'parent',
+          targetParentId: student.parentId || '',
+          targetLocation: student.center,
+          title: `Attendance Corrected: ${student.name}`,
+          message: `Attendance for ${student.name} on ${date} was updated to Present.`,
+          type: 'info',
+        }));
+      }
+    }
+
+    let nextRecords;
+    if (recIndex >= 0) {
+      nextRecords = [...data.attendanceRecords];
+      nextRecords[recIndex] = {
+        ...prevRec,
+        status: newStatus,
+        approvalStatus: effectiveApproval,
+        approvedById: effectiveApproval === 'Approved' ? (prevRec.approvedById || adminId) : null,
+        approvedBy: effectiveApproval === 'Approved' ? (prevRec.approvedBy || adminUser) : null,
+        approvedAt: effectiveApproval === 'Approved' ? (prevRec.approvedAt || nowIso) : null,
+        auditTrail: updatedAudit,
+        adminNotes: reason ? `${prevRec.adminNotes ? prevRec.adminNotes + ' | ' : ''}${reason}` : prevRec.adminNotes,
+        updatedAt: nowIso
+      };
+    } else {
+      const newRec = {
+        id: `ATT-${date}-${batchId || 'BATCH'}-${studentId}`,
+        childId: student.childId || student.id,
+        studentId: student.id,
+        childName: student.name,
+        studentName: student.name,
+        parentId: student.parentId || '',
+        parentName: student.parentName || '',
+        parentPhone: student.parentPhone || student.phone || '',
+        parentEmail: student.parentEmail || student.email || '',
+        coachId: resolvedBatch?.coachId || '',
+        coachName: resolvedBatch?.coach || student.coachName || 'Assigned Coach',
+        location: student.center,
+        locationId: student.locationId || 'LOC-001',
+        program: student.program,
+        programId: student.programId || 'PROG-001',
+        batchId: batchId || resolvedBatch?.id || 'BATCH-001',
+        batchName: resolvedBatch?.name || `${student.program} Batch`,
+        sessionDate: date,
+        date,
+        sessionStartTime: resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM',
+        sessionEndTime: resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM',
+        status: newStatus,
+        approvalStatus: effectiveApproval,
+        submittedBy: adminId,
+        submittedByName: adminUser,
+        submittedByRole: 'admin',
+        submittedAt: nowIso,
+        approvedById: effectiveApproval === 'Approved' ? adminId : null,
+        approvedBy: effectiveApproval === 'Approved' ? adminUser : null,
+        approvedAt: effectiveApproval === 'Approved' ? nowIso : null,
+        auditTrail: updatedAudit,
+        adminNotes: reason,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      nextRecords = [newRec, ...(data.attendanceRecords || [])];
+    }
+
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: nextRecords,
+      notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    addToast(`Updated ${student.name} attendance to ${newStatus} (${effectiveApproval}).`, 'success');
+    return { success: true };
   };
 
   // ==========================================================================
@@ -8116,6 +8564,9 @@ export function CrmProvider({ children }) {
         renewStudentPackage,
         sendManualPackageReminder,
         saveBatchAttendance,
+        approveAttendanceBatch,
+        rejectAttendanceBatch,
+        editSingleStudentAttendanceRecord,
         // Location-Based Class Scheduling Actions
         createClassSchedule,
         createRecurringClassSchedules,
