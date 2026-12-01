@@ -24,6 +24,7 @@ import {
   isRecordVisibleToParent,
   isChildActivelyEnrolledInBatch,
   isAttendanceRecordMissed,
+  isValidRecordForApproval,
   validateAdminCorrectionPermission
 } from '../services/attendanceService';
 import {
@@ -2480,6 +2481,11 @@ export function CrmProvider({ children }) {
 
       if (!isMatch) return rec;
 
+      // Prevent approving records with missing or Not Marked attendance
+      if (!rec.status || rec.status === ATTENDANCE_STATUSES.NOT_MARKED) {
+        return rec;
+      }
+
       // Prevent double approval and duplicate publishing
       if (rec.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
         alreadyApprovedCount += 1;
@@ -2610,6 +2616,95 @@ export function CrmProvider({ children }) {
     });
 
     addToast(`Approved & published ${approvedCount} attendance record(s) for ${batchName} (${date})!`, 'success');
+    return { success: true, count: approvedCount };
+  };
+
+  const approveAttendanceRecordsByIds = ({ recordIds = [], adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can approve and publish attendance.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const idSet = new Set((recordIds || []).filter(Boolean));
+    if (idSet.size === 0) {
+      addToast('Select at least one valid attendance record to approve.', 'warning');
+      return { success: false, error: 'No records selected' };
+    }
+
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const newNotifications = [];
+    let approvedCount = 0;
+
+    const updatedAttendance = (data.attendanceRecords || []).map(rec => {
+      if (!idSet.has(rec.id)) return rec;
+      if (!isValidRecordForApproval(rec)) return rec;
+
+      approvedCount += 1;
+      const existingAudit = Array.isArray(rec.auditTrail) ? rec.auditTrail : [];
+      const updatedAudit = [
+        ...existingAudit,
+        {
+          id: `AUD-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          action: 'Approved & Published',
+          actorId: adminId,
+          actorName: adminUser,
+          actorRole: 'Admin',
+          oldStatus: rec.status,
+          newStatus: rec.status,
+          oldApprovalStatus: rec.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING,
+          newApprovalStatus: ATTENDANCE_APPROVAL_STATUSES.APPROVED,
+          reason: adminNotes || 'Admin verified and approved attendance for Parent Portal publishing.'
+        }
+      ];
+
+      const notif = createNotificationRecord({
+        targetRole: 'parent',
+        targetParentId: rec.parentId || '',
+        targetLocation: rec.location || 'KK NAGAR',
+        title: `Attendance Published: ${rec.studentName}`,
+        message: rec.status === 'Absent'
+          ? `Attendance published for ${rec.studentName} on ${rec.date} (${rec.batchName || 'Batch'}): Absent. You may submit a compensation request in the Parent Portal.`
+          : `Attendance published for ${rec.studentName} on ${rec.date} (${rec.batchName || 'Batch'}): ${rec.status}.`,
+        type: rec.status === 'Absent' ? 'warning' : 'success',
+      });
+      newNotifications.push(notif);
+
+      return {
+        ...rec,
+        approvalStatus: ATTENDANCE_APPROVAL_STATUSES.APPROVED,
+        approvedById: adminId,
+        approvedBy: adminUser,
+        approvedAt: nowIso,
+        adminNotes: adminNotes || rec.adminNotes || '',
+        auditTrail: updatedAudit,
+        updatedAt: nowIso
+      };
+    });
+
+    if (approvedCount === 0) {
+      addToast('No valid pending Present or Absent records found among your selection.', 'warning');
+      return { success: false, error: 'No valid records eligible for approval' };
+    }
+
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: updatedAttendance,
+      notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80),
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Approval',
+      action: 'Approve Selected Attendance Records',
+      field: `${approvedCount} record(s)`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Approved & published by ${adminUser}`
+    });
+
+    addToast(`Approved & published ${approvedCount} attendance record(s) to Parent Portal!`, 'success');
     return { success: true, count: approvedCount };
   };
 
@@ -2752,7 +2847,7 @@ export function CrmProvider({ children }) {
     const cleanReason = reason.trim();
     const wasMissed = isAttendanceRecordMissed(prevRec);
     const oldStatus = prevRec?.status || ATTENDANCE_STATUSES.NOT_MARKED;
-    const effectiveApproval = approvalStatus || (wasMissed ? ATTENDANCE_APPROVAL_STATUSES.PENDING : (prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING));
+    const effectiveApproval = approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING;
 
     const existingAudit = Array.isArray(prevRec?.auditTrail) ? prevRec.auditTrail : [];
     const updatedAudit = [
@@ -2760,7 +2855,7 @@ export function CrmProvider({ children }) {
       {
         id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 6)}`,
         timestamp: nowIso,
-        action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Attendance Edited',
+        action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Admin Edited Attendance',
         actorId: adminId,
         actorName: adminUser,
         actorRole: 'Admin',
@@ -2799,11 +2894,14 @@ export function CrmProvider({ children }) {
 
     let nextRecords;
     if (recIndex >= 0) {
+      const preservedCoachStatus =
+        prevRec.coachSubmittedStatus ||
+        (prevRec.submittedByRole === 'coach' ? prevRec.status : ATTENDANCE_STATUSES.NOT_MARKED);
       nextRecords = [...data.attendanceRecords];
       nextRecords[recIndex] = {
         ...prevRec,
         status: newStatus,
-        coachSubmittedStatus: prevRec.coachSubmittedStatus || prevRec.status || ATTENDANCE_STATUSES.NOT_MARKED,
+        coachSubmittedStatus: preservedCoachStatus,
         approvalStatus: effectiveApproval,
         adminCorrected: true,
         correctedByAdminId: adminId,
@@ -9195,6 +9293,7 @@ export function CrmProvider({ children }) {
         sendManualPackageReminder,
         saveBatchAttendance,
         approveAttendanceBatch,
+        approveAttendanceRecordsByIds,
         rejectAttendanceBatch,
         editSingleStudentAttendanceRecord,
         // Location-Based Class Scheduling Actions

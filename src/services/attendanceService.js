@@ -791,6 +791,17 @@ export function isAttendanceRecordMissed(record) {
 }
 
 /**
+ * Validates whether a record has a valid markable attendance status eligible for Admin approval.
+ */
+export function isValidRecordForApproval(record) {
+  if (!record) return false;
+  const st = String(record.status || '').trim();
+  const ap = String(record.approvalStatus || '').trim();
+  if (ap === ATTENDANCE_APPROVAL_STATUSES.APPROVED) return false;
+  return st === ATTENDANCE_STATUSES.PRESENT || st === ATTENDANCE_STATUSES.ABSENT;
+}
+
+/**
  * Validates role-based and workflow constraints for Admin attendance edits.
  */
 export function validateAdminCorrectionPermission({
@@ -812,7 +823,7 @@ export function validateAdminCorrectionPermission({
   if (onlyMissed && !isAttendanceRecordMissed(record)) {
     return {
       allowed: false,
-      error: 'Coach-submitted attendance cannot be edited from Student Register. Review and approve or return to coach instead.'
+      error: 'Coach-submitted attendance cannot be overwritten without explicit review.'
     };
   }
   return { allowed: true };
