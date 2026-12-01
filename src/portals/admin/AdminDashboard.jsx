@@ -15,6 +15,9 @@ import {
   ArrowRight,
   ChevronUp,
   Handshake,
+  Search,
+  Bell,
+  Upload,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
@@ -22,7 +25,7 @@ import { AnimatedCounter } from '../../components/common/KpiCard';
 import { getCommonLocations } from '../../services/locationService';
 import { calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
-import { getTimeBasedGreeting, resolveGreetingDisplayName } from '../../utils/greeting';
+import { getTimeBasedGreeting } from '../../utils/greeting';
 
 function formatRelativeTime(isoStr) {
   if (!isoStr) return 'Just now';
@@ -57,9 +60,9 @@ export default function AdminDashboard() {
   }, []);
 
   const greeting = getTimeBasedGreeting(nowTime);
-  const displayName = resolveGreetingDisplayName(
-    currentUser,
-    currentPortal === 'admin' ? 'Admin' : 'User'
+  const unreadNotifsCount = useMemo(
+    () => (data.notifications || []).filter((n) => !n.read && (!n.targetRole || n.targetRole === 'admin')).length,
+    [data.notifications]
   );
 
   const commonLocations = getCommonLocations(data);
@@ -306,15 +309,76 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-4">
-      {/* DYNAMIC GREETING HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+      {/* COMPACT GREETING HEADER & TOP-RIGHT ACTION ICONS */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight leading-tight">
-            {greeting}, {displayName}! <span aria-hidden="true">👋</span>
+          <h1 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight leading-snug">
+            {greeting}, Admin! <span aria-hidden="true">👋</span>
           </h1>
-          <p className="text-xs sm:text-sm font-semibold text-[#172B50]/65 mt-0.5">
+          <p className="text-xs font-semibold text-[#172B50]/65">
             Dashboard
           </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            title="Search Enquiries & Students"
+            aria-label="Search"
+            onClick={() => setCurrentView('enquiries')}
+            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            title="Notifications"
+            aria-label="Notifications"
+            onClick={() => {
+              setCurrentView('communication');
+              setActiveSubTab('inbox');
+            }}
+            className="relative w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
+          >
+            <Bell className="w-4 h-4" />
+            {unreadNotifsCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#F4510B] text-white text-[9px] font-black flex items-center justify-center">
+                {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            title="Reports & Export"
+            aria-label="Upload or Export"
+            onClick={() => {
+              setCurrentView('reports_settings');
+              setActiveSubTab('analytics');
+            }}
+            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            title="Class Schedule"
+            aria-label="Calendar"
+            onClick={() => {
+              setCurrentView('programs');
+              setActiveSubTab('schedules');
+            }}
+            className="relative w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
+          >
+            <Calendar className="w-4 h-4" />
+            {todaysClasses.length > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#172B50] text-white text-[9px] font-black flex items-center justify-center">
+                {todaysClasses.length}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
