@@ -722,8 +722,8 @@ export default function AttendanceManagement({
     setEditConfirmed(false);
   };
 
-  const handleConfirmRowEdit = (e) => {
-    e.preventDefault();
+  const handleConfirmRowEdit = (e, approveImmediately = false) => {
+    if (e && e.preventDefault) e.preventDefault();
     if (!editModalRow) return;
     const { student, batch, savedRecord, source } = editModalRow;
     const isHistoryEdit = source === 'history';
@@ -759,7 +759,9 @@ export default function AttendanceManagement({
       sessionEndTime: savedRecord?.sessionEndTime || selectedScheduleObj?.endTime || '',
       newStatus: editNewStatus,
       reason: editReason.trim(),
-      approvalStatus: isHistoryEdit
+      approvalStatus: approveImmediately
+        ? ATTENDANCE_APPROVAL_STATUSES.APPROVED
+        : isHistoryEdit
         ? (savedRecord?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING)
         : ATTENDANCE_APPROVAL_STATUSES.PENDING,
       onlyMissed: false
@@ -2507,7 +2509,7 @@ export default function AttendanceManagement({
               </span>
             </label>
 
-            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setEditModalRow(null)}
@@ -2517,9 +2519,17 @@ export default function AttendanceManagement({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black hover:bg-[#d94103] cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#FFF4E8] border border-[#F4510B]/35 text-[#F4510B] text-xs font-black hover:bg-[#ffe7d1] cursor-pointer"
               >
-                Confirm &amp; Save Change
+                Save Changes
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleConfirmRowEdit(e, true)}
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-700 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Save &amp; Approve</span>
               </button>
             </div>
           </form>
@@ -2691,7 +2701,7 @@ export default function AttendanceManagement({
                       Recorded Status: <strong>{historyModalRow.savedRecord.status}</strong> on {formatReadableTimestamp(historyModalRow.savedRecord.createdAt)}.
                     </div>
                   ) : (
-                    [...(historyModalRow.savedRecord.auditTrail || [])].reverse().map((entry, idx) => (
+                    [...(historyModalRow.savedRecord.auditTrail || [])].map((entry, idx) => (
                       <div
                         key={entry.id || idx}
                         className="p-3.5 rounded-2xl bg-white border border-[#172B5015] shadow-2xs space-y-1.5 text-xs"

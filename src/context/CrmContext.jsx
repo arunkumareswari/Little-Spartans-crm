@@ -2850,22 +2850,42 @@ export function CrmProvider({ children }) {
     const effectiveApproval = approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING;
 
     const existingAudit = Array.isArray(prevRec?.auditTrail) ? prevRec.auditTrail : [];
-    const updatedAudit = [
-      ...existingAudit,
-      {
-        id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: nowIso,
-        action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Admin Edited Attendance',
-        actorId: adminId,
-        actorName: adminUser,
-        actorRole: 'Admin',
-        oldStatus,
-        newStatus,
-        oldApprovalStatus: prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED,
-        newApprovalStatus: effectiveApproval,
-        reason: cleanReason
-      }
-    ];
+    const editAuditEntry = {
+      id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: nowIso,
+      action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Admin Edited',
+      actorId: adminId,
+      actorName: adminUser,
+      actorRole: 'Admin',
+      oldStatus,
+      newStatus,
+      oldApprovalStatus: prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED,
+      newApprovalStatus:
+        effectiveApproval === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+          ? ATTENDANCE_APPROVAL_STATUSES.PENDING
+          : effectiveApproval,
+      reason: cleanReason
+    };
+    const updatedAudit =
+      effectiveApproval === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+        ? [
+            ...existingAudit,
+            editAuditEntry,
+            {
+              id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 7)}`,
+              timestamp: nowIso,
+              action: 'Admin Approved',
+              actorId: adminId,
+              actorName: adminUser,
+              actorRole: 'Admin',
+              oldStatus: newStatus,
+              newStatus,
+              oldApprovalStatus: ATTENDANCE_APPROVAL_STATUSES.PENDING,
+              newApprovalStatus: ATTENDANCE_APPROVAL_STATUSES.APPROVED,
+              reason: `Approved & published to Parent Portal (${cleanReason})`
+            }
+          ]
+        : [...existingAudit, editAuditEntry];
 
     let newNotifications = [];
 
