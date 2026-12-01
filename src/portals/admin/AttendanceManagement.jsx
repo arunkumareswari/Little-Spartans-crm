@@ -26,10 +26,12 @@ import {
   Phone,
   Send,
   Lock,
-  Eye
+  Eye,
+  Activity
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { getCommonLocations } from '../../services/locationService';
+import { isProgramAvailableAtLocation } from '../../services/programCatalogService';
 import {
   ATTENDANCE_STATUSES,
   ATTENDANCE_APPROVAL_STATUSES,
@@ -37,7 +39,13 @@ import {
   getSavedAttendanceRecord,
   resolveStudentBatch,
   getAttendanceBatchSubmissions,
-  isChildActivelyEnrolledInBatch
+  isChildActivelyEnrolledInBatch,
+  formatSessionTimeRange,
+  formatSessionDateDisplay,
+  formatScheduledSessionLabel,
+  resolveSessionCoach,
+  resolveSessionStatus,
+  getActiveEnrolledCount
 } from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
 
@@ -196,43 +204,86 @@ export default function AttendanceManagement({
   // Dependent: Location -> Classes
   const locationScopedClasses = useMemo(() => {
     return scopedBaseClasses.filter(
-      c => selectedLocation === 'All' || c.center === selectedLocation
+      c =>
+        (c.status || 'Active') !== 'Inactive' &&
+        (selectedLocation === 'All' || c.center?.toLowerCase() === selectedLocation.toLowerCase())
     );
   }, [scopedBaseClasses, selectedLocation]);
 
-  // Dependent: Location -> Programs
+  // Dependent: Location -> Programs (only active programs available at the selected location)
   const availablePrograms = useMemo(() => {
-    const names = new Set();
-    locationScopedClasses.forEach(c => {
-      if (c.program) names.add(c.program);
-    });
-    scopedBaseStudents.forEach(s => {
-      if ((selectedLocation === 'All' || s.center === selectedLocation) && s.program) {
-        names.add(s.program);
+    const programMap = new Map();
+    const addProg = (name) => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!programMap.has(key)) programMap.set(key, clean);
+    };
+
+    (data.programs || []).forEach(prog => {
+      if ((prog.status || 'Active') !== 'Active') return;
+      if (isProgramAvailableAtLocation(prog, selectedLocation, commonLocations)) {
+        addProg(prog.name);
       }
     });
-    return Array.from(names);
-  }, [locationScopedClasses, scopedBaseStudents, selectedLocation]);
+
+    locationScopedClasses.forEach(c => {
+      if (c.program) addProg(c.program);
+    });
+
+    scopedBaseStudents.forEach(s => {
+      if (
+        (selectedLocation === 'All' || s.center?.toLowerCase() === selectedLocation.toLowerCase()) &&
+        s.program
+      ) {
+        addProg(s.program);
+      }
+    });
+
+    return Array.from(programMap.values());
+  }, [data.programs, commonLocations, locationScopedClasses, scopedBaseStudents, selectedLocation]);
 
   // Dependent: Location + Program -> Batches
   const availableBatches = useMemo(() => {
     return locationScopedClasses.filter(
-      c => selectedProgram === 'All' || c.program === selectedProgram
+      c => selectedProgram === 'All' || c.program?.toLowerCase() === selectedProgram.toLowerCase()
     );
   }, [locationScopedClasses, selectedProgram]);
 
-  // Dependent: Batch -> Scheduled Sessions
+  // Dependent: Location + Program + Batch -> Scheduled Sessions
   const availableScheduledSessions = useMemo(() => {
+    const targetBatchObj =
+      selectedBatchId !== 'All'
+        ? (data.classes || []).find(c => c.id === selectedBatchId)
+        : null;
+
     return (data.classSchedules || [])
       .filter(sch => {
-        if (sch.status === 'Cancelled') return false;
-        if (selectedLocation !== 'All' && sch.location !== selectedLocation) return false;
-        if (selectedProgram !== 'All' && sch.program !== selectedProgram) return false;
-        if (selectedBatchId !== 'All' && sch.batchId !== selectedBatchId) return false;
+        if (adminViewMode !== 'register' && sch.status === 'Cancelled') return false;
+        if (
+          selectedLocation !== 'All' &&
+          sch.location?.toLowerCase() !== selectedLocation.toLowerCase()
+        ) {
+          return false;
+        }
+        if (
+          selectedProgram !== 'All' &&
+          sch.program?.toLowerCase() !== selectedProgram.toLowerCase()
+        ) {
+          return false;
+        }
+        if (selectedBatchId !== 'All') {
+          const idMatches = sch.batchId === selectedBatchId;
+          const nameMatches =
+            targetBatchObj &&
+            sch.batch &&
+            sch.batch.toLowerCase() === targetBatchObj.name?.toLowerCase();
+          if (!idMatches && !nameMatches) return false;
+        }
         return true;
       })
-      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.startTime || '').localeCompare(b.startTime || ''));
-  }, [data.classSchedules, selectedLocation, selectedProgram, selectedBatchId]);
+      .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.startTime || '').localeCompare(b.startTime || ''));
+  }, [data.classSchedules, data.classes, adminViewMode, selectedLocation, selectedProgram, selectedBatchId]);
 
   const availableCoaches = useMemo(() => {
     const coachNames = new Set();
@@ -247,55 +298,23 @@ export default function AttendanceManagement({
     return Array.from(coachNames);
   }, [locationScopedClasses, scopedBaseStudents, selectedLocation]);
 
-  // Dependent filter change handlers
+  // Dependent filter change handlers (reset downstream filters cleanly)
   const handleLocationChange = (nextLocation) => {
     setSelectedLocation(nextLocation);
+    setSelectedProgram('All');
+    setSelectedBatchId('All');
     setSelectedScheduleId('');
+    setSelectedCoach('All');
     setCurrentPage(1);
     setHistoryPage(1);
-
-    const nextClasses = scopedBaseClasses.filter(
-      c => nextLocation === 'All' || c.center === nextLocation
-    );
-    const nextStudents = scopedBaseStudents.filter(
-      s => nextLocation === 'All' || s.center === nextLocation
-    );
-
-    if (
-      selectedProgram !== 'All' &&
-      !nextClasses.some(c => c.program === selectedProgram) &&
-      !nextStudents.some(s => s.program === selectedProgram)
-    ) {
-      setSelectedProgram('All');
-    }
-
-    if (
-      selectedBatchId !== 'All' &&
-      !nextClasses.some(c => c.id === selectedBatchId)
-    ) {
-      setSelectedBatchId('All');
-    }
-
-    if (
-      selectedCoach !== 'All' &&
-      !nextClasses.some(c => c.coach === selectedCoach) &&
-      !nextStudents.some(s => s.coachName === selectedCoach)
-    ) {
-      setSelectedCoach('All');
-    }
   };
 
   const handleProgramChange = (nextProg) => {
     setSelectedProgram(nextProg);
+    setSelectedBatchId('All');
     setSelectedScheduleId('');
     setCurrentPage(1);
     setHistoryPage(1);
-    if (selectedBatchId !== 'All') {
-      const stillValid = locationScopedClasses.some(
-        c => c.id === selectedBatchId && (nextProg === 'All' || c.program === nextProg)
-      );
-      if (!stillValid) setSelectedBatchId('All');
-    }
   };
 
   const handleBatchChange = (nextBatchId) => {
@@ -377,22 +396,44 @@ export default function AttendanceManagement({
   // =========================================================================
   // STUDENT ATTENDANCE REGISTER ROWS (STRICT DEPENDENT FILTERING)
   // =========================================================================
+  const selectedScheduleObj = useMemo(
+    () => (data.classSchedules || []).find(s => s.id === selectedScheduleId) || null,
+    [data.classSchedules, selectedScheduleId]
+  );
+
+  const effectiveRegisterBatchId = useMemo(() => {
+    if (selectedBatchId !== 'All') return selectedBatchId;
+    if (adminViewMode === 'register' && selectedScheduleObj?.batchId) {
+      return selectedScheduleObj.batchId;
+    }
+    return 'All';
+  }, [selectedBatchId, adminViewMode, selectedScheduleObj]);
+
   const filteredStudents = useMemo(() => {
     return filterStudentsForAttendance(scopedBaseStudents, scopedBaseClasses, {
       location: selectedLocation,
       program: selectedProgram,
-      batchId: selectedBatchId,
-      coach: selectedCoach,
-      search: searchTerm,
+      batchId: effectiveRegisterBatchId,
+      coach: adminViewMode === 'register' ? 'All' : selectedCoach,
+      search: adminViewMode === 'register' ? '' : searchTerm,
     });
-  }, [scopedBaseStudents, scopedBaseClasses, selectedLocation, selectedProgram, selectedBatchId, selectedCoach, searchTerm]);
+  }, [
+    scopedBaseStudents,
+    scopedBaseClasses,
+    selectedLocation,
+    selectedProgram,
+    effectiveRegisterBatchId,
+    adminViewMode,
+    selectedCoach,
+    searchTerm
+  ]);
 
   const studentRows = useMemo(() => {
     return filteredStudents.map(student => {
       const batch = resolveStudentBatch(
         student,
         data.classes || [],
-        selectedBatchId !== 'All' ? selectedBatchId : null
+        effectiveRegisterBatchId !== 'All' ? effectiveRegisterBatchId : null
       );
       const batchId = batch?.id || 'UNASSIGNED';
       const draftKey = `${student.id}::${batchId}::${selectedDate}::${student.center}`;
@@ -422,7 +463,7 @@ export default function AttendanceManagement({
         parentInfo
       };
     });
-  }, [filteredStudents, data.classes, data.attendanceRecords, data.parents, data.userAccounts, selectedBatchId, selectedDate, draftStatuses]);
+  }, [filteredStudents, data.classes, data.attendanceRecords, data.parents, data.userAccounts, effectiveRegisterBatchId, selectedDate, draftStatuses]);
 
   const totalStudents = studentRows.length;
   const presentCount = studentRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.PRESENT).length;
@@ -434,19 +475,83 @@ export default function AttendanceManagement({
   const displayedRows = useMemo(() => {
     return studentRows.filter(r => {
       if (selectedStatus !== 'All' && r.currentStatus !== selectedStatus) return false;
-      if (selectedApprovalStatus !== 'All' && r.approvalStatus !== selectedApprovalStatus) return false;
+      if (adminViewMode !== 'register' && selectedApprovalStatus !== 'All' && r.approvalStatus !== selectedApprovalStatus) return false;
       return true;
     });
-  }, [studentRows, selectedStatus, selectedApprovalStatus]);
+  }, [studentRows, selectedStatus, adminViewMode, selectedApprovalStatus]);
 
   const totalPages = Math.max(1, Math.ceil(displayedRows.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
   const paginatedRows = displayedRows.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const selectedBatchObj =
-    selectedBatchId !== 'All'
-      ? (data.classes || []).find(c => c.id === selectedBatchId)
+    effectiveRegisterBatchId !== 'All'
+      ? (data.classes || []).find(c => c.id === effectiveRegisterBatchId)
       : null;
+
+  const sessionInfoPanelData = useMemo(() => {
+    const resolvedBatch =
+      selectedBatchObj ||
+      (selectedScheduleObj
+        ? (data.classes || []).find(
+            c =>
+              c.id === selectedScheduleObj.batchId ||
+              (c.name?.toLowerCase() === selectedScheduleObj.batch?.toLowerCase() &&
+                (!selectedScheduleObj.location ||
+                  c.center?.toLowerCase() === selectedScheduleObj.location.toLowerCase()))
+          ) || null
+        : null);
+
+    const assignedCoach = selectedScheduleObj || resolvedBatch
+      ? resolveSessionCoach({
+          schedule: selectedScheduleObj,
+          batch: resolvedBatch,
+          coaches: data.coaches || [],
+        })
+      : 'Not Assigned';
+
+    const enrolledMeta = resolvedBatch
+      ? getActiveEnrolledCount({
+          batch: resolvedBatch,
+          students: scopedBaseStudents,
+          programEnrollments: data.programEnrollments || [],
+        })
+      : {
+          count: filteredStudents.length,
+          label:
+            filteredStudents.length === 0
+              ? 'No Enrolled Students'
+              : `${filteredStudents.length} ${filteredStudents.length === 1 ? 'Kid' : 'Kids'}`,
+        };
+
+    const sessionTime = selectedScheduleObj
+      ? formatSessionTimeRange(selectedScheduleObj.startTime, selectedScheduleObj.endTime)
+      : '—';
+
+    const sessionDate = selectedScheduleObj?.date
+      ? formatSessionDateDisplay(selectedScheduleObj.date).formattedDate
+      : '—';
+
+    const statusMeta = resolveSessionStatus(selectedScheduleObj);
+
+    return {
+      assignedCoach,
+      enrolledMeta,
+      sessionTime,
+      sessionDate,
+      statusMeta,
+      hasSchedulesAvailable: availableScheduledSessions.length > 0,
+    };
+  }, [
+    selectedBatchObj,
+    selectedScheduleObj,
+    data.classes,
+    data.coaches,
+    data.programEnrollments,
+    scopedBaseStudents,
+    filteredStudents.length,
+    availableScheduledSessions.length
+  ]);
 
   const currentBatchSubmissionSummary = useMemo(() => {
     if (selectedBatchId === 'All') return null;
@@ -783,9 +888,9 @@ export default function AttendanceManagement({
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
       {/* 1. Header, View Switcher & Dependent Filters Card */}
-      <div className="bg-white rounded-3xl border border-[#172B5014] p-5 sm:p-6 shadow-xs space-y-5">
+      <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-hidden">
         {/* Top Row: Title, Mode Switch & Action Buttons */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-[#172B500E]">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2.5">
               <Users className="w-5 h-5 text-[#F4510B]" />
@@ -881,7 +986,242 @@ export default function AttendanceManagement({
           </div>
         </div>
 
-        {/* Dependent Filter Hierarchy: Location -> Program -> Batch -> Scheduled Session -> Date */}
+        {/* Dependent Filter Hierarchy */}
+        {adminViewMode === 'register' ? (
+          <>
+            {/* SECTION 1: SESSION SELECTION FILTERS (4 Horizontal Dropdowns) */}
+            <div className="px-5 sm:px-6 py-4 bg-white">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* 1. Academy Location */}
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                    Academy Location
+                  </label>
+                  <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
+                    <MapPin className="w-4 h-4 text-[#F4510B] shrink-0" />
+                    <select
+                      aria-label="Academy Location"
+                      value={selectedLocation}
+                      disabled={fixedLocation}
+                      onChange={(e) => handleLocationChange(e.target.value)}
+                      className={`w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none ${
+                        fixedLocation ? 'cursor-not-allowed opacity-90' : 'cursor-pointer'
+                      }`}
+                    >
+                      {!fixedLocation && <option value="All">All Locations</option>}
+                      {commonLocations.map(loc => (
+                        <option key={loc.id} value={loc.name}>
+                          {loc.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
+                  </div>
+                </div>
+
+                {/* 2. Sports Program */}
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                    Sports Program
+                  </label>
+                  <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
+                    <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
+                    <select
+                      aria-label="Sports Program"
+                      value={selectedProgram}
+                      onChange={(e) => handleProgramChange(e.target.value)}
+                      className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
+                    >
+                      <option value="All">All Sports Programs</option>
+                      {availablePrograms.map(p => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
+                  </div>
+                </div>
+
+                {/* 3. Training Batch */}
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                    Training Batch
+                  </label>
+                  <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
+                    <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
+                    <select
+                      aria-label="Training Batch"
+                      value={selectedBatchId}
+                      onChange={(e) => handleBatchChange(e.target.value)}
+                      className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
+                    >
+                      <option value="All">All Batches</option>
+                      {availableBatches.map(b => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
+                  </div>
+                </div>
+
+                {/* 4. Scheduled Session */}
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                    Scheduled Session
+                  </label>
+                  <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
+                    <Calendar className="w-4 h-4 text-[#F4510B] shrink-0" />
+                    <select
+                      aria-label="Scheduled Session"
+                      value={selectedScheduleId}
+                      onChange={(e) => {
+                        const sid = e.target.value;
+                        setSelectedScheduleId(sid);
+                        const found = availableScheduledSessions.find(s => s.id === sid);
+                        if (found?.date) setSelectedDate(found.date);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer truncate"
+                    >
+                      {availableScheduledSessions.length === 0 ? (
+                        <option value="">No scheduled sessions found</option>
+                      ) : (
+                        <>
+                          <option value="">Select Scheduled Session</option>
+                          {availableScheduledSessions.map(sch => (
+                            <option key={sch.id} value={sch.id}>
+                              {formatScheduledSessionLabel(sch)}
+                            </option>
+                          ))}
+                        </>
+                      )}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* SECTION 2: SESSION INFORMATION PANEL (Horizontal Cream Panel) */}
+            <div className="px-5 sm:px-6 py-4 bg-[#FFF4E8] border-t border-[#F4510B1F]">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                {/* Section Introduction */}
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#F4510B] text-white flex items-center justify-center shrink-0">
+                    <Activity className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#172B50] leading-tight">
+                      Session Information
+                    </h3>
+                    <p className="text-[11px] font-medium text-[#172B50]/65 mt-0.5">
+                      Attendance for the selected training session
+                    </p>
+                  </div>
+                </div>
+
+                {/* Metadata Grid */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 flex-1 xl:max-w-3xl">
+                  {/* Assigned Coach */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-[#F4510B22] flex items-center justify-center shrink-0">
+                      <User className="w-4 h-4 text-[#F4510B]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#172B50]/60 block leading-tight">
+                        Assigned Coach
+                      </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-[#172B50] truncate block mt-0.5">
+                        {sessionInfoPanelData.assignedCoach}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Enrolled Students */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-[#F4510B22] flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4 text-[#F4510B]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#172B50]/60 block leading-tight">
+                        Enrolled Students
+                      </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-[#172B50] truncate block mt-0.5">
+                        {sessionInfoPanelData.enrolledMeta.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Session Time */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-[#F4510B22] flex items-center justify-center shrink-0">
+                      <Clock className="w-4 h-4 text-[#F4510B]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#172B50]/60 block leading-tight">
+                        Session Time
+                      </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-[#172B50] truncate block mt-0.5">
+                        {sessionInfoPanelData.sessionTime}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Session Date */}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-white border border-[#F4510B22] flex items-center justify-center shrink-0">
+                      <Calendar className="w-4 h-4 text-[#F4510B]" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#172B50]/60 block leading-tight">
+                        Session Date
+                      </span>
+                      <span className="text-xs sm:text-sm font-extrabold text-[#172B50] truncate block mt-0.5">
+                        {sessionInfoPanelData.sessionDate}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Session Status Pill / Empty State */}
+                <div className="shrink-0 self-start xl:self-center">
+                  {sessionInfoPanelData.statusMeta ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold border ${
+                        sessionInfoPanelData.statusMeta.tone === 'cancelled'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : sessionInfoPanelData.statusMeta.tone === 'completed'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {sessionInfoPanelData.statusMeta.tone === 'cancelled' ? (
+                        <XCircle className="w-3.5 h-3.5" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>{sessionInfoPanelData.statusMeta.label}</span>
+                    </span>
+                  ) : !sessionInfoPanelData.hasSchedulesAvailable ? (
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-[#172B50]/70 border border-[#F4510B25]">
+                      <AlertCircle className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>No Scheduled Sessions</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-[#172B50] border border-[#F4510B25]">
+                      <Calendar className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Select a Session</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="p-5 sm:p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* 1. Academy Location */}
           <div>
@@ -1112,6 +1452,8 @@ export default function AttendanceManagement({
             </div>
           </div>
         </div>
+          </div>
+        )}
       </div>
 
       {/* ===================================================================== */}

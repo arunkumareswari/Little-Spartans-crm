@@ -600,3 +600,175 @@ export function getAttendanceBatchSubmissions({
     };
   }).sort((a, b) => b.date.localeCompare(a.date) || (b.submittedAt || '').localeCompare(a.submittedAt || ''));
 }
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Formats 24-hour ("16:00") or 12-hour ("04:00 PM") strings cleanly as "4:00 PM".
+ */
+export function formatClockTime(timeStr) {
+  const raw = String(timeStr || '').trim();
+  if (!raw) return '';
+  const ampmMatch = raw.match(/^0?(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (ampmMatch) {
+    return `${Number(ampmMatch[1])}:${ampmMatch[2]} ${ampmMatch[3].toUpperCase()}`;
+  }
+  const h24Match = raw.match(/^(\d{1,2}):(\d{2})$/);
+  if (h24Match) {
+    const h = Number(h24Match[1]);
+    const m = h24Match[2];
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${hour12}:${m} ${suffix}`;
+  }
+  return raw;
+}
+
+/**
+ * Formats session start and end times into "4:00 PM – 5:00 PM".
+ */
+export function formatSessionTimeRange(startTime, endTime) {
+  const start = formatClockTime(startTime);
+  const end = formatClockTime(endTime);
+  if (start && end) return `${start} – ${end}`;
+  return start || end || '—';
+}
+
+/**
+ * Formats a YYYY-MM-DD date string safely in local calendar time as { weekday: 'Mon', formattedDate: '01 Dec 2026', full: 'Mon, 01 Dec 2026' }.
+ */
+export function formatSessionDateDisplay(dateStr) {
+  const raw = String(dateStr || '').trim();
+  const ymd = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!ymd) {
+    return { weekday: '', formattedDate: raw || '—', full: raw || '—' };
+  }
+  const year = Number(ymd[1]);
+  const monthIdx = Number(ymd[2]) - 1;
+  const day = Number(ymd[3]);
+  const d = new Date(year, monthIdx, day);
+  if (Number.isNaN(d.getTime())) {
+    return { weekday: '', formattedDate: raw, full: raw };
+  }
+  const weekday = WEEKDAY_NAMES[d.getDay()] || '';
+  const dayPadded = String(day).padStart(2, '0');
+  const monthLabel = MONTH_NAMES[monthIdx] || '';
+  const formattedDate = `${dayPadded} ${monthLabel} ${year}`;
+  return {
+    weekday,
+    formattedDate,
+    full: weekday ? `${weekday}, ${formattedDate}` : formattedDate
+  };
+}
+
+/**
+ * Formats a scheduled session dropdown label: "Mon, 01 Dec 2026 • 4:00 PM – 5:00 PM".
+ */
+export function formatScheduledSessionLabel(schedule) {
+  if (!schedule) return '';
+  const dateInfo = formatSessionDateDisplay(schedule.date);
+  const timeRange = formatSessionTimeRange(schedule.startTime, schedule.endTime);
+  if (timeRange === '—') return dateInfo.full;
+  return `${dateInfo.full} • ${timeRange}`;
+}
+
+/**
+ * Resolves the assigned coach for a scheduled session or batch (accounting for active coach replacements).
+ * Returns "Not Assigned" if no coach is mapped.
+ */
+export function resolveSessionCoach({ schedule = null, batch = null, coaches = [] } = {}) {
+  const isMeaningfulName = (val) => {
+    const clean = String(val || '').trim();
+    return clean && !/^(unassigned|not assigned|none|tbd|-|—)$/i.test(clean);
+  };
+  const findCoachById = (cid) => {
+    if (!cid) return '';
+    const found = (coaches || []).find((c) => c.id === cid);
+    return isMeaningfulName(found?.name) ? found.name.trim() : '';
+  };
+
+  if (schedule?.replacement && schedule.replacement.status === 'Active') {
+    if (isMeaningfulName(schedule.replacement.replacementCoachName)) {
+      return schedule.replacement.replacementCoachName.trim();
+    }
+    const repById = findCoachById(schedule.replacement.replacementCoachId);
+    if (repById) return repById;
+  }
+
+  if (schedule) {
+    if (isMeaningfulName(schedule.coachName)) return schedule.coachName.trim();
+    if (isMeaningfulName(schedule.coach)) return schedule.coach.trim();
+    const schById = findCoachById(schedule.coachId);
+    if (schById) return schById;
+    if (Array.isArray(schedule.additionalCoaches) && schedule.additionalCoaches.length > 0) {
+      const alt = schedule.additionalCoaches[0];
+      if (isMeaningfulName(alt?.coachName)) return alt.coachName.trim();
+    }
+  }
+
+  if (batch) {
+    if (isMeaningfulName(batch.coach)) return batch.coach.trim();
+    if (isMeaningfulName(batch.coachName)) return batch.coachName.trim();
+    const batchById = findCoachById(batch.coachId);
+    if (batchById) return batchById;
+  }
+
+  return 'Not Assigned';
+}
+
+/**
+ * Normalizes a schedule's status into { label: 'Active Session' | 'Completed' | 'Cancelled', tone }.
+ */
+export function resolveSessionStatus(schedule) {
+  if (!schedule) return null;
+  const raw = String(schedule.status || 'Scheduled').trim().toLowerCase();
+  if (raw === 'cancelled' || raw === 'canceled') {
+    return { label: 'Cancelled', tone: 'cancelled' };
+  }
+  if (raw === 'completed' || raw === 'done') {
+    return { label: 'Completed', tone: 'completed' };
+  }
+  return { label: 'Active Session', tone: 'active' };
+}
+
+/**
+ * Computes active enrolled student count for a batch across students & confirmed program enrollments.
+ */
+export function getActiveEnrolledCount({ batch = null, students = [], programEnrollments = [] } = {}) {
+  if (!batch) {
+    return { count: 0, label: 'No Enrolled Students' };
+  }
+  const enrolledIds = new Set();
+  const inactiveIds = new Set(
+    (students || [])
+      .filter((s) => s.status && String(s.status).toLowerCase() === 'inactive')
+      .map((s) => s.id)
+  );
+
+  (students || []).forEach((s) => {
+    if (isChildActivelyEnrolledInBatch(s, batch)) {
+      enrolledIds.add(s.id);
+    }
+  });
+
+  const bId = String(batch.id || '').trim().toLowerCase();
+  const bName = String(batch.name || '').trim().toLowerCase();
+  (programEnrollments || []).forEach((enr) => {
+    if (enr.status && enr.status !== 'Enrolled') return;
+    const eBatchId = String(enr.batchId || '').trim().toLowerCase();
+    const eBatchName = String(enr.batchName || '').trim().toLowerCase();
+    if ((bId && eBatchId === bId) || (bName && eBatchName === bName)) {
+      const targetId = enr.childId || enr.studentId;
+      if (targetId && !inactiveIds.has(targetId)) {
+        enrolledIds.add(targetId);
+      }
+    }
+  });
+
+  const count = enrolledIds.size;
+  return {
+    count,
+    label: count === 0 ? 'No Enrolled Students' : `${count} ${count === 1 ? 'Kid' : 'Kids'}`
+  };
+}
