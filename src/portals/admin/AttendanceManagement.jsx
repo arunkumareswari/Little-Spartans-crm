@@ -901,8 +901,19 @@ export default function AttendanceManagement({
               </h2>
             </div>
 
-            {/* Sub-mode Toggle: Review & Approval | All Attendance | Attendance History */}
+            {/* Sub-mode Toggle: All Attendance | Review & Approval | Attendance History */}
             <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-full border border-[#F4510B25] gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('register')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer ${
+                  adminViewMode === 'register'
+                    ? 'bg-[#172B50] text-white shadow-2xs'
+                    : 'text-[#172B50] hover:text-[#F4510B]'
+                }`}
+              >
+                All Attendance
+              </button>
               <button
                 type="button"
                 onClick={() => setAdminViewMode('review_queue')}
@@ -923,17 +934,6 @@ export default function AttendanceManagement({
                     {pendingSubmissionsCount}
                   </span>
                 )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdminViewMode('register')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer ${
-                  adminViewMode === 'register'
-                    ? 'bg-[#172B50] text-white shadow-2xs'
-                    : 'text-[#172B50] hover:text-[#F4510B]'
-                }`}
-              >
-                All Attendance
               </button>
               <button
                 type="button"
