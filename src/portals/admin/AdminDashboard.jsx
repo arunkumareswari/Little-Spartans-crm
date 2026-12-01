@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   UserPlus,
@@ -22,6 +22,7 @@ import { AnimatedCounter } from '../../components/common/KpiCard';
 import { getCommonLocations } from '../../services/locationService';
 import { calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
+import { getTimeBasedGreeting, resolveGreetingDisplayName } from '../../utils/greeting';
 
 function formatRelativeTime(isoStr) {
   if (!isoStr) return 'Just now';
@@ -39,6 +40,8 @@ function formatRelativeTime(isoStr) {
 export default function AdminDashboard() {
   const {
     data,
+    currentUser,
+    currentPortal,
     setCurrentView,
     setActiveSubTab,
     addStudent,
@@ -46,6 +49,18 @@ export default function AdminDashboard() {
     addPayment,
     addToast,
   } = useCrm();
+
+  const [nowTime, setNowTime] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTime(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const greeting = getTimeBasedGreeting(nowTime);
+  const displayName = resolveGreetingDisplayName(
+    currentUser,
+    currentPortal === 'admin' ? 'Admin' : 'User'
+  );
 
   const commonLocations = getCommonLocations(data);
   const [modalType, setModalType] = useState(null); // 'student' | 'enquiry' | 'payment'
@@ -291,6 +306,18 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-4">
+      {/* DYNAMIC GREETING HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight leading-tight">
+            {greeting}, {displayName}! <span aria-hidden="true">👋</span>
+          </h1>
+          <p className="text-xs sm:text-sm font-semibold text-[#172B50]/65 mt-0.5">
+            Dashboard
+          </p>
+        </div>
+      </div>
+
       {/* ROW 1: 4 COMPACT KPI CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpiCards.map((card) => {
