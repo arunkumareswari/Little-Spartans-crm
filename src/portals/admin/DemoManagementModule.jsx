@@ -26,6 +26,7 @@ import {
   X,
   ChevronDown,
   Check,
+  PlayCircle,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
@@ -476,7 +477,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       </div>
 
       {/* KPI Cards Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 sm:gap-5">
         <KpiCard
           title="Total Demos"
           value={metrics.totalDemos || 0}
@@ -486,10 +487,26 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
+          title="Demo Requested"
+          value={(data.demos || []).filter((d) => ['Demo Requested', 'Requested', 'Pending'].includes(d.status)).length}
+          subtitle="In trial funnel"
+          icon={Calendar}
+          color="blue"
+        />
+
+        <KpiCard
           title="Demo Scheduled"
           value={String(metrics.upcomingDemos || 0).padStart(2, '0')}
           subtitle="Upcoming Trial Sessions"
           icon={Clock}
+          color="blue"
+        />
+
+        <KpiCard
+          title="Demo Attended"
+          value={metrics.completedDemos || 0}
+          subtitle="Trial completed"
+          icon={PlayCircle}
           color="blue"
         />
 
