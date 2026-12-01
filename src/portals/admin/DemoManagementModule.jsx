@@ -487,7 +487,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
-          title="Demo Requested"
+          title="Demo Requests"
           value={(data.demos || []).filter((d) => ['Demo Requested', 'Requested', 'Pending'].includes(d.status)).length}
           subtitle="In trial funnel"
           icon={Calendar}
@@ -499,7 +499,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           value={String(metrics.upcomingDemos || 0).padStart(2, '0')}
           subtitle="Upcoming Trial Sessions"
           icon={Clock}
-          color="blue"
+          color="purple"
         />
 
         <KpiCard
