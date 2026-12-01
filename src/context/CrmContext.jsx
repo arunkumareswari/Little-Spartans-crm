@@ -2684,10 +2684,14 @@ export function CrmProvider({ children }) {
     return { success: true, count: rejectedCount };
   };
 
-  const editSingleStudentAttendanceRecord = ({ studentId, batchId, date, newStatus, reason = '', approvalStatus = null }) => {
+  const editSingleStudentAttendanceRecord = ({ recordId = null, studentId, batchId, date, newStatus, reason = '', approvalStatus = null }) => {
     if (currentPortal !== 'admin') {
       addToast('Unauthorized: Only Admin can edit attendance records.', 'error');
       return { success: false, error: 'Unauthorized role' };
+    }
+    if (!reason || !reason.trim()) {
+      addToast('Edit reason is required before saving an attendance correction.', 'error');
+      return { success: false, error: 'Edit reason is required' };
     }
     const adminId = currentUser?.id || 'ADM-001';
     const adminUser = currentUser?.name
@@ -2700,17 +2704,17 @@ export function CrmProvider({ children }) {
       return { success: false, error: 'Student not found' };
     }
 
-    const resolvedBatch = (data.classes || []).find(c => c.id === batchId);
-    if (resolvedBatch && !isChildActivelyEnrolledInBatch(student, resolvedBatch)) {
-      addToast(`Validation failed: ${student.name} is not actively enrolled in ${resolvedBatch.name}.`, 'error');
-      return { success: false, error: 'Child does not belong to the selected batch' };
-    }
-
-    const recIndex = (data.attendanceRecords || []).findIndex(
-      r => r.studentId === studentId && (r.date === date || r.sessionDate === date) && (r.batchId === batchId || !batchId)
+    const recIndex = (data.attendanceRecords || []).findIndex(r =>
+      (recordId && r.id === recordId) ||
+      (r.studentId === studentId && (r.date === date || r.sessionDate === date) && (r.batchId === batchId || !batchId))
     );
 
     const prevRec = recIndex >= 0 ? data.attendanceRecords[recIndex] : null;
+    const resolvedBatch = (data.classes || []).find(c => c.id === (batchId || prevRec?.batchId));
+    if (!prevRec && resolvedBatch && !isChildActivelyEnrolledInBatch(student, resolvedBatch)) {
+      addToast(`Validation failed: ${student.name} is not actively enrolled in ${resolvedBatch.name}.`, 'error');
+      return { success: false, error: 'Child does not belong to the selected batch' };
+    }
     const oldStatus = prevRec?.status || 'Not Marked';
     const effectiveApproval = approvalStatus || prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING;
 

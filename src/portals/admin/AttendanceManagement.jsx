@@ -117,9 +117,14 @@ export default function AttendanceManagement({
   const defaultLoc = initialLocation || (allowedLocations && allowedLocations[0]) || 'All';
   const defaultCoach = initialCoach || 'All';
 
-  // Primary View Switch: 'register' | 'review_queue'
+  // Primary View Switch: 'register' | 'review_queue' | 'history'
   const [adminViewMode, setAdminViewMode] = useState('register');
   const [queueStatusFilter, setQueueStatusFilter] = useState('Pending Admin Approval');
+
+  // Attendance History state
+  const [historyDate, setHistoryDate] = useState(''); // Empty = all previous dates
+  const [historyPage, setHistoryPage] = useState(1);
+  const [detailsModalRow, setDetailsModalRow] = useState(null);
 
   // Dependent Filters
   const [selectedLocation, setSelectedLocation] = useState(defaultLoc);
@@ -247,6 +252,7 @@ export default function AttendanceManagement({
     setSelectedLocation(nextLocation);
     setSelectedScheduleId('');
     setCurrentPage(1);
+    setHistoryPage(1);
 
     const nextClasses = scopedBaseClasses.filter(
       c => nextLocation === 'All' || c.center === nextLocation
@@ -283,6 +289,7 @@ export default function AttendanceManagement({
     setSelectedProgram(nextProg);
     setSelectedScheduleId('');
     setCurrentPage(1);
+    setHistoryPage(1);
     if (selectedBatchId !== 'All') {
       const stillValid = locationScopedClasses.some(
         c => c.id === selectedBatchId && (nextProg === 'All' || c.program === nextProg)
@@ -295,6 +302,7 @@ export default function AttendanceManagement({
     setSelectedBatchId(nextBatchId);
     setSelectedScheduleId('');
     setCurrentPage(1);
+    setHistoryPage(1);
   };
 
   // Resolve Parent Info helper
@@ -447,6 +455,105 @@ export default function AttendanceManagement({
     ) || null;
   }, [allBatchSubmissions, selectedBatchId, selectedDate]);
 
+  // =========================================================================
+  // HISTORICAL ATTENDANCE RECORDS (Location -> Program -> Batch -> Date)
+  // =========================================================================
+  const historyRows = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return (data.attendanceRecords || [])
+      .filter(rec => {
+        if (!rec || !rec.status || rec.status === ATTENDANCE_STATUSES.NOT_MARKED) return false;
+        const recDate = rec.date || rec.sessionDate || '';
+        if (allowedLocations && allowedLocations.length > 0 && !allowedLocations.includes(rec.location)) return false;
+        if (selectedLocation !== 'All' && rec.location !== selectedLocation) return false;
+        if (selectedProgram !== 'All' && rec.program !== selectedProgram) return false;
+        if (selectedBatchId !== 'All' && rec.batchId !== selectedBatchId) return false;
+        if (historyDate && recDate !== historyDate) return false;
+        if (selectedCoach !== 'All' && !(rec.coachName || '').toLowerCase().includes(selectedCoach.toLowerCase())) return false;
+        if (selectedStatus !== 'All' && rec.status !== selectedStatus) return false;
+        if (selectedApprovalStatus !== 'All' && (rec.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED) !== selectedApprovalStatus) return false;
+        if (q) {
+          const matches =
+            (rec.studentName || rec.childName || '').toLowerCase().includes(q) ||
+            (rec.studentId || '').toLowerCase().includes(q) ||
+            (rec.parentName || '').toLowerCase().includes(q) ||
+            (rec.batchName || '').toLowerCase().includes(q);
+          if (!matches) return false;
+        }
+        return true;
+      })
+      .map(rec => {
+        const student = (data.students || []).find(s => s.id === rec.studentId) || {
+          id: rec.studentId,
+          name: rec.childName || rec.studentName || 'Athlete',
+          center: rec.location,
+          program: rec.program,
+          parentId: rec.parentId,
+          parentName: rec.parentName,
+          parentPhone: rec.parentPhone,
+          parentEmail: rec.parentEmail
+        };
+        const batch = (data.classes || []).find(c => c.id === rec.batchId) || {
+          id: rec.batchId,
+          name: rec.batchName || `${rec.program} Batch`,
+          program: rec.program,
+          center: rec.location
+        };
+        const parentInfo = resolveParentDetails(student, rec);
+        const recDate = rec.date || rec.sessionDate || '';
+        return {
+          id: rec.id || `${recDate}-${rec.batchId}-${rec.studentId}`,
+          student,
+          batch,
+          batchId: rec.batchId,
+          date: recDate,
+          draftKey: `${rec.studentId}::${rec.batchId}::${recDate}::${rec.location}`,
+          savedStatus: rec.status,
+          currentStatus: rec.status,
+          isDirty: false,
+          savedRecord: rec,
+          approvalStatus: rec.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING,
+          parentInfo
+        };
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || (a.student.name || '').localeCompare(b.student.name || ''));
+  }, [
+    data.attendanceRecords,
+    data.students,
+    data.classes,
+    data.parents,
+    data.userAccounts,
+    allowedLocations,
+    selectedLocation,
+    selectedProgram,
+    selectedBatchId,
+    historyDate,
+    selectedCoach,
+    selectedStatus,
+    selectedApprovalStatus,
+    searchTerm
+  ]);
+
+  const historyAvailableDates = useMemo(() => {
+    const dates = new Set();
+    (data.attendanceRecords || []).forEach(rec => {
+      if (selectedLocation !== 'All' && rec.location !== selectedLocation) return;
+      if (selectedProgram !== 'All' && rec.program !== selectedProgram) return;
+      if (selectedBatchId !== 'All' && rec.batchId !== selectedBatchId) return;
+      const d = rec.date || rec.sessionDate;
+      if (d) dates.add(d);
+    });
+    return Array.from(dates).sort((a, b) => b.localeCompare(a));
+  }, [data.attendanceRecords, selectedLocation, selectedProgram, selectedBatchId]);
+
+  const historyPageSize = 10;
+  const historyTotalPages = Math.max(1, Math.ceil(historyRows.length / historyPageSize));
+  const safeHistoryPage = Math.min(historyPage, historyTotalPages);
+  const paginatedHistoryRows = historyRows.slice(
+    (safeHistoryPage - 1) * historyPageSize,
+    safeHistoryPage * historyPageSize
+  );
+
   // Stage status inline
   const handleStageStatus = (row, status) => {
     setDraftStatuses(prev => ({
@@ -546,7 +653,7 @@ export default function AttendanceManagement({
   };
 
   // Three-dot Row Action Handlers
-  const handleOpenThreeDotMenu = (e, row) => {
+  const handleOpenThreeDotMenu = (e, row, source = 'register') => {
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
     const menuWidth = 220;
@@ -556,6 +663,7 @@ export default function AttendanceManagement({
 
     setOpenMenuRow({
       row,
+      source,
       left: Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)),
       top: openUpward ? Math.max(12, rect.top - 185) : rect.bottom + 6
     });
@@ -573,9 +681,15 @@ export default function AttendanceManagement({
     e.preventDefault();
     if (!editModalRow) return;
     const { student, batch, savedRecord } = editModalRow;
+    const targetDate = savedRecord?.date || editModalRow.date || selectedDate;
 
-    if (batch && !isChildActivelyEnrolledInBatch(student, batch)) {
+    if (!savedRecord && batch && !isChildActivelyEnrolledInBatch(student, batch)) {
       addToast(`Validation Error: ${student.name} does not belong to batch ${batch.name}.`, 'error');
+      return;
+    }
+
+    if (!editReason.trim()) {
+      addToast('Please enter an edit reason before saving attendance correction.', 'error');
       return;
     }
 
@@ -585,11 +699,12 @@ export default function AttendanceManagement({
     }
 
     const res = editSingleStudentAttendanceRecord({
+      recordId: savedRecord?.id || null,
       studentId: student.id,
-      batchId: batch?.id || savedRecord?.batchId,
-      date: selectedDate,
+      batchId: savedRecord?.batchId || batch?.id,
+      date: targetDate,
       newStatus: editNewStatus,
-      reason: editReason.trim() || `Admin corrected status from ${editModalRow.currentStatus} to ${editNewStatus}`,
+      reason: editReason.trim(),
       approvalStatus: savedRecord?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING
     });
 
@@ -636,20 +751,21 @@ export default function AttendanceManagement({
   };
 
   const handleExportData = () => {
-    if (studentRows.length === 0) {
+    const sourceRows = adminViewMode === 'history' ? historyRows : studentRows;
+    if (sourceRows.length === 0) {
       addToast('No student records to export.', 'error');
       return;
     }
-    const headers = ['KID ID', 'KID NAME', 'PARENT NAME', 'PARENT PHONE', 'PROGRAM', 'BATCH', 'LOCATION', 'DATE', 'STATUS', 'APPROVAL STATUS'];
-    const rows = studentRows.map(r => [
+    const headers = ['KID ID', 'KID NAME', 'PARENT NAME', 'PARENT PHONE', 'PROGRAM', 'LOCATION', 'BATCH', 'DATE', 'STATUS', 'APPROVAL STATUS'];
+    const rows = sourceRows.map(r => [
       `"${r.student.id}"`,
       `"${r.student.name}"`,
       `"${r.parentInfo.name}"`,
       `"${r.parentInfo.phone}"`,
       `"${r.student.program || r.batch?.program || ''}"`,
-      `"${r.batch?.name || ''}"`,
       `"${r.student.center}"`,
-      `"${selectedDate}"`,
+      `"${r.batch?.name || ''}"`,
+      `"${r.date || selectedDate}"`,
       `"${r.currentStatus}"`,
       `"${r.approvalStatus}"`
     ]);
@@ -657,11 +773,11 @@ export default function AttendanceManagement({
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `attendance_register_${selectedDate}.csv`);
+    link.setAttribute('download', `${adminViewMode === 'history' ? 'attendance_history' : 'attendance_register'}_${historyDate || selectedDate}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    addToast(`Exported ${studentRows.length} attendance record(s) to CSV.`, 'success');
+    addToast(`Exported ${sourceRows.length} attendance record(s) to CSV.`, 'success');
   };
 
   return (
@@ -678,19 +794,8 @@ export default function AttendanceManagement({
               </h2>
             </div>
 
-            {/* Sub-mode Toggle: Register vs Approval Queue */}
-            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-full border border-[#F4510B25] gap-1">
-              <button
-                type="button"
-                onClick={() => setAdminViewMode('register')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
-                  adminViewMode === 'register'
-                    ? 'bg-[#172B50] text-white shadow-2xs'
-                    : 'text-[#172B50] hover:text-[#F4510B]'
-                }`}
-              >
-                Student Register
-              </button>
+            {/* Sub-mode Toggle: Review & Approval | All Attendance | Attendance History */}
+            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-full border border-[#F4510B25] gap-1 flex-wrap">
               <button
                 type="button"
                 onClick={() => setAdminViewMode('review_queue')}
@@ -701,7 +806,7 @@ export default function AttendanceManagement({
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Approval Queue</span>
+                <span>Review &amp; Approval</span>
                 {pendingSubmissionsCount > 0 && (
                   <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                     adminViewMode === 'review_queue'
@@ -711,6 +816,29 @@ export default function AttendanceManagement({
                     {pendingSubmissionsCount}
                   </span>
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('register')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                  adminViewMode === 'register'
+                    ? 'bg-[#172B50] text-white shadow-2xs'
+                    : 'text-[#172B50] hover:text-[#F4510B]'
+                }`}
+              >
+                All Attendance
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('history')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                  adminViewMode === 'history'
+                    ? 'bg-[#172B50] text-white shadow-2xs'
+                    : 'text-[#172B50] hover:text-[#F4510B]'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Attendance History</span>
               </button>
             </div>
           </div>
@@ -866,21 +994,39 @@ export default function AttendanceManagement({
           {/* Session Date */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-              Session Date
+              {adminViewMode === 'history' ? 'Attendance Date (Any Previous Date)' : 'Session Date'}
             </label>
-            <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
+            <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all gap-1">
               <Calendar className="w-4 h-4 text-[#F4510B] shrink-0" />
               <input
                 type="date"
                 aria-label="Session Date"
-                value={selectedDate}
+                value={adminViewMode === 'history' ? historyDate : selectedDate}
                 onChange={(e) => {
-                  setSelectedDate(e.target.value);
-                  setSelectedScheduleId('');
-                  setCurrentPage(1);
+                  if (adminViewMode === 'history') {
+                    setHistoryDate(e.target.value);
+                    setHistoryPage(1);
+                  } else {
+                    setSelectedDate(e.target.value);
+                    setSelectedScheduleId('');
+                    setCurrentPage(1);
+                  }
                 }}
-                className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-2 outline-none cursor-pointer"
+                className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-1 outline-none cursor-pointer"
               />
+              {adminViewMode === 'history' && historyDate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryDate('');
+                    setHistoryPage(1);
+                  }}
+                  title="Show all previous dates"
+                  className="text-[10px] font-black text-[#F4510B] hover:underline shrink-0 cursor-pointer"
+                >
+                  All
+                </button>
+              )}
             </div>
           </div>
 
@@ -1558,6 +1704,248 @@ export default function AttendanceManagement({
       )}
 
       {/* ===================================================================== */}
+      {/* VIEW 3: ATTENDANCE HISTORY (PREVIOUS DATES & IMMUTABLE AUDIT LOGS)    */}
+      {/* ===================================================================== */}
+      {adminViewMode === 'history' && (
+        <div className="bg-white rounded-3xl border border-[#172B5014] shadow-xs overflow-hidden">
+          {/* History Subheader */}
+          <div className="px-5 py-4 border-b border-[#172B5012] bg-[#FFF4E8]/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFF0E6] flex items-center justify-center shrink-0">
+                <History className="w-5 h-5 text-[#F4510B]" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-[#172B50] tracking-tight">
+                  Attendance History Archive
+                </h3>
+                <p className="text-xs text-[#172B50]/65 font-medium mt-0.5">
+                  {historyDate
+                    ? `Showing recorded attendance on ${historyDate}`
+                    : `Showing recorded attendance across ${historyAvailableDates.length} recorded date(s)`}
+                  {selectedLocation !== 'All' ? ` • ${selectedLocation}` : ''}
+                  {selectedProgram !== 'All' ? ` • ${selectedProgram}` : ''}
+                  {selectedBatchObj ? ` • ${selectedBatchObj.name}` : ''}
+                </p>
+              </div>
+            </div>
+
+            {/* Quick Status Filter Pills & Recorded Date Shortcut */}
+            <div className="flex items-center flex-wrap gap-2.5">
+              {historyAvailableDates.length > 0 && (
+                <div className="relative flex items-center bg-white border border-[#172B5018] rounded-full px-3 py-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
+                  <select
+                    aria-label="Filter recorded history date"
+                    value={historyDate}
+                    onChange={(e) => {
+                      setHistoryDate(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    className="bg-transparent border-0 text-xs font-bold text-[#172B50] pl-1.5 pr-5 outline-none appearance-none cursor-pointer"
+                  >
+                    <option value="">All Previous Dates ({historyAvailableDates.length})</option>
+                    {historyAvailableDates.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60 pointer-events-none absolute right-2.5" />
+                </div>
+              )}
+
+              <div className="inline-flex items-center bg-white p-1 rounded-full border border-[#172B5014] shadow-2xs gap-1">
+                {[
+                  { id: 'All', label: `All (${historyRows.length})` },
+                  { id: ATTENDANCE_STATUSES.PRESENT, label: 'Present' },
+                  { id: ATTENDANCE_STATUSES.ABSENT, label: 'Absent' }
+                ].map(pill => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => { setSelectedStatus(pill.id); setHistoryPage(1); }}
+                    className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      selectedStatus === pill.id
+                        ? pill.id === ATTENDANCE_STATUSES.PRESENT
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : pill.id === ATTENDANCE_STATUSES.ABSENT
+                          ? 'bg-[#F4510B] text-white shadow-2xs'
+                          : 'bg-[#172B50] text-white shadow-2xs'
+                        : 'text-[#172B50]/75 hover:bg-[#FFF4E8]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 10-Column Historical Attendance Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FFF4E8] text-[#172B50] font-black uppercase tracking-wider text-[11px] border-y border-[#172B5012]">
+                <tr>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Kid ID</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Kid Name</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Parent Name</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Parent Phone</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Program</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Location</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Batch</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Attendance Date</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Attendance Status</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#172B5010]">
+                {paginatedHistoryRows.length === 0 ? (
+                  <tr>
+                    <td colSpan="10" className="p-0">
+                      <div className="py-16 text-center flex flex-col items-center justify-center">
+                        <History className="w-11 h-11 text-[#F4510B]/40 mb-2.5" />
+                        <h4 className="text-lg font-black text-[#172B50]">No historical attendance records</h4>
+                        <p className="text-xs text-[#172B50]/65 mt-1 max-w-md mx-auto">
+                          No recorded sessions match the selected location, program, batch, date, coach, or status filters.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedHistoryRows.map(row => {
+                    const { student, batch, date, currentStatus, approvalStatus, parentInfo } = row;
+                    return (
+                      <tr key={row.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
+                        {/* 1. Kid ID */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-mono font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
+                            {student.id}
+                          </span>
+                        </td>
+
+                        {/* 2. Kid Name */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src={
+                                student.avatar ||
+                                'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&auto=format&fit=crop&q=80'
+                              }
+                              alt={student.name}
+                              className="w-8 h-8 rounded-xl object-cover ring-1 ring-[#172B5015] shrink-0"
+                            />
+                            <span className="font-extrabold text-[#172B50] text-sm">{student.name}</span>
+                          </div>
+                        </td>
+
+                        {/* 3. Parent Name */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-bold text-[#172B50]">
+                          {parentInfo.name}
+                        </td>
+
+                        {/* 4. Parent Phone */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#172B50]/80">
+                            <Phone className="w-3 h-3 text-[#F4510B] shrink-0" />
+                            <span>{parentInfo.phone}</span>
+                          </div>
+                        </td>
+
+                        {/* 5. Program */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-bold text-[#172B50]">
+                          {student.program || batch?.program || 'Sports Program'}
+                        </td>
+
+                        {/* 6. Location */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#F4510B]">
+                            <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
+                            <span>{student.center}</span>
+                          </span>
+                        </td>
+
+                        {/* 7. Batch */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-bold text-[#172B50]">
+                          {batch?.name || row.savedRecord?.batchName || '—'}
+                        </td>
+
+                        {/* 8. Attendance Date */}
+                        <td className="py-3.5 px-4 whitespace-nowrap font-bold text-[#172B50]">
+                          {date}
+                        </td>
+
+                        {/* 9. Attendance Status */}
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                                currentStatus === ATTENDANCE_STATUSES.PRESENT
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : currentStatus === ATTENDANCE_STATUSES.ABSENT
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : currentStatus === ATTENDANCE_STATUSES.LEAVE
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : 'bg-purple-50 text-purple-700 border border-purple-200'
+                              }`}
+                            >
+                              {currentStatus === ATTENDANCE_STATUSES.PRESENT && <Check className="w-3 h-3 text-emerald-600" />}
+                              {currentStatus === ATTENDANCE_STATUSES.ABSENT && <X className="w-3 h-3 text-rose-600" />}
+                              <span>{currentStatus}</span>
+                            </span>
+                            <ApprovalStatusBadge status={approvalStatus} />
+                          </div>
+                        </td>
+
+                        {/* 10. Actions (Three Horizontal Dots) */}
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <div className="attendance-row-menu-container inline-block">
+                            <button
+                              type="button"
+                              aria-label={`History actions for ${student.name}`}
+                              onClick={(e) => handleOpenThreeDotMenu(e, row, 'history')}
+                              className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-[#FFF4E8] hover:bg-[#F4510B] text-[#172B50] hover:text-white border border-[#172B5015] transition-all cursor-pointer"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* History Pagination Footer */}
+          <div className="px-5 py-3.5 bg-[#FFF4E8]/40 border-t border-[#172B5012] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#172B50]">
+            <span className="font-semibold opacity-75">
+              Page {safeHistoryPage} of {historyTotalPages} &bull; {historyRows.length} historical record{historyRows.length === 1 ? '' : 's'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safeHistoryPage <= 1}
+                onClick={() => setHistoryPage(p => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg border border-[#172B5018] bg-white font-bold text-[#172B50] disabled:opacity-40 hover:bg-[#FFF4E8] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                disabled={safeHistoryPage >= historyTotalPages}
+                onClick={() => setHistoryPage(p => Math.min(historyTotalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg border border-[#172B5018] bg-white font-bold text-[#172B50] disabled:opacity-40 hover:bg-[#FFF4E8] inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
       {/* FLOATING THREE-HORIZONTAL-DOT ROW MENU                                */}
       {/* ===================================================================== */}
       {openMenuRow && (
@@ -1571,6 +1959,21 @@ export default function AttendanceManagement({
             </span>
           </div>
 
+          {openMenuRow.source === 'history' && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = openMenuRow.row;
+                setOpenMenuRow(null);
+                setDetailsModalRow(target);
+              }}
+              className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2.5 cursor-pointer transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#172B50]/70" />
+              <span>View Details</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => openEditRowModal(openMenuRow.row)}
@@ -1580,7 +1983,8 @@ export default function AttendanceManagement({
             <span>Edit Attendance</span>
           </button>
 
-          {openMenuRow.row.savedRecord &&
+          {openMenuRow.source !== 'history' &&
+            openMenuRow.row.savedRecord &&
             openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
               <button
                 type="button"
@@ -1590,7 +1994,7 @@ export default function AttendanceManagement({
                   setApproveModalTarget({
                     batchId: target.batch?.id || target.savedRecord?.batchId,
                     batchName: target.batch?.name || target.savedRecord?.batchName,
-                    date: selectedDate,
+                    date: target.date || target.savedRecord?.date || selectedDate,
                     location: target.student.center,
                     studentIds: [target.student.id],
                     studentName: target.student.name
@@ -1604,7 +2008,8 @@ export default function AttendanceManagement({
               </button>
             )}
 
-          {openMenuRow.row.savedRecord &&
+          {openMenuRow.source !== 'history' &&
+            openMenuRow.row.savedRecord &&
             openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
               <button
                 type="button"
@@ -1614,7 +2019,7 @@ export default function AttendanceManagement({
                   setRejectModalTarget({
                     batchId: target.batch?.id || target.savedRecord?.batchId,
                     batchName: target.batch?.name || target.savedRecord?.batchName,
-                    date: selectedDate,
+                    date: target.date || target.savedRecord?.date || selectedDate,
                     location: target.student.center,
                     studentIds: [target.student.id],
                     studentName: target.student.name
@@ -1644,14 +2049,14 @@ export default function AttendanceManagement({
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL 1: EDIT ATTENDANCE WITH REASON & CONFIRMATION                   */}
+      {/* MODAL 1: EDIT ATTENDANCE WITH REQUIRED REASON & CONFIRMATION          */}
       {/* ===================================================================== */}
       {editModalRow && (
         <Modal
           isOpen={Boolean(editModalRow)}
           onClose={() => setEditModalRow(null)}
           title="Edit Student Attendance"
-          subtitle={`${editModalRow.student.name} (${editModalRow.student.id}) • ${selectedDate}`}
+          subtitle={`${editModalRow.student.name} (${editModalRow.student.id}) • ${editModalRow.date || editModalRow.savedRecord?.date || selectedDate}`}
         >
           <form onSubmit={handleConfirmRowEdit} className="space-y-4">
             <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] grid grid-cols-2 gap-3 text-xs">
@@ -1666,6 +2071,15 @@ export default function AttendanceManagement({
                 <span className="font-black text-[#F4510B]">{editModalRow.currentStatus}</span>
               </div>
             </div>
+
+            {editModalRow.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  This record is already <strong>Approved &amp; Published</strong>. Saving a correction updates this record in-place and immediately reflects the corrected status in the linked Parent Portal without creating duplicates.
+                </span>
+              </div>
+            )}
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-2">
@@ -1700,10 +2114,11 @@ export default function AttendanceManagement({
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-                Correction Reason (Audit Log)
+                Correction Reason (Required for Audit Log) <span className="text-[#F4510B]">*</span>
               </label>
               <textarea
                 rows="3"
+                required
                 value={editReason}
                 onChange={(e) => setEditReason(e.target.value)}
                 placeholder="Explain why attendance status is being changed..."
@@ -1860,12 +2275,12 @@ export default function AttendanceManagement({
           isOpen={Boolean(historyModalRow)}
           onClose={() => setHistoryModalRow(null)}
           title="Attendance Change History & Audit Trail"
-          subtitle={`${historyModalRow.student.name} (${historyModalRow.student.id}) • ${historyModalRow.batch?.name || 'Batch'} • ${selectedDate}`}
+          subtitle={`${historyModalRow.student.name} (${historyModalRow.student.id}) • ${historyModalRow.batch?.name || 'Batch'} • ${historyModalRow.date || historyModalRow.savedRecord?.date || selectedDate}`}
         >
           <div className="space-y-4">
             {!historyModalRow.savedRecord ? (
               <div className="py-10 text-center text-xs text-[#172B50]/60">
-                No attendance has been submitted for this athlete on {selectedDate} yet.
+                No attendance has been submitted for this athlete on {historyModalRow.date || selectedDate} yet.
               </div>
             ) : (
               <>
@@ -1942,6 +2357,127 @@ export default function AttendanceManagement({
                 </div>
               </>
             )}
+          </div>
+        </Modal>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 5: VIEW ATTENDANCE DETAILS                                      */}
+      {/* ===================================================================== */}
+      {detailsModalRow && (
+        <Modal
+          isOpen={Boolean(detailsModalRow)}
+          onClose={() => setDetailsModalRow(null)}
+          title="Attendance Record Details"
+          subtitle={`${detailsModalRow.student.name} (${detailsModalRow.student.id}) • ${detailsModalRow.date || detailsModalRow.savedRecord?.date}`}
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] text-xs">
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Athlete</span>
+                <span className="font-black text-[#172B50] text-sm">{detailsModalRow.student.name}</span>
+                <span className="block text-[11px] font-mono text-[#F4510B] font-bold">{detailsModalRow.student.id}</span>
+              </div>
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Parent Contact</span>
+                <span className="font-bold text-[#172B50] block">{detailsModalRow.parentInfo.name}</span>
+                <span className="text-[11px] text-[#172B50]/75">{detailsModalRow.parentInfo.phone}</span>
+              </div>
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Location &amp; Program</span>
+                <span className="font-bold text-[#172B50]">{detailsModalRow.student.center} &bull; {detailsModalRow.student.program || detailsModalRow.batch?.program}</span>
+              </div>
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Batch &amp; Session Time</span>
+                <span className="font-bold text-[#172B50]">
+                  {detailsModalRow.batch?.name || detailsModalRow.savedRecord?.batchName || '—'}
+                  {detailsModalRow.savedRecord?.sessionStartTime && (
+                    <span className="text-[11px] text-[#172B50]/70 block">
+                      {detailsModalRow.savedRecord.sessionStartTime} – {detailsModalRow.savedRecord.sessionEndTime || ''}
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Recorded Attendance Status</span>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black mt-0.5 ${
+                  detailsModalRow.currentStatus === ATTENDANCE_STATUSES.PRESENT
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : detailsModalRow.currentStatus === ATTENDANCE_STATUSES.ABSENT
+                    ? 'bg-rose-100 text-rose-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}>
+                  {detailsModalRow.currentStatus}
+                </span>
+              </div>
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Approval Workflow Status</span>
+                <div className="mt-0.5">
+                  <ApprovalStatusBadge status={detailsModalRow.approvalStatus} />
+                </div>
+              </div>
+            </div>
+
+            {detailsModalRow.savedRecord && (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#172B50]/65 font-semibold">Submitted By:</span>
+                  <span className="font-bold text-[#172B50]">
+                    {detailsModalRow.savedRecord.submittedByName || detailsModalRow.savedRecord.markedBy || 'Staff'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#172B50]/65 font-semibold">Submitted At:</span>
+                  <span className="font-bold text-[#172B50]">
+                    {formatReadableTimestamp(detailsModalRow.savedRecord.submittedAt || detailsModalRow.savedRecord.createdAt)}
+                  </span>
+                </div>
+                {detailsModalRow.savedRecord.approvedBy && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-emerald-700 font-semibold">Approved By:</span>
+                    <span className="font-bold text-emerald-800">
+                      {detailsModalRow.savedRecord.approvedBy} ({formatReadableTimestamp(detailsModalRow.savedRecord.approvedAt)})
+                    </span>
+                  </div>
+                )}
+                {detailsModalRow.savedRecord.rejectedBy && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-rose-700 font-semibold">Rejected By:</span>
+                    <span className="font-bold text-rose-800">
+                      {detailsModalRow.savedRecord.rejectedBy} ({formatReadableTimestamp(detailsModalRow.savedRecord.rejectedAt)})
+                    </span>
+                  </div>
+                )}
+                {detailsModalRow.savedRecord.adminNotes && (
+                  <div className="pt-2 border-t border-slate-200 text-[#172B50]/80">
+                    <span className="font-bold text-[#172B50]">Admin Notes: </span>
+                    {detailsModalRow.savedRecord.adminNotes}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = detailsModalRow;
+                  setDetailsModalRow(null);
+                  openEditRowModal(target);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#F4510B]/30 bg-[#FFF4E8] text-[#F4510B] text-xs font-bold hover:bg-[#ffe7d1] cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Attendance</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailsModalRow(null)}
+                className="px-5 py-2 rounded-xl bg-[#172B50] text-white text-xs font-bold hover:bg-[#F4510B] transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </Modal>
       )}
