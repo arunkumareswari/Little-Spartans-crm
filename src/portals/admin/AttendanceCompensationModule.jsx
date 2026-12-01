@@ -350,7 +350,7 @@ export default function AttendanceCompensationModule() {
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-              Attendance &amp; Compensation Classes
+              Attendance Management
             </h1>
           </div>
         </div>
