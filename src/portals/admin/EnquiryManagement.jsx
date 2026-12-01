@@ -1081,34 +1081,6 @@ export default function EnquiryManagement() {
           <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full border-4 border-[#F59E0B18] pointer-events-none" />
         </div>
 
-        {/* KPI 4: Demo Requested */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#EFF6FF] flex items-center justify-center text-[#3B82F6]">
-              <Calendar className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.demoRequested}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Demo Requested</div>
-            <div className="text-[10.5px] text-[#3B82F6] font-semibold mt-0.5">In trial funnel</div>
-          </div>
-        </div>
-
-        {/* KPI 5: Demo Attended */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#EFF6FF] flex items-center justify-center text-[#2563EB]">
-              <PlayCircle className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.demoAttended}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Demo Attended</div>
-            <div className="text-[10.5px] text-[#2563EB] font-semibold mt-0.5">Trial completed</div>
-          </div>
-        </div>
-
         {/* KPI 6: Converted */}
         <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
           <div className="flex items-start justify-between">
