@@ -890,21 +890,21 @@ export default function AttendanceManagement({
       {/* 1. Header, View Switcher & Dependent Filters Card */}
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-hidden">
         {/* Top Row: Title, Mode Switch & Action Buttons */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 px-5 sm:px-6 pt-5 pb-4 border-b border-[#172B500E]">
+        <div className="flex flex-wrap items-center justify-between gap-3.5 px-5 sm:px-6 pt-5 pb-4 border-b border-[#172B500E]">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2.5">
               <Users className="w-5 h-5 text-[#F4510B]" />
-              <h2 className="text-xl font-black text-[#172B50] tracking-tight">
+              <h2 className="text-xl font-black text-[#172B50] tracking-tight whitespace-nowrap">
                 Daily Student Attendance Register
               </h2>
             </div>
 
             {/* Sub-mode Toggle: Review & Approval | All Attendance | Attendance History */}
-            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-full border border-[#F4510B25] gap-1 flex-wrap">
+            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-full border border-[#F4510B25] gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setAdminViewMode('review_queue')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer ${
                   adminViewMode === 'review_queue'
                     ? 'bg-[#F4510B] text-white shadow-2xs'
                     : 'text-[#172B50] hover:text-[#F4510B]'
@@ -925,7 +925,7 @@ export default function AttendanceManagement({
               <button
                 type="button"
                 onClick={() => setAdminViewMode('register')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer ${
                   adminViewMode === 'register'
                     ? 'bg-[#172B50] text-white shadow-2xs'
                     : 'text-[#172B50] hover:text-[#F4510B]'
@@ -936,7 +936,7 @@ export default function AttendanceManagement({
               <button
                 type="button"
                 onClick={() => setAdminViewMode('history')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer ${
                   adminViewMode === 'history'
                     ? 'bg-[#172B50] text-white shadow-2xs'
                     : 'text-[#172B50] hover:text-[#F4510B]'
@@ -948,13 +948,13 @@ export default function AttendanceManagement({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 self-start xl:self-auto">
+          <div className="flex flex-nowrap items-center gap-2 shrink-0 overflow-x-auto max-w-full">
             <button
               type="button"
               onClick={handleExportData}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#F4510B25] hover:bg-[#ffe7d1] shadow-2xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#F4510B25] hover:bg-[#ffe7d1] shadow-2xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Download className="w-4 h-4 text-[#F4510B]" />
+              <Download className="w-3.5 h-3.5 text-[#F4510B]" />
               <span>Export Data</span>
             </button>
 
@@ -963,7 +963,7 @@ export default function AttendanceManagement({
                 <button
                   type="button"
                   onClick={() => handleSaveAttendance(ATTENDANCE_APPROVAL_STATUSES.PENDING)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-white text-[#172B50] border border-[#172B5025] hover:bg-[#FFF4E8] shadow-2xs transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-white text-[#172B50] border border-[#172B5025] hover:bg-[#FFF4E8] shadow-2xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
                   title="Save and send to Approval Queue without publishing immediately"
                 >
                   <Send className="w-3.5 h-3.5 text-[#F4510B]" />
@@ -973,10 +973,10 @@ export default function AttendanceManagement({
                 <button
                   type="button"
                   onClick={() => handleSaveAttendance(ATTENDANCE_APPROVAL_STATUSES.APPROVED)}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold bg-[#F4510B] text-white hover:bg-[#d94103] active:scale-95 shadow-[0_4px_14px_rgba(244,81,11,0.3)] transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#F4510B] text-white hover:bg-[#d94103] active:scale-95 shadow-[0_4px_14px_rgba(244,81,11,0.3)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
                   title="Save, approve and publish directly to Parent Portal"
                 >
-                  <Save className="w-4 h-4 text-white" />
+                  <Save className="w-3.5 h-3.5 text-white" />
                   <span>
                     Save &amp; Approve{dirtyRowsCount > 0 ? ` (${dirtyRowsCount})` : ''}
                   </span>
