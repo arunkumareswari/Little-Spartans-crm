@@ -359,6 +359,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
           rollNo: st.rollNo || '',
           batchId: selectedBatch.id,
           batchName: selectedBatch.name,
+          sessionId: activeScheduledSession?.id || null,
           sessionStartTime: activeScheduledSession?.startTime || '',
           sessionEndTime: activeScheduledSession?.endTime || '',
           status: status

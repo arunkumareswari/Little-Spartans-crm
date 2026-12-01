@@ -454,11 +454,13 @@ export function upsertBatchAttendanceRecords(
       program: student.program,
       batchId: effectiveBatchId,
       batchName: effectiveBatchName,
+      sessionId: entry.sessionId || existingRec?.sessionId || null,
       sessionDate: date,
       date,
       sessionStartTime: entry.sessionStartTime || existingRec?.sessionStartTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM'),
       sessionEndTime: entry.sessionEndTime || existingRec?.sessionEndTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM'),
       status,
+      coachSubmittedStatus: role === 'coach' ? status : (existingRec?.coachSubmittedStatus || existingRec?.status || null),
       approvalStatus: targetApprovalStatus,
       submittedBy: role === 'coach' ? (coachProfile?.id || 'COACH') : (existingRec?.submittedBy || markedBy),
       submittedByName: role === 'coach' ? (coachProfile?.name || markedBy) : (existingRec?.submittedByName || markedBy),
@@ -771,4 +773,47 @@ export function getActiveEnrolledCount({ batch = null, students = [], programEnr
     count,
     label: count === 0 ? 'No Enrolled Students' : `${count} ${count === 1 ? 'Kid' : 'Kids'}`
   };
+}
+
+/**
+ * Returns true ONLY when no attendance has been submitted by a Coach (Not Marked / Not Submitted).
+ */
+export function isAttendanceRecordMissed(record) {
+  if (!record) return true;
+  const st = String(record.status || '').trim();
+  const ap = String(record.approvalStatus || '').trim();
+  return (
+    !st ||
+    st === ATTENDANCE_STATUSES.NOT_MARKED ||
+    ap === ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED ||
+    ap === 'Not Submitted'
+  );
+}
+
+/**
+ * Validates role-based and workflow constraints for Admin attendance edits.
+ */
+export function validateAdminCorrectionPermission({
+  role,
+  record,
+  newStatus,
+  reason,
+  onlyMissed = false
+} = {}) {
+  if (role !== 'admin') {
+    return { allowed: false, error: 'Unauthorized role: Only Admin can edit attendance records.' };
+  }
+  if (!String(reason || '').trim()) {
+    return { allowed: false, error: 'Correction reason is required.' };
+  }
+  if (newStatus !== ATTENDANCE_STATUSES.PRESENT && newStatus !== ATTENDANCE_STATUSES.ABSENT) {
+    return { allowed: false, error: 'Admin can only record Present or Absent for student attendance.' };
+  }
+  if (onlyMissed && !isAttendanceRecordMissed(record)) {
+    return {
+      allowed: false,
+      error: 'Coach-submitted attendance cannot be edited from Student Register. Review and approve or return to coach instead.'
+    };
+  }
+  return { allowed: true };
 }

@@ -20,8 +20,11 @@ import {
 import {
   upsertBatchAttendanceRecords,
   ATTENDANCE_APPROVAL_STATUSES,
+  ATTENDANCE_STATUSES,
   isRecordVisibleToParent,
-  isChildActivelyEnrolledInBatch
+  isChildActivelyEnrolledInBatch,
+  isAttendanceRecordMissed,
+  validateAdminCorrectionPermission
 } from '../services/attendanceService';
 import {
   executeEnquiryEnrollmentTransaction,
@@ -2699,25 +2702,25 @@ export function CrmProvider({ children }) {
     return { success: true, count: rejectedCount };
   };
 
-  const editSingleStudentAttendanceRecord = ({ recordId = null, studentId, batchId, date, newStatus, reason = '', approvalStatus = null }) => {
-    if (currentPortal !== 'admin') {
-      addToast('Unauthorized: Only Admin can edit attendance records.', 'error');
-      return { success: false, error: 'Unauthorized role' };
-    }
-    if (!reason || !reason.trim()) {
-      addToast('Edit reason is required before saving an attendance correction.', 'error');
-      return { success: false, error: 'Edit reason is required' };
-    }
+  const editSingleStudentAttendanceRecord = ({
+    recordId = null,
+    studentId,
+    batchId,
+    date,
+    sessionId = null,
+    sessionStartTime = '',
+    sessionEndTime = '',
+    newStatus,
+    reason = '',
+    approvalStatus = null,
+    onlyMissed = false
+  }) => {
     const adminId = currentUser?.id || 'ADM-001';
     const adminUser = currentUser?.name
       ? `${currentUser.name} (Admin)`
       : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
     const nowIso = new Date().toISOString();
     const student = (data.students || []).find(s => s.id === studentId);
-    if (!student) {
-      addToast('Student not found.', 'error');
-      return { success: false, error: 'Student not found' };
-    }
 
     const recIndex = (data.attendanceRecords || []).findIndex(r =>
       (recordId && r.id === recordId) ||
@@ -2725,13 +2728,31 @@ export function CrmProvider({ children }) {
     );
 
     const prevRec = recIndex >= 0 ? data.attendanceRecords[recIndex] : null;
+    const permCheck = validateAdminCorrectionPermission({
+      role: currentPortal,
+      record: prevRec,
+      newStatus,
+      reason,
+      onlyMissed
+    });
+    if (!permCheck.allowed) {
+      addToast(permCheck.error, 'error');
+      return { success: false, error: permCheck.error };
+    }
+    if (!student) {
+      addToast('Student not found.', 'error');
+      return { success: false, error: 'Student not found' };
+    }
+
     const resolvedBatch = (data.classes || []).find(c => c.id === (batchId || prevRec?.batchId));
     if (!prevRec && resolvedBatch && !isChildActivelyEnrolledInBatch(student, resolvedBatch)) {
       addToast(`Validation failed: ${student.name} is not actively enrolled in ${resolvedBatch.name}.`, 'error');
       return { success: false, error: 'Child does not belong to the selected batch' };
     }
-    const oldStatus = prevRec?.status || 'Not Marked';
-    const effectiveApproval = approvalStatus || prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING;
+    const cleanReason = reason.trim();
+    const wasMissed = isAttendanceRecordMissed(prevRec);
+    const oldStatus = prevRec?.status || ATTENDANCE_STATUSES.NOT_MARKED;
+    const effectiveApproval = approvalStatus || (wasMissed ? ATTENDANCE_APPROVAL_STATUSES.PENDING : (prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING));
 
     const existingAudit = Array.isArray(prevRec?.auditTrail) ? prevRec.auditTrail : [];
     const updatedAudit = [
@@ -2739,15 +2760,15 @@ export function CrmProvider({ children }) {
       {
         id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 6)}`,
         timestamp: nowIso,
-        action: 'Attendance Edited',
+        action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Attendance Edited',
         actorId: adminId,
         actorName: adminUser,
         actorRole: 'Admin',
         oldStatus,
         newStatus,
-        oldApprovalStatus: prevRec?.approvalStatus || 'Not Marked',
+        oldApprovalStatus: prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED,
         newApprovalStatus: effectiveApproval,
-        reason: reason || `Admin edited attendance from ${oldStatus} to ${newStatus}`
+        reason: cleanReason
       }
     ];
 
@@ -2782,12 +2803,21 @@ export function CrmProvider({ children }) {
       nextRecords[recIndex] = {
         ...prevRec,
         status: newStatus,
+        coachSubmittedStatus: prevRec.coachSubmittedStatus || prevRec.status || ATTENDANCE_STATUSES.NOT_MARKED,
         approvalStatus: effectiveApproval,
+        adminCorrected: true,
+        correctedByAdminId: adminId,
+        correctedByAdminName: adminUser,
+        correctionReason: cleanReason,
+        correctionTimestamp: nowIso,
+        sessionId: sessionId || prevRec.sessionId || null,
+        sessionStartTime: sessionStartTime || prevRec.sessionStartTime || '',
+        sessionEndTime: sessionEndTime || prevRec.sessionEndTime || '',
         approvedById: effectiveApproval === 'Approved' ? (prevRec.approvedById || adminId) : null,
         approvedBy: effectiveApproval === 'Approved' ? (prevRec.approvedBy || adminUser) : null,
         approvedAt: effectiveApproval === 'Approved' ? (prevRec.approvedAt || nowIso) : null,
         auditTrail: updatedAudit,
-        adminNotes: reason ? `${prevRec.adminNotes ? prevRec.adminNotes + ' | ' : ''}${reason}` : prevRec.adminNotes,
+        adminNotes: cleanReason ? `${prevRec.adminNotes ? prevRec.adminNotes + ' | ' : ''}${cleanReason}` : prevRec.adminNotes,
         updatedAt: nowIso
       };
     } else {
@@ -2809,12 +2839,19 @@ export function CrmProvider({ children }) {
         programId: student.programId || 'PROG-001',
         batchId: batchId || resolvedBatch?.id || 'BATCH-001',
         batchName: resolvedBatch?.name || `${student.program} Batch`,
+        sessionId: sessionId || null,
         sessionDate: date,
         date,
-        sessionStartTime: resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM',
-        sessionEndTime: resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM',
+        sessionStartTime: sessionStartTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM'),
+        sessionEndTime: sessionEndTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM'),
         status: newStatus,
+        coachSubmittedStatus: ATTENDANCE_STATUSES.NOT_MARKED,
         approvalStatus: effectiveApproval,
+        adminCorrected: true,
+        correctedByAdminId: adminId,
+        correctedByAdminName: adminUser,
+        correctionReason: cleanReason,
+        correctionTimestamp: nowIso,
         submittedBy: adminId,
         submittedByName: adminUser,
         submittedByRole: 'admin',
@@ -2823,7 +2860,7 @@ export function CrmProvider({ children }) {
         approvedBy: effectiveApproval === 'Approved' ? adminUser : null,
         approvedAt: effectiveApproval === 'Approved' ? nowIso : null,
         auditTrail: updatedAudit,
-        adminNotes: reason,
+        adminNotes: cleanReason,
         createdAt: nowIso,
         updatedAt: nowIso
       };
@@ -2836,7 +2873,15 @@ export function CrmProvider({ children }) {
       notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80)
     }));
 
-    addToast(`Updated ${student.name} attendance to ${newStatus} (${effectiveApproval}).`, 'success');
+    logSettingsAudit({
+      category: 'Attendance Correction',
+      action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Admin Edited Attendance',
+      field: `${student.name} (${student.id}) • ${date}`,
+      oldValue: oldStatus,
+      newValue: `${newStatus} (${effectiveApproval}) — ${cleanReason}`
+    });
+
+    addToast(`Saved Admin correction for ${student.name}: ${newStatus} (${effectiveApproval}).`, 'success');
     return { success: true };
   };
 

@@ -39,6 +39,7 @@ import {
   resolveStudentBatch,
   getAttendanceBatchSubmissions,
   isChildActivelyEnrolledInBatch,
+  isAttendanceRecordMissed,
   formatScheduledSessionLabel
 } from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
@@ -100,7 +101,6 @@ export default function AttendanceManagement({
 } = {}) {
   const {
     data,
-    saveBatchAttendance,
     approveAttendanceBatch,
     rejectAttendanceBatch,
     editSingleStudentAttendanceRecord,
@@ -589,91 +589,6 @@ export default function AttendanceManagement({
     safeHistoryPage * historyPageSize
   );
 
-  // Stage status inline
-  const handleStageStatus = (row, status) => {
-    setDraftStatuses(prev => ({
-      ...prev,
-      [row.draftKey]: status,
-    }));
-  };
-
-  // Save attendance directly by Admin (either as Pending Approval or directly Approved with audit trail)
-  const handleSaveAttendance = (targetApprovalStatus = ATTENDANCE_APPROVAL_STATUSES.APPROVED) => {
-    if (!selectedDate) {
-      addToast('Please select a training date before saving attendance.', 'error');
-      return;
-    }
-
-    const markableRows = studentRows.filter(
-      row =>
-        row.currentStatus === ATTENDANCE_STATUSES.PRESENT ||
-        row.currentStatus === ATTENDANCE_STATUSES.ABSENT ||
-        row.currentStatus === ATTENDANCE_STATUSES.LEAVE ||
-        row.currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-    );
-
-    if (markableRows.length === 0) {
-      addToast('Mark at least one student Present, Absent, Leave or Compensation before saving.', 'error');
-      return;
-    }
-
-    const activeSchedule = availableScheduledSessions.find(s => s.id === selectedScheduleId || s.date === selectedDate);
-
-    // Group writes strictly by location + batchId so branches are never mixed
-    const groupedByLocationBatch = new Map();
-    markableRows.forEach(row => {
-      if (!row.batch) return;
-      const groupKey = `${row.student.center}::${row.batch.id}`;
-      if (!groupedByLocationBatch.has(groupKey)) {
-        groupedByLocationBatch.set(groupKey, {
-          location: row.student.center,
-          batchId: row.batch.id,
-          entries: [],
-        });
-      }
-      groupedByLocationBatch.get(groupKey).entries.push({
-        studentId: row.student.id,
-        batchId: row.batch.id,
-        sessionStartTime: activeSchedule?.startTime || '',
-        sessionEndTime: activeSchedule?.endTime || '',
-        status: row.currentStatus,
-      });
-    });
-
-    if (groupedByLocationBatch.size === 0) {
-      addToast('No valid location-batch assignments found for the selected students.', 'error');
-      return;
-    }
-
-    let allSucceeded = true;
-    groupedByLocationBatch.forEach(group => {
-      const res = saveBatchAttendance({
-        entries: group.entries,
-        date: selectedDate,
-        location: group.location,
-        batchId: group.batchId,
-        approvalStatus: targetApprovalStatus,
-        reason: targetApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
-          ? 'Admin recorded and approved attendance for Parent Portal publishing'
-          : 'Admin created attendance and submitted to approval queue',
-        markedBy: initialCoach || undefined,
-      });
-      if (!res?.success) {
-        allSucceeded = false;
-      }
-    });
-
-    if (allSucceeded) {
-      setDraftStatuses(prev => {
-        const next = { ...prev };
-        markableRows.forEach(row => {
-          delete next[row.draftKey];
-        });
-        return next;
-      });
-    }
-  };
-
   // Open Register directly from Approval Queue submission
   const handleOpenSubmissionInRegister = (sub) => {
     setSelectedLocation(sub.location || 'All');
@@ -704,10 +619,18 @@ export default function AttendanceManagement({
     });
   };
 
-  const openEditRowModal = (row) => {
+  const openEditRowModal = (row, source = 'register') => {
     setOpenMenuRow(null);
-    setEditModalRow(row);
-    setEditNewStatus(row.currentStatus === ATTENDANCE_STATUSES.NOT_MARKED ? ATTENDANCE_STATUSES.PRESENT : row.currentStatus);
+    if (source !== 'history' && !isAttendanceRecordMissed(row.savedRecord)) {
+      addToast('Coach-submitted attendance cannot be directly edited here. Review and approve or reject to Coach.', 'warning');
+      return;
+    }
+    setEditModalRow({ ...row, source });
+    setEditNewStatus(
+      row.currentStatus === ATTENDANCE_STATUSES.ABSENT
+        ? ATTENDANCE_STATUSES.ABSENT
+        : ATTENDANCE_STATUSES.PRESENT
+    );
     setEditReason('');
     setEditConfirmed(false);
   };
@@ -715,7 +638,8 @@ export default function AttendanceManagement({
   const handleConfirmRowEdit = (e) => {
     e.preventDefault();
     if (!editModalRow) return;
-    const { student, batch, savedRecord } = editModalRow;
+    const { student, batch, savedRecord, source } = editModalRow;
+    const isHistoryEdit = source === 'history';
     const targetDate = savedRecord?.date || editModalRow.date || selectedDate;
 
     if (!savedRecord && batch && !isChildActivelyEnrolledInBatch(student, batch)) {
@@ -723,8 +647,13 @@ export default function AttendanceManagement({
       return;
     }
 
+    if (editNewStatus !== ATTENDANCE_STATUSES.PRESENT && editNewStatus !== ATTENDANCE_STATUSES.ABSENT) {
+      addToast('Only Present or Absent can be recorded for student attendance.', 'error');
+      return;
+    }
+
     if (!editReason.trim()) {
-      addToast('Please enter an edit reason before saving attendance correction.', 'error');
+      addToast('Please enter a correction reason before saving attendance correction.', 'error');
       return;
     }
 
@@ -738,9 +667,15 @@ export default function AttendanceManagement({
       studentId: student.id,
       batchId: savedRecord?.batchId || batch?.id,
       date: targetDate,
+      sessionId: savedRecord?.sessionId || selectedScheduleObj?.id || null,
+      sessionStartTime: savedRecord?.sessionStartTime || selectedScheduleObj?.startTime || '',
+      sessionEndTime: savedRecord?.sessionEndTime || selectedScheduleObj?.endTime || '',
       newStatus: editNewStatus,
       reason: editReason.trim(),
-      approvalStatus: savedRecord?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING
+      approvalStatus: isHistoryEdit
+        ? (savedRecord?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING)
+        : ATTENDANCE_APPROVAL_STATUSES.PENDING,
+      onlyMissed: !isHistoryEdit
     });
 
     if (res?.success) {
@@ -887,32 +822,6 @@ export default function AttendanceManagement({
               <Download className="w-3.5 h-3.5 text-[#F4510B]" />
               <span>Export Data</span>
             </button>
-
-            {adminViewMode === 'register' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleSaveAttendance(ATTENDANCE_APPROVAL_STATUSES.PENDING)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-white text-[#172B50] border border-[#172B5025] hover:bg-[#FFF4E8] shadow-2xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Save and send to Approval Queue without publishing immediately"
-                >
-                  <Send className="w-3.5 h-3.5 text-[#F4510B]" />
-                  <span>Save &amp; Submit for Approval</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSaveAttendance(ATTENDANCE_APPROVAL_STATUSES.APPROVED)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold bg-[#F4510B] text-white hover:bg-[#d94103] active:scale-95 shadow-[0_4px_14px_rgba(244,81,11,0.3)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                  title="Save, approve and publish directly to Parent Portal"
-                >
-                  <Save className="w-3.5 h-3.5 text-white" />
-                  <span>
-                    Save &amp; Approve{dirtyRowsCount > 0 ? ` (${dirtyRowsCount})` : ''}
-                  </span>
-                </button>
-              </>
-            )}
           </div>
         </div>
 
@@ -1721,89 +1630,58 @@ export default function AttendanceManagement({
                           </span>
                         </td>
 
-                        {/* 7. Mark Attendance */}
+                        {/* 7. Mark Attendance (Read-Only Review: Coach Submission & Approval Status) */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {/* Attendance status badge */}
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
-                                  currentStatus === ATTENDANCE_STATUSES.PRESENT
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : currentStatus === ATTENDANCE_STATUSES.ABSENT
-                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                    : currentStatus === ATTENDANCE_STATUSES.LEAVE
-                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                    : currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                    : 'bg-slate-100 text-[#172B50]/70 border border-[#172B5020]'
-                                }`}
-                              >
-                                {currentStatus === ATTENDANCE_STATUSES.PRESENT && <Check className="w-3 h-3 text-emerald-600" />}
-                                {currentStatus === ATTENDANCE_STATUSES.ABSENT && <X className="w-3 h-3 text-rose-600" />}
-                                {currentStatus === ATTENDANCE_STATUSES.LEAVE && <Clock className="w-3 h-3 text-amber-600" />}
-                                {currentStatus === ATTENDANCE_STATUSES.COMPENSATION && <RotateCcw className="w-3 h-3 text-purple-600" />}
-                                {currentStatus === ATTENDANCE_STATUSES.NOT_MARKED && <Clock className="w-3 h-3" />}
-                                <span>{currentStatus}</span>
-                                {isDirty && <span className="text-[9px] ml-0.5 opacity-80">(Edited)</span>}
-                              </span>
+                          {(() => {
+                            const rec = row.savedRecord;
+                            const isMissed = isAttendanceRecordMissed(rec);
+                            const displayStatus =
+                              currentStatus === ATTENDANCE_STATUSES.PRESENT
+                                ? ATTENDANCE_STATUSES.PRESENT
+                                : currentStatus === ATTENDANCE_STATUSES.ABSENT
+                                ? ATTENDANCE_STATUSES.ABSENT
+                                : ATTENDANCE_STATUSES.NOT_MARKED;
 
-                              {/* Approval status badge */}
-                              <ApprovalStatusBadge status={approvalStatus} />
-                            </div>
+                            return (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {/* Attendance status badge (Present / Absent / Not Marked only) */}
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                                      displayStatus === ATTENDANCE_STATUSES.PRESENT
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : displayStatus === ATTENDANCE_STATUSES.ABSENT
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-slate-100 text-[#172B50]/70 border border-[#172B5020]'
+                                    }`}
+                                  >
+                                    {displayStatus === ATTENDANCE_STATUSES.PRESENT && <Check className="w-3 h-3 text-emerald-600" />}
+                                    {displayStatus === ATTENDANCE_STATUSES.ABSENT && <X className="w-3 h-3 text-rose-600" />}
+                                    {displayStatus === ATTENDANCE_STATUSES.NOT_MARKED && <Clock className="w-3 h-3" />}
+                                    <span>{displayStatus}</span>
+                                  </span>
 
-                            {/* Quick P/A/L/C Stage Buttons */}
-                            <div className="inline-flex items-center bg-[#FFF4E8] p-1 rounded-xl border border-[#172B5015] gap-1 w-fit">
-                              <button
-                                type="button"
-                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.PRESENT)}
-                                title="Mark Present"
-                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                  currentStatus === ATTENDANCE_STATUSES.PRESENT
-                                    ? 'bg-emerald-600 text-white shadow-xs'
-                                    : 'text-[#172B50] hover:bg-white'
-                                }`}
-                              >
-                                P
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.ABSENT)}
-                                title="Mark Absent"
-                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                  currentStatus === ATTENDANCE_STATUSES.ABSENT
-                                    ? 'bg-rose-600 text-white shadow-xs'
-                                    : 'text-[#172B50] hover:bg-white'
-                                }`}
-                              >
-                                A
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.LEAVE)}
-                                title="Mark Leave"
-                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                  currentStatus === ATTENDANCE_STATUSES.LEAVE
-                                    ? 'bg-amber-600 text-white shadow-xs'
-                                    : 'text-[#172B50] hover:bg-white'
-                                }`}
-                              >
-                                L
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleStageStatus(row, ATTENDANCE_STATUSES.COMPENSATION)}
-                                title="Mark Compensation"
-                                className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${
-                                  currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-                                    ? 'bg-purple-600 text-white shadow-xs'
-                                    : 'text-[#172B50] hover:bg-white'
-                                }`}
-                              >
-                                C
-                              </button>
-                            </div>
-                          </div>
+                                  {/* Approval / Submission status badge */}
+                                  <ApprovalStatusBadge status={approvalStatus} />
+
+                                  {rec?.adminCorrected && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                                      Admin Corrected
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!isMissed && rec && (
+                                  <p className="text-[10px] font-medium text-[#172B50]/65">
+                                    {rec.adminCorrected
+                                      ? `Corrected by ${rec.correctedByAdminName || rec.submittedByName || 'Admin'}`
+                                      : `Submitted by ${rec.submittedByName || rec.coachName || 'Coach'}`}{' '}
+                                    • {formatReadableTimestamp(rec.correctionTimestamp || rec.submittedAt || rec.createdAt)}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* 8. Actions (Three Horizontal Dots) */}
@@ -2113,32 +1991,34 @@ export default function AttendanceManagement({
             </span>
           </div>
 
-          {openMenuRow.source === 'history' && (
+          <button
+            type="button"
+            onClick={() => {
+              const target = openMenuRow.row;
+              const src = openMenuRow.source;
+              setOpenMenuRow(null);
+              setDetailsModalRow({ ...target, source: src });
+            }}
+            className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2.5 cursor-pointer transition-colors"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#172B50]/70" />
+            <span>View Details</span>
+          </button>
+
+          {(openMenuRow.source === 'history' || isAttendanceRecordMissed(openMenuRow.row.savedRecord)) && (
             <button
               type="button"
-              onClick={() => {
-                const target = openMenuRow.row;
-                setOpenMenuRow(null);
-                setDetailsModalRow(target);
-              }}
+              onClick={() => openEditRowModal(openMenuRow.row, openMenuRow.source)}
               className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2.5 cursor-pointer transition-colors"
             >
-              <Eye className="w-3.5 h-3.5 text-[#172B50]/70" />
-              <span>View Details</span>
+              <Edit3 className="w-3.5 h-3.5 text-[#F4510B]" />
+              <span>Edit Attendance</span>
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => openEditRowModal(openMenuRow.row)}
-            className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2.5 cursor-pointer transition-colors"
-          >
-            <Edit3 className="w-3.5 h-3.5 text-[#F4510B]" />
-            <span>Edit Attendance</span>
-          </button>
-
           {openMenuRow.source !== 'history' &&
             openMenuRow.row.savedRecord &&
+            !isAttendanceRecordMissed(openMenuRow.row.savedRecord) &&
             openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
               <button
                 type="button"
@@ -2164,6 +2044,9 @@ export default function AttendanceManagement({
 
           {openMenuRow.source !== 'history' &&
             openMenuRow.row.savedRecord &&
+            !isAttendanceRecordMissed(openMenuRow.row.savedRecord) &&
+            openMenuRow.row.savedRecord.submittedByRole === 'coach' &&
+            openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.APPROVED &&
             openMenuRow.row.approvalStatus !== ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
               <button
                 type="button"
@@ -2213,7 +2096,13 @@ export default function AttendanceManagement({
           subtitle={`${editModalRow.student.name} (${editModalRow.student.id}) • ${editModalRow.date || editModalRow.savedRecord?.date || selectedDate}`}
         >
           <form onSubmit={handleConfirmRowEdit} className="space-y-4">
-            <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] grid grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-[#172B50]/60 font-semibold block">Student &amp; Program</span>
+                <span className="font-bold text-[#172B50]">
+                  {editModalRow.student.name} ({editModalRow.student.id}) • {editModalRow.student.program || editModalRow.batch?.program || 'Program'}
+                </span>
+              </div>
               <div>
                 <span className="text-[#172B50]/60 font-semibold block">Batch &amp; Location</span>
                 <span className="font-bold text-[#172B50]">
@@ -2221,8 +2110,21 @@ export default function AttendanceManagement({
                 </span>
               </div>
               <div>
+                <span className="text-[#172B50]/60 font-semibold block">Scheduled Session</span>
+                <span className="font-bold text-[#172B50]">
+                  {selectedScheduleObj
+                    ? formatScheduledSessionLabel(selectedScheduleObj)
+                    : (editModalRow.savedRecord?.sessionStartTime
+                        ? `${editModalRow.date || editModalRow.savedRecord.date} • ${editModalRow.savedRecord.sessionStartTime} – ${editModalRow.savedRecord.sessionEndTime || ''}`
+                        : (editModalRow.date || editModalRow.savedRecord?.date || selectedDate))}
+                </span>
+              </div>
+              <div>
                 <span className="text-[#172B50]/60 font-semibold block">Current Recorded Status</span>
-                <span className="font-black text-[#F4510B]">{editModalRow.currentStatus}</span>
+                <span className="font-black text-[#F4510B]">
+                  {editModalRow.currentStatus}
+                  {editModalRow.approvalStatus ? ` (${editModalRow.approvalStatus})` : ''}
+                </span>
               </div>
             </div>
 
@@ -2237,14 +2139,12 @@ export default function AttendanceManagement({
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-2">
-                Select Updated Attendance Status
+                Select Attendance Status
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 {[
                   ATTENDANCE_STATUSES.PRESENT,
-                  ATTENDANCE_STATUSES.ABSENT,
-                  ATTENDANCE_STATUSES.LEAVE,
-                  ATTENDANCE_STATUSES.COMPENSATION
+                  ATTENDANCE_STATUSES.ABSENT
                 ].map(st => (
                   <button
                     key={st}
@@ -2254,9 +2154,7 @@ export default function AttendanceManagement({
                       editNewStatus === st
                         ? st === 'Present'
                           ? 'bg-emerald-600 text-white border-emerald-600'
-                          : st === 'Absent'
-                          ? 'bg-rose-600 text-white border-rose-600'
-                          : 'bg-[#F4510B] text-white border-[#F4510B]'
+                          : 'bg-rose-600 text-white border-rose-600'
                         : 'bg-white text-[#172B50] border-slate-200 hover:bg-[#FFF4E8]'
                     }`}
                   >
@@ -2586,6 +2484,22 @@ export default function AttendanceManagement({
                     {formatReadableTimestamp(detailsModalRow.savedRecord.submittedAt || detailsModalRow.savedRecord.createdAt)}
                   </span>
                 </div>
+                {detailsModalRow.savedRecord.adminCorrected && (
+                  <div className="pt-2 border-t border-slate-200 space-y-1 text-blue-900">
+                    <div className="flex justify-between gap-2">
+                      <span className="font-semibold">Admin Corrected By:</span>
+                      <span className="font-bold">
+                        {detailsModalRow.savedRecord.correctedByAdminName} ({formatReadableTimestamp(detailsModalRow.savedRecord.correctionTimestamp)})
+                      </span>
+                    </div>
+                    {detailsModalRow.savedRecord.correctionReason && (
+                      <div>
+                        <span className="font-semibold">Correction Reason: </span>
+                        <span>{detailsModalRow.savedRecord.correctionReason}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {detailsModalRow.savedRecord.approvedBy && (
                   <div className="flex justify-between gap-2">
                     <span className="text-emerald-700 font-semibold">Approved By:</span>
@@ -2612,18 +2526,20 @@ export default function AttendanceManagement({
             )}
 
             <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = detailsModalRow;
-                  setDetailsModalRow(null);
-                  openEditRowModal(target);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#F4510B]/30 bg-[#FFF4E8] text-[#F4510B] text-xs font-bold hover:bg-[#ffe7d1] cursor-pointer"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Edit Attendance</span>
-              </button>
+              {(detailsModalRow.source === 'history' || isAttendanceRecordMissed(detailsModalRow.savedRecord)) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = detailsModalRow;
+                    setDetailsModalRow(null);
+                    openEditRowModal(target, target.source || 'register');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#F4510B]/30 bg-[#FFF4E8] text-[#F4510B] text-xs font-bold hover:bg-[#ffe7d1] cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Attendance</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setDetailsModalRow(null)}
