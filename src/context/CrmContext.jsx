@@ -508,8 +508,12 @@ export function CrmProvider({ children }) {
           compensationHistory: (Array.isArray(parsed.compensationHistory) ? parsed.compensationHistory : []).filter(h => !h.id?.startsWith('CH-')),
           notifications: (Array.isArray(parsed.notifications) ? parsed.notifications : []).filter(n => !n.id?.startsWith('NOTIF-')),
           superCoaches: (Array.isArray(parsed.superCoaches) && parsed.superCoaches.length > 0 ? parsed.superCoaches : (initialAcademyData.superCoaches || [])).filter(sc => sc.id !== 'SCOACH-1' && !sc.name?.includes('Kabir')),
-          equipment: Array.isArray(parsed.equipment) ? parsed.equipment : [],
-          equipmentReports: Array.isArray(parsed.equipmentReports) ? parsed.equipmentReports : [],
+          equipment: (Array.isArray(parsed.equipment) ? parsed.equipment : []).filter(
+            (eq) => !['EQ-KKN-1001', 'EQ-KKN-1002', 'EQ-KPK-2001', 'EQ-MHL-3001', 'EQ-ANN-4001', 'EQ-KOL-5001'].includes(eq?.id)
+          ),
+          equipmentReports: (Array.isArray(parsed.equipmentReports) ? parsed.equipmentReports : []).filter(
+            (rep) => !['EQREQ-101', 'EQREQ-102'].includes(rep?.id)
+          ),
           evaluations: (Array.isArray(parsed.evaluations) && parsed.evaluations.length > 0
             ? parsed.evaluations
             : (initialAcademyData.evaluations || [])),
