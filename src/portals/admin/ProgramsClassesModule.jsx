@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { 
   Users, 
   Calendar, 
-  UserCheck, 
   Search, 
   Bell, 
   Upload, 
@@ -15,7 +14,6 @@ import SportsProgramsPage from './programs/SportsProgramsPage';
 import TrainingBatchesPage from './programs/TrainingBatchesPage';
 import EnrollmentRequestsPage from './programs/EnrollmentRequestsPage';
 import ClassSchedulesPage from './programs/ClassSchedulesPage';
-import CoachAssignmentsPage from './programs/CoachAssignmentsPage';
 import { ENROLLMENT_REQUEST_STATUSES } from '../../services/programCatalogService';
 
 const MODULE_TABS = [
@@ -23,7 +21,6 @@ const MODULE_TABS = [
   { id: 'batches', label: 'Training Batches', icon: Users },
   { id: 'enrollment_requests', label: 'Enrollment Requests', icon: ClipboardList },
   { id: 'schedules', label: 'Class Schedules', icon: Calendar },
-  { id: 'coach_assignments', label: 'Coach Assignments', icon: UserCheck },
 ];
 
 export default function ProgramsClassesModule() {
@@ -41,8 +38,6 @@ export default function ProgramsClassesModule() {
     ? 'enrollment_requests'
     : currentView === 'schedules'
     ? 'schedules'
-    : currentView === 'coach_assignments'
-    ? 'coach_assignments'
     : 'programs';
 
   useEffect(() => {
@@ -158,7 +153,6 @@ export default function ProgramsClassesModule() {
         <EnrollmentRequestsPage onNavigateModule={(targetTab) => setActiveSubTab(targetTab)} />
       )}
       {resolvedTab === 'schedules' && <ClassSchedulesPage />}
-      {resolvedTab === 'coach_assignments' && <CoachAssignmentsPage />}
     </div>
   );
 }

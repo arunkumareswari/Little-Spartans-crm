@@ -530,7 +530,7 @@ export default function Sidebar() {
       setSidebarOpen(false);
       return;
     } else if (itemId === 'programs' && setActiveSubTab) {
-      const validProgramTabs = ['batches', 'schedules', 'coach_assignments'];
+      const validProgramTabs = ['programs', 'batches', 'enrollment_requests', 'schedules'];
       if (!validProgramTabs.includes(activeSubTab)) {
         setActiveSubTab('batches');
       }
