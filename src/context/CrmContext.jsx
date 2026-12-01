@@ -508,8 +508,8 @@ export function CrmProvider({ children }) {
           compensationHistory: (Array.isArray(parsed.compensationHistory) ? parsed.compensationHistory : []).filter(h => !h.id?.startsWith('CH-')),
           notifications: (Array.isArray(parsed.notifications) ? parsed.notifications : []).filter(n => !n.id?.startsWith('NOTIF-')),
           superCoaches: (Array.isArray(parsed.superCoaches) && parsed.superCoaches.length > 0 ? parsed.superCoaches : (initialAcademyData.superCoaches || [])).filter(sc => sc.id !== 'SCOACH-1' && !sc.name?.includes('Kabir')),
-          equipment: (Array.isArray(parsed.equipment) && parsed.equipment.length > 0) ? parsed.equipment : initialEquipmentInventory,
-          equipmentReports: (Array.isArray(parsed.equipmentReports) && parsed.equipmentReports.length > 0) ? parsed.equipmentReports : initialEquipmentReports,
+          equipment: Array.isArray(parsed.equipment) ? parsed.equipment : [],
+          equipmentReports: Array.isArray(parsed.equipmentReports) ? parsed.equipmentReports : [],
           evaluations: (Array.isArray(parsed.evaluations) && parsed.evaluations.length > 0
             ? parsed.evaluations
             : (initialAcademyData.evaluations || [])),
@@ -550,8 +550,8 @@ export function CrmProvider({ children }) {
     }
     return migrateAllRecordsToUnifiedId({
       ...initialAcademyData,
-      equipment: initialEquipmentInventory,
-      equipmentReports: initialEquipmentReports,
+      equipment: [],
+      equipmentReports: [],
       brandPalette: getStoredBrandPalette(),
       childJourneys: INITIAL_CHILD_JOURNEYS,
       childDevelopmentSubmissions: INITIAL_DEVELOPMENT_SUBMISSIONS,
