@@ -58,11 +58,23 @@ export default function AdminDashboard() {
 
   const [nowTime, setNowTime] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNowTime(new Date()), 60000);
+    const timer = setInterval(() => setNowTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const greeting = getTimeBasedGreeting(nowTime);
+  const formattedDate = nowTime.toLocaleDateString('en-US', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+  const formattedTime = nowTime.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  });
   const unreadNotifsCount = useMemo(
     () => (data.notifications || []).filter((n) => !n.read && (!n.targetRole || n.targetRole === 'admin')).length,
     [data.notifications]
@@ -356,18 +368,41 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-4">
-      {/* COMPACT GREETING HEADER & TOP-RIGHT ACTION ICONS */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight leading-snug">
-            {greeting}, Admin! <span aria-hidden="true">👋</span>
-          </h1>
-          <p className="text-xs font-semibold text-[#172B50]/65">
-            Dashboard
-          </p>
-        </div>
+      {/* COMPACT GREETING HEADER & TOP-RIGHT DATE, LIVE CLOCK & ACTION ICONS */}
+      <div className="bg-white rounded-2xl border border-[#172B5012] shadow-xs relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-10 -left-10 w-36 h-36 rounded-full bg-[#FFF4E8]/80 blur-2xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-10 -right-10 w-36 h-36 rounded-full bg-[#FFF4E8]/80 blur-2xl"
+        />
+        <div className="relative z-10 px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight leading-snug">
+              {greeting}, Admin! <span aria-hidden="true">👋</span>
+            </h1>
+            <p className="text-xs font-semibold text-[#172B50]/65">
+              Dashboard
+            </p>
+          </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Date Pill */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFF9F2] border border-[#172B5014] shadow-2xs text-xs font-bold text-[#172B50]">
+              <Calendar className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
+              <span>{formattedDate}</span>
+            </div>
+
+            {/* Live Time Pill */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50/80 border border-emerald-200/80 shadow-2xs text-xs font-extrabold text-emerald-700 tabular-nums">
+              <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>{formattedTime}</span>
+            </div>
+
+            {/* Utility Icons */}
+            <div className="flex items-center gap-2">
           <button
             type="button"
             title="Search Enquiries & Students"
@@ -426,7 +461,10 @@ export default function AdminDashboard() {
               </span>
             )}
           </button>
+            </div>
+          </div>
         </div>
+        <div className="h-[2px] w-full bg-gradient-to-r from-[#F4510B]/40 via-purple-400/35 via-sky-400/35 to-emerald-400/40" />
       </div>
 
       {/* ROW 1: 4 COMPACT KPI CARDS */}
