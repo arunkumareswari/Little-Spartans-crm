@@ -601,31 +601,12 @@ export default function Sidebar() {
       <aside 
         onMouseEnter={handleNavbarMouseEnter}
         onMouseLeave={handleNavbarMouseLeave}
-        className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto relative ${
-          isAdminPortal
-            ? 'bg-gradient-to-b from-[#082B49] via-[#064B68] to-[#043347] border-white/12'
-            : 'bg-[#0B0F17] border-white/10'
-        } ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+        className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border border-white/10 bg-[#000000] shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto relative ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
-        {/* Subtle flowing Teal glow near the bottom (Elegant & professional) */}
-        {isAdminPortal && (
-          <div 
-            aria-hidden="true" 
-            className="absolute -bottom-10 -left-12 -right-12 h-64 pointer-events-none select-none z-0 overflow-hidden"
-          >
-            {/* Soft radial teal aura */}
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,_rgba(0,175,163,0.30)_0%,_rgba(6,75,104,0.12)_45%,_transparent_72%)] blur-xl" />
-            {/* Flowing bottom curved shimmer */}
-            <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 w-72 h-32 rounded-[100%] bg-gradient-to-t from-[#00AFA3]/22 via-[#00AFA3]/6 to-transparent blur-lg" />
-          </div>
-        )}
-
         {/* ============================================================ */}
         {/* 1. FIXED BRAND HEADER: Logo + ZenConnect Title + Pin Toggle  */}
         {/* ============================================================ */}
-        <div className={`px-3.5 py-3.5 flex items-center justify-between border-b border-white/12 shrink-0 h-16 overflow-hidden relative z-10 ${
-          isAdminPortal ? 'bg-[#082B49]/50 backdrop-blur-xs' : 'bg-[#0B0F17]'
-        }`}>
+        <div className="px-3.5 py-3.5 flex items-center justify-between border-b border-white/12 shrink-0 h-16 overflow-hidden relative z-10 bg-[#000000]">
           {isFullView ? (
             <div className="flex items-center justify-between w-full animate-in fade-in duration-200">
               <div className="flex items-center gap-2 min-w-0">
@@ -925,9 +906,7 @@ export default function Sidebar() {
         {/* ============================================================ */}
         {/* 3. FIXED BOTTOM PROFILE SECTION: Avatar + Name/Role + 3-Dots */}
         {/* ============================================================ */}
-        <div className={`border-t border-white/12 relative shrink-0 select-none profile-section-container z-10 ${
-          isAdminPortal ? 'bg-transparent' : 'bg-[#0B0F17]'
-        } ${isFullView ? 'p-3' : 'py-3 px-0 flex justify-center'}`}>
+        <div className={`border-t border-white/12 relative shrink-0 select-none profile-section-container z-10 bg-[#000000] ${isFullView ? 'p-3' : 'py-3 px-0 flex justify-center'}`}>
           <div className={`flex items-center ${isFullView ? 'justify-between gap-2.5 w-full' : 'justify-center'}`}>
             
             {/* User Profile Avatar with Online Status */}
@@ -951,7 +930,7 @@ export default function Sidebar() {
               >
                 {profileInitials}
               </div>
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 absolute bottom-0 right-0 ring-2 ring-[#064B68]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 absolute bottom-0 right-0 ring-2 ring-[#000000]" />
             </div>
 
             {/* Admin Name & Role (Rendered when expanded) */}
