@@ -266,7 +266,8 @@ export default function AdminDashboard() {
       value: activeStudentsCount,
       pctLabel: `+${demoMetrics.conversionRate || 0}%`,
       icon: Users,
-      iconBg: 'bg-[#FFF4E8]',
+      cardBg: 'bg-[#FFF1E6]',
+      iconBg: 'bg-[#FFE2CC]',
       iconColor: 'text-[#F4510B]',
       stroke: '#F4510B',
       fillId: 'kpiGradOrange',
@@ -277,8 +278,9 @@ export default function AdminDashboard() {
       value: enrollmentsCount,
       pctLabel: '+15.0%',
       icon: GraduationCap,
-      iconBg: 'bg-purple-50',
-      iconColor: 'text-purple-600',
+      cardBg: 'bg-[#F3EAFE]',
+      iconBg: 'bg-[#E5D3FD]',
+      iconColor: 'text-purple-700',
       stroke: '#9333EA',
       fillId: 'kpiGradPurple',
       path: 'M0,24 Q30,28 60,18 T120,20 T160,10 T200,14',
@@ -288,8 +290,9 @@ export default function AdminDashboard() {
       value: demosCount,
       pctLabel: `${demoMetrics.completedDemos || 0} done`,
       icon: Calendar,
-      iconBg: 'bg-sky-50',
-      iconColor: 'text-sky-600',
+      cardBg: 'bg-[#E8F5FF]',
+      iconBg: 'bg-[#CFEAFF]',
+      iconColor: 'text-sky-700',
       stroke: '#0284C7',
       fillId: 'kpiGradBlue',
       path: 'M0,26 Q35,20 70,24 T130,14 T170,18 T200,10',
@@ -299,8 +302,9 @@ export default function AdminDashboard() {
       value: newEnquiriesCount,
       pctLabel: `${allEnquiries.filter((e) => (e.createdAt || e.date || '').startsWith(todayYmd)).length} today`,
       icon: Handshake,
-      iconBg: 'bg-emerald-50',
-      iconColor: 'text-emerald-600',
+      cardBg: 'bg-[#E8F8F0]',
+      iconBg: 'bg-[#CDEFE0]',
+      iconColor: 'text-emerald-700',
       stroke: '#10B981',
       fillId: 'kpiGradGreen',
       path: 'M0,24 Q30,14 65,20 T125,10 T165,16 T200,6',
@@ -389,7 +393,7 @@ export default function AdminDashboard() {
           return (
             <div
               key={card.title}
-              className="bg-white rounded-2xl border border-[#172B5012] shadow-xs overflow-hidden relative pt-4 px-4 pb-0 flex flex-col justify-between"
+              className={`${card.cardBg} rounded-2xl border border-[#172B5012] shadow-xs overflow-hidden relative pt-4 px-4 pb-0 flex flex-col justify-between`}
             >
               <div className="flex items-center gap-3.5 z-10">
                 <div className={`w-11 h-11 rounded-xl ${card.iconBg} flex items-center justify-center shrink-0`}>
@@ -455,7 +459,7 @@ export default function AdminDashboard() {
               latestThreeEnquiries.map((enq) => (
                 <div
                   key={enq.id}
-                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#FFF4E8]/55 border border-[#F5D5B8]/70"
+                  className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/20"
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-[#172B50] truncate">
@@ -513,7 +517,9 @@ export default function AdminDashboard() {
             {attendanceByLocation.map((loc) => (
               <div key={loc.id} className="grid grid-cols-12 items-center gap-2 text-xs">
                 <div className="col-span-4 flex items-center gap-1.5 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
+                  <span className="w-6 h-6 rounded-md bg-[#FFF3E8] flex items-center justify-center shrink-0">
+                    <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
+                  </span>
                   <span className="font-bold text-[#172B50] truncate">{loc.name}</span>
                 </div>
                 <div className="col-span-2 text-right">
@@ -548,7 +554,7 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => setModalType('enquiry')}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF4E8] border border-[#F5D5B8]/80 hover:border-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
             >
               <UserPlus className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">Add Enquiry</span>
@@ -560,7 +566,7 @@ export default function AdminDashboard() {
                 setCurrentView('programs');
                 setActiveSubTab('schedules');
               }}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF4E8] border border-[#F5D5B8]/80 hover:border-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
             >
               <Calendar className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">Create Class</span>
@@ -569,7 +575,7 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => setModalType('student')}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF4E8] border border-[#F5D5B8]/80 hover:border-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
             >
               <GraduationCap className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">Enroll Student</span>
@@ -581,7 +587,7 @@ export default function AdminDashboard() {
                 setCurrentView('reports_settings');
                 setActiveSubTab('analytics');
               }}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF4E8] border border-[#F5D5B8]/80 hover:border-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
             >
               <BarChart2 className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">View Reports</span>
@@ -611,7 +617,7 @@ export default function AdminDashboard() {
                 setCurrentView('attendance_compensation');
                 setActiveSubTab('student_attendance');
               }}
-              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FFF4E8]/55 border border-[#F5D5B8]/60 hover:border-[#F4510B] text-left cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FFF4E8] border border-[#F4510B]/20 hover:border-[#F4510B] text-left cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-[#FFF4E8] flex items-center justify-center">
@@ -637,7 +643,7 @@ export default function AdminDashboard() {
                 setCurrentView('attendance_compensation');
                 setActiveSubTab('leave_requests');
               }}
-              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FFF4E8]/55 border border-[#F5D5B8]/60 hover:border-[#F4510B] text-left cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F4EEFF] border border-purple-200/80 hover:border-purple-400 text-left cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-[#FFF4E8] flex items-center justify-center">
@@ -661,7 +667,7 @@ export default function AdminDashboard() {
                 setCurrentView('attendance_compensation');
                 setActiveSubTab('compensation_management');
               }}
-              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FFF4E8]/55 border border-[#F5D5B8]/60 hover:border-[#F4510B] text-left cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#EAF8F0] border border-emerald-200/80 hover:border-emerald-400 text-left cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-[#FFF4E8] flex items-center justify-center">
@@ -710,9 +716,9 @@ export default function AdminDashboard() {
           {recentActivities.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-500">No recent activities logged yet.</div>
           ) : (
-            <div className="relative pl-5 space-y-3.5 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+            <div className="relative pl-5 space-y-2.5 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
               {recentActivities.map((act) => (
-                <div key={act.id} className="relative flex items-start justify-between gap-2 text-xs">
+                <div key={act.id} className="relative flex items-start justify-between gap-2 text-xs pb-2 border-b border-slate-100 last:border-b-0 last:pb-0">
                   <span
                     className={`w-3 h-3 rounded-full ${act.dotColor} ring-2 ring-white absolute -left-5 top-1`}
                   />
@@ -748,14 +754,14 @@ export default function AdminDashboard() {
 
           <div className="space-y-2">
             {todaysClasses.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-500 bg-[#FFF4E8]/40 rounded-xl">
+              <div className="py-10 text-center text-xs text-slate-500 bg-[#FFF9F2] rounded-xl border border-[#F4510B]/15">
                 No classes scheduled for today ({todayWeekday}).
               </div>
             ) : (
               todaysClasses.map((cls) => (
                 <div
                   key={cls.id}
-                  className="flex items-center justify-between gap-2 py-1.5 px-2 rounded-xl hover:bg-[#FFF4E8]/40 transition-colors text-xs"
+                  className="flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-white border border-[#F4510B]/15 hover:bg-[#FFF9F2] transition-colors text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-[#FFF4E8] flex items-center justify-center shrink-0">
