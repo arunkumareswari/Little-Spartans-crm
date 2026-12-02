@@ -236,7 +236,11 @@ export default function App() {
             
             {/* Active Portal Content guarded by ErrorBoundary to prevent white screens */}
             <ErrorBoundary key={`${currentPortal}_${currentView}`}>
-              {currentPortal === 'admin' && renderAdminView()}
+              {currentPortal === 'admin' && (
+                <div className="admin-portal-flyin">
+                  {renderAdminView()}
+                </div>
+              )}
               {currentPortal === 'super_coach' && <SuperCoachPortalView />}
               {currentPortal === 'parent' && <ParentPortalView />}
               {currentPortal === 'coach' && <CoachPortalView />}
