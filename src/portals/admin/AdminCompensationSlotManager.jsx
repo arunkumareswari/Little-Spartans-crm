@@ -74,7 +74,9 @@ export default function AdminCompensationSlotManager() {
 
   // Compensation Requests requiring Slot Allocation
   const pendingAllocations = useMemo(() => {
-    return (data.compensationRequests || []).filter(r => r.status === 'Approved' || r.status === 'Pending');
+    return (data.compensationRequests || []).filter(
+      (r) => r.status === 'Pending Allocation' || r.status === 'Approved' || r.status === 'Pending'
+    );
   }, [data.compensationRequests]);
 
   const scheduledAllocations = useMemo(() => {
