@@ -220,3 +220,31 @@ main .bg-white.shadow-card {
     stroke-dasharray: none;
   }
 }
+
+/* Smooth floating hover effect on cards across all portals */
+main .shadow-card,
+main [class*="rounded-2xl"][class*="border"],
+main [class*="rounded-[20px]"][class*="border"],
+main [class*="rounded-[22px]"][class*="border"],
+main [class*="rounded-[24px]"][class*="border"] {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease;
+}
+
+main .shadow-card:hover,
+main [class*="rounded-2xl"][class*="border"]:hover,
+main [class*="rounded-[20px]"][class*="border"]:hover,
+main [class*="rounded-[22px]"][class*="border"]:hover,
+main [class*="rounded-[24px]"][class*="border"]:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px -8px rgba(23, 43, 80, 0.12), 0 4px 10px -4px rgba(244, 81, 11, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main .shadow-card:hover,
+  main [class*="rounded-2xl"][class*="border"]:hover,
+  main [class*="rounded-[20px]"][class*="border"]:hover,
+  main [class*="rounded-[22px]"][class*="border"]:hover,
+  main [class*="rounded-[24px]"][class*="border"]:hover {
+    transform: none;
+  }
+}
