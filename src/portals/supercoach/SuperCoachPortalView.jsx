@@ -532,19 +532,6 @@ export default function SuperCoachPortalView() {
         </div>
       )}
 
-      {/* ============================================================ */}
-      {/* 2B. INSPECT OPERATIONS (LOCATION-SPECIFIC 7-TAB DASHBOARD)   */}
-      {/* ============================================================ */}
-      {activeTab === 'inspect_operations' && (
-        <SuperCoachInspectOperations
-          locationName={selectedLocation === 'All' ? (assignedLocations[0] || 'KK NAGAR') : selectedLocation}
-          locationObj={selectedLocationDetail}
-          superCoachProfile={superCoachProfile}
-          onBackToHub={() => setActiveTab('locations')}
-          onNavigatePortalTab={(tab) => setActiveTab(tab)}
-        />
-      )}
-
       {/* 2. TAB 1: OPERATIONS DASHBOARD */}
       {/* ============================================================ */}
       {activeTab === 'dashboard' && (
@@ -977,19 +964,6 @@ export default function SuperCoachPortalView() {
       )}
 
       {/* ============================================================ */}
-      {/* 2B. INSPECT OPERATIONS (LOCATION-SPECIFIC 7-TAB DASHBOARD)   */}
-      {/* ============================================================ */}
-      {activeTab === 'inspect_operations' && (
-        <SuperCoachInspectOperations
-          locationName={selectedLocation === 'All' ? (assignedLocations[0] || 'KK NAGAR') : selectedLocation}
-          locationObj={selectedLocationDetail}
-          superCoachProfile={superCoachProfile}
-          onBackToHub={() => setActiveTab('locations')}
-          onNavigatePortalTab={(tab) => setActiveTab(tab)}
-        />
-      )}
-
-      {/* ============================================================ */}
       {/* 7. TAB 6: ATTENDANCE & PERFORMANCE: ADAPTED FROM ADMIN ATTENDANCE & COMPENSATION */}
       {activeTab === 'attendance' && (
         <div className="space-y-6 animate-in fade-in duration-200">
@@ -1315,19 +1289,6 @@ export default function SuperCoachPortalView() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* ============================================================ */}
-      {/* 2B. INSPECT OPERATIONS (LOCATION-SPECIFIC 7-TAB DASHBOARD)   */}
-      {/* ============================================================ */}
-      {activeTab === 'inspect_operations' && (
-        <SuperCoachInspectOperations
-          locationName={selectedLocation === 'All' ? (assignedLocations[0] || 'KK NAGAR') : selectedLocation}
-          locationObj={selectedLocationDetail}
-          superCoachProfile={superCoachProfile}
-          onBackToHub={() => setActiveTab('locations')}
-          onNavigatePortalTab={(tab) => setActiveTab(tab)}
-        />
       )}
 
       {/* ============================================================ */}
