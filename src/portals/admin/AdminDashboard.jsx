@@ -18,6 +18,9 @@ import {
   Search,
   Bell,
   Upload,
+  UserCheck,
+  Layers,
+  Building2,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
@@ -550,11 +553,11 @@ export default function AdminDashboard() {
             <h3 className="text-sm font-black text-[#172B50]">Quick Actions</h3>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2.5 flex-1">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 flex-1">
             <button
               type="button"
               onClick={() => setModalType('enquiry')}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <UserPlus className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">Add Enquiry</span>
@@ -566,7 +569,7 @@ export default function AdminDashboard() {
                 setCurrentView('programs');
                 setActiveSubTab('schedules');
               }}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <Calendar className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">Create Class</span>
@@ -575,7 +578,7 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => setModalType('student')}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <GraduationCap className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">Enroll Student</span>
@@ -587,10 +590,55 @@ export default function AdminDashboard() {
                 setCurrentView('reports_settings');
                 setActiveSubTab('analytics');
               }}
-              className="flex flex-col items-center justify-center gap-2 p-3 rounded-xl bg-[#FFF3E8] border border-[#F4510B]/15 hover:bg-[#FFE8D6] hover:border-[#F4510B]/50 text-[#172B50] transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <BarChart2 className="w-5 h-5 text-[#F4510B]" />
               <span className="text-[11px] font-extrabold text-center leading-tight">View Reports</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCurrentView('demos')}
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
+            >
+              <UserCheck className="w-5 h-5 text-[#F4510B]" />
+              <span className="text-[11px] font-extrabold text-center leading-tight">Demo Assign</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentView('people');
+                setActiveSubTab('coaches');
+              }}
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
+            >
+              <Users className="w-5 h-5 text-[#F4510B]" />
+              <span className="text-[11px] font-extrabold text-center leading-tight">View Coaches</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentView('programs');
+                setActiveSubTab('programs');
+              }}
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
+            >
+              <Layers className="w-5 h-5 text-[#F4510B]" />
+              <span className="text-[11px] font-extrabold text-center leading-tight">Manage Programs</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCurrentView('settings');
+                setActiveSubTab('academy');
+              }}
+              className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
+            >
+              <Building2 className="w-5 h-5 text-[#F4510B]" />
+              <span className="text-[11px] font-extrabold text-center leading-tight">Manage Locations</span>
             </button>
           </div>
         </div>
