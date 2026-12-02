@@ -1926,8 +1926,8 @@ export default function ClassSchedulesPage() {
             />
           </div>
 
-          {/* 2. Location & Assigned Coach */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* 2. Location */}
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Academy Location *
@@ -1942,25 +1942,6 @@ export default function ClassSchedulesPage() {
                 {allFilterLocations.map((loc) => (
                   <option key={loc} value={loc}>
                     {loc}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">
-                Assigned Coach *
-              </label>
-              <select
-                required
-                value={scheduleForm.coachId}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, coachId: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
-              >
-                <option value="">Select Coach</option>
-                {availableCoachesForLocation.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.specialization || 'Academy Coach'}) - {c.center || 'All Centers'}
                   </option>
                 ))}
               </select>

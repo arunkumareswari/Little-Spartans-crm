@@ -566,20 +566,7 @@ export default function AdminCompensationSlotManager() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Assigned Coach *</label>
-                <select
-                  value={newCoachId}
-                  onChange={(e) => setNewCoachId(e.target.value)}
-                  className="w-full bg-[#FFF4E8]/60 border border-[#172B5018] rounded-xl px-3 py-2 text-xs font-bold text-[#172B50] outline-none cursor-pointer"
-                >
-                  {(data.coaches || []).map(c => (
-                    <option key={c.id} value={c.id}>{c.name} ({c.center || 'All'})</option>
-                  ))}
-                </select>
-              </div>
-
+            <div className="grid grid-cols-1 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Maximum Capacity *</label>
                 <input
