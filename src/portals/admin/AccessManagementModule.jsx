@@ -1169,91 +1169,98 @@ export default function AccessManagementModule() {
       {activeTab === 'overview' && (
         <div className="space-y-6">
           {/* Summary KPI Cards (5 Cards) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
-            {/* Total Accounts */}
-            <div 
-              onClick={() => { setActiveTab('accounts'); setStatusFilter('ALL'); }}
-              className="bg-gradient-to-br from-[#FFF4E8] to-white rounded-[22px] p-4.5 border border-[#F4510B]/20 shadow-2xs flex flex-col justify-between hover:border-[#F4510B]/50 hover:shadow-xs transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-[#172B50]/75 uppercase tracking-wider">Total Accounts</span>
-                <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] border border-[#F4510B]/15 text-[#F4510B] flex items-center justify-center">
-                  <Users className="w-4 h-4 text-[#F4510B]" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 items-stretch">
+            {[
+              {
+                key: 'ALL',
+                title: 'Total Accounts',
+                value: metrics.total,
+                desc: 'All registered credentials',
+                icon: Users,
+                cardClass: 'bg-gradient-to-br from-[#FFF4E8] to-white border-[#F4510B]/20 hover:border-[#F4510B]/50',
+                titleClass: 'text-[#172B50]/75',
+                iconWrapClass: 'bg-[#FFF4E8] border border-[#F4510B]/15 text-[#F4510B]',
+                valueClass: 'text-[#172B50]',
+                descClass: 'text-[#172B50]/60',
+              },
+              {
+                key: 'Active',
+                title: 'Active Accounts',
+                value: metrics.active,
+                desc: 'Fully operational users',
+                icon: UserCheck,
+                cardClass: 'bg-gradient-to-br from-[#F0FDF4] to-white border-[#BBF7D0] hover:border-[#16A34A]',
+                titleClass: 'text-emerald-800',
+                iconWrapClass: 'bg-[#DCFCE7] text-[#16A34A]',
+                valueClass: 'text-emerald-900',
+                descClass: 'text-emerald-700/70',
+              },
+              {
+                key: 'Inactive',
+                title: 'Inactive Accounts',
+                value: metrics.inactive,
+                desc: 'Dormant & seasonal',
+                icon: UserX,
+                cardClass: 'bg-gradient-to-br from-[#EFF6FF] to-white border-[#BFDBFE] hover:border-[#2563EB]',
+                titleClass: 'text-blue-800',
+                iconWrapClass: 'bg-[#DBEAFE] text-[#2563EB]',
+                valueClass: 'text-blue-900',
+                descClass: 'text-blue-700/70',
+              },
+              {
+                key: 'Pending',
+                title: 'Pending Invites',
+                value: metrics.pending,
+                desc: 'Awaiting first sign-in',
+                icon: Send,
+                cardClass: 'bg-gradient-to-br from-[#FEFCE8] to-white border-[#FDE68A] hover:border-[#D97706]',
+                titleClass: 'text-amber-800',
+                iconWrapClass: 'bg-[#FEF3C7] text-[#D97706]',
+                valueClass: 'text-amber-900',
+                descClass: 'text-amber-700/70',
+              },
+              {
+                key: 'Suspended',
+                title: 'Suspended Accounts',
+                value: metrics.suspended,
+                desc: 'Compliance & fee lock',
+                icon: AlertTriangle,
+                cardClass: 'col-span-2 sm:col-span-1 bg-gradient-to-br from-[#FFF1F2] to-white border-[#FECDD3] hover:border-[#E11D48]',
+                titleClass: 'text-rose-800',
+                iconWrapClass: 'bg-[#FFE4E6] text-[#E11D48]',
+                valueClass: 'text-rose-900',
+                descClass: 'text-rose-700/70',
+              },
+            ].map((kpi) => {
+              const Icon = kpi.icon;
+              return (
+                <div
+                  key={kpi.key}
+                  onClick={() => {
+                    setActiveTab('accounts');
+                    setStatusFilter(kpi.key);
+                  }}
+                  className={`${kpi.cardClass} h-full box-border rounded-[22px] p-4 border shadow-2xs flex flex-col justify-between hover:shadow-xs transition-all cursor-pointer group`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className={`text-[11px] font-bold uppercase tracking-wider leading-tight min-h-[28px] flex items-center ${kpi.titleClass}`}>
+                      {kpi.title}
+                    </span>
+                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${kpi.iconWrapClass}`}>
+                      <Icon className="w-4 h-4" />
+                    </div>
+                  </div>
+                  <div className="mt-3">
+                    <p className={`text-2xl sm:text-3xl font-black tracking-tight leading-none ${kpi.valueClass}`}>
+                      {kpi.value}
+                    </p>
+                    <p className={`text-[10.5px] font-medium leading-snug mt-1.5 ${kpi.descClass}`}>
+                      {kpi.desc}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="mt-3">
-                <p className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">{metrics.total}</p>
-                <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-0.5">All registered credentials</p>
-              </div>
-            </div>
-
-            {/* Active Accounts */}
-            <div 
-              onClick={() => { setActiveTab('accounts'); setStatusFilter('Active'); }}
-              className="bg-gradient-to-br from-[#F0FDF4] to-white rounded-[22px] p-4.5 border border-[#BBF7D0] shadow-2xs flex flex-col justify-between hover:border-[#16A34A] hover:shadow-xs transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Active Accounts</span>
-                <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
-                  <UserCheck className="w-4 h-4 text-[#16A34A]" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <p className="text-2xl sm:text-3xl font-black text-emerald-900 tracking-tight">{metrics.active}</p>
-                <p className="text-[10.5px] font-medium text-emerald-700/70 mt-0.5">Fully operational users</p>
-              </div>
-            </div>
-
-            {/* Inactive Accounts */}
-            <div 
-              onClick={() => { setActiveTab('accounts'); setStatusFilter('Inactive'); }}
-              className="bg-gradient-to-br from-[#EFF6FF] to-white rounded-[22px] p-4.5 border border-[#BFDBFE] shadow-2xs flex flex-col justify-between hover:border-[#2563EB] hover:shadow-xs transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider">Inactive Accounts</span>
-                <div className="w-8 h-8 rounded-xl bg-[#DBEAFE] text-[#2563EB] flex items-center justify-center">
-                  <UserX className="w-4 h-4 text-[#2563EB]" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <p className="text-2xl sm:text-3xl font-black text-blue-900 tracking-tight">{metrics.inactive}</p>
-                <p className="text-[10.5px] font-medium text-blue-700/70 mt-0.5">Dormant &amp; seasonal</p>
-              </div>
-            </div>
-
-            {/* Pending Invitations */}
-            <div 
-              onClick={() => { setActiveTab('accounts'); setStatusFilter('Pending'); }}
-              className="bg-gradient-to-br from-[#FEFCE8] to-white rounded-[22px] p-4.5 border border-[#FDE68A] shadow-2xs flex flex-col justify-between hover:border-[#D97706] hover:shadow-xs transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">Pending Invites</span>
-                <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center">
-                  <Send className="w-4 h-4 text-[#D97706]" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <p className="text-2xl sm:text-3xl font-black text-amber-900 tracking-tight">{metrics.pending}</p>
-                <p className="text-[10.5px] font-medium text-amber-700/70 mt-0.5">Awaiting first sign-in</p>
-              </div>
-            </div>
-
-            {/* Suspended Accounts */}
-            <div 
-              onClick={() => { setActiveTab('accounts'); setStatusFilter('Suspended'); }}
-              className="col-span-2 sm:col-span-1 bg-gradient-to-br from-[#FFF1F2] to-white rounded-[22px] p-4.5 border border-[#FECDD3] shadow-2xs flex flex-col justify-between hover:border-[#E11D48] hover:shadow-xs transition-all cursor-pointer group"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-rose-800 uppercase tracking-wider">Suspended Accounts</span>
-                <div className="w-8 h-8 rounded-xl bg-[#FFE4E6] text-[#E11D48] flex items-center justify-center">
-                  <AlertTriangle className="w-4 h-4 text-[#E11D48]" />
-                </div>
-              </div>
-              <div className="mt-3">
-                <p className="text-2xl sm:text-3xl font-black text-rose-900 tracking-tight">{metrics.suspended}</p>
-                <p className="text-[10.5px] font-medium text-rose-700/70 mt-0.5">Compliance &amp; fee lock</p>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
           {/* Role Distribution & Center Governance Overview */}
