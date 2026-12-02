@@ -215,7 +215,7 @@ export default function Sidebar() {
     },
     {
       id: 'reports_settings',
-      label: 'Reports & Settings',
+      label: 'Reports',
       icon: BarChart2,
       children: [
         { id: 'analytics', label: 'Academy Analytics', view: 'reports_settings', subTab: 'analytics' },
@@ -380,7 +380,7 @@ export default function Sidebar() {
     { id: 'sports_events', label: 'Sports & Events', icon: Trophy },
     { id: 'communication', label: 'Communication', icon: MessageSquare },
     { id: 'access_management', label: 'Access Management', icon: ShieldCheck },
-    { id: 'reports_settings', label: 'Reports & Settings', icon: BarChart2 },
+    { id: 'reports_settings', label: 'Reports', icon: BarChart2 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
