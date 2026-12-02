@@ -52,16 +52,7 @@ export default function ReportsAnalytics() {
     <div className="space-y-6">
       
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-            Academy Analytics & Executive Reports
-          </h1>
-          <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-            Cohort retention, revenue run-rate, facility capacity and lead conversion velocity
-          </p>
-        </div>
-
+      <div className="flex items-center justify-end pb-2">
         <button
           onClick={handleExport}
           className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all self-start sm:self-auto"

@@ -517,14 +517,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
-          title="Completed Demos"
-          value={metrics.completedDemos || 0}
-          subtitle="Trials Finished"
-          icon={CheckCircle2}
-          color="green"
-        />
-
-        <KpiCard
           title="Conversion Rate"
           value={`${metrics.conversionRate || 0}%`}
           subtitle={`${metrics.studentConversions || 0} enrolled athletes`}

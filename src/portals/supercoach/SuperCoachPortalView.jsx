@@ -461,7 +461,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 1. TOP HEADER: Good Morning, Super Coach! & Action Icons     */}
       {/* ============================================================ */}
-      {activeTab !== 'evaluations' && (
+      {activeTab === 'dashboard' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
           {/* Left: Heading & Subtitle */}
           <div className="text-left space-y-1">
@@ -997,17 +997,6 @@ export default function SuperCoachPortalView() {
               }`}
             >
               Student Attendance Register
-            </button>
-            <button
-              type="button"
-              onClick={() => setAttendanceSubView('coach_register')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                attendanceSubView === 'coach_register'
-                  ? 'bg-[#F4510B] text-white shadow-xs'
-                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-              }`}
-            >
-              Coach Attendance Register
             </button>
             <button
               type="button"

@@ -1226,15 +1226,6 @@ export default function ParentPortalView() {
                       </p>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('classes')}
-                    className="px-4 py-2 rounded-full bg-[#F4510B] text-white text-xs font-bold hover:bg-[#e04505] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span>Explore Programs</span>
-                    <span>→</span>
-                  </button>
                 </div>
 
                 {/* Right Semi-circle Gauge (col 4) */}
@@ -1417,7 +1408,7 @@ export default function ParentPortalView() {
 
                 {/* 6. Program & Package */}
                 <div
-                  onClick={() => setCurrentView('classes')}
+                  onClick={() => setCurrentView('programs')}
                   className="bg-[#FFF8F2] hover:bg-[#FFF1E6] hover:border-[#F4510B]/30 border border-transparent rounded-xl p-2 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer transition-all min-h-[72px]"
                 >
                   <Package className="w-5 h-5 text-[#F4510B]" />
@@ -1746,18 +1737,14 @@ export default function ParentPortalView() {
       )}
 
       {/* 7.5. PROGRAMS & ACHIEVEMENTS */}
-      {(currentView === 'programs_achievements' || currentView === 'progress' || currentView === 'achievements' || currentView === 'children' || currentView === 'learning_journey') && (
+      {(currentView === 'programs_achievements' || currentView === 'progress' || currentView === 'achievements' || currentView === 'learning_journey') && (
         <ProgramsAchievementsModule
           parentProfile={parentProfile}
           myChildren={myChildren}
           activeChild={activeChild}
           selectedChildId={selectedChildId}
           onSelectChild={setSelectedChildId}
-          initialTab={
-            currentView === 'children'
-              ? 'profile'
-              : 'journey'
-          }
+          initialTab="journey"
         />
       )}
 
@@ -1830,14 +1817,6 @@ export default function ParentPortalView() {
                 Share your experience, suggest academy improvements, or send feedback to our coaching team.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsFeedbackModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#F4510B] hover:bg-[#d44307] text-white text-xs font-black flex items-center gap-2 shadow-md transition-all cursor-pointer self-start sm:self-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Submit New Feedback</span>
-            </button>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1981,14 +1960,6 @@ export default function ParentPortalView() {
               <p className="text-xs text-[#172B50]/60 max-w-md mx-auto">
                 No payment receipts or pending tuition invoices found for your registered children.
               </p>
-              <button
-                type="button"
-                onClick={() => setIsPayModalOpen(true)}
-                className="mt-2 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#F4510B] text-white text-xs font-bold hover:bg-[#e04505] transition-all cursor-pointer"
-              >
-                <span>Make Tuition Payment</span>
-                <span>→</span>
-              </button>
             </div>
           ) : (
             <div className="space-y-4">

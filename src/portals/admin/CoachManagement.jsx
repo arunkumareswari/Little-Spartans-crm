@@ -545,19 +545,7 @@ export default function CoachManagement() {
       {/* 1. Header with Spartan Helmet Badge & Add New Coach CTA   */}
       {/* ======================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#F4510B] text-white flex items-center justify-center shrink-0 shadow-sm shadow-[#F4510B]/25">
-            <UserCheck className="w-6 h-6 text-white" />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-              Coach Management &amp; Faculty
-            </h1>
-            <p className="text-xs sm:text-sm text-[#172B50]/75 mt-0.5 font-medium">
-              Faculty credentials, national certifications, assigned training batches and performance ratings
-            </p>
-          </div>
-        </div>
+        <div />
 
         {/* Action Button: Matches reference image media_1795356270472_d6b08c80.png */}
         <button

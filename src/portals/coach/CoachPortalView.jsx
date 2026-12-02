@@ -1297,41 +1297,6 @@ export default function CoachPortalView() {
               </div>
             </div>
 
-            {/* 2. Athletes */}
-            <div 
-              onClick={() => setCurrentView('students')}
-              className="w-full bg-white rounded-[20px] p-3 sm:p-3.5 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] hover:shadow-[0_6px_22px_rgba(23,43,80,0.06)] transition-all cursor-pointer flex flex-col justify-between group"
-            >
-              <div>
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <div className="w-5.5 h-5.5 rounded-md bg-[#F0F7FF] text-[#0284C7] flex items-center justify-center shrink-0">
-                    <Users className="w-3 h-3 text-[#0284C7]" />
-                  </div>
-                  <h3 className="text-[13px] sm:text-[13.5px] font-extrabold text-[#172B50] tracking-tight">
-                    Athletes
-                  </h3>
-                </div>
-                <p className="text-[10px] font-medium text-[#172B50]/60 pl-7">
-                  Total assigned athletes
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between mt-2 pt-1">
-                <div>
-                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight block">
-                    {myStudents.length}
-                  </span>
-                  <span className="text-[10.5px] font-bold text-[#172B50]/65 mt-0.5 block">
-                    Athletes
-                  </span>
-                </div>
-
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#F0F7FF] border border-[#0284C718] shadow-2xs flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <Users className="w-5 h-5 text-[#0284C7]" />
-                </div>
-              </div>
-            </div>
-
             {/* 3. Upcoming & Alerts */}
             <div className="w-full bg-white rounded-[20px] p-3 sm:p-3.5 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between">
               <div>
@@ -2450,11 +2415,6 @@ export default function CoachPortalView() {
             <CoachLeaveRequestsManager mode="coach" coachProfile={coachProfile} />
           </div>
         </div>
-      )}
-
-      {/* 10. LEAVE REQUESTS DEDICATED VIEW */}
-      {(currentView === 'leaves' || currentView === 'leave_requests') && (
-        <CoachLeaveRequestsManager mode="coach" coachProfile={coachProfile} />
       )}
 
       {/* Apply Leave Modal */}
