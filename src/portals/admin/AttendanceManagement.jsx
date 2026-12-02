@@ -551,7 +551,14 @@ export default function AttendanceManagement({
   const presentCount = studentRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.PRESENT).length;
   const absentCount = studentRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.ABSENT).length;
   const notMarkedCount = studentRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.NOT_MARKED).length;
-  const attendancePct = totalStudents > 0 ? Math.round((presentCount / totalStudents) * 100) : 0;
+  const approvedPresentCount = studentRows.filter(
+    (r) => r.currentStatus === ATTENDANCE_STATUSES.PRESENT && r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+  ).length;
+  const approvedAbsentCount = studentRows.filter(
+    (r) => r.currentStatus === ATTENDANCE_STATUSES.ABSENT && r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+  ).length;
+  const approvedMarkedTotal = approvedPresentCount + approvedAbsentCount;
+  const attendancePct = approvedMarkedTotal > 0 ? Math.round((approvedPresentCount / approvedMarkedTotal) * 100) : 0;
   const dirtyRowsCount = studentRows.filter(r => r.isDirty).length;
 
   const displayedRows = useMemo(() => {
@@ -1810,7 +1817,7 @@ export default function AttendanceManagement({
               <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B25] shadow-2xs">
                 <Users className="w-3.5 h-3.5 text-[#F4510B]" />
                 <span>
-                  {attendancePct}% Turnout ({presentCount}/{totalStudents})
+                  {attendancePct}% Turnout ({approvedPresentCount}/{approvedMarkedTotal})
                 </span>
               </div>
             </div>
