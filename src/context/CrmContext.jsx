@@ -2474,6 +2474,7 @@ export function CrmProvider({ children }) {
       : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
     const nowIso = new Date().toISOString();
     const newNotifications = [];
+    const autoCompensations = [];
     let approvedCount = 0;
     let alreadyApprovedCount = 0;
     const targetBatch = (data.classes || []).find(c => c.id === batchId);
@@ -2522,11 +2523,40 @@ export function CrmProvider({ children }) {
         targetLocation: rec.location || location,
         title: `Attendance Published: ${rec.studentName}`,
         message: rec.status === 'Absent'
-          ? `Attendance published for ${rec.studentName} on ${date} (${rec.batchName || batchName}): Absent. You may submit a compensation request in the Parent Portal.`
-          : `Attendance published for ${rec.studentName} on ${date} (${rec.batchName || batchName}): ${rec.status}.`,
+          ? `Your child ${rec.studentName} was marked Absent for ${rec.batchName || batchName} on ${date}. A compensation record has been created and is pending allocation.`
+          : `Your child ${rec.studentName} was marked ${rec.status} for ${rec.batchName || batchName} on ${date}.`,
         type: rec.status === 'Absent' ? 'warning' : 'success',
       });
       newNotifications.push(notif);
+
+      // Automatically create compensation record for Admin-approved Absent students (idempotent)
+      if (rec.status === 'Absent') {
+        const studentObj = (data.students || []).find(s => s.id === rec.studentId);
+        const alreadyHasComp = (data.compensationRequests || []).some(
+          c => c.attendanceRecordId === rec.id || (c.studentId === rec.studentId && (c.missedDate === date || c.originalDate === date) && (c.batchId === rec.batchId || c.batchName === (rec.batchName || batchName)))
+        );
+        if (!alreadyHasComp) {
+          autoCompensations.push({
+            id: `COMP-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+            attendanceRecordId: rec.id,
+            sessionId: rec.sessionId || `${rec.batchId || batchId}_${date}`,
+            studentId: rec.studentId,
+            studentName: rec.studentName,
+            parentId: rec.parentId || studentObj?.parentId || '',
+            parentName: rec.parentName || studentObj?.parentName || 'Parent',
+            program: rec.program || targetBatch?.program || '',
+            batchId: rec.batchId || batchId,
+            batchName: rec.batchName || batchName,
+            location: rec.location || location || targetBatch?.center || '',
+            missedDate: date,
+            originalDate: date,
+            reason: rec.notes || 'Marked Absent',
+            status: 'Pending Allocation',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
 
       return {
         ...rec,
@@ -2605,6 +2635,9 @@ export function CrmProvider({ children }) {
     setData(prev => ({
       ...prev,
       attendanceRecords: updatedAttendance,
+      compensationRequests: autoCompensations.length > 0
+        ? [...autoCompensations, ...(prev.compensationRequests || [])]
+        : prev.compensationRequests,
       notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80),
       students: Object.keys(studentPackageUpdates).length > 0
         ? (prev.students || []).map(s => studentPackageUpdates[s.id] ? { ...s, ...studentPackageUpdates[s.id] } : s)
