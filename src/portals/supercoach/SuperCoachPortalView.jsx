@@ -715,7 +715,7 @@ export default function SuperCoachPortalView() {
         <SuperCoachInspectOperations
           locationName={selectedLocation === 'All' ? (assignedLocations[0] || 'KK NAGAR') : selectedLocation}
           locationObj={selectedLocationDetail}
-          superCoachProfile={superCoachProfile}
+          superCoachProfile={currentUser}
           onBackToHub={() => setActiveTab('locations')}
           onNavigatePortalTab={(tab) => setActiveTab(tab)}
         />
