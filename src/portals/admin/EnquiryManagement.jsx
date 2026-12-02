@@ -1032,80 +1032,101 @@ export default function EnquiryManagement() {
       </div>
 
       {/* ======================================================== */}
-      {/* 2. Seven Dynamic KPI Cards (1 Row on Desktop)           */}
+      {/* 2. Five Dynamic KPI Cards (1 Row on Desktop)             */}
       {/* ======================================================== */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 sm:gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
         {/* KPI 1: Total Enquiries */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] flex items-center justify-center text-[#F4510B]">
-              <Users className="w-4 h-4" />
+        <div className="bg-gradient-to-br from-[#FFF4E8] via-[#FFF9F3] to-white rounded-2xl border border-[#F4510B]/15 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 z-10">
+            <div className="w-9 h-9 rounded-xl bg-[#F4510B]/12 border border-[#F4510B]/15 flex items-center justify-center text-[#F4510B] shrink-0">
+              <Users className="w-4.5 h-4.5" />
+            </div>
+            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#F4510B]/60 shrink-0" fill="none">
+              <path d="M2 19 C12 18, 18 11, 28 13 C38 15, 46 6, 62 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="mt-3 z-10">
+            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.totalEnquiries}</div>
+            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Total Enquiries</div>
+            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#F4510B]/10 text-[#F4510B] text-[10.5px] font-bold">
+              Across {kpis.locationsCount} locations
             </div>
           </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.totalEnquiries}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Total Enquiries</div>
-            <div className="text-[10.5px] text-[#172B50]/60 font-semibold mt-0.5">Across {kpis.locationsCount} locations</div>
-          </div>
-          {/* Subtle Orange Bottom Arc Decor */}
-          <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full border-4 border-[#F4510B18] pointer-events-none" />
         </div>
 
         {/* KPI 2: Active Leads */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#E8F8F0] flex items-center justify-center text-[#10B981]">
-              <Zap className="w-4 h-4" />
+        <div className="bg-gradient-to-br from-[#E8F8F0] via-[#F2FBF6] to-white rounded-2xl border border-[#10B981]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 z-10">
+            <div className="w-9 h-9 rounded-xl bg-[#10B981]/12 border border-[#10B981]/15 flex items-center justify-center text-[#10B981] shrink-0">
+              <Zap className="w-4.5 h-4.5" />
             </div>
+            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#10B981]/60 shrink-0" fill="none">
+              <path d="M2 18 C14 16, 22 14, 32 10 C42 6, 52 8, 62 3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
           </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.activeLeads}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Active Leads</div>
-            <div className="text-[10.5px] text-[#10B981] font-bold mt-0.5">≤ 5 days</div>
+          <div className="mt-3 z-10">
+            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.activeLeads}</div>
+            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Active Leads</div>
+            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#10B981]/12 text-[#059669] text-[10.5px] font-bold">
+              ≤ 5 days
+            </div>
           </div>
         </div>
 
         {/* KPI 3: Stale Leads */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] flex items-center justify-center text-[#F59E0B]">
-              <Clock className="w-4 h-4" />
+        <div className="bg-gradient-to-br from-[#FEF6E0] via-[#FFFBEB] to-white rounded-2xl border border-[#F59E0B]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 z-10">
+            <div className="w-9 h-9 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/20 flex items-center justify-center text-[#D97706] shrink-0">
+              <Clock className="w-4.5 h-4.5" />
             </div>
+            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#F59E0B]/60 shrink-0" fill="none">
+              <path d="M2 10 C14 11, 22 15, 34 14 C44 13, 52 17, 62 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
           </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.staleLeads}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Stale Leads</div>
-            <div className="text-[10.5px] text-[#F59E0B] font-bold mt-0.5">&gt; 5 days</div>
-          </div>
-          {/* Subtle Amber Bottom Arc Decor */}
-          <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full border-4 border-[#F59E0B18] pointer-events-none" />
-        </div>
-
-        {/* KPI 6: Converted */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#ECFDF5] flex items-center justify-center text-[#10B981]">
-              <GraduationCap className="w-4 h-4" />
+          <div className="mt-3 z-10">
+            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.staleLeads}</div>
+            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Stale Leads</div>
+            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#F59E0B]/15 text-[#B45309] text-[10.5px] font-bold">
+              &gt; 5 days
             </div>
-          </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.converted}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Converted</div>
-            <div className="text-[10.5px] text-[#10B981] font-bold mt-0.5">(Enrolled)</div>
           </div>
         </div>
 
-        {/* KPI 7: Lost Leads */}
-        <div className="bg-white rounded-2xl border border-[#172B5015] p-3.5 shadow-2xs relative overflow-hidden flex flex-col justify-between hover:shadow-xs transition-shadow">
-          <div className="flex items-start justify-between">
-            <div className="w-8 h-8 rounded-xl bg-[#FEE2E2] flex items-center justify-center text-[#EF4444]">
-              <XCircle className="w-4 h-4" />
+        {/* KPI 4: Converted */}
+        <div className="bg-gradient-to-br from-[#E8F4FF] via-[#F3F9FF] to-white rounded-2xl border border-[#3B82F6]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 z-10">
+            <div className="w-9 h-9 rounded-xl bg-[#3B82F6]/12 border border-[#3B82F6]/15 flex items-center justify-center text-[#2563EB] shrink-0">
+              <GraduationCap className="w-4.5 h-4.5" />
+            </div>
+            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#3B82F6]/60 shrink-0" fill="none">
+              <path d="M2 20 C14 19, 24 12, 34 11 C46 10, 52 5, 62 3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="mt-3 z-10">
+            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.converted}</div>
+            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Converted</div>
+            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#3B82F6]/12 text-[#2563EB] text-[10.5px] font-bold">
+              (Enrolled)
             </div>
           </div>
-          <div className="mt-2.5 z-10">
-            <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.lostLeads}</div>
-            <div className="text-xs font-bold text-[#172B50] mt-0.5">Lost Leads</div>
-            <div className="text-[10.5px] text-[#EF4444] font-semibold mt-0.5">No response for 5 days</div>
+        </div>
+
+        {/* KPI 5: Lost Leads */}
+        <div className="col-span-2 sm:col-span-1 bg-gradient-to-br from-[#FEECEC] via-[#FFF5F5] to-white rounded-2xl border border-[#EF4444]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 z-10">
+            <div className="w-9 h-9 rounded-xl bg-[#EF4444]/12 border border-[#EF4444]/15 flex items-center justify-center text-[#EF4444] shrink-0">
+              <XCircle className="w-4.5 h-4.5" />
+            </div>
+            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#EF4444]/55 shrink-0" fill="none">
+              <path d="M2 8 C14 9, 22 13, 34 15 C46 17, 54 19, 62 20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </div>
+          <div className="mt-3 z-10">
+            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.lostLeads}</div>
+            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Lost Leads</div>
+            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#EF4444]/12 text-[#DC2626] text-[10.5px] font-bold">
+              No response for 5 days
+            </div>
           </div>
         </div>
       </div>
