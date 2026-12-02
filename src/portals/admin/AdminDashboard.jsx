@@ -426,7 +426,16 @@ export default function AdminDashboard() {
                     </linearGradient>
                   </defs>
                   <path d={`${card.path} L200,32 L0,32 Z`} fill={`url(#${card.fillId})`} />
-                  <path d={card.path} fill="none" stroke={card.stroke} strokeWidth="2" strokeLinecap="round" />
+                  <path d={card.path} fill="none" stroke={card.stroke} strokeWidth="2" strokeOpacity="0.4" strokeLinecap="round" />
+                  <path
+                    d={card.path}
+                    fill="none"
+                    stroke={card.stroke}
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    className="kpi-sparkline-flow"
+                    style={{ filter: `drop-shadow(0 0 3px ${card.stroke}66)` }}
+                  />
                 </svg>
               </div>
             </div>

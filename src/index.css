@@ -198,3 +198,25 @@ main .bg-white.shadow-card {
   background-color: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(4px);
 }
+
+@keyframes kpiSparklineFlow {
+  0% {
+    stroke-dashoffset: 245;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.kpi-sparkline-flow {
+  stroke-dasharray: 65 180;
+  animation: kpiSparklineFlow 3.2s linear infinite;
+  will-change: stroke-dashoffset;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-sparkline-flow {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
