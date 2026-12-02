@@ -207,7 +207,13 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
     return list.filter((d) => {
       const matchLoc = filterLocation === 'All' || d.location === filterLocation;
-      const matchStatus = filterStatus === 'All' || d.status === filterStatus;
+      const matchStatus =
+        filterStatus === 'All' ||
+        (filterStatus === 'Demo Requested'
+          ? ['Demo Requested', 'Requested', 'Pending'].includes(d.status)
+          : filterStatus === 'Demo Attended'
+          ? ['Demo Attended', 'Attended', 'Completed'].includes(d.status)
+          : d.status === filterStatus);
       const matchProg = filterProgram === 'All' || d.program === filterProgram;
       const scheduledDate = (d.demoDate || d.date || '').split('T')[0];
       const matchDate = !filterDate || scheduledDate === filterDate;
@@ -525,6 +531,62 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           icon={TrendingUp}
           color="purple"
         />
+      </div>
+
+      {/* Demo Status Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {[
+          {
+            key: 'All',
+            label: 'All Demos',
+            count: (data.demos || []).length,
+            icon: Calendar,
+          },
+          {
+            key: 'Demo Requested',
+            label: 'Demo Requested',
+            count: (data.demos || []).filter((d) =>
+              ['Demo Requested', 'Requested', 'Pending'].includes(d.status)
+            ).length,
+            icon: Clock,
+          },
+          {
+            key: 'Demo Attended',
+            label: 'Demo Attended',
+            count: (data.demos || []).filter((d) =>
+              ['Demo Attended', 'Attended', 'Completed'].includes(d.status)
+            ).length,
+            icon: PlayCircle,
+          },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = filterStatus === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setFilterStatus(tab.key);
+                setCurrentPage(1);
+              }}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shadow-2xs ${
+                isActive
+                  ? 'bg-[#172B50] text-white border border-[#172B50]'
+                  : 'bg-white text-[#172B50] border border-[#172B5014] hover:bg-[#FFF5ED] hover:border-[#F4510B]/30'
+              }`}
+            >
+              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#F4510B]' : 'text-[#172B50] opacity-60'}`} />
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                  isActive ? 'bg-[#F4510B] text-white' : 'bg-[#172B500D] text-[#172B50]'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filter Bar */}

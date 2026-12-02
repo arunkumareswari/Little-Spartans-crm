@@ -1111,7 +1111,7 @@ export default function EnquiryManagement() {
       </div>
 
       {/* ======================================================== */}
-      {/* 3. Lead Status Filter Tabs (8 Segmented Buttons)         */}
+      {/* 3. Lead Status Filter Tabs (6 Segmented Buttons)         */}
       {/* ======================================================== */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         {[
@@ -1119,8 +1119,6 @@ export default function EnquiryManagement() {
           { key: 'New', label: 'New', count: kpis.newLeads, icon: Sparkles },
           { key: 'Active', label: 'Active', count: kpis.activeLeads, icon: Zap },
           { key: 'Stale', label: 'Stale', count: kpis.staleLeads, icon: Clock },
-          { key: 'Demo Requested', label: 'Demo Requested', count: kpis.demoRequested, icon: Calendar },
-          { key: 'Demo Attended', label: 'Demo Attended', count: kpis.demoAttended, icon: PlayCircle },
           { key: 'Converted', label: 'Converted', count: kpis.converted, icon: GraduationCap },
           { key: 'Lost', label: 'Lost', count: kpis.lostLeads, icon: XCircle },
         ].map((tab) => {
