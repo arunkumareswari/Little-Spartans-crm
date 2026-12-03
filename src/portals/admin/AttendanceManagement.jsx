@@ -100,6 +100,7 @@ export default function AttendanceManagement({
   fixedCoach = false,
   portalRole = 'admin',
 } = {}) {
+  const isSuperCoachViewOnly = portalRole === 'super_coach';
   const {
     data,
     approveAttendanceBatch,
@@ -2902,41 +2903,45 @@ export default function AttendanceManagement({
                 <History className="w-3.5 h-3.5 text-[#172B50]/70" />
                 <span>View Change History</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const target = detailsModalRow;
-                  setDetailsModalRow(null);
-                  openEditRowModal(target, target.source || 'register');
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#F4510B]/30 bg-[#FFF4E8] text-[#F4510B] text-xs font-bold hover:bg-[#ffe7d1] cursor-pointer"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Edit Attendance</span>
-              </button>
-              {detailsModalRow.savedRecord && isValidRecordForApproval(detailsModalRow.savedRecord) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = detailsModalRow;
-                    setDetailsModalRow(null);
-                    setApproveModalTarget({
-                      recordId: target.savedRecord.id,
-                      recordIds: [target.savedRecord.id],
-                      batchId: target.batch?.id || target.savedRecord?.batchId,
-                      batchName: target.batch?.name || target.savedRecord?.batchName,
-                      date: target.date || target.savedRecord?.date || selectedDate,
-                      location: target.student.center,
-                      studentIds: [target.student.id],
-                      studentName: target.student.name
-                    });
-                    setApproveNotes('');
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-700 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Approve Attendance</span>
-                </button>
+              {!isSuperCoachViewOnly && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailsModalRow;
+                      setDetailsModalRow(null);
+                      openEditRowModal(target, target.source || 'register');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#F4510B]/30 bg-[#FFF4E8] text-[#F4510B] text-xs font-bold hover:bg-[#ffe7d1] cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Attendance</span>
+                  </button>
+                  {detailsModalRow.savedRecord && isValidRecordForApproval(detailsModalRow.savedRecord) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = detailsModalRow;
+                        setDetailsModalRow(null);
+                        setApproveModalTarget({
+                          recordId: target.savedRecord.id,
+                          recordIds: [target.savedRecord.id],
+                          batchId: target.batch?.id || target.savedRecord?.batchId,
+                          batchName: target.batch?.name || target.savedRecord?.batchName,
+                          date: target.date || target.savedRecord?.date || selectedDate,
+                          location: target.student.center,
+                          studentIds: [target.student.id],
+                          studentName: target.student.name
+                        });
+                        setApproveNotes('');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-700 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Approve Attendance</span>
+                    </button>
+                  )}
+                </>
               )}
               <button
                 type="button"
