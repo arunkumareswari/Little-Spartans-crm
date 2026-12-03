@@ -55,6 +55,7 @@ import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import EvaluationReviewModule from './EvaluationReviewModule';
 import SuperCoachInspectOperations from './SuperCoachInspectOperations';
 import ClassSchedulesPage from '../admin/programs/ClassSchedulesPage';
+import SuperCoachReportsModule from './SuperCoachReportsModule';
 import CoachManagementModule from './CoachManagementModule';
 import SuperCoachDashboardView from './SuperCoachDashboardView';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
@@ -946,141 +947,10 @@ export default function SuperCoachPortalView() {
       {/* 8. TAB 7: REPORTS & ANALYTICS                                 */}
       {/* ============================================================ */}
       {activeTab === 'reports' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-3xl p-6 border border-[#172B5014] shadow-card">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Super Coach Multi-Location Analytics &amp; Reports
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Generate operational audits for class completion, coach rosters, equipment health, and attendance across authorized centers
-              </p>
-            </div>
-          </div>
-
-          {/* Top 4 KPI Cards matching Admin ReportsAnalytics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Audit Reports</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  4 Available
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4 text-[#16A34A]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Reporting Centers</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {assignedLocations.length} Centers
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-[#0284C7]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Compliance Rate</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  100%
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Cadence</div>
-                <div className="text-base sm:text-lg font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  Weekly Sync
-                </div>
-              </div>
-            </div>
-          </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <FileText className="w-6 h-6 text-[#F4510B] mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Location Performance Report</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Multi-center participation, attendance compliance &amp; court utilization.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Location performance report generated for download.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <UserCheck className="w-6 h-6 text-emerald-600 mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Coach Performance Audit</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Attendance registers, batch progress, and reported operational issues.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Coach performance audit exported.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <Package className="w-6 h-6 text-blue-600 mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Equipment Inventory &amp; Damage</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Complete stock audit, verified coach reports, and maintenance backlog.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Equipment inventory report downloaded.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <GraduationCap className="w-6 h-6 text-purple-600 mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Student Progress Ledger</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Program evaluations, age-group assessments, and skill badges.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Student progress ledger exported.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SuperCoachReportsModule
+          assignedLocations={assignedLocations}
+          onNavigateTab={setActiveTab}
+        />
       )}
 
       {/* ============================================================ */}
