@@ -13,8 +13,11 @@ import {
   ArrowRight,
   AlertTriangle,
   BarChart2,
-  Building2
+  Building2,
+  ShieldCheck,
+  Award
 } from 'lucide-react';
+import { useCrm } from '../../context/CrmContext';
 
 export default function SuperCoachDashboardView({
   kpis,
@@ -30,6 +33,26 @@ export default function SuperCoachDashboardView({
   handleOpenIssueModal,
   handleOpenReassign
 }) {
+  const { data } = useCrm();
+  const evalList = (data.evaluations || []).filter((e) => {
+    if (!e.location && !e.center) return true;
+    const loc = String(e.location || e.center).toLowerCase();
+    return (assignedLocations || []).some((a) => String(a).toLowerCase() === loc);
+  });
+  const pendingEvalsCount = evalList.filter((e) =>
+    ['Pending', 'Pending Review', 'Submitted', 'In Review'].includes(e.status)
+  ).length;
+  const completedEvalsCount = evalList.filter((e) =>
+    ['Completed', 'Approved', 'Reviewed'].includes(e.status)
+  ).length;
+  const scoredEvals = evalList
+    .map((e) => Number(e.score ?? e.overallScore ?? e.rating))
+    .filter((n) => !Number.isNaN(n) && n > 0);
+  const avgEvalScore =
+    scoredEvals.length > 0
+      ? (scoredEvals.reduce((sum, n) => sum + n, 0) / scoredEvals.length).toFixed(1)
+      : null;
+
   return (
     <div className="space-y-4 sm:space-y-4.5 animate-slide-up">
       
@@ -498,106 +521,87 @@ export default function SuperCoachDashboardView({
           </div>
         </div>
 
-        {/* Bottom Card B: Operations Performance */}
-        <div className="bg-white rounded-[22px] p-4 sm:p-4.5 border border-[#172B5012] shadow-2xs flex flex-col justify-between h-[230px]">
+        {/* Bottom Card B: Evaluation Review */}
+        <div
+          onClick={() => setActiveTab('evaluations')}
+          className="bg-white rounded-[22px] p-4 sm:p-4.5 border border-[#172B5012] shadow-2xs flex flex-col justify-between h-[230px] cursor-pointer hover:border-[#F4510B]/30 transition-colors"
+        >
           <div>
             <div className="flex items-center justify-between pb-2.5 border-b border-[#172B500C]">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
-                  <BarChart2 className="w-3.5 h-3.5 text-[#F4510B]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#F4510B]" />
                 </div>
-                <h3 className="text-sm font-black text-[#172B50] tracking-tight">
-                  Operations Performance
-                </h3>
+                <div>
+                  <h3 className="text-sm font-black text-[#172B50] tracking-tight leading-tight">
+                    Evaluation Review
+                  </h3>
+                  <p className="text-[10px] font-medium text-[#172B50]/60 leading-tight">
+                    Coach performance and evaluation overview
+                  </p>
+                </div>
               </div>
-              <span className="text-[10px] font-black text-[#F4510B] bg-[#FFF5ED] px-2 py-0.5 rounded-full border border-[#F4510B20]">
-                {kpis.totalClasses} Sessions
-              </span>
             </div>
 
-            <div className="py-2.5">
-              <div className="grid grid-cols-4 gap-2">
-                {/* KPI 1: Locations */}
-                <div 
-                  onClick={() => setActiveTab('locations')}
-                  className="p-2 rounded-xl bg-[#F0F7FF] border border-[#0284C720] text-center cursor-pointer hover:border-[#0284C750] transition-colors"
-                >
-                  <div className="flex items-center justify-center gap-1 text-[#0284C7] mb-0.5">
-                    <MapPin className="w-3 h-3 text-[#0284C7]" />
-                    <span className="text-[9.5px] font-bold text-[#172B50]">Locations</span>
+            <div className="py-3">
+              <div className={`grid ${avgEvalScore !== null ? 'grid-cols-3' : 'grid-cols-2'} gap-2.5`}>
+                <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 text-center">
+                  <div className="flex items-center justify-center gap-1 text-amber-700 mb-0.5">
+                    <Clock className="w-3 h-3" />
+                    <span className="text-[10px] font-bold text-[#172B50]">Pending</span>
                   </div>
-                  <strong className="text-base sm:text-lg font-black text-[#172B50] block leading-tight">
-                    {kpis.assignedLocationsCount}
+                  <strong className="text-lg sm:text-xl font-black text-[#172B50] block leading-tight">
+                    {pendingEvalsCount}
                   </strong>
-                  <span className="text-[8.5px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
-                    Centers
+                  <span className="text-[9px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
+                    Evaluations
                   </span>
                 </div>
 
-                {/* KPI 2: Faculty */}
-                <div 
-                  onClick={() => setActiveTab('coaches')}
-                  className="p-2 rounded-xl bg-[#FAF5FF] border border-[#9333EA20] text-center cursor-pointer hover:border-[#9333EA50] transition-colors"
-                >
-                  <div className="flex items-center justify-center gap-1 text-[#9333EA] mb-0.5">
-                    <Users className="w-3 h-3 text-[#9333EA]" />
-                    <span className="text-[9.5px] font-bold text-[#172B50]">Faculty</span>
+                <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-center">
+                  <div className="flex items-center justify-center gap-1 text-emerald-700 mb-0.5">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span className="text-[10px] font-bold text-[#172B50]">Completed</span>
                   </div>
-                  <strong className="text-base sm:text-lg font-black text-[#172B50] block leading-tight">
-                    {locationFilteredCoaches.length}
+                  <strong className="text-lg sm:text-xl font-black text-[#172B50] block leading-tight">
+                    {completedEvalsCount}
                   </strong>
-                  <span className="text-[8.5px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
-                    Coaches
+                  <span className="text-[9px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
+                    Evaluations
                   </span>
                 </div>
 
-                {/* KPI 3: Today */}
-                <div 
-                  onClick={() => setActiveTab('schedules')}
-                  className="p-2 rounded-xl bg-[#F0FDF4] border border-[#16A34A20] text-center cursor-pointer hover:border-[#16A34A50] transition-colors"
-                >
-                  <div className="flex items-center justify-center gap-1 text-[#16A34A] mb-0.5">
-                    <Clock className="w-3 h-3 text-[#16A34A]" />
-                    <span className="text-[9.5px] font-bold text-[#172B50]">Today</span>
+                {avgEvalScore !== null && (
+                  <div className="p-2.5 rounded-xl bg-[#FFF5ED] border border-[#F4510B20] text-center">
+                    <div className="flex items-center justify-center gap-1 text-[#F4510B] mb-0.5">
+                      <Award className="w-3 h-3" />
+                      <span className="text-[10px] font-bold text-[#172B50]">Avg Score</span>
+                    </div>
+                    <strong className="text-lg sm:text-xl font-black text-[#172B50] block leading-tight">
+                      {avgEvalScore}
+                    </strong>
+                    <span className="text-[9px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
+                      Rating
+                    </span>
                   </div>
-                  <strong className="text-base sm:text-lg font-black text-[#172B50] block leading-tight">
-                    {todayClasses.length}
-                  </strong>
-                  <span className="text-[8.5px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
-                    Classes
-                  </span>
-                </div>
-
-                {/* KPI 4: Equipment */}
-                <div 
-                  onClick={() => setActiveTab('equipment')}
-                  className="p-2 rounded-xl bg-[#FFF5ED] border border-[#F4510B20] text-center cursor-pointer hover:border-[#F4510B50] transition-colors"
-                >
-                  <div className="flex items-center justify-center gap-1 text-[#F4510B] mb-0.5">
-                    <Package className="w-3 h-3 text-[#F4510B]" />
-                    <span className="text-[9.5px] font-bold text-[#172B50]">Equipment</span>
-                  </div>
-                  <strong className="text-base sm:text-lg font-black text-[#172B50] block leading-tight">
-                    {kpis.equipmentHealth}%
-                  </strong>
-                  <span className="text-[8.5px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
-                    Health
-                  </span>
-                </div>
+                )}
               </div>
             </div>
           </div>
 
           <div className="pt-2 border-t border-[#172B500C] flex items-center justify-between text-[11px] font-bold shrink-0">
             <span className="text-[#172B50]/60 uppercase tracking-wider text-[10px]">
-              Operational Metrics
+              EVALUATION OVERVIEW
             </span>
             <button
               type="button"
-              onClick={() => setActiveTab('reports')}
+              onClick={(e) => {
+                e.stopPropagation();
+                setActiveTab('evaluations');
+              }}
               className="text-[#F4510B] hover:text-[#d44307] flex items-center gap-1 cursor-pointer"
             >
-              <span>Explore performance</span>
+              <span>View All Evaluations</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
