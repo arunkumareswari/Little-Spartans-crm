@@ -36,6 +36,7 @@ export default function SuperCoachDashboardView({
 }) {
   const { data, currentUser, checkInCoach, checkOutCoach, hasSavedStudentAttendanceToday, addToast } = useCrm();
   const [selectedSession, setSelectedSession] = useState(null);
+  const [myClassesTab, setMyClassesTab] = useState('conducting');
   const todayYmd = new Date().toISOString().split('T')[0];
 
   const allLocSchedules = (data.classSchedules || []).filter((s) => {
@@ -189,67 +190,100 @@ export default function SuperCoachDashboardView({
       {/* ============================================================ */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 items-stretch">
         
-        {/* Card A: Authorized Locations */}
+        {/* Card A: My Classes (Conducting vs Supervised) */}
         <div className="bg-[#FFF9F5] rounded-[22px] p-4 border border-[#F4510B18] shadow-2xs flex flex-col justify-between h-[300px]">
           <div>
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#172B500C]">
-              <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
-                <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#172B500C]">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
+                  <CalendarDays className="w-3.5 h-3.5 text-[#F4510B]" />
+                </div>
+                <h3 className="text-sm font-black text-[#172B50] tracking-tight">
+                  My Classes
+                </h3>
               </div>
-              <h3 className="text-sm font-black text-[#172B50] tracking-tight">
-                Authorized Locations
-              </h3>
+              <div className="inline-flex rounded-lg bg-white border border-[#172B5012] p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setMyClassesTab('conducting')}
+                  className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                    myClassesTab === 'conducting' ? 'bg-[#F4510B] text-white' : 'text-[#172B50]/70 hover:text-[#172B50]'
+                  }`}
+                >
+                  Conducting
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMyClassesTab('supervised')}
+                  className={`px-2 py-0.5 rounded-md cursor-pointer transition-colors ${
+                    myClassesTab === 'supervised' ? 'bg-[#172B50] text-white' : 'text-[#172B50]/70 hover:text-[#172B50]'
+                  }`}
+                >
+                  Supervised
+                </button>
+              </div>
             </div>
 
-            {scopedLocations.length === 0 ? (
-              <div className="py-8 text-center flex flex-col items-center justify-center">
-                <div className="w-10 h-10 rounded-full bg-white text-[#F4510B] flex items-center justify-center mb-1.5 shadow-2xs">
-                  <MapPin className="w-5 h-5 text-[#F4510B]" />
-                </div>
-                <p className="text-xs font-black text-[#172B50]">No authorized centers</p>
-              </div>
-            ) : (
-              <div className="py-2 space-y-1.5 max-h-[195px] overflow-y-auto scrollbar-thin pr-0.5">
-                {scopedLocations.map((loc) => {
-                  const locStudents = scopedStudents.filter(s => s.center === loc.name).length;
-                  const locCoaches = scopedCoaches.filter(c => c.center === loc.name).length;
-                  return (
+            {(() => {
+              const opId = currentUser?.id || 'SC-001';
+              const opName = String(currentUser?.name || 'Super Coach').toLowerCase();
+              const isOwn = (c) =>
+                (c.coachId && c.coachId === opId) ||
+                (c.coachName && c.coachName.toLowerCase() === opName);
+              const list = myClassesTab === 'conducting'
+                ? allLocSchedules.filter(isOwn)
+                : allLocSchedules.filter((c) => !isOwn(c));
+
+              if (list.length === 0) {
+                return (
+                  <div className="py-8 text-center flex flex-col items-center justify-center">
+                    <div className="w-10 h-10 rounded-full bg-white text-[#F4510B] flex items-center justify-center mb-1.5 shadow-2xs">
+                      <CalendarDays className="w-5 h-5 text-[#F4510B]" />
+                    </div>
+                    <p className="text-xs font-black text-[#172B50]">
+                      {myClassesTab === 'conducting' ? 'No conducting classes' : 'No supervised classes'}
+                    </p>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="py-2 space-y-1.5 max-h-[185px] overflow-y-auto scrollbar-thin pr-0.5">
+                  {list.slice(0, 6).map((cls) => (
                     <div
-                      key={loc.id}
-                      className="bg-white/90 rounded-xl px-2.5 py-1.5 border border-[#172B500A] flex items-center justify-between gap-2 shadow-2xs hover:border-[#F4510B25] transition-colors"
+                      key={cls.id}
+                      onClick={() => setSelectedSession(cls)}
+                      className="bg-white/90 rounded-xl px-2.5 py-1.5 border border-[#172B500A] flex items-center justify-between gap-2 shadow-2xs hover:border-[#F4510B30] transition-colors cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="text-[11.5px] font-black text-[#172B50] leading-tight truncate">
-                          {loc.name}
+                          {cls.program || 'Class'} – {cls.batch || cls.className}
                         </p>
                         <p className="text-[10px] font-medium text-[#172B50]/60 mt-0.5 truncate leading-tight">
-                          {locStudents} Athletes • {locCoaches} Coaches
+                          {cls.location} • {cls.startTime || cls.timingDisplay}
+                          {myClassesTab === 'supervised' && cls.coachName ? ` • ${cls.coachName}` : ''}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLocation(loc.name)}
-                        className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-[#FFF4E8] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer shrink-0"
-                      >
-                        Focus
-                      </button>
+                      <span className="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-[#FFF4E8] text-[#F4510B] shrink-0">
+                        {cls.status || 'Scheduled'}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="pt-2.5 border-t border-[#172B500C] flex items-center justify-between text-[11px] font-bold shrink-0">
             <span className="text-[#172B50]/60 uppercase tracking-wider text-[10px]">
-              Location Scope
+              My Class Schedule
             </span>
             <button
               type="button"
-              onClick={() => setActiveTab('locations')}
+              onClick={() => setActiveTab('schedules')}
               className="text-[#F4510B] hover:text-[#d44105] flex items-center gap-1 cursor-pointer"
             >
-              <span>View Hub ({scopedLocations.length})</span>
+              <span>View All Classes</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
