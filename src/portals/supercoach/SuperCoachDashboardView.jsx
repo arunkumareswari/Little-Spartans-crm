@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   MapPin,
   Users,
@@ -18,6 +18,7 @@ import {
   Award
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import Modal from '../../components/common/Modal';
 
 export default function SuperCoachDashboardView({
   kpis,
@@ -33,7 +34,9 @@ export default function SuperCoachDashboardView({
   handleOpenIssueModal,
   handleOpenReassign
 }) {
-  const { data } = useCrm();
+  const { data, currentUser, checkInCoach, checkOutCoach, hasSavedStudentAttendanceToday, addToast } = useCrm();
+  const [selectedSession, setSelectedSession] = useState(null);
+  const todayYmd = new Date().toISOString().split('T')[0];
   const evalList = (data.evaluations || []).filter((e) => {
     if (!e.location && !e.center) return true;
     const loc = String(e.location || e.center).toLowerCase();
@@ -484,18 +487,25 @@ export default function SuperCoachDashboardView({
             ) : (
               <div className="py-1 max-h-[135px] overflow-y-auto space-y-1.5 scrollbar-thin pr-0.5">
                 {todayClasses.slice(0, 3).map((cls) => (
-                  <div key={cls.id} className="p-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                  <div
+                    key={cls.id}
+                    onClick={() => setSelectedSession(cls)}
+                    className="p-2 rounded-xl bg-slate-50 border border-slate-100 hover:border-[#F4510B]/30 hover:bg-[#FFF9F2] flex items-center justify-between text-xs cursor-pointer transition-colors"
+                  >
                     <div className="min-w-0">
                       <span className="font-bold text-[#172B50] block truncate">
                         {cls.startTime} • {cls.className || cls.batch}
                       </span>
                       <span className="text-[10px] text-[#172B50]/60 truncate block">
-                        {cls.location} • Coach: {cls.coachName}
+                        {cls.location} • {cls.venue || 'Main Court'} • Coach: {cls.coachName}
                       </span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleOpenReassign(cls)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenReassign(cls);
+                      }}
                       className="px-2 py-0.5 rounded-lg text-[9.5px] font-bold bg-[#FFF4E8] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition-colors shrink-0"
                     >
                       Reassign
@@ -679,6 +689,123 @@ export default function SuperCoachDashboardView({
         </div>
 
       </div>
+
+      {/* Class Session Details Modal (Check-in / Check-out inside session workflow only) */}
+      {selectedSession && (() => {
+        const opId = currentUser?.id || 'SC-001';
+        const opName = currentUser?.name || 'Super Coach';
+        const isAssignedOperator =
+          (selectedSession.coachId && selectedSession.coachId === opId) ||
+          (selectedSession.coachName && selectedSession.coachName.toLowerCase() === opName.toLowerCase());
+        const sessionRec = (data.coachAttendanceRecords || []).find(
+          (r) =>
+            r.date === todayYmd &&
+            ((r.classSessionId && r.classSessionId === selectedSession.id) ||
+              (r.coachId === (selectedSession.coachId || opId) &&
+                (r.locationName === selectedSession.location || r.location === selectedSession.location)))
+        );
+        const recStatus = String(sessionRec?.status || '').toLowerCase();
+        const isCheckedIn = recStatus === 'checked_in' || recStatus === 'checked in';
+        const isCompleted = recStatus === 'completed';
+        const attendanceSaved = hasSavedStudentAttendanceToday
+          ? hasSavedStudentAttendanceToday(selectedSession.coachId || opId, todayYmd)
+          : false;
+
+        return (
+          <Modal
+            isOpen={Boolean(selectedSession)}
+            onClose={() => setSelectedSession(null)}
+            title={`${selectedSession.program || 'Class'} – ${selectedSession.batch || selectedSession.className}`}
+            subtitle={`${selectedSession.location} • ${selectedSession.venue || 'Main Court'}`}
+            maxWidth="max-w-lg"
+          >
+            <div className="space-y-4 text-xs text-[#172B50]">
+              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#FFF9F2] border border-[#F4510B]/15">
+                <div>
+                  <span className="text-[10.5px] font-bold text-[#172B50]/60 block">Assigned Coach</span>
+                  <strong className="text-sm font-black text-[#172B50]">{selectedSession.coachName || 'Unassigned'}</strong>
+                </div>
+                <div>
+                  <span className="text-[10.5px] font-bold text-[#172B50]/60 block">Scheduled Time</span>
+                  <strong className="text-sm font-black text-[#172B50]">{selectedSession.timingDisplay || `${selectedSession.startTime} – ${selectedSession.endTime || ''}`}</strong>
+                </div>
+                <div>
+                  <span className="text-[10.5px] font-bold text-[#172B50]/60 block">Session Status</span>
+                  <span className={`inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold ${
+                    isCompleted ? 'bg-emerald-50 text-emerald-700' : isCheckedIn ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-[#172B50]'
+                  }`}>
+                    {isCompleted ? 'Completed' : isCheckedIn ? 'In Progress' : (selectedSession.status || 'Scheduled')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10.5px] font-bold text-[#172B50]/60 block">Check-in / Check-out</span>
+                  <strong className="text-xs font-bold text-[#172B50]">
+                    {sessionRec?.checkInTime ? `In: ${sessionRec.checkInTime}` : 'Not checked in'}
+                    {sessionRec?.checkOutTime ? ` • Out: ${sessionRec.checkOutTime}` : ''}
+                  </strong>
+                </div>
+              </div>
+
+              {isAssignedOperator ? (
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#172B5012]">
+                  {!isCheckedIn && !isCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        checkInCoach({
+                          coachId: opId,
+                          coachName: opName,
+                          location: selectedSession.location,
+                          classSessionId: selectedSession.id,
+                          date: todayYmd,
+                        });
+                      }}
+                      className="px-4 py-2 rounded-xl bg-[#F4510B] text-white font-extrabold hover:bg-[#d94406] cursor-pointer"
+                    >
+                      Check-in Now
+                    </button>
+                  )}
+                  {isCheckedIn && !isCompleted && (
+                    <button
+                      type="button"
+                      disabled={!attendanceSaved}
+                      onClick={() => {
+                        if (!attendanceSaved) {
+                          addToast('Please complete and save student attendance before checking out.', 'warning');
+                          return;
+                        }
+                        checkOutCoach({
+                          coachId: opId,
+                          coachName: opName,
+                          location: selectedSession.location,
+                          classSessionId: selectedSession.id,
+                          date: todayYmd,
+                        });
+                      }}
+                      className={`px-4 py-2 rounded-xl font-extrabold ${
+                        attendanceSaved
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
+                          : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      Check-out
+                    </button>
+                  )}
+                  {!attendanceSaved && isCheckedIn && !isCompleted && (
+                    <p className="w-full text-[11px] font-semibold text-amber-700">
+                      Please complete and save student attendance before checking out.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-semibold text-[#172B50]/75">
+                  Monitoring Only — This session is assigned to <strong>{selectedSession.coachName || 'another coach'}</strong>.
+                </div>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
 
     </div>
   );
