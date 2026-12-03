@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import StudentProfileView from './StudentProfileView';
 import { 
   GraduationCap, 
   Search, 
@@ -228,6 +229,15 @@ export default function StudentManagement() {
       Array.from(new Set((data.students || []).map((s) => s.center).filter(Boolean))).length
     );
   }, [commonLocations, data.students]);
+
+  if (viewStudent) {
+    return (
+      <StudentProfileView
+        student={viewStudent}
+        onBack={() => setViewStudent(null)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
