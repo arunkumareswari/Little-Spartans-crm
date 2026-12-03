@@ -805,6 +805,17 @@ export default function SuperCoachPortalView() {
             >
               Student Attendance Register
             </button>
+            <button
+              type="button"
+              onClick={() => setAttendanceSubView('coach_leaves')}
+              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                attendanceSubView === 'coach_leaves'
+                  ? 'bg-[#F4510B] text-white shadow-xs'
+                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+              }`}
+            >
+              Coach Leave Requests{(data.coachLeaveRequests || []).filter(r => r.status === 'Pending').length > 0 ? ` (${(data.coachLeaveRequests || []).filter(r => r.status === 'Pending').length})` : ''}
+            </button>
 
             <button
               type="button"
@@ -829,6 +840,13 @@ export default function SuperCoachPortalView() {
             <AttendanceManagement
               allowedLocations={assignedLocations}
               portalRole="super_coach"
+            />
+          )}
+
+          {attendanceSubView === 'coach_leaves' && (
+            <CoachLeaveRequestsManager
+              mode="super_coach"
+              allowedLocations={assignedLocations}
             />
           )}
 

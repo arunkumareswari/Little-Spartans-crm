@@ -391,7 +391,6 @@ export default function Sidebar() {
     { id: 'evaluations', label: 'Evaluation Review', icon: ShieldCheck },
     { id: 'locations', label: 'Multi-Location Hub', icon: MapPin },
     { id: 'coaches', label: 'Coach Management', icon: UserCheck },
-    { id: 'leaves', label: 'Leave Management', icon: CalendarOff },
     { id: 'equipment', label: 'Equipment Management', icon: Package },
     { id: 'schedules', label: 'Class & Schedules', icon: Calendar },
     { id: 'attendance', label: 'Attendance & Progress', icon: CalendarCheck },
