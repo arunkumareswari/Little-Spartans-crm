@@ -75,6 +75,7 @@ import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
+import CoachDemoAttendanceList from './CoachDemoAttendanceList';
 
 export default function CoachPortalView() {
   const { 
@@ -2063,6 +2064,17 @@ export default function CoachPortalView() {
             </button>
             <button
               type="button"
+              onClick={() => setCoachAttSubView('demo_attendance')}
+              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                coachAttSubView === 'demo_attendance'
+                  ? 'bg-[#F4510B] text-white shadow-xs'
+                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+              }`}
+            >
+              Demo Attendance
+            </button>
+            <button
+              type="button"
               onClick={() => setCoachAttSubView('register')}
               className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
                 coachAttSubView === 'register'
@@ -2087,6 +2099,10 @@ export default function CoachPortalView() {
 
           {coachAttSubView === 'mark_session' ? (
             <CoachStudentAttendanceModule 
+              coachProfile={coachProfile}
+            />
+          ) : coachAttSubView === 'demo_attendance' ? (
+            <CoachDemoAttendanceList
               coachProfile={coachProfile}
             />
           ) : coachAttSubView === 'my_leaves' ? (
