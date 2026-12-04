@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import QuickAddFab from '../../components/common/QuickAddFab';
 import {
   Calendar,
   Clock,
@@ -1947,6 +1948,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           </form>
         )}
       </Modal>
+      <QuickAddFab onScheduleDemo={handleOpenAddModal} />
     </div>
   );
 }

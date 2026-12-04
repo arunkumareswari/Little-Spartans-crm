@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import StudentProfileView from './StudentProfileView';
+import QuickAddFab from '../../components/common/QuickAddFab';
 import { 
   GraduationCap, 
   Search, 
@@ -1188,6 +1189,7 @@ export default function StudentManagement() {
           </form>
         )}
       </Modal>
+      <QuickAddFab onAddKid={() => setIsAddOpen(true)} />
     </div>
   );
 }
