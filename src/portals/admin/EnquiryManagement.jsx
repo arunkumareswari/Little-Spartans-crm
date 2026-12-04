@@ -89,6 +89,7 @@ export default function EnquiryManagement() {
     setFocusedRecord,
     addToast,
   } = useCrm();
+  const [isQuickFabOpen, setIsQuickFabOpen] = useState(false);
 
   const commonLocations = getCommonLocations(data);
   const todayYmd = new Date().toISOString().split('T')[0];
@@ -3265,6 +3266,73 @@ export default function EnquiryManagement() {
           )
         )}
       </Modal>
+
+      {/* Floating (+) Quick-Action Menu */}
+      {isQuickFabOpen && (
+        <div
+          className="fixed inset-0 z-40"
+          onClick={() => setIsQuickFabOpen(false)}
+        />
+      )}
+      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2.5">
+        {isQuickFabOpen && (
+          <div className="bg-white rounded-2xl border border-[#172B5018] shadow-xl p-2 w-48 space-y-1 animate-in fade-in slide-in-from-bottom-2 duration-150">
+            <button
+              type="button"
+              onClick={() => {
+                setIsQuickFabOpen(false);
+                setIsAddOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4 text-[#F4510B]" />
+              <span>Add Enquiry</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsQuickFabOpen(false);
+                setCurrentView('students');
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
+            >
+              <Users className="w-4 h-4 text-[#F4510B]" />
+              <span>Add Kid</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsQuickFabOpen(false);
+                setCurrentView('programs');
+                if (setActiveSubTab) setActiveSubTab('enrollment_requests');
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
+            >
+              <GraduationCap className="w-4 h-4 text-[#F4510B]" />
+              <span>Enroll Kid</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsQuickFabOpen(false);
+                setCurrentView('demos');
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
+            >
+              <Calendar className="w-4 h-4 text-[#F4510B]" />
+              <span>Schedule Demo</span>
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setIsQuickFabOpen((prev) => !prev)}
+          aria-label="Quick Add Actions"
+          className="w-13 h-13 rounded-full bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-lg flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+        >
+          <Plus className={`w-6 h-6 transition-transform duration-200 ${isQuickFabOpen ? 'rotate-45' : ''}`} />
+        </button>
+      </div>
     </div>
   );
 }
