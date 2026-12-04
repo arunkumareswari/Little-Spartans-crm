@@ -152,9 +152,10 @@ export default function Sidebar() {
       label: 'Programs & Classes',
       icon: Calendar,
       children: [
-        { id: 'batches', label: 'Create Batch', view: 'programs', subTab: 'batches' },
+        { id: 'programs', label: 'Programs', view: 'programs', subTab: 'programs' },
+        { id: 'batches', label: 'Training Batches', view: 'programs', subTab: 'batches' },
+        { id: 'enrollment_requests', label: 'Enrollment Requests', view: 'programs', subTab: 'enrollment_requests' },
         { id: 'schedules', label: 'Class Schedule', view: 'programs', subTab: 'schedules' },
-        { id: 'evaluations', label: 'Evaluation Reviews', view: 'evaluations' },
       ],
     },
     {
@@ -162,8 +163,6 @@ export default function Sidebar() {
       label: 'Attendance Management',
       icon: CalendarCheck,
       children: [
-        { id: 'attendance_overview', label: 'Attendance Overview', view: 'attendance_compensation', subTab: 'attendance_overview' },
-        { id: 'location_wise', label: 'Location Attendance', view: 'attendance_compensation', subTab: 'location_wise' },
         { id: 'student_attendance', label: 'Kids Attendance', view: 'attendance_compensation', subTab: 'student_attendance' },
         { id: 'coach_attendance', label: 'Coach Attendance', view: 'attendance_compensation', subTab: 'coach_attendance' },
         { id: 'leave_requests', label: 'Leave Requests', view: 'attendance_compensation', subTab: 'leave_requests' },
@@ -216,7 +215,7 @@ export default function Sidebar() {
     },
     {
       id: 'reports_settings',
-      label: 'Reports & Settings',
+      label: 'Reports',
       icon: BarChart2,
       children: [
         { id: 'analytics', label: 'Academy Analytics', view: 'reports_settings', subTab: 'analytics' },
@@ -258,10 +257,10 @@ export default function Sidebar() {
         }
       }
     }
-    if (child.view === 'programs' && ['batches', 'schedules'].includes(currentView)) {
+    if (child.view === 'programs' && ['batches', 'schedules', 'enrollment_requests'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
-    if (child.view === 'attendance_compensation' && ['attendance_overview', 'location_wise', 'student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation'].includes(currentView)) {
+    if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
     if (child.view === 'settings' || child.view === 'terms_policies') {
@@ -279,8 +278,8 @@ export default function Sidebar() {
     if (child.view !== currentView) return false;
     if (child.subTab) {
       if (child.view === 'people' && !activeSubTab) return child.subTab === 'students';
-      if (child.view === 'programs' && !activeSubTab) return child.subTab === 'batches';
-      if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'attendance_overview';
+      if (child.view === 'programs' && !activeSubTab) return child.subTab === 'programs';
+      if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'student_attendance';
       if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'packages';
       if (child.view === 'equipment' && !activeSubTab) return child.subTab === 'inventory';
       if (child.view === 'access_management' && !activeSubTab) return child.subTab === 'overview';
@@ -381,7 +380,7 @@ export default function Sidebar() {
     { id: 'sports_events', label: 'Sports & Events', icon: Trophy },
     { id: 'communication', label: 'Communication', icon: MessageSquare },
     { id: 'access_management', label: 'Access Management', icon: ShieldCheck },
-    { id: 'reports_settings', label: 'Reports & Settings', icon: BarChart2 },
+    { id: 'reports_settings', label: 'Reports', icon: BarChart2 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -392,7 +391,6 @@ export default function Sidebar() {
     { id: 'evaluations', label: 'Evaluation Review', icon: ShieldCheck },
     { id: 'locations', label: 'Multi-Location Hub', icon: MapPin },
     { id: 'coaches', label: 'Coach Management', icon: UserCheck },
-    { id: 'leaves', label: 'Leave Management', icon: CalendarOff },
     { id: 'equipment', label: 'Equipment Management', icon: Package },
     { id: 'schedules', label: 'Class & Schedules', icon: Calendar },
     { id: 'attendance', label: 'Attendance & Progress', icon: CalendarCheck },
@@ -531,7 +529,7 @@ export default function Sidebar() {
       setSidebarOpen(false);
       return;
     } else if (itemId === 'programs' && setActiveSubTab) {
-      const validProgramTabs = ['batches', 'schedules', 'coach_assignments'];
+      const validProgramTabs = ['programs', 'batches', 'enrollment_requests', 'schedules'];
       if (!validProgramTabs.includes(activeSubTab)) {
         setActiveSubTab('batches');
       }
@@ -602,31 +600,12 @@ export default function Sidebar() {
       <aside 
         onMouseEnter={handleNavbarMouseEnter}
         onMouseLeave={handleNavbarMouseLeave}
-        className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto relative ${
-          isAdminPortal
-            ? 'bg-gradient-to-b from-[#082B49] via-[#064B68] to-[#043347] border-white/12'
-            : 'bg-[#0B0F17] border-white/10'
-        } ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+        className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border border-white/10 bg-[#000000] shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto relative ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
-        {/* Subtle flowing Teal glow near the bottom (Elegant & professional) */}
-        {isAdminPortal && (
-          <div 
-            aria-hidden="true" 
-            className="absolute -bottom-10 -left-12 -right-12 h-64 pointer-events-none select-none z-0 overflow-hidden"
-          >
-            {/* Soft radial teal aura */}
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom,_rgba(0,175,163,0.30)_0%,_rgba(6,75,104,0.12)_45%,_transparent_72%)] blur-xl" />
-            {/* Flowing bottom curved shimmer */}
-            <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 w-72 h-32 rounded-[100%] bg-gradient-to-t from-[#00AFA3]/22 via-[#00AFA3]/6 to-transparent blur-lg" />
-          </div>
-        )}
-
         {/* ============================================================ */}
         {/* 1. FIXED BRAND HEADER: Logo + ZenConnect Title + Pin Toggle  */}
         {/* ============================================================ */}
-        <div className={`px-3.5 py-3.5 flex items-center justify-between border-b border-white/12 shrink-0 h-16 overflow-hidden relative z-10 ${
-          isAdminPortal ? 'bg-[#082B49]/50 backdrop-blur-xs' : 'bg-[#0B0F17]'
-        }`}>
+        <div className="px-3.5 py-3.5 flex items-center justify-between border-b border-white/12 shrink-0 h-16 overflow-hidden relative z-10 bg-[#000000]">
           {isFullView ? (
             <div className="flex items-center justify-between w-full animate-in fade-in duration-200">
               <div className="flex items-center gap-2 min-w-0">
@@ -926,9 +905,7 @@ export default function Sidebar() {
         {/* ============================================================ */}
         {/* 3. FIXED BOTTOM PROFILE SECTION: Avatar + Name/Role + 3-Dots */}
         {/* ============================================================ */}
-        <div className={`border-t border-white/12 relative shrink-0 select-none profile-section-container z-10 ${
-          isAdminPortal ? 'bg-transparent' : 'bg-[#0B0F17]'
-        } ${isFullView ? 'p-3' : 'py-3 px-0 flex justify-center'}`}>
+        <div className={`border-t border-white/12 relative shrink-0 select-none profile-section-container z-10 bg-[#000000] ${isFullView ? 'p-3' : 'py-3 px-0 flex justify-center'}`}>
           <div className={`flex items-center ${isFullView ? 'justify-between gap-2.5 w-full' : 'justify-center'}`}>
             
             {/* User Profile Avatar with Online Status */}
@@ -952,7 +929,7 @@ export default function Sidebar() {
               >
                 {profileInitials}
               </div>
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 absolute bottom-0 right-0 ring-2 ring-[#064B68]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 absolute bottom-0 right-0 ring-2 ring-[#000000]" />
             </div>
 
             {/* Admin Name & Role (Rendered when expanded) */}

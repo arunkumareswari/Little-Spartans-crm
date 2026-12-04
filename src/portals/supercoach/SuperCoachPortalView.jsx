@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Calendar,
   CheckCircle2,
+  Check,
   Clock,
   AlertTriangle,
   Award,
@@ -44,18 +45,19 @@ import { useCrm } from '../../context/CrmContext';
 import { AnimatedCounter } from '../../components/common/KpiCard';
 import FloatingCard from '../../components/common/FloatingCard';
 import Modal from '../../components/common/Modal';
-import SuperCoachEquipmentTab from './SuperCoachEquipmentTab';
+import EquipmentManagementModule from '../common/EquipmentManagementModule';
 import { checkScheduleConflict } from '../../services/scheduleService';
 import CoachAttendanceRegister from '../admin/CoachAttendanceRegister';
-import SessionAttendancePage from '../common/SessionAttendancePage';
+import AttendanceManagement from '../admin/AttendanceManagement';
 import SuperCoachAttendanceOverview from './SuperCoachAttendanceOverview';
 import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import EvaluationReviewModule from './EvaluationReviewModule';
-import SuperCoachCoachesTab from './SuperCoachCoachesTab';
-import SuperCoachLocationsTab from './SuperCoachLocationsTab';
-import SuperCoachAssignmentsTab from './SuperCoachAssignmentsTab';
-import SuperCoachDashboard from './SuperCoachDashboard';
+import SuperCoachInspectOperations from './SuperCoachInspectOperations';
+import ClassSchedulesPage from '../admin/programs/ClassSchedulesPage';
+import SuperCoachReportsModule from './SuperCoachReportsModule';
+import CoachManagementModule from './CoachManagementModule';
+import SuperCoachDashboardView from './SuperCoachDashboardView';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
 
 export default function SuperCoachPortalView() {
@@ -462,7 +464,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 1. TOP HEADER: Good Morning, Super Coach! & Action Icons     */}
       {/* ============================================================ */}
-      {activeTab !== 'evaluations' && (
+      {activeTab === 'dashboard' && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
           {/* Left: Heading & Subtitle */}
           <div className="text-left space-y-1">
@@ -535,21 +537,197 @@ export default function SuperCoachPortalView() {
       {/* 2. TAB 1: OPERATIONS DASHBOARD */}
       {/* ============================================================ */}
       {activeTab === 'dashboard' && (
-        <SuperCoachDashboard
-          selectedLocation={selectedLocation}
+        <SuperCoachDashboardView
+          kpis={kpis}
+          scopedLocations={scopedLocations}
+          scopedStudents={scopedStudents}
+          scopedCoaches={scopedCoaches}
+          locationFilteredCoaches={locationFilteredCoaches}
+          todayClasses={todayClasses}
+          assignedLocations={assignedLocations}
           setSelectedLocation={setSelectedLocation}
           setActiveTab={handleTabChange}
+          setIsCreateScheduleModalOpen={setIsCreateScheduleModalOpen}
+          handleOpenIssueModal={handleOpenIssueModal}
+          handleOpenReassign={handleOpenReassign}
         />
       )}
 
       {/* 3. TAB 2: MULTI-LOCATION HUB: ADAPTED FROM ADMIN ACADEMY SETTINGS & CENTERS */}
-      {activeTab === 'locations' && <SuperCoachLocationsTab setActiveTab={handleTabChange} />}
+      {activeTab === 'locations' && (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
+                Multi-Location Operations Hub
+              </h1>
+              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
+                Center operational oversight, arena capacity, equipment distribution, and staffing compliance across authorized branches
+              </p>
+            </div>
+          </div>
+
+          {/* Top 4 KPI Cards matching Admin Academy Settings */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
+              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4 text-[#F4510B]" />
+              </div>
+              <div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Authorized Centers</div>
+                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                  {scopedLocations.length}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
+              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4 text-[#16A34A]" />
+              </div>
+              <div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Arenas &amp; Courts</div>
+                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                  {scopedLocations.reduce((sum, l) => sum + (l.courts?.length || 0), 0)}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
+              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 text-[#0284C7]" />
+              </div>
+              <div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Supervised Faculty</div>
+                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                  {scopedCoaches.length}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
+              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
+                <GraduationCap className="w-4 h-4 text-[#F4510B]" />
+              </div>
+              <div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Enrolled Athletes</div>
+                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                  {scopedStudents.length}
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {scopedLocations.map((loc) => {
+              const locStudents = scopedStudents.filter((s) => s.center === loc.name);
+              const locCoaches = scopedCoaches.filter((c) => c.center === loc.name);
+              const locEq = scopedEquipment.filter((i) => i.location === loc.name);
+              const locSchedules = scopedSchedules.filter((s) => s.location === loc.name);
+
+              return (
+                <FloatingCard
+                  key={loc.id}
+                  className="bg-white rounded-3xl p-6 border border-[#172B5014] shadow-card"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-[#F4510B]">
+                        <MapPin className="w-4 h-4" />
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider">
+                          Academy Location
+                        </span>
+                      </div>
+                      <h3 className="text-xl font-black text-[#172B50] mt-1">{loc.name}</h3>
+                      <p className="text-xs text-[#172B50] opacity-60 mt-0.5">{loc.address}</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Operational
+                    </span>
+                  </div>
+
+                  {/* Courts list */}
+                  <div className="mt-4 pt-3 border-t border-[#172B5010]">
+                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B50] opacity-60 block mb-1.5">
+                      Courts &amp; Arenas ({loc.courts?.length || 0})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(loc.courts || []).map((court, i) => (
+                        <span
+                          key={i}
+                          className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#FFF4E8] text-[#172B50] border border-[#172B5015]"
+                        >
+                          {court}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Operational counts */}
+                  <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-[#172B5010]">
+                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
+                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Coaches</span>
+                      <strong className="text-lg font-black text-[#172B50]">
+                        <AnimatedCounter value={locCoaches.length} />
+                      </strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
+                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Athletes</span>
+                      <strong className="text-lg font-black text-[#172B50]">
+                        <AnimatedCounter value={locStudents.length} />
+                      </strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
+                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Equipment Types</span>
+                      <strong className="text-lg font-black text-[#172B50]">
+                        <AnimatedCounter value={locEq.length} />
+                      </strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
+                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Active Schedules</span>
+                      <strong className="text-lg font-black text-[#172B50]">
+                        <AnimatedCounter value={locSchedules.length} />
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedLocation(loc.name);
+                        setSelectedLocationDetail(loc);
+                        setActiveTab('inspect_operations');
+                      }}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
+                    >
+                      Inspect Operations →
+                    </button>
+                  </div>
+                </FloatingCard>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* 2B. INSPECT OPERATIONS (LOCATION-SPECIFIC 7-TAB DASHBOARD)   */}
+      {/* ============================================================ */}
+      {activeTab === 'inspect_operations' && (
+        <SuperCoachInspectOperations
+          locationName={selectedLocation === 'All' ? (assignedLocations[0] || 'KK NAGAR') : selectedLocation}
+          locationObj={selectedLocationDetail}
+          superCoachProfile={currentUser}
+          onBackToHub={() => setActiveTab('locations')}
+          onNavigatePortalTab={(tab) => setActiveTab(tab)}
+        />
+      )}
 
       {/* ============================================================ */}
       {/* 4. TAB 3: COACH MANAGEMENT                                    */}
       {/* ============================================================ */}
       {activeTab === 'coaches' && (
-        <SuperCoachCoachesTab />
+        <CoachManagementModule onNavigateToEvaluations={() => setActiveTab('evaluations')} />
       )}
 
       {/* ============================================================ */}
@@ -567,14 +745,18 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 5. TAB 4: EQUIPMENT MANAGEMENT MODULE                         */}
       {/* ============================================================ */}
-      {activeTab === 'equipment' && <SuperCoachEquipmentTab />}
+      {activeTab === 'equipment' && (
+        <EquipmentManagementModule
+          role="super_coach"
+          allowedLocations={assignedLocations}
+        />
+      )}
 
       {/* ============================================================ */}
       {/* 6. TAB 5: CLASS & SCHEDULE MANAGEMENT                         */}
       {/* ============================================================ */}
-      {activeTab === 'schedules' && <SuperCoachAssignmentsTab />}
+      {activeTab === 'schedules' && <ClassSchedulesPage />}
 
-      {/* ============================================================ */}
       {/* 7. TAB 6: ATTENDANCE & PERFORMANCE: ADAPTED FROM ADMIN ATTENDANCE & COMPENSATION */}
       {activeTab === 'attendance' && (
         <div className="space-y-6 animate-in fade-in duration-200">
@@ -626,17 +808,6 @@ export default function SuperCoachPortalView() {
             </button>
             <button
               type="button"
-              onClick={() => setAttendanceSubView('coach_register')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                attendanceSubView === 'coach_register'
-                  ? 'bg-[#F4510B] text-white shadow-xs'
-                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-              }`}
-            >
-              Coach Attendance Register
-            </button>
-            <button
-              type="button"
               onClick={() => setAttendanceSubView('coach_leaves')}
               className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
                 attendanceSubView === 'coach_leaves'
@@ -667,7 +838,10 @@ export default function SuperCoachPortalView() {
           )}
 
           {attendanceSubView === 'student_attendance' && (
-            <SessionAttendancePage portalRole="super_coach" />
+            <AttendanceManagement
+              allowedLocations={assignedLocations}
+              portalRole="super_coach"
+            />
           )}
 
           {attendanceSubView === 'coach_leaves' && (
@@ -773,141 +947,10 @@ export default function SuperCoachPortalView() {
       {/* 8. TAB 7: REPORTS & ANALYTICS                                 */}
       {/* ============================================================ */}
       {activeTab === 'reports' && (
-        <div className="space-y-6">
-          <div className="bg-white rounded-3xl p-6 border border-[#172B5014] shadow-card">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Super Coach Multi-Location Analytics &amp; Reports
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Generate operational audits for class completion, coach rosters, equipment health, and attendance across authorized centers
-              </p>
-            </div>
-          </div>
-
-          {/* Top 4 KPI Cards matching Admin ReportsAnalytics */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Audit Reports</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  4 Available
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4 text-[#16A34A]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Reporting Centers</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {assignedLocations.length} Centers
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-[#0284C7]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Compliance Rate</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  100%
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Cadence</div>
-                <div className="text-base sm:text-lg font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  Weekly Sync
-                </div>
-              </div>
-            </div>
-          </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <FileText className="w-6 h-6 text-[#F4510B] mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Location Performance Report</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Multi-center participation, attendance compliance &amp; court utilization.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Location performance report generated for download.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <UserCheck className="w-6 h-6 text-emerald-600 mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Coach Performance Audit</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Attendance registers, batch progress, and reported operational issues.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Coach performance audit exported.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <Package className="w-6 h-6 text-blue-600 mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Equipment Inventory &amp; Damage</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Complete stock audit, verified coach reports, and maintenance backlog.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Equipment inventory report downloaded.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#FFF4E8] border border-[#172B5015] flex flex-col justify-between">
-                <div>
-                  <GraduationCap className="w-6 h-6 text-purple-600 mb-2" />
-                  <h4 className="text-sm font-black text-[#172B50]">Student Progress Ledger</h4>
-                  <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                    Program evaluations, age-group assessments, and skill badges.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addToast('Student progress ledger exported.', 'success')}
-                  className="mt-4 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                >
-                  Download Report
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SuperCoachReportsModule
+          assignedLocations={assignedLocations}
+          onNavigateTab={setActiveTab}
+        />
       )}
 
       {/* ============================================================ */}

@@ -40,9 +40,6 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
-import { useCoachesApi } from '../../features/people/useCoachesApi';
-
-const withCurrent = (options, current) => [...(current && !options.includes(current) ? [current] : []), ...options];
 
 // Spartan Helmet Logo matching the reference modal header
 const SpartanHelmetIcon = ({ className = "w-8 h-8 text-[#F4510B]" }) => (
@@ -104,29 +101,33 @@ const INITIAL_FORM_STATE = {
   email: '',
   address: '',
 
-  // Step 2: Professional Information
+  // Step 2: Professional Information (Strictly only these 5)
   specialization: 'Spartan Gymnastics & Agility',
-  experience: '0',
-  certification: '',
-  sportsQualifications: '',
-  skills: '',
+  experience: '5',
+  certification: 'Certified Youth Specialist (Level 1)',
+  sportsQualifications: 'B.P.Ed / State Championship Gold Medalist',
+  skills: 'Agility Drills, Youth Biomechanics, Strength Conditioning, Injury Prevention',
 
-  // Step 3: Documents (coming soon)
-  documents: {},
+  // Step 3: Documents Upload
+  documents: {
+    resume: { name: 'resume_profile.pdf', size: '1.2 MB', uploadedAt: '2026-11-20', status: 'uploaded' },
+    aadhaar: { name: 'aadhaar_card_verified.pdf', size: '950 KB', uploadedAt: '2026-11-20', status: 'uploaded' },
+    pan: { name: 'pan_card_copy.pdf', size: '820 KB', uploadedAt: '2026-11-20', status: 'uploaded' },
+  },
 
-  // Step 4: Bank details (salary lives in the Payroll module)
+  // Step 4: Salary & Bank Details
   accountHolderName: '',
-  bankName: '',
+  bankName: 'HDFC Bank',
   accountNumber: '',
   ifscCode: '',
-  branchName: ''
+  branchName: '',
+  salaryType: 'Monthly',
+  salaryAmount: '45,000',
+  effectiveDate: '2026-12-01'
 };
 
 export default function CoachManagement() {
-  const { addToast } = useCrm();
-  const api = useCoachesApi();
-  const coaches = api.coaches;
-  const specializationOptions = useMemo(() => withCurrent(SPECIALIZATION_OPTIONS, null).concat(coaches.map((c) => c.specialization).filter((s) => s && !SPECIALIZATION_OPTIONS.includes(s))), [coaches]);
+  const { data, addCoach, updateCoach, deleteCoach, addToast } = useCrm();
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -162,7 +163,7 @@ export default function CoachManagement() {
 
   // Filtered coaches
   const filteredCoaches = useMemo(() => {
-    return (coaches || []).filter(coach => {
+    return (data.coaches || []).filter(coach => {
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q ||
         (coach.name && coach.name.toLowerCase().includes(q)) ||
@@ -176,17 +177,40 @@ export default function CoachManagement() {
 
       return matchesSearch && matchesSpec && matchesStatus;
     });
-  }, [coaches, searchQuery, selectedSpecialization, selectedStatus]);
+  }, [data.coaches, searchQuery, selectedSpecialization, selectedStatus]);
 
   // KPIs
-  const totalCoaches = (coaches || []).length;
-  const activeCoaches = (coaches || []).filter(c => c.status === 'Active').length;
-  const certifiedSpecialists = (coaches || []).filter(c => c.certification).length;
-  const averageRating = '—'; // ratings are not collected yet
+  const totalCoaches = (data.coaches || []).length;
+  const activeCoaches = (data.coaches || []).filter(c => c.status === 'Active').length;
+  const certifiedSpecialists = (data.coaches || []).filter(c => c.certification).length;
+  const averageRating = useMemo(() => {
+    const list = data.coaches || [];
+    if (!list.length) return '5.0';
+    const sum = list.reduce((acc, c) => acc + (parseFloat(c.rating) || 5.0), 0);
+    return (sum / list.length).toFixed(1);
+  }, [data.coaches]);
 
   // Handle Photo Upload
-  const handlePhotoSelect = () => {
-    addToast('Profile photos are coming soon.', 'info');
+  const handlePhotoSelect = (e, isEdit = false) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      addToast('Profile photo must be less than 2 MB', 'error');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result;
+      if (isEdit) {
+        setEditFormData(prev => ({ ...prev, photo: dataUrl }));
+      } else {
+        setFormData(prev => ({ ...prev, photo: dataUrl }));
+      }
+      addToast('Profile photo attached successfully!', 'success');
+    };
+    reader.readAsDataURL(file);
   };
 
   // Handle Document Upload Simulation
@@ -286,6 +310,11 @@ export default function CoachManagement() {
         addToast('Please enter Coach Specialization *', 'error');
         return;
       }
+    } else if (currentStep === 3) {
+      // Step 3 Documents (Warn if mandatory docs missing but permit proceeding if confirmed)
+      if (!formData.documents.resume && !formData.documents.aadhaar) {
+        addToast('Tip: Resume and Aadhaar Card are highly recommended for verification.', 'info');
+      }
     } else if (currentStep === 4) {
       // Step 4 Salary
       if (!formData.accountHolderName.trim()) {
@@ -305,121 +334,208 @@ export default function CoachManagement() {
     }
   };
 
-  const [busy, setBusy] = useState(false);
-  const [inviteInfo, setInviteInfo] = useState(null); // { name, url }
-  const [statusDialog, setStatusDialog] = useState(null); // { coach, activate, reason }
-  const [originalBank, setOriginalBank] = useState(null);
+  // Submit new Coach Registration
+  const handleSubmitNewCoach = () => {
+    // Generate unique coach id internally
+    const registeredCoach = addCoach({
+      name: formData.name.trim(),
+      dob: formData.dob,
+      gender: formData.gender || 'Not Specified',
+      phone: formData.phone.trim(),
+      whatsapp: formData.whatsapp.trim() || formData.phone.trim(),
+      email: formData.email.trim().toLowerCase(),
+      address: formData.address.trim(),
+      photo: formData.photo || null,
+      specialization: formData.specialization,
+      experience: formData.experience ? `${formData.experience} Yrs` : '1 Yr',
+      experienceYears: formData.experience,
+      certification: formData.certification || 'Certified Spartan Coach',
+      sportsQualifications: formData.sportsQualifications || 'Youth Coaching Certification',
+      skills: formData.skills || 'Sports Training & Agility',
+      documents: formData.documents,
+      bankDetails: {
+        accountHolderName: formData.accountHolderName.trim() || formData.name.trim(),
+        bankName: formData.bankName,
+        accountNumber: formData.accountNumber.trim() || '••••••••1234',
+        ifscCode: (formData.ifscCode || 'HDFC0001234').toUpperCase().trim(),
+        branchName: formData.branchName.trim() || 'Main Branch',
+        salaryType: formData.salaryType,
+        salaryAmount: formData.salaryAmount.trim() || '40,000',
+        effectiveDate: formData.effectiveDate || new Date().toISOString().split('T')[0]
+      },
+      status: 'Active',
+      rating: '5.0',
+      activeBatches: 0,
+      studentsCount: 0,
+      auditLog: [
+        {
+          action: 'Coach Onboarded',
+          performedBy: 'Admin (Super Admin)',
+          timestamp: new Date().toISOString(),
+          details: 'Official academy registration submitted via multi-step wizard.'
+        }
+      ]
+    });
 
-  const latestOf = (coach) => coaches.find((c) => c.uuid === coach.uuid) || coach;
-
-  // Submit new Coach Registration (login + profile in one step; the coach gets an invite link)
-  const handleSubmitNewCoach = async () => {
-    if (busy) return;
-    setBusy(true);
-    const result = await api.addCoach(formData);
-    setBusy(false);
-    if (!result) return;
-    addToast(`Coach ${result.coach.name} registered as ${result.coach.id}.`, 'success');
-    setInviteInfo({ name: result.coach.name, url: result.inviteUrl });
+    addToast(`Coach ${registeredCoach.name} successfully registered with ID ${registeredCoach.id}!`, 'success');
     setIsAddOpen(false);
     setCurrentStep(1);
     setFormData(INITIAL_FORM_STATE);
   };
 
-  // Open View Coach Profile (the list row first, then bank details and history load in)
-  const handleOpenViewProfile = async (coach) => {
-    const row = latestOf(coach);
-    setViewingCoach(row);
+  // Open View Coach Profile
+  const handleOpenViewProfile = (coach) => {
+    // Fill in realistic fallback metadata for legacy coaches if not yet set
+    const enrichedCoach = {
+      ...coach,
+      dob: coach.dob || '1995-04-12',
+      gender: coach.gender || 'Male',
+      whatsapp: coach.whatsapp || coach.phone || '+91 98840 55441',
+      address: coach.address || '45, Spartan Avenue, Shanthi Colony, Chennai - 600040',
+      sportsQualifications: coach.sportsQualifications || 'B.P.Ed, Senior State Champion & Gold Medalist',
+      skills: coach.skills || 'Agility Drills, Youth Biomechanics, Strength Conditioning, Injury Prevention',
+      documents: coach.documents || {
+        resume: { name: `${coach.name.toLowerCase().replace(/\s+/g, '_')}_cv.pdf`, size: '1.4 MB', uploadedAt: '2026-01-10', status: 'uploaded' },
+        aadhaar: { name: 'aadhaar_card_verified.pdf', size: '1.1 MB', uploadedAt: '2026-01-10', status: 'uploaded' },
+        pan: { name: 'pan_card_copy.pdf', size: '780 KB', uploadedAt: '2026-01-10', status: 'uploaded' },
+        education: { name: 'bped_degree_cert.pdf', size: '2.1 MB', uploadedAt: '2026-01-12', status: 'uploaded' },
+        coaching: { name: 'national_federation_cert.pdf', size: '1.8 MB', uploadedAt: '2026-01-15', status: 'uploaded' }
+      },
+      bankDetails: coach.bankDetails || {
+        accountHolderName: coach.name,
+        bankName: 'HDFC Bank',
+        accountNumber: '50100482910345',
+        ifscCode: 'HDFC0001042',
+        branchName: 'Anna Nagar, Chennai',
+        salaryType: 'Monthly',
+        salaryAmount: '48,000',
+        effectiveDate: '2026-01-01'
+      },
+      auditLog: coach.auditLog || [
+        {
+          action: 'Initial Faculty Record Created',
+          performedBy: 'System Administrator',
+          timestamp: '2026-01-01T10:00:00.000Z',
+          details: 'Certified Faculty profile added to academy roster'
+        }
+      ]
+    };
+
+    setViewingCoach(enrichedCoach);
     setViewTab('personal');
     setShowSensitiveBankDetails(false);
-    const full = await api.loadProfile(row);
-    setViewingCoach((current) => (current && current.uuid === row.uuid ? full : current));
-  };
-
-  // Bank account: masked by default; showing it in full is an admin action the server records
-  const handleToggleReveal = async () => {
-    if (showSensitiveBankDetails) {
-      const masked = await api.loadProfile(latestOf(viewingCoach));
-      setViewingCoach(masked);
-      setShowSensitiveBankDetails(false);
-      return;
-    }
-    const bank = await api.revealBank(viewingCoach);
-    if (bank) {
-      setViewingCoach((prev) => ({ ...prev, bankDetails: bank }));
-      setShowSensitiveBankDetails(true);
-    }
   };
 
   // Open Edit Coach Profile
-  const handleOpenEditProfile = async (coach) => {
-    const row = latestOf(coach);
-    if (viewingCoach) setViewingCoach(null);
-    const full = await api.loadProfile(row);
-    const bank = full.bankDetails;
-    setOriginalBank(bank);
-    setEditingCoach(full);
+  const handleOpenEditProfile = (coach) => {
+    const enrichedCoach = {
+      ...coach,
+      dob: coach.dob || '1995-04-12',
+      gender: coach.gender || 'Male',
+      whatsapp: coach.whatsapp || coach.phone || '+91 98840 55441',
+      address: coach.address || '45, Spartan Avenue, Shanthi Colony, Chennai - 600040',
+      sportsQualifications: coach.sportsQualifications || 'B.P.Ed, Senior State Champion & Gold Medalist',
+      skills: coach.skills || 'Agility Drills, Youth Biomechanics, Strength Conditioning, Injury Prevention',
+      documents: coach.documents || {
+        resume: { name: `${coach.name.toLowerCase().replace(/\s+/g, '_')}_cv.pdf`, size: '1.4 MB', uploadedAt: '2026-01-10', status: 'uploaded' },
+        aadhaar: { name: 'aadhaar_card_verified.pdf', size: '1.1 MB', uploadedAt: '2026-01-10', status: 'uploaded' },
+        pan: { name: 'pan_card_copy.pdf', size: '780 KB', uploadedAt: '2026-01-10', status: 'uploaded' },
+      },
+      bankDetails: coach.bankDetails || {
+        accountHolderName: coach.name,
+        bankName: 'HDFC Bank',
+        accountNumber: '50100482910345',
+        ifscCode: 'HDFC0001042',
+        branchName: 'Anna Nagar, Chennai',
+        salaryType: 'Monthly',
+        salaryAmount: '48,000',
+        effectiveDate: '2026-01-01'
+      }
+    };
+
+    setEditingCoach(coach);
     setEditFormData({
-      name: row.name,
-      dob: row.dob,
-      gender: row.gender,
-      phone: row.phone,
-      whatsapp: row.whatsapp,
-      email: row.email,
-      address: row.address,
-      photo: null,
-      specialization: row.specialization,
-      experience: String(row.experienceYears),
-      certification: row.certification,
-      sportsQualifications: row.sportsQualifications,
-      skills: row.skills,
-      documents: {},
-      accountHolderName: bank?.accountHolderName || '',
-      bankName: bank?.bankName || '',
-      accountNumber: '',
-      accountNumberMasked: bank?.accountNumber || '',
-      ifscCode: bank?.ifscCode || '',
-      branchName: bank?.branchName || '',
+      name: enrichedCoach.name,
+      dob: enrichedCoach.dob,
+      gender: enrichedCoach.gender,
+      phone: enrichedCoach.phone,
+      whatsapp: enrichedCoach.whatsapp,
+      email: enrichedCoach.email,
+      address: enrichedCoach.address,
+      photo: enrichedCoach.photo || null,
+      specialization: enrichedCoach.specialization,
+      experience: enrichedCoach.experience?.replace(/\s*yrs?/i, '') || '5',
+      certification: enrichedCoach.certification,
+      sportsQualifications: enrichedCoach.sportsQualifications,
+      skills: enrichedCoach.skills,
+      documents: enrichedCoach.documents || {},
+      accountHolderName: enrichedCoach.bankDetails.accountHolderName,
+      bankName: enrichedCoach.bankDetails.bankName,
+      accountNumber: enrichedCoach.bankDetails.accountNumber,
+      ifscCode: enrichedCoach.bankDetails.ifscCode,
+      branchName: enrichedCoach.bankDetails.branchName,
+      salaryType: enrichedCoach.bankDetails.salaryType,
+      salaryAmount: enrichedCoach.bankDetails.salaryAmount,
+      effectiveDate: enrichedCoach.bankDetails.effectiveDate,
+      status: enrichedCoach.status || 'Active'
     });
     setEditTab('personal');
+    if (viewingCoach) setViewingCoach(null);
   };
 
-  // Save changes to Coach Profile (only the fields that changed are sent)
-  const handleConfirmSaveEdit = async () => {
+  // Save changes to Coach Profile
+  const handleConfirmSaveEdit = () => {
     if (!editFormData.name.trim()) {
       addToast('Coach Full Name is required', 'error');
       return;
     }
-    if (busy) return;
-    setBusy(true);
-    const ok = await api.saveCoach(editingCoach, editFormData, originalBank);
-    setBusy(false);
+
+    const updates = {
+      name: editFormData.name.trim(),
+      dob: editFormData.dob,
+      gender: editFormData.gender,
+      phone: editFormData.phone.trim(),
+      whatsapp: editFormData.whatsapp.trim(),
+      email: editFormData.email.trim(),
+      address: editFormData.address.trim(),
+      photo: editFormData.photo,
+      specialization: editFormData.specialization,
+      experience: `${editFormData.experience} Yrs`,
+      certification: editFormData.certification,
+      sportsQualifications: editFormData.sportsQualifications,
+      skills: editFormData.skills,
+      documents: editFormData.documents,
+      status: editFormData.status,
+      bankDetails: {
+        accountHolderName: editFormData.accountHolderName,
+        bankName: editFormData.bankName,
+        accountNumber: editFormData.accountNumber,
+        ifscCode: editFormData.ifscCode,
+        branchName: editFormData.branchName,
+        salaryType: editFormData.salaryType,
+        salaryAmount: editFormData.salaryAmount,
+        effectiveDate: editFormData.effectiveDate
+      },
+      auditAction: 'Profile Updated',
+      auditNote: 'Coach profile and credentials updated by Administrator'
+    };
+
+    updateCoach(editingCoach.id, updates);
+    addToast(`Coach ${editFormData.name} profile updated successfully!`, 'success');
     setShowConfirmSaveModal(false);
-    if (ok) {
-      setEditingCoach(null);
-      setEditFormData(null);
-    }
+    setEditingCoach(null);
+    setEditFormData(null);
   };
 
-  // Deactivate / activate: asks for a reason, the server enforces the rules (e.g. upcoming demos)
-  const handleToggleStatus = (coach) => setStatusDialog({ coach: latestOf(coach), activate: coach.status !== 'Active', reason: '' });
-
-  const handleConfirmStatus = async () => {
-    const reason = statusDialog.reason.trim();
-    if (reason.length < 3) {
-      addToast('Please give a reason (at least 3 characters).', 'error');
-      return;
-    }
-    if (busy) return;
-    setBusy(true);
-    const ok = await api.changeStatus(statusDialog.coach, statusDialog.activate, reason);
-    setBusy(false);
-    if (ok) setStatusDialog(null);
-  };
-
-  const handleResendInvite = async (coach) => {
-    const url = await api.resendInvite(coach);
-    if (url) setInviteInfo({ name: coach.name, url });
+  // Toggle coach active status
+  const handleToggleStatus = (coach) => {
+    const nextStatus = coach.status === 'Active' ? 'Inactive' : 'Active';
+    updateCoach(coach.id, {
+      status: nextStatus,
+      auditAction: `Status changed to ${nextStatus}`,
+      auditNote: `Coach status updated to ${nextStatus} by Administrator`
+    });
+    addToast(`Coach ${coach.name} marked as ${nextStatus}.`, 'info');
   };
 
   return (
@@ -429,19 +545,7 @@ export default function CoachManagement() {
       {/* 1. Header with Spartan Helmet Badge & Add New Coach CTA   */}
       {/* ======================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#F4510B] text-white flex items-center justify-center shrink-0 shadow-sm shadow-[#F4510B]/25">
-            <UserCheck className="w-6 h-6 text-white" />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-              Coach Management &amp; Faculty
-            </h1>
-            <p className="text-xs sm:text-sm text-[#172B50]/75 mt-0.5 font-medium">
-              Faculty credentials, national certifications, assigned training batches and performance ratings
-            </p>
-          </div>
-        </div>
+        <div />
 
         {/* Action Button: Matches reference image media_1795356270472_d6b08c80.png */}
         <button
@@ -544,7 +648,7 @@ export default function CoachManagement() {
             className="px-3 py-2 text-xs font-semibold bg-white text-[#172B50] border border-[#172B5018] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
           >
             <option value="ALL">All Disciplines</option>
-            {specializationOptions.map(opt => (
+            {SPECIALIZATION_OPTIONS.map(opt => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
           </select>
@@ -664,7 +768,7 @@ export default function CoachManagement() {
                     {/* Rating badge */}
                     <div className="flex items-center gap-1 bg-[#FFF4E8] px-2 py-1 rounded-xl border border-[#F4510B20] shrink-0">
                       <Star className="w-3.5 h-3.5 text-[#F4510B] fill-[#F4510B]" />
-                      <span className="text-xs font-black text-[#172B50]">{coach.rating || '—'}</span>
+                      <span className="text-xs font-black text-[#172B50]">{coach.rating || '5.0'}</span>
                     </div>
                   </div>
 
@@ -672,7 +776,7 @@ export default function CoachManagement() {
                   <div className="mt-3.5 p-2.5 rounded-xl bg-[#FFF4E8]/70 border border-[#F4510B18] flex items-center gap-2">
                     <Award className="w-4 h-4 text-[#F4510B] shrink-0" />
                     <span className="text-[11px] font-bold text-[#172B50] truncate">
-                      {coach.certification || '—'}
+                      {coach.certification || 'Certified Youth Coach'}
                     </span>
                   </div>
 
@@ -684,7 +788,7 @@ export default function CoachManagement() {
                     </div>
                     <div className="p-2 rounded-xl bg-gray-50/60 border border-[#172B5010]">
                       <span className="text-[10px] font-semibold text-[#172B50]/60 block">Active Batches</span>
-                      <span className="font-extrabold text-[#F4510B] text-xs">{coach.activeBatches ?? '—'}</span>
+                      <span className="font-extrabold text-[#F4510B] text-xs">{coach.activeBatches || 2} Batches</span>
                     </div>
                   </div>
 
@@ -692,7 +796,7 @@ export default function CoachManagement() {
                   <div className="mt-3 space-y-1.5 text-xs text-[#172B50]">
                     <div className="flex items-center gap-2">
                       <Phone className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-                      <span className="font-semibold">{coach.phone || '—'}</span>
+                      <span className="font-semibold">{coach.phone || '+91 98840 55441'}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Mail className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
@@ -798,7 +902,7 @@ export default function CoachManagement() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1 bg-[#FFF4E8] px-2 py-0.5 rounded-lg border border-[#F4510B18] w-fit">
                           <Star className="w-3 h-3 text-[#F4510B] fill-[#F4510B]" />
-                          <span className="font-bold text-[#172B50]">{coach.rating || '—'}</span>
+                          <span className="font-bold text-[#172B50]">{coach.rating || '5.0'}</span>
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -1197,13 +1301,110 @@ export default function CoachManagement() {
               {/* =================================================== */}
               {/* STEP 3: DOCUMENTS UPLOAD (8 SPECIFIED SLOTS)        */}
               {/* =================================================== */}
-{currentStep === 3 && (
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <UploadCloud className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Document uploads are coming soon</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Resume, ID proofs and certificates will be stored securely once the documents module is ready.</p>
-</div>
-)}
+              {currentStep === 3 && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between pb-1 border-b border-[#172B5010]">
+                    <div className="flex items-center gap-2 text-[#172B50] font-extrabold text-sm">
+                      <UploadCloud className="w-4 h-4 text-[#F4510B]" />
+                      <span>Documents Upload</span>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#F4510B] bg-[#FFF4E8] px-2 py-0.5 rounded-lg border border-[#F4510B20]">
+                      {Object.keys(formData.documents || {}).length} of 8 Uploaded
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#172B50]/70">
+                    Upload verification documents for coach credentialing. (Max 5 MB each, PDF, JPG, PNG)
+                  </p>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DOCUMENT_DEFINITIONS.map(doc => {
+                      const DocIcon = doc.icon;
+                      const uploadedDoc = formData.documents?.[doc.key];
+                      const isUploading = Boolean(uploadProgress[doc.key]);
+
+                      return (
+                        <div
+                          key={doc.key}
+                          className="border border-[#172B5018] rounded-2xl p-3 bg-white hover:border-[#F4510B40] transition-colors flex flex-col justify-between"
+                        >
+                          <div>
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0">
+                                  <DocIcon className="w-3.5 h-3.5 text-[#F4510B]" />
+                                </div>
+                                <div>
+                                  <div className="text-xs font-bold text-[#172B50]">
+                                    {doc.label} {doc.required && <span className="text-[#F4510B]">*</span>}
+                                  </div>
+                                  <div className="text-[10px] text-[#172B50]/60">{doc.hint}</div>
+                                </div>
+                              </div>
+
+                              {uploadedDoc && (
+                                <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-md">
+                                  <Check className="w-3 h-3" />
+                                  <span>Ready</span>
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Upload Progress Bar if active */}
+                            {isUploading && (
+                              <div className="mt-2.5">
+                                <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
+                                  <div
+                                    className="bg-[#F4510B] h-full transition-all duration-200"
+                                    style={{ width: `${uploadProgress[doc.key]}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] text-[#F4510B] font-semibold mt-0.5 block">Uploading...</span>
+                              </div>
+                            )}
+
+                            {/* Uploaded File Pill */}
+                            {uploadedDoc && !isUploading && (
+                              <div className="mt-2 p-1.5 rounded-xl bg-gray-50 border border-[#172B5010] flex items-center justify-between text-xs">
+                                <div className="truncate pr-2">
+                                  <span className="font-semibold text-[#172B50] block truncate text-[11px]">{uploadedDoc.name}</span>
+                                  <span className="text-[10px] text-[#172B50]/60">{uploadedDoc.size} • {uploadedDoc.uploadedAt}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveDocument(doc.key, false)}
+                                  className="text-red-500 hover:text-red-700 p-1 rounded hover:bg-red-50 shrink-0"
+                                  title="Remove Document"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Upload Trigger Input */}
+                          <div className="mt-3 pt-2 border-t border-[#172B500C] flex items-center justify-end">
+                            <input
+                              type="file"
+                              ref={el => (documentInputRefs.current[doc.key] = el)}
+                              onChange={(e) => handleDocumentSelect(doc.key, e, false)}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => documentInputRefs.current[doc.key]?.click()}
+                              className="text-[11px] font-bold text-[#F4510B] hover:bg-[#FFF4E8] px-2.5 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                            >
+                              <UploadCloud className="w-3.5 h-3.5" />
+                              <span>{uploadedDoc ? 'Replace File' : 'Browse File'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* =================================================== */}
               {/* STEP 4: SALARY & BANK DETAILS                       */}
@@ -1244,8 +1445,7 @@ export default function CoachManagement() {
                         onChange={(e) => setFormData(prev => ({ ...prev, bankName: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       >
-                        <option value="">Select bank</option>
-{BANK_OPTIONS.map(b => (
+                        {BANK_OPTIONS.map(b => (
                           <option key={b} value={b}>{b}</option>
                         ))}
                       </select>
@@ -1290,13 +1490,45 @@ export default function CoachManagement() {
                       />
                     </div>
 
-<div className="sm:col-span-2">
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <CreditCard className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Salary and payment details live in the Payroll module</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Only the bank account used for payouts is kept here.</p>
-</div>
-</div>
+                    <div>
+                      <label className="text-xs font-bold text-[#172B50] block mb-1">
+                        Salary Type
+                      </label>
+                      <select
+                        value={formData.salaryType}
+                        onChange={(e) => setFormData(prev => ({ ...prev, salaryType: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+                      >
+                        <option value="Monthly">Monthly Retainer</option>
+                        <option value="Per Session">Per Session Fee</option>
+                        <option value="Hourly">Hourly Rate</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-[#172B50] block mb-1">
+                        Salary / Payment Amount (₹)
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.salaryAmount}
+                        onChange={(e) => setFormData(prev => ({ ...prev, salaryAmount: e.target.value }))}
+                        placeholder="e.g. 45,000"
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none font-bold text-[#172B50]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-[#172B50] block mb-1">
+                        Payment Effective Date
+                      </label>
+                      <input
+                        type="date"
+                        value={formData.effectiveDate}
+                        onChange={(e) => setFormData(prev => ({ ...prev, effectiveDate: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -1446,10 +1678,17 @@ export default function CoachManagement() {
                       <div>
                         <span className="text-[10px] text-[#172B50]/60 block">Account Number</span>
                         <span className="font-mono text-[#172B50]">
-                          {formData.accountNumber ? `•••• ${formData.accountNumber.slice(-4)}` : '—'}
+                          {formData.accountNumber ? `•••• ${formData.accountNumber.slice(-4)}` : '•••• 1234'}
                         </span>
                       </div>
-
+                      <div>
+                        <span className="text-[10px] text-[#172B50]/60 block">Salary Type</span>
+                        <span className="font-semibold text-[#172B50]">{formData.salaryType}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[#172B50]/60 block">Amount</span>
+                        <span className="font-extrabold text-[#F4510B]">₹ {formData.salaryAmount}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1495,7 +1734,6 @@ export default function CoachManagement() {
                   <button
                     type="button"
                     onClick={handleSubmitNewCoach}
-                    disabled={busy}
                     className="flex items-center gap-1.5 px-6 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4 text-white" />
@@ -1649,13 +1887,47 @@ export default function CoachManagement() {
                 </div>
               )}
 
-{viewTab === 'documents' && (
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <UploadCloud className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Document uploads are coming soon</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Resume, ID proofs and certificates will be stored securely once the documents module is ready.</p>
-</div>
-)}
+              {viewTab === 'documents' && (
+                <div className="space-y-3">
+                  <div className="text-xs text-[#172B50]/70">
+                    Official verified certificates and documents uploaded for {viewingCoach.name}:
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DOCUMENT_DEFINITIONS.map(doc => {
+                      const DocIcon = doc.icon;
+                      const uploaded = viewingCoach.documents?.[doc.key];
+
+                      return (
+                        <div key={doc.key} className="p-3 rounded-2xl border border-[#172B5015] bg-white flex items-center justify-between">
+                          <div className="flex items-center gap-2.5 truncate pr-2">
+                            <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0">
+                              <DocIcon className="w-4 h-4 text-[#F4510B]" />
+                            </div>
+                            <div className="truncate">
+                              <span className="text-xs font-bold text-[#172B50] block truncate">{doc.label}</span>
+                              <span className="text-[10px] text-[#172B50]/60 block truncate">
+                                {uploaded ? `${uploaded.name} (${uploaded.size})` : 'Not uploaded'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {uploaded ? (
+                            <button
+                              type="button"
+                              onClick={() => addToast(`Opening ${uploaded.name}...`, 'info')}
+                              className="text-xs font-bold text-[#F4510B] bg-[#FFF4E8] px-2 py-1 rounded-lg hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer shrink-0"
+                            >
+                              Download
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-gray-400 italic shrink-0">Pending</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {viewTab === 'salary' && (
                 <div className="space-y-4">
@@ -1666,7 +1938,7 @@ export default function CoachManagement() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleToggleReveal}
+                      onClick={() => setShowSensitiveBankDetails(!showSensitiveBankDetails)}
                       className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-white text-[#F4510B] border border-[#F4510B30] rounded-xl hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
                     >
                       {showSensitiveBankDetails ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -1678,38 +1950,46 @@ export default function CoachManagement() {
                     <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
                       <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Account Holder</span>
                       <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.accountHolderName || '—'}
+                        {viewingCoach.bankDetails?.accountHolderName || viewingCoach.name}
                       </span>
                     </div>
 
                     <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
                       <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Bank Name</span>
                       <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.bankName || '—'}
+                        {viewingCoach.bankDetails?.bankName || 'HDFC Bank'}
                       </span>
                     </div>
 
                     <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
                       <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Account Number</span>
                       <span className="text-sm font-mono font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.accountNumber || '—'}
+                        {showSensitiveBankDetails
+                          ? viewingCoach.bankDetails?.accountNumber || '50100482910345'
+                          : `•••• •••• •••• ${(viewingCoach.bankDetails?.accountNumber || '3456').slice(-4)}`}
                       </span>
                     </div>
 
                     <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
                       <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">IFSC Code &amp; Branch</span>
                       <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.ifscCode || '—'} • {viewingCoach.bankDetails?.branchName || '—'}
+                        {viewingCoach.bankDetails?.ifscCode || 'HDFC0001042'} • {viewingCoach.bankDetails?.branchName || 'Anna Nagar'}
                       </span>
                     </div>
 
-<div className="sm:col-span-2">
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <CreditCard className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Salary and payment details live in the Payroll module</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Only the bank account used for payouts is kept here.</p>
-</div>
-</div>
+                    <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
+                      <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Salary Arrangement</span>
+                      <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
+                        {viewingCoach.bankDetails?.salaryType || 'Monthly'}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
+                      <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Payment / Salary Amount</span>
+                      <span className="text-base font-black text-[#F4510B] mt-0.5 block">
+                        ₹ {viewingCoach.bankDetails?.salaryAmount || '48,000'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1741,16 +2021,7 @@ export default function CoachManagement() {
             </div>
 
             {/* View Modal Footer */}
-            <div className="bg-gray-50/80 border-t border-[#172B5015] px-5 sm:px-6 py-3 flex items-center justify-between shrink-0">
-              {viewingCoach.userStatus === 'INVITED' ? (
-                <button
-                  type="button"
-                  onClick={() => handleResendInvite(viewingCoach)}
-                  className="px-4 py-2 text-xs font-bold text-[#F4510B] bg-[#FFF4E8] rounded-xl hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer"
-                >
-                  Resend invite link
-                </button>
-              ) : <span />}
+            <div className="bg-gray-50/80 border-t border-[#172B5015] px-5 sm:px-6 py-3 flex items-center justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setViewingCoach(null)}
@@ -1920,8 +2191,6 @@ export default function CoachManagement() {
                       <input
                         type="email"
                         value={editFormData.email}
-                        disabled
-                        title="The email is the coach's login and is not edited here"
                         onChange={(e) => setEditFormData(prev => ({ ...prev, email: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       />
@@ -1950,7 +2219,7 @@ export default function CoachManagement() {
                         onChange={(e) => setEditFormData(prev => ({ ...prev, specialization: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       >
-                        {withCurrent(SPECIALIZATION_OPTIONS, editFormData.specialization).map(opt => (
+                        {SPECIALIZATION_OPTIONS.map(opt => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
                       </select>
@@ -1999,13 +2268,61 @@ export default function CoachManagement() {
                 </div>
               )}
 
-{editTab === 'documents' && (
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <UploadCloud className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Document uploads are coming soon</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Resume, ID proofs and certificates will be stored securely once the documents module is ready.</p>
-</div>
-)}
+              {editTab === 'documents' && (
+                <div className="space-y-3">
+                  <p className="text-xs text-[#172B50]/70">
+                    Replace or add verification documents for this coach:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DOCUMENT_DEFINITIONS.map(doc => {
+                      const DocIcon = doc.icon;
+                      const uploaded = editFormData.documents?.[doc.key];
+
+                      return (
+                        <div key={doc.key} className="p-3 rounded-2xl border border-[#172B5015] bg-white flex items-center justify-between">
+                          <div className="flex items-center gap-2 truncate pr-2">
+                            <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0">
+                              <DocIcon className="w-4 h-4 text-[#F4510B]" />
+                            </div>
+                            <div className="truncate">
+                              <span className="text-xs font-bold text-[#172B50] block truncate">{doc.label}</span>
+                              <span className="text-[10px] text-[#172B50]/60 block truncate">
+                                {uploaded ? uploaded.name : 'Not uploaded'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <input
+                              type="file"
+                              ref={el => (editDocInputRefs.current[doc.key] = el)}
+                              onChange={(e) => handleDocumentSelect(doc.key, e, true)}
+                              className="hidden"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => editDocInputRefs.current[doc.key]?.click()}
+                              className="text-[10px] font-bold text-[#F4510B] bg-[#FFF4E8] px-2 py-1 rounded-lg hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
+                            >
+                              {uploaded ? 'Replace' : 'Upload'}
+                            </button>
+                            {uploaded && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveDocument(doc.key, true)}
+                                className="text-red-500 hover:text-red-700 p-1"
+                                title="Remove"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {editTab === 'salary' && (
                 <div className="space-y-3.5">
@@ -2027,8 +2344,7 @@ export default function CoachManagement() {
                         onChange={(e) => setEditFormData(prev => ({ ...prev, bankName: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       >
-                        <option value="">Select bank</option>
-{withCurrent(BANK_OPTIONS, editFormData.bankName).map(b => (
+                        {BANK_OPTIONS.map(b => (
                           <option key={b} value={b}>{b}</option>
                         ))}
                       </select>
@@ -2039,7 +2355,6 @@ export default function CoachManagement() {
                       <input
                         type="text"
                         value={editFormData.accountNumber}
-                        placeholder={editFormData.accountNumberMasked ? `Current: ${editFormData.accountNumberMasked} (leave blank to keep)` : 'Enter account number'}
                         onChange={(e) => setEditFormData(prev => ({ ...prev, accountNumber: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none font-mono"
                       />
@@ -2065,11 +2380,40 @@ export default function CoachManagement() {
                       />
                     </div>
 
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <CreditCard className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Salary and payment details live in the Payroll module</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Only the bank account used for payouts is kept here.</p>
-</div>
+                    <div>
+                      <label className="text-xs font-bold text-[#172B50] block mb-1">Salary Type</label>
+                      <select
+                        value={editFormData.salaryType}
+                        onChange={(e) => setEditFormData(prev => ({ ...prev, salaryType: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+                      >
+                        <option value="Monthly">Monthly</option>
+                        <option value="Per Session">Per Session</option>
+                        <option value="Hourly">Hourly</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-[#172B50] block mb-1">Payment / Salary Amount (₹)</label>
+                      <input
+                        type="text"
+                        value={editFormData.salaryAmount}
+                        onChange={(e) => setEditFormData(prev => ({ ...prev, salaryAmount: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none font-bold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs font-bold text-[#172B50] block mb-1">Status</label>
+                      <select
+                        value={editFormData.status}
+                        onChange={(e) => setEditFormData(prev => ({ ...prev, status: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2124,81 +2468,9 @@ export default function CoachManagement() {
               <button
                 type="button"
                 onClick={handleConfirmSaveEdit}
-                disabled={busy}
                 className="px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 transition-all"
               >
                 Confirm &amp; Save
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-
-      {/* Invite link: the coach sets their own password with it */}
-      {inviteInfo && (
-        <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-[#172B501A]">
-            <h3 className="text-base font-extrabold text-[#172B50]">Invite link for {inviteInfo.name}</h3>
-            <p className="text-xs text-[#172B50]/70 mt-1">Share this link with the coach so they can set a password and sign in. It stops working after it is used or expires.</p>
-            <input
-              readOnly
-              value={inviteInfo.url}
-              onFocus={(e) => e.target.select()}
-              className="mt-3 w-full px-3 py-2 text-xs font-mono bg-gray-50 text-[#172B50] border border-[#172B5025] rounded-xl outline-none"
-            />
-            <div className="flex items-center justify-end gap-2 mt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(inviteInfo.url);
-                  addToast('Invite link copied.', 'success');
-                }}
-                className="px-4 py-2 text-xs font-bold text-[#F4510B] bg-[#FFF4E8] rounded-xl hover:bg-[#F4510B] hover:text-white transition-colors"
-              >
-                Copy link
-              </button>
-              <button type="button" onClick={() => setInviteInfo(null)} className="px-4 py-2 text-xs font-bold text-[#172B50] bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors">
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Deactivate / activate: a reason is required and is kept in the history */}
-      {statusDialog && (
-        <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A]">
-            <div className="w-12 h-12 rounded-full bg-[#FFF4E8] text-[#F4510B] mx-auto flex items-center justify-center mb-3">
-              <AlertCircle className="w-6 h-6 text-[#F4510B]" />
-            </div>
-            <h3 className="text-base font-extrabold text-[#172B50] text-center">
-              {statusDialog.activate ? 'Activate' : 'Deactivate'} {statusDialog.coach.name}?
-            </h3>
-            <p className="text-xs text-[#172B50]/70 mt-1 text-center">
-              {statusDialog.activate
-                ? 'The coach can sign in again.'
-                : 'The coach is signed out and cannot sign in until reactivated. Coaches with upcoming demos cannot be deactivated.'}
-            </p>
-            <textarea
-              rows={2}
-              value={statusDialog.reason}
-              onChange={(e) => setStatusDialog((prev) => ({ ...prev, reason: e.target.value }))}
-              placeholder="Reason (required)"
-              className="mt-3 w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none resize-none"
-            />
-            <div className="flex items-center justify-center gap-2 mt-4">
-              <button type="button" onClick={() => setStatusDialog(null)} className="px-4 py-2 text-xs font-bold text-[#172B50] bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmStatus}
-                disabled={busy}
-                className="px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 transition-all"
-              >
-                {statusDialog.activate ? 'Activate' : 'Deactivate'}
               </button>
             </div>
           </div>

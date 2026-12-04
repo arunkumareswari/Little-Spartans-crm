@@ -57,6 +57,7 @@ import {
   MON_FIRST_WEEKDAYS,
   formatYmd,
 } from '../../services/scheduleService';
+import { isRecordVisibleToParent } from '../../services/attendanceService';
 import { COMPENSATION_REASONS } from '../../services/compensationService';
 import {
   computeStudentPackage,
@@ -77,6 +78,7 @@ import SportsEventsModule from '../admin/SportsEventsModule';
 import ProgramsAchievementsModule from './ProgramsAchievementsModule';
 import ParentAttendanceModule from './ParentAttendanceModule';
 import ParentProgramsModule from './ParentProgramsModule';
+import ParentOnboardingModals from './ParentOnboardingModals';
 
 const formatSessionDate = (dateStr) => {
   if (!dateStr) return '';
@@ -112,6 +114,7 @@ export default function ParentPortalView() {
   const { 
     currentView, 
     setCurrentView, 
+    currentUser,
     data, 
     applyLeave, 
     addFeedback, 
@@ -122,28 +125,68 @@ export default function ParentPortalView() {
   } = useCrm();
 
   // Current logged in parent profile
-  const parentProfile = data.parents[0] || { id: '', name: 'Parent', email: '' };
+  const parentProfile = useMemo(() => {
+    if (currentUser?.id && (data.parents || []).some(p => p.id === currentUser.id)) {
+      return data.parents.find(p => p.id === currentUser.id);
+    }
+    if (currentUser?.email) {
+      const byEmail = (data.parents || []).find(p => p.email && p.email.toLowerCase() === currentUser.email.toLowerCase());
+      if (byEmail) return byEmail;
+    }
+    return (data.parents || [])[0] || currentUser || { id: '', name: 'Parent', email: '' };
+  }, [currentUser, data.parents]);
+
   const myChildren = useMemo(() => {
     let kids = [];
-    if (parentProfile?.id) {
+    if (parentProfile?.id || parentProfile?.email) {
       kids = (data.students || []).filter(s => 
-        s.id === parentProfile.id ||
-        s.parentId === parentProfile.id ||
-        (parentProfile.email && s.parentEmail && s.parentEmail.toLowerCase() === parentProfile.email.toLowerCase()) ||
-        (parentProfile.phone && s.parentPhone && s.parentPhone === parentProfile.phone) ||
-        (parentProfile.name && s.parentName && s.parentName.toLowerCase().trim() === parentProfile.name.toLowerCase().trim())
+        (parentProfile.id && (s.parentId === parentProfile.id || s.id === parentProfile.id)) ||
+        (parentProfile.email && s.parentEmail && s.parentEmail.toLowerCase().trim() === parentProfile.email.toLowerCase().trim()) ||
+        (parentProfile.phone && s.parentPhone && s.parentPhone.replace(/\D/g, '') === (parentProfile.phone || '').replace(/\D/g, '')) ||
+        (parentProfile.name && s.parentName && s.parentName.toLowerCase().trim() === parentProfile.name.toLowerCase().trim()) ||
+        (Array.isArray(parentProfile.children) && parentProfile.children.includes(s.name)) ||
+        (Array.isArray(parentProfile.linkedStudents) && parentProfile.linkedStudents.includes(s.name))
       );
-      if (kids.length > 0) return kids;
     }
-    // Linked Spartan Parent children (Aarav & Diya as seen across parent portal reference designs)
-    const linkedKids = (data.students || []).filter(s =>
-      s.name?.toLowerCase().includes('aarav') || s.name?.toLowerCase().includes('diya')
-    );
-    if (linkedKids.length > 0) return linkedKids;
-    return [
-      { id: 'STU-LS-002', name: 'Aarav K', age: 8, program: 'Athletics', batch: 'LE - B1', center: 'KK Nagar (LOC-002)', avatar: 'https://images.unsplash.com/photo-1543610892-0b1f7e6d8ac1?w=150&auto=format&fit=crop&q=80' },
-      { id: 'STU-LS-004', name: 'Diya K', age: 6, program: 'Foundational Movement', batch: 'LE - A1', center: 'KK Nagar (LOC-002)', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80' }
-    ];
+    if (kids.length > 0) return kids;
+
+    const fallbackChildNames = Array.isArray(parentProfile?.linkedStudents) && parentProfile.linkedStudents.length > 0
+      ? parentProfile.linkedStudents
+      : Array.isArray(parentProfile?.children) && parentProfile.children.length > 0
+        ? parentProfile.children
+        : ['Aarav K', 'Diya K'];
+
+    return fallbackChildNames.map((childName, idx) => ({
+      id: `STU-PAR-${parentProfile?.id || '002'}-${idx + 1}`,
+      name: childName,
+      age: idx === 0 ? 8 : 6,
+      gender: idx === 0 ? 'Male' : 'Female',
+      parentId: parentProfile?.id || 'PAR-002',
+      parentName: parentProfile?.name || 'Karthik K',
+      parentEmail: parentProfile?.email || 'parent.aarav@littlespartans.co.in',
+      parentPhone: parentProfile?.phone || '+91 98765 00002',
+      program: idx === 0 ? 'Athletics' : 'Foundational Movement',
+      batch: idx === 0 ? 'LE - B1' : 'LE - A1',
+      batchName: idx === 0 ? 'LE - B1' : 'LE - A1',
+      center: parentProfile?.center || 'KK NAGAR',
+      locationName: parentProfile?.center || 'KK NAGAR',
+      status: 'Active',
+      attendanceRate: 94,
+      attendedClasses: 18,
+      rank: idx === 0 ? 'Spartan Junior Sprinter' : 'Spartan Active Explorer',
+      avatar: idx === 0
+        ? 'https://images.unsplash.com/photo-1543610892-0b1f7e6d8ac1?w=150&auto=format&fit=crop&q=80'
+        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+      evaluations: {
+        agility: 9,
+        balance: 8,
+        discipline: 9,
+        jumping: 85,
+        throwing: 80,
+        running: 90,
+        overall: 92
+      }
+    }));
   }, [parentProfile, data.students]);
 
   // Dynamic breadcrumb for Parent Portal navigation
@@ -211,19 +254,23 @@ export default function ParentPortalView() {
 
   const todayYmd = formatYmd(new Date());
 
+  const approvedParentAttendanceRecords = useMemo(() => {
+    return (data.attendanceRecords || []).filter(isRecordVisibleToParent);
+  }, [data.attendanceRecords]);
+
   // Individual Class Package calculations for parent's children (24 classes, 3 months duration)
   const myChildrenPackages = useMemo(() => {
     return myChildren.map(child => ({
       child,
-      pkg: computeStudentPackage(child, data.attendanceRecords || [], todayYmd)
+      pkg: computeStudentPackage(child, approvedParentAttendanceRecords, todayYmd)
     }));
-  }, [myChildren, data.attendanceRecords, todayYmd]);
+  }, [myChildren, approvedParentAttendanceRecords, todayYmd]);
 
   // Active child package calculation
   const activeChildPkg = useMemo(() => {
     if (!activeChild) return null;
-    return computeStudentPackage(activeChild, data.attendanceRecords || [], todayYmd);
-  }, [activeChild, data.attendanceRecords, todayYmd]);
+    return computeStudentPackage(activeChild, approvedParentAttendanceRecords, todayYmd);
+  }, [activeChild, approvedParentAttendanceRecords, todayYmd]);
 
   // States for modals
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
@@ -383,8 +430,8 @@ export default function ParentPortalView() {
   const myPayments = (data.payments || []).filter(
     p => myChildIds.has(p.studentId) || myChildNames.has(p.studentName) || (parentProfile.name && p.parentName === parentProfile.name)
   );
-  const myAttendanceRecords = (data.attendanceRecords || []).filter(
-    r => myChildIds.has(r.studentId)
+  const myAttendanceRecords = approvedParentAttendanceRecords.filter(
+    r => myChildIds.has(r.studentId) || myChildIds.has(r.childId)
   );
   const myAttendanceCount = myAttendanceRecords.length;
 
@@ -398,12 +445,12 @@ export default function ParentPortalView() {
           ...sch,
           childId: child.id,
           childName: child.name,
-          attendanceStatus: mergeScheduleAttendance(sch, child, data.attendanceRecords || []),
+          attendanceStatus: mergeScheduleAttendance(sch, child, approvedParentAttendanceRecords),
         });
       });
     });
     return entries.sort((a, b) => `${a.date || ''}T${a.startTime || ''}`.localeCompare(`${b.date || ''}T${b.startTime || ''}`));
-  }, [myChildren, data.classSchedules, data.classes, data.attendanceRecords]);
+  }, [myChildren, data.classSchedules, data.classes, approvedParentAttendanceRecords]);
 
   const mySchedulesCount = synchronizedChildSessions.filter(s => s.status !== 'Cancelled').length;
   const upcomingChildSessions = synchronizedChildSessions.filter(
@@ -513,10 +560,10 @@ export default function ParentPortalView() {
 
   const activeChildAttendance = useMemo(() => {
     if (!activeChild) return [];
-    return (data.attendanceRecords || []).filter(
+    return approvedParentAttendanceRecords.filter(
       r => r.studentId === activeChild.id || r.childId === activeChild.id || (r.childName && activeChild.name && r.childName.toLowerCase() === activeChild.name.toLowerCase())
     );
-  }, [activeChild, data.attendanceRecords]);
+  }, [activeChild, approvedParentAttendanceRecords]);
 
   const attendancePercentage = useMemo(() => {
     if (!activeChild || activeChildAttendance.length === 0) return null;
@@ -578,6 +625,11 @@ export default function ParentPortalView() {
 
   return (
     <div className="space-y-6">
+      <ParentOnboardingModals
+        parentProfile={parentProfile}
+        myChildren={myChildren}
+        onSelectChild={setSelectedChildId}
+      />
       
       {/* 1. SINGLE GLOBAL PARENT PORTAL HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
@@ -1180,15 +1232,6 @@ export default function ParentPortalView() {
                       </p>
                     </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('classes')}
-                    className="px-4 py-2 rounded-full bg-[#F4510B] text-white text-xs font-bold hover:bg-[#e04505] transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span>Explore Programs</span>
-                    <span>→</span>
-                  </button>
                 </div>
 
                 {/* Right Semi-circle Gauge (col 4) */}
@@ -1371,7 +1414,7 @@ export default function ParentPortalView() {
 
                 {/* 6. Program & Package */}
                 <div
-                  onClick={() => setCurrentView('classes')}
+                  onClick={() => setCurrentView('programs')}
                   className="bg-[#FFF8F2] hover:bg-[#FFF1E6] hover:border-[#F4510B]/30 border border-transparent rounded-xl p-2 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer transition-all min-h-[72px]"
                 >
                   <Package className="w-5 h-5 text-[#F4510B]" />
@@ -1627,7 +1670,7 @@ export default function ParentPortalView() {
                     <div>
                       <h3 className="text-lg font-black text-[#172B50]">{child.name}</h3>
                       <p className="text-xs font-bold text-[#F4510B]">
-                        {child.rank || 'Spartan'} • Kid ID: <span className="font-mono font-bold text-[#172B50]">{child.id}</span>
+                        {child.rank || 'Spartan'} • Kid ID: <span className="font-mono font-bold text-[#172B50]">{child.unifiedJourneyId || child.id}</span>
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-xs font-black bg-[#172B50] text-white">
@@ -1700,18 +1743,14 @@ export default function ParentPortalView() {
       )}
 
       {/* 7.5. PROGRAMS & ACHIEVEMENTS */}
-      {(currentView === 'programs_achievements' || currentView === 'progress' || currentView === 'achievements' || currentView === 'children' || currentView === 'learning_journey') && (
+      {(currentView === 'programs_achievements' || currentView === 'progress' || currentView === 'achievements' || currentView === 'learning_journey') && (
         <ProgramsAchievementsModule
           parentProfile={parentProfile}
           myChildren={myChildren}
           activeChild={activeChild}
           selectedChildId={selectedChildId}
           onSelectChild={setSelectedChildId}
-          initialTab={
-            currentView === 'children'
-              ? 'profile'
-              : 'journey'
-          }
+          initialTab="journey"
         />
       )}
 
@@ -1784,14 +1823,6 @@ export default function ParentPortalView() {
                 Share your experience, suggest academy improvements, or send feedback to our coaching team.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsFeedbackModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-[#F4510B] hover:bg-[#d44307] text-white text-xs font-black flex items-center gap-2 shadow-md transition-all cursor-pointer self-start sm:self-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Submit New Feedback</span>
-            </button>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1935,14 +1966,6 @@ export default function ParentPortalView() {
               <p className="text-xs text-[#172B50]/60 max-w-md mx-auto">
                 No payment receipts or pending tuition invoices found for your registered children.
               </p>
-              <button
-                type="button"
-                onClick={() => setIsPayModalOpen(true)}
-                className="mt-2 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#F4510B] text-white text-xs font-bold hover:bg-[#e04505] transition-all cursor-pointer"
-              >
-                <span>Make Tuition Payment</span>
-                <span>→</span>
-              </button>
             </div>
           ) : (
             <div className="space-y-4">
@@ -2326,7 +2349,7 @@ export default function ParentPortalView() {
         title={packageHistoryChild ? `Attendance & Package Audit — ${packageHistoryChild.name}` : 'Package Audit'}
       >
         {packageHistoryChild && (() => {
-          const pkgInfo = computeStudentPackage(packageHistoryChild, data.attendanceRecords || [], todayYmd);
+          const pkgInfo = computeStudentPackage(packageHistoryChild, approvedParentAttendanceRecords, todayYmd);
           const statusCfg = PACKAGE_STATUS_CONFIG[pkgInfo.status] || PACKAGE_STATUS_CONFIG['Active'];
 
           return (
@@ -2474,7 +2497,7 @@ export default function ParentPortalView() {
         maxWidth="max-w-xl"
       >
         {selectedViewSession && (() => {
-          const childAttStatus = mergeScheduleAttendance(selectedViewSession, activeChild, data.attendanceRecords || []);
+          const childAttStatus = mergeScheduleAttendance(selectedViewSession, activeChild, approvedParentAttendanceRecords);
           return (
             <div className="space-y-4">
               {/* Header Card */}

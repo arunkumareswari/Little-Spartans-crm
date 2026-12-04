@@ -198,3 +198,284 @@ main .bg-white.shadow-card {
   background-color: rgba(255, 255, 255, 0.88);
   backdrop-filter: blur(4px);
 }
+
+@keyframes kpiSparklineFlow {
+  0% {
+    stroke-dashoffset: 245;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.kpi-sparkline-flow {
+  stroke-dasharray: 65 180;
+  animation: kpiSparklineFlow 3.2s linear infinite;
+  will-change: stroke-dashoffset;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-sparkline-flow {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+/* Smooth floating hover effect on cards across all portals */
+main .shadow-card,
+main [class*="rounded-2xl"][class*="border"],
+main [class*="rounded-[20px]"][class*="border"],
+main [class*="rounded-[22px]"][class*="border"],
+main [class*="rounded-[24px]"][class*="border"] {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease;
+}
+
+main .shadow-card:hover,
+main [class*="rounded-2xl"][class*="border"]:hover,
+main [class*="rounded-[20px]"][class*="border"]:hover,
+main [class*="rounded-[22px]"][class*="border"]:hover,
+main [class*="rounded-[24px]"][class*="border"]:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px -8px rgba(23, 43, 80, 0.12), 0 4px 10px -4px rgba(244, 81, 11, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main .shadow-card:hover,
+  main [class*="rounded-2xl"][class*="border"]:hover,
+  main [class*="rounded-[20px]"][class*="border"]:hover,
+  main [class*="rounded-[22px]"][class*="border"]:hover,
+  main [class*="rounded-[24px]"][class*="border"]:hover {
+    transform: none;
+  }
+}
+
+/* Admin Portal Only – Premium Fly-In Animations */
+@keyframes adminFlyIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes adminModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.admin-portal-flyin {
+  animation: adminFlyIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.admin-portal-flyin > div > *:nth-child(1) {
+  animation: adminFlyIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0ms both;
+}
+.admin-portal-flyin > div > *:nth-child(2) {
+  animation: adminFlyIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+.admin-portal-flyin > div > *:nth-child(3) {
+  animation: adminFlyIn 0.48s cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+.admin-portal-flyin > div > *:nth-child(4) {
+  animation: adminFlyIn 0.50s cubic-bezier(0.16, 1, 0.3, 1) 210ms both;
+}
+.admin-portal-flyin > div > *:nth-child(5) {
+  animation: adminFlyIn 0.52s cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+}
+
+.admin-portal-flyin [role="dialog"] {
+  animation: adminModalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-portal-flyin,
+  .admin-portal-flyin > div > *,
+  .admin-portal-flyin [role="dialog"] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* ==========================================================================
+   12 Creative Hover Reveal Interactions (All 4 ZenConnect Portals)
+   ========================================================================== */
+
+/* 1. Curtain Reveal */
+.hover-curtain-reveal {
+  position: relative;
+  overflow: hidden;
+}
+.hover-curtain-reveal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(244, 81, 11, 0.14), rgba(23, 43, 80, 0.12));
+  transform: translateY(0);
+  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.42s ease;
+  pointer-events: none;
+}
+.hover-curtain-reveal:hover::after {
+  transform: translateY(-100%);
+  opacity: 0;
+}
+
+/* 2. Split Reveal */
+.hover-split-reveal {
+  position: relative;
+  overflow: hidden;
+}
+.hover-split-reveal::before,
+.hover-split-reveal::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: rgba(23, 43, 80, 0.08);
+  transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.38s ease;
+  pointer-events: none;
+}
+.hover-split-reveal::before { left: 0; }
+.hover-split-reveal::after { right: 0; }
+.hover-split-reveal:hover::before { transform: translateX(-100%); opacity: 0; }
+.hover-split-reveal:hover::after { transform: translateX(100%); opacity: 0; }
+
+/* 3. Aperture Reveal */
+.hover-aperture-reveal {
+  clip-path: circle(85% at 50% 50%);
+  transition: clip-path 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.35s ease;
+}
+.hover-aperture-reveal:hover {
+  clip-path: circle(100% at 50% 50%);
+}
+
+/* 4. Text Roll */
+.hover-text-roll {
+  display: inline-block;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease;
+}
+.hover-text-roll:hover {
+  transform: translateY(-2px);
+}
+
+/* 5. Type Decode */
+.hover-type-decode {
+  transition: letter-spacing 0.28s cubic-bezier(0.16, 1, 0.3, 1), color 0.25s ease;
+}
+.hover-type-decode:hover {
+  letter-spacing: 0.02em;
+}
+
+/* 6. Outline Fill */
+.hover-outline-fill {
+  transition: color 0.28s ease, text-shadow 0.28s ease;
+}
+.hover-outline-fill:hover {
+  color: #F4510B;
+}
+
+/* 7. Light Sweep (Primary CTAs & Interactive Cards) */
+.hover-light-sweep,
+main button[class*="bg-[#F4510B]"] {
+  position: relative;
+  overflow: hidden;
+}
+.hover-light-sweep::before,
+main button[class*="bg-[#F4510B]"]::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+.hover-light-sweep:hover::before,
+main button[class*="bg-[#F4510B]"]:hover::before {
+  left: 140%;
+}
+
+/* 8. Border Draw */
+.hover-border-draw {
+  transition: border-color 0.28s ease, box-shadow 0.28s ease;
+}
+.hover-border-draw:hover {
+  border-color: rgba(244, 81, 11, 0.45);
+  box-shadow: 0 0 0 1px rgba(244, 81, 11, 0.18);
+}
+
+/* 9. Invert Reveal */
+.hover-invert-reveal {
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+.hover-invert-reveal:hover {
+  background-color: #172B50;
+  color: #FFFFFF;
+  border-color: #172B50;
+}
+
+/* 10. Layer Lift */
+.hover-layer-lift {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.hover-layer-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 30px -10px rgba(23, 43, 80, 0.14);
+}
+
+/* 11. Magnify */
+.hover-magnify {
+  overflow: hidden;
+}
+.hover-magnify > img,
+.hover-magnify > svg {
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hover-magnify:hover > img,
+.hover-magnify:hover > svg {
+  transform: scale(1.06);
+}
+
+/* 12. Perspective Tilt */
+.hover-perspective-tilt {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-style: preserve-3d;
+}
+.hover-perspective-tilt:hover {
+  transform: perspective(800px) rotateX(1.5deg) rotateY(-1.5deg) translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hover-curtain-reveal::after,
+  .hover-split-reveal::before,
+  .hover-split-reveal::after,
+  .hover-aperture-reveal,
+  .hover-text-roll,
+  .hover-type-decode,
+  .hover-outline-fill,
+  .hover-light-sweep::before,
+  main button[class*="bg-[#F4510B]"]::before,
+  .hover-border-draw,
+  .hover-invert-reveal,
+  .hover-layer-lift,
+  .hover-magnify > img,
+  .hover-magnify > svg,
+  .hover-perspective-tilt {
+    transition: none !important;
+    transform: none !important;
+  }
+}

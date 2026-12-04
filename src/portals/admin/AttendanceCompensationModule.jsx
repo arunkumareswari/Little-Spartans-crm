@@ -16,7 +16,6 @@ import {
   Eye,
   Edit3,
   Ban,
-  MapPin,
   Users
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
@@ -25,14 +24,13 @@ import {
   COMPENSATION_REASONS,
   COMPENSATION_STATUSES,
 } from '../../services/compensationService';
-import SessionAttendancePage from '../common/SessionAttendancePage';
+import AttendanceManagement from './AttendanceManagement';
 import CoachAttendanceRegister from './CoachAttendanceRegister';
 import CoachAttendanceCalendar from '../common/CoachAttendanceCalendar';
 import StudentCompensationManager from './StudentCompensationManager';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
-import SuperCoachAttendanceOverview from '../supercoach/SuperCoachAttendanceOverview';
 import AdminLeaveManagementTab from './AdminLeaveManagementTab';
-import AdminCompensationPage from './AdminCompensationPage';
+import AdminCompensationSlotManager from './AdminCompensationSlotManager';
 import Modal from '../../components/common/Modal';
 
 const STATUS_BADGE_MAP = {
@@ -64,18 +62,14 @@ export default function AttendanceCompensationModule() {
   const activeLocations = getCommonLocations(data);
   const todayYmd = new Date().toISOString().split('T')[0];
 
-  const [selectedLoc, setSelectedLoc] = useState('KK NAGAR');
-
-  // Resolve active subtab with resilient fallback to attendance_overview
+  // Resolve active subtab with resilient fallback to student_attendance
   const resolveTab = (tab) => {
-    if (tab === 'attendance_overview' || tab === 'overview') return 'attendance_overview';
-    if (tab === 'location_wise' || tab === 'location_attendance' || tab === 'locations') return 'location_wise';
     if (tab === 'student_att' || tab === 'student_attendance' || tab === 'attendance') return 'student_attendance';
     if (tab === 'coach_att' || tab === 'coach_attendance') return 'coach_attendance';
     if (tab === 'leave_requests' || tab === 'leaves' || tab === 'coach_leaves' || tab === 'student_leaves') return 'leave_requests';
     if (tab === 'compensation_management' || tab === 'student_compensation' || tab === 'compensation' || tab === 'slots') return 'compensation_management';
     if (currentView === 'leaves' || currentView === 'coach_leaves') return 'leave_requests';
-    return 'attendance_overview';
+    return 'student_attendance';
   };
 
   const currentTab = resolveTab(activeSubTab);
@@ -356,16 +350,14 @@ export default function AttendanceCompensationModule() {
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-              Attendance &amp; Compensation Classes
+              Attendance Management
             </h1>
           </div>
         </div>
 
-        {/* Tab Switcher: 6 Tabs matching Admin Centralized Attendance Management */}
+        {/* Tab Switcher: 4 Tabs for Admin Attendance Management */}
         <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start sm:self-auto overflow-x-auto max-w-full">
           {[
-            { id: 'attendance_overview', label: 'Attendance Overview' },
-            { id: 'location_wise', label: 'Location Attendance' },
             { id: 'student_attendance', label: 'Student Register' },
             { id: 'coach_attendance', label: 'Coach Attendance' },
             { 
@@ -393,60 +385,9 @@ export default function AttendanceCompensationModule() {
         </div>
       </div>
 
-      {/* SUBTAB 1: Attendance Overview */}
-      {currentTab === 'attendance_overview' && (
-        <SuperCoachAttendanceOverview allowedLocations={['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR']} />
-      )}
-
-      {/* SUBTAB 2: Location-wise Attendance strictly isolating records */}
-      {currentTab === 'location_wise' && (
-        <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-[#172B501A] shadow-card">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-              <div className="flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-[#F4510B]" />
-                <div>
-                  <h3 className="text-sm font-extrabold text-[#172B50]">Location-wise Attendance Isolation</h3>
-                  <p className="text-xs text-gray-500">Strictly isolates student rosters, batches, and attendance marks to the selected center</p>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-[#F4510B] bg-[#FFF4E8] px-3 py-1 rounded-full border border-[#F4510B30] self-start sm:self-auto">
-                Selected: {selectedLoc}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-1 border-t border-gray-100">
-              {['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'].map(loc => {
-                const isSelected = selectedLoc === loc;
-                const locStudentsCount = (data.students || []).filter(s => s.center === loc).length;
-                return (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => setSelectedLoc(loc)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#172B50] text-white shadow-sm ring-2 ring-[#172B50]'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    <span>{loc}</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                      isSelected ? 'bg-[#F4510B] text-white' : 'bg-gray-200 text-gray-600'
-                    }`}>
-                      {locStudentsCount} Students
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <SessionAttendancePage portalRole="admin" />
-        </div>
-      )}
-
-      {/* SUBTAB 3: Student Attendance Register */}
+      {/* SUBTAB 1: Student Attendance Register */}
       {currentTab === 'student_attendance' && (
-        <SessionAttendancePage portalRole="admin" />
+        <AttendanceManagement />
       )}
 
       {/* SUBTAB 4: Coach Attendance Calendar */}
@@ -461,7 +402,7 @@ export default function AttendanceCompensationModule() {
 
       {/* SUBTAB 6: Compensation Class Management */}
       {currentTab === 'compensation_management' && (
-        <AdminCompensationPage />
+        <AdminCompensationSlotManager />
       )}
 
       {/* SUBTAB 4: Coach Compensation Classes */}

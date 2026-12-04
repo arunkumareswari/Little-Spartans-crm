@@ -30,7 +30,7 @@ import ParentPortalView from './portals/parent/ParentPortalView';
 import CoachPortalView from './portals/coach/CoachPortalView';
 import SuperCoachPortalView from './portals/supercoach/SuperCoachPortalView';
 import SupportPortalView from './portals/support/SupportPortalView';
-import AdminEquipmentPage from './portals/admin/AdminEquipmentPage';
+import EquipmentManagementModule from './portals/common/EquipmentManagementModule';
 import EvaluationReviewModule from './portals/supercoach/EvaluationReviewModule';
 import { fetchMe, toUiAccount } from './services/authApi';
 
@@ -204,7 +204,7 @@ export default function App() {
       // 12. Sports Equipment Management (Academy-Wide Inventory & Sanctions)
       case 'equipment':
       case 'equipment_management':
-        return <AdminEquipmentPage />;
+        return <EquipmentManagementModule role="admin" />;
 
       default:
         return <AdminDashboard />;
@@ -257,7 +257,11 @@ export default function App() {
             
             {/* Active Portal Content guarded by ErrorBoundary to prevent white screens */}
             <ErrorBoundary key={`${currentPortal}_${currentView}`}>
-              {currentPortal === 'admin' && renderAdminView()}
+              {currentPortal === 'admin' && (
+                <div className="admin-portal-flyin">
+                  {renderAdminView()}
+                </div>
+              )}
               {currentPortal === 'super_coach' && <SuperCoachPortalView />}
               {currentPortal === 'parent' && <ParentPortalView />}
               {currentPortal === 'coach' && <CoachPortalView />}

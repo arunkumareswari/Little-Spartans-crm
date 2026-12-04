@@ -1,355 +1,661 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  Trophy,
   Plus,
-  MapPin,
   Edit3,
   Power,
-  Clock,
+  MapPin,
   Users,
+  Clock,
+  Award,
   Search,
-  CheckCircle2,
   Building2,
+  ClipboardList,
+  Layers,
+  Image as ImageIcon,
+  Upload,
+  Trash2,
+  CheckCircle2,
+  XCircle,
   Sparkles,
-  ArrowRight,
-  AlertCircle,
+  Target,
 } from 'lucide-react';
+import { useCrm } from '../../../context/CrmContext';
 import Modal from '../../../components/common/Modal';
-import { useMasterDataApi } from '../../../features/scheduling/useMasterDataApi';
 import {
-  FAMILY_OPTIONS,
-  VENUE_OPTIONS,
-  centerFormFrom,
-  emptyCenterForm,
-  emptyProgramForm,
-  programFormFrom,
-} from '../../../features/scheduling/masterDataAdapter';
+  PROGRAM_CATEGORIES,
+  PROGRAM_TYPES,
+  SKILL_LEVELS,
+  ENROLLMENT_REQUEST_STATUSES,
+  normalizeProgramRecord,
+  isProgramAvailableAtLocation,
+  normalizeLoc,
+} from '../../../services/programCatalogService';
 
-// Ages in years; the family decides how the program is grouped. Quick-add fills the form, nothing is saved until Create.
-const PROGRAM_PRESETS = [
-  { name: 'Little Graspers', family: 'GYMNASTICS', minAge: '2', maxAge: '3.5' },
-  { name: 'Movers', family: 'MULTI_SPORTS', minAge: '3.5', maxAge: '5' },
-  { name: 'Teamers', family: 'MULTI_SPORTS', minAge: '6', maxAge: '8' },
-  { name: 'Gamers', family: 'MULTI_SPORTS', minAge: '8', maxAge: '12' },
-  { name: 'Professional Gymnastics', family: 'GYMNASTICS', minAge: '6', maxAge: '16' },
-  { name: 'Multi-sports Program', family: 'MULTI_SPORTS', minAge: '5', maxAge: '12' },
-];
+const DEFAULT_PROGRAM_FORM = {
+  name: '',
+  category: PROGRAM_CATEGORIES[0] || 'Multi-Sport',
+  coverImage: '',
+  description: '',
+  highlightsText: '',
+  objectivesText: '',
+  minAge: 5,
+  maxAge: 14,
+  skillLevel: 'All Levels',
+  ageGroup: '5-14 yrs',
+  duration: '60 mins / session',
+  programType: PROGRAM_TYPES[0] || 'Ongoing Term',
+  locations: [],
+  status: 'Active',
+};
 
-const field = 'w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] focus:outline-none focus:border-[#F4510B]';
+const parseLinesToArray = (value) => {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean);
+  return String(value || '')
+    .split(/\n|,/)
+    .map((v) => v.trim())
+    .filter(Boolean);
+};
 
 export default function SportsProgramsPage({ onNavigateModule }) {
-  const { programs, centers, totals, loading, loadError, saveProgram, setProgramActive, saveCenter, setCenterActive } = useMasterDataApi();
+  const {
+    data,
+    addProgram,
+    updateProgram,
+    toggleProgramStatus,
+    addLocation,
+    updateLocation,
+    toggleLocationStatus,
+  } = useCrm();
 
-  const activeCenters = centers.filter((c) => c.status === 'Active');
-
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
   const [locationFilter, setLocationFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
-  // Program modal
+  // Program Modal State
   const [isProgramModalOpen, setIsProgramModalOpen] = useState(false);
   const [editingProgram, setEditingProgram] = useState(null);
-  const [programForm, setProgramForm] = useState(emptyProgramForm());
+  const [programForm, setProgramForm] = useState(DEFAULT_PROGRAM_FORM);
+  const [programFormError, setProgramFormError] = useState('');
+  const fileInputRef = useRef(null);
 
-  // Centre manager modal
+  // Location Manager Modal State
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState(null);
-  const [locationForm, setLocationForm] = useState(emptyCenterForm());
-  const [closing, setClosing] = useState(null);
-  const [closeReason, setCloseReason] = useState('');
+  const [locationForm, setLocationForm] = useState({
+    name: '',
+    city: 'Chennai',
+    courts: '',
+    address: '',
+  });
+
+  const allLocations = data.locations || [];
+  const activeLocations = useMemo(
+    () => allLocations.filter((loc) => (loc.status || 'Active') !== 'Inactive'),
+    [allLocations]
+  );
+
+  const programs = useMemo(() => {
+    const rawPrograms = data.programs || [];
+    return rawPrograms.map((p) =>
+      normalizeProgramRecord(p, {
+        classes: data.classes || [],
+        locations: allLocations,
+        confirmedEnrollments: data.programEnrollments || [],
+        students: data.students || [],
+      })
+    );
+  }, [data.programs, data.classes, allLocations, data.programEnrollments, data.students]);
+
+  const dashboardMetrics = useMemo(() => {
+    const totalPrograms = programs.length;
+    const activePrograms = programs.filter((p) => p.status === 'Active').length;
+    const inactivePrograms = totalPrograms - activePrograms;
+    const totalBatches = (data.classes || []).length;
+    const confirmedEnrollments = (data.programEnrollments || []).filter((e) => e.status === 'Enrolled').length;
+    const studentEnrollments = (data.students || []).filter((s) => (s.status || 'Active') !== 'Inactive').length;
+    const totalEnrollments = Math.max(confirmedEnrollments, studentEnrollments);
+    const pendingRequests = (data.programEnrollmentRequests || []).filter(
+      (r) => r.status === ENROLLMENT_REQUEST_STATUSES.PENDING || r.status === 'Pending'
+    ).length;
+    return {
+      totalPrograms,
+      activePrograms,
+      inactivePrograms,
+      totalBatches,
+      totalEnrollments,
+      pendingRequests,
+    };
+  }, [programs, data.classes, data.programEnrollments, data.students, data.programEnrollmentRequests]);
 
   const filteredPrograms = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return programs.filter(
-      (p) =>
-        (statusFilter === 'All' || p.status === statusFilter) &&
-        (locationFilter === 'All' || p.centers.includes(locationFilter)) &&
-        (!q || p.name.toLowerCase().includes(q) || p.ageGroup.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)),
-    );
-  }, [programs, locationFilter, statusFilter, searchTerm]);
+    const q = searchQuery.trim().toLowerCase();
+    return programs.filter((prog) => {
+      if (statusFilter !== 'All' && prog.status !== statusFilter) return false;
+      if (categoryFilter !== 'All' && prog.category !== categoryFilter) return false;
+      if (
+        locationFilter !== 'All' &&
+        !isProgramAvailableAtLocation(prog, locationFilter, allLocations)
+      ) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          prog.name,
+          prog.category,
+          prog.description,
+          prog.skillLevel,
+          prog.programType,
+          ...(prog.highlights || []),
+          ...(prog.locations || []),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [programs, statusFilter, categoryFilter, locationFilter, searchQuery, allLocations]);
 
-  const existingNames = new Set(programs.map((p) => p.name.toLowerCase()));
-  const activeProgramsCount = programs.filter((p) => p.status === 'Active').length;
+  const showToast = (type, message) => {
+    setFeedback({ type, message });
+    setTimeout(() => {
+      setFeedback((prev) => (prev?.message === message ? null : prev));
+    }, 4500);
+  };
 
-  const openAddProgramModal = (preset = null) => {
+  const openAddProgramModal = () => {
     setEditingProgram(null);
-    setProgramForm({ ...emptyProgramForm(), ...(preset || {}) });
+    setProgramFormError('');
+    setProgramForm({
+      ...DEFAULT_PROGRAM_FORM,
+      locations: activeLocations.length > 0 ? [activeLocations[0].name] : [],
+    });
     setIsProgramModalOpen(true);
   };
+
   const openEditProgramModal = (program) => {
     setEditingProgram(program);
-    setProgramForm(programFormFrom(program));
+    setProgramFormError('');
+    setProgramForm({
+      name: program.name || '',
+      category: PROGRAM_CATEGORIES.includes(program.category) ? program.category : PROGRAM_CATEGORIES[0],
+      coverImage: program.coverImage || program.image || '',
+      description: program.description || '',
+      highlightsText: Array.isArray(program.highlights)
+        ? program.highlights.join('\n')
+        : String(program.highlights || ''),
+      objectivesText: Array.isArray(program.objectives)
+        ? program.objectives.join('\n')
+        : String(program.objectives || ''),
+      minAge: program.minAge ?? 5,
+      maxAge: program.maxAge ?? 14,
+      skillLevel: SKILL_LEVELS.includes(program.skillLevel) ? program.skillLevel : 'All Levels',
+      ageGroup: program.ageGroup || `${program.minAge ?? 5}-${program.maxAge ?? 14} yrs`,
+      duration: program.duration || '60 mins / session',
+      programType: PROGRAM_TYPES.includes(program.programType) ? program.programType : PROGRAM_TYPES[0],
+      locations: Array.isArray(program.locations) ? [...program.locations] : [],
+      status: program.status || 'Active',
+    });
     setIsProgramModalOpen(true);
   };
 
-  const handleSaveProgram = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    const ok = await saveProgram(programForm, editingProgram);
-    setBusy(false);
-    if (ok) setIsProgramModalOpen(false);
+  const handleCoverImageUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setProgramFormError('Please select a valid image file (PNG, JPG, WEBP).');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setProgramFormError('Cover image must be under 2 MB.');
+      return;
+    }
+    setProgramFormError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      setProgramForm((prev) => ({ ...prev, coverImage: String(reader.result || '') }));
+    };
+    reader.readAsDataURL(file);
   };
 
+  const toggleLocationSelection = (locName) => {
+    setProgramForm((prev) => {
+      const exists = prev.locations.some((item) => normalizeLoc(item) === normalizeLoc(locName));
+      return {
+        ...prev,
+        locations: exists
+          ? prev.locations.filter((item) => normalizeLoc(item) !== normalizeLoc(locName))
+          : [...prev.locations, locName],
+      };
+    });
+  };
+
+  const handleSaveProgram = (e) => {
+    e.preventDefault();
+    setProgramFormError('');
+
+    const minA = Number(programForm.minAge);
+    const maxA = Number(programForm.maxAge);
+    if (!programForm.name.trim()) {
+      setProgramFormError('Program Name is required.');
+      return;
+    }
+    if (Number.isNaN(minA) || Number.isNaN(maxA) || minA < 1 || maxA < minA) {
+      setProgramFormError('Please enter a valid Minimum and Maximum Age range.');
+      return;
+    }
+    if (!programForm.locations.length) {
+      setProgramFormError('Select at least one active Academy Location.');
+      return;
+    }
+
+    const locationIds = programForm.locations
+      .map((name) => allLocations.find((l) => normalizeLoc(l.name) === normalizeLoc(name))?.id)
+      .filter(Boolean);
+
+    const payload = {
+      name: programForm.name.trim(),
+      category: programForm.category,
+      coverImage: programForm.coverImage,
+      image: programForm.coverImage,
+      description: programForm.description.trim(),
+      highlights: parseLinesToArray(programForm.highlightsText),
+      objectives: parseLinesToArray(programForm.objectivesText),
+      minAge: minA,
+      maxAge: maxA,
+      skillLevel: programForm.skillLevel,
+      ageGroup: programForm.ageGroup.trim() || `${minA}-${maxA} yrs`,
+      duration: programForm.duration.trim() || '60 mins / session',
+      programType: programForm.programType,
+      locations: programForm.locations,
+      locationIds,
+      status: programForm.status,
+    };
+
+    if (editingProgram) {
+      const res = updateProgram(editingProgram.id, payload);
+      if (!res?.success) {
+        setProgramFormError(res?.error || 'Failed to update program.');
+        return;
+      }
+      showToast('success', `Program "${payload.name}" updated successfully.`);
+    } else {
+      const res = addProgram(payload);
+      if (!res?.success) {
+        setProgramFormError(res?.error || 'Failed to create program.');
+        return;
+      }
+      showToast('success', `Program "${payload.name}" created and published according to its status.`);
+    }
+    setIsProgramModalOpen(false);
+  };
+
+  const handleToggleProgramStatus = (prog) => {
+    const res = toggleProgramStatus(prog.id);
+    if (res?.success) {
+      const nextStatus = prog.status === 'Active' ? 'Inactive' : 'Active';
+      showToast(
+        'info',
+        `${prog.name} marked as ${nextStatus}. ${
+          nextStatus === 'Inactive'
+            ? 'Hidden from Parent Explore while preserving historical enrollments.'
+            : 'Visible in Parent Explore.'
+        }`
+      );
+    }
+  };
+
+  // Location Manager helpers (preserved)
   const openLocationEditor = (loc = null) => {
     setEditingLocation(loc);
-    setLocationForm(loc ? centerFormFrom(loc) : emptyCenterForm());
+    if (loc) {
+      setLocationForm({
+        name: loc.name || '',
+        city: loc.city || 'Chennai',
+        courts: Array.isArray(loc.courts) ? loc.courts.join(', ') : '',
+        address: loc.address || '',
+      });
+    } else {
+      setLocationForm({ name: '', city: 'Chennai', courts: '', address: '' });
+    }
   };
-  const handleSaveLocation = async (e) => {
+
+  const handleSaveLocation = (e) => {
     e.preventDefault();
-    setBusy(true);
-    const ok = await saveCenter(locationForm, editingLocation);
-    setBusy(false);
-    if (ok) openLocationEditor(null);
-  };
-  const confirmToggle = async () => {
-    if (!closing || !closeReason.trim()) return;
-    setBusy(true);
-    const ok = await setCenterActive(closing, closing.status === 'Inactive', closeReason.trim());
-    setBusy(false);
-    if (ok) {
-      setClosing(null);
-      setCloseReason('');
+    if (!locationForm.name.trim()) return;
+    if (editingLocation) {
+      const res = updateLocation(editingLocation.id, locationForm);
+      if (res?.success) openLocationEditor(null);
+    } else {
+      const res = addLocation(locationForm);
+      if (res?.success) openLocationEditor(null);
     }
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#172B5012] shadow-card">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4510B]">
-            <Trophy className="w-3.5 h-3.5" /> Module 1 • Curriculum & Academy Centres
+    <div className="space-y-6">
+      {/* Program Management Dashboard Hero */}
+      <div className="bg-white rounded-2xl border border-[#F5D5B8] p-5 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF4E8] text-[#F4510B] text-xs font-bold mb-2">
+              <Award className="w-3.5 h-3.5" /> Program Management Dashboard
+            </div>
+            <h2 className="text-xl font-extrabold text-[#172B50]">Academy Sports & Activity Programs</h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Single source of truth for curriculum, age eligibility, academy locations, and Parent Portal discovery.
+            </p>
           </div>
-          <h2 className="text-xl font-extrabold text-[#172B50] tracking-tight mt-0.5">Sports Programs & Academy Locations</h2>
-          <p className="text-xs text-[#172B50] opacity-70 mt-0.5">
-            Create sports programs, define age groups, and manage the academy centres where batches run.
-          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openAddProgramModal}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] hover:bg-orange-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add New Program
+            </button>
+            {onNavigateModule && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigateModule('batches')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#FFF4E8] hover:bg-orange-100 text-[#172B50] border border-[#F5D5B8] text-xs font-bold cursor-pointer"
+                >
+                  <Layers className="w-4 h-4 text-[#F4510B]" /> Manage Training Batches
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateModule('enrollment_requests')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#172B50] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  <ClipboardList className="w-4 h-4 text-orange-300" /> View Enrollment Requests
+                  {dashboardMetrics.pendingRequests > 0 && (
+                    <span className="ml-1 px-1.5 py-0.5 rounded-full bg-[#F4510B] text-white text-[10px] font-extrabold">
+                      {dashboardMetrics.pendingRequests}
+                    </span>
+                  )}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                openLocationEditor(null);
+                setIsLocationModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#172B50] border border-slate-200 text-xs font-bold cursor-pointer"
+            >
+              <Building2 className="w-4 h-4 text-[#F4510B]" /> Academy Locations ({activeLocations.length})
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              openLocationEditor(null);
-              setIsLocationModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FFF4E8] text-[#172B50] border border-[#172B501F] text-xs font-extrabold hover:border-[#F4510B] hover:text-[#F4510B] transition-all cursor-pointer"
-          >
-            <Building2 className="w-4 h-4 text-[#F4510B]" />
-            Manage Locations ({activeCenters.length} Active)
-          </button>
-          <button
-            type="button"
-            onClick={() => openAddProgramModal(null)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold shadow-sm hover:bg-[#d84306] transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add Sports Program
-          </button>
+        {/* 6 KPI Summary Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-5 pt-4 border-t border-slate-100">
+          <div className="bg-[#FFF4E8] rounded-xl p-3 border border-[#F5D5B8]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Programs</p>
+            <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalPrograms}</p>
+          </div>
+          <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Active Programs</p>
+            <p className="text-2xl font-black text-emerald-700 mt-0.5">{dashboardMetrics.activePrograms}</p>
+          </div>
+          <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Inactive Programs</p>
+            <p className="text-2xl font-black text-slate-700 mt-0.5">{dashboardMetrics.inactivePrograms}</p>
+          </div>
+          <div className="bg-blue-50/60 rounded-xl p-3 border border-blue-200">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">Training Batches</p>
+            <p className="text-2xl font-black text-blue-700 mt-0.5">{dashboardMetrics.totalBatches}</p>
+          </div>
+          <div className="bg-orange-50/70 rounded-xl p-3 border border-[#F5D5B8]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4510B]">Total Enrollments</p>
+            <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalEnrollments}</p>
+          </div>
+          <div className="bg-amber-50/70 rounded-xl p-3 border border-amber-200">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Pending Requests</p>
+            <p className="text-2xl font-black text-[#F4510B] mt-0.5">{dashboardMetrics.pendingRequests}</p>
+          </div>
         </div>
       </div>
 
-      {loadError && (
-        <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>Could not load programs and locations. {loadError.message}</span>
+      {/* Feedback Banner */}
+      {feedback && (
+        <div
+          className={`flex items-center justify-between px-4 py-3 rounded-xl border text-xs font-bold ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-[#FFF4E8] border-[#F5D5B8] text-[#172B50]'
+          }`}
+        >
+          <span>{feedback.message}</span>
         </div>
       )}
 
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#172B50] opacity-60">Active Locations</p>
-          <p className="text-2xl font-extrabold text-[#172B50] mt-1">{activeCenters.length}</p>
-          <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">{centers.length} total configured</p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#172B50] opacity-60">Sports Programs</p>
-          <p className="text-2xl font-extrabold text-[#F4510B] mt-1">{activeProgramsCount}</p>
-          <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">{programs.length} total in catalog</p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#172B50] opacity-60">Training Batches</p>
-          <p className="text-2xl font-extrabold text-[#172B50] mt-1">{totals.batches}</p>
-          <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">Open and linked to programs</p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#172B50] opacity-60">Enrolled Athletes</p>
-          <p className="text-2xl font-extrabold text-emerald-700 mt-1">{totals.kids}</p>
-          <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">Holding a seat in a batch</p>
-        </div>
-      </div>
-
-      {/* Filters & Quick Templates */}
-      <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-[#172B50] opacity-40 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search programs by name, age group, or description..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50] focus:outline-none focus:border-[#F4510B]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-[#F4510B]" />
-            <select
-              value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50] focus:outline-none focus:border-[#F4510B]"
-            >
-              <option value="All">All Locations</option>
-              {activeCenters.map((loc) => (
-                <option key={loc.id} value={loc.name}>
-                  {loc.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1 bg-[#FFF4E8] p-1 rounded-xl border border-[#172B5014]">
-            {['All', 'Active', 'Inactive'].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  statusFilter === st ? 'bg-[#172B50] text-white' : 'text-[#172B50] opacity-75 hover:opacity-100'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
+      {/* Search & Filters Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search programs by name, category, highlights, or location..."
+            className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-[#F4510B]"
+          />
         </div>
 
-        <div className="pt-2 border-t border-[#172B5010] flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#172B50] opacity-70 mr-1">
-            <Sparkles className="w-3.5 h-3.5 text-[#F4510B]" /> Quick-add catalog templates:
-          </span>
-          {PROGRAM_PRESETS.filter((preset) => !existingNames.has(preset.name.toLowerCase())).map((preset) => (
-            <button
-              key={preset.name}
-              type="button"
-              onClick={() => openAddProgramModal(preset)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FFF4E8] text-[#172B50] border border-[#F4510B30] hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
-            >
-              + {preset.name}
-            </button>
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+        >
+          <option value="All">All Categories</option>
+          {PROGRAM_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
           ))}
-          {PROGRAM_PRESETS.every((preset) => existingNames.has(preset.name.toLowerCase())) && (
-            <span className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> All catalog templates added
-            </span>
-          )}
-        </div>
+        </select>
+
+        <select
+          value={locationFilter}
+          onChange={(e) => setLocationFilter(e.target.value)}
+          className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+        >
+          <option value="All">All Locations</option>
+          {allLocations.map((loc) => (
+            <option key={loc.id} value={loc.name}>
+              {loc.name} {loc.status === 'Inactive' ? '(Inactive)' : ''}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+        >
+          <option value="All">All Statuses</option>
+          <option value="Active">Active Only</option>
+          <option value="Inactive">Inactive Only</option>
+        </select>
       </div>
 
       {/* Programs Grid */}
-      {loading ? (
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-10 text-center text-xs text-[#172B50] opacity-65">Loading…</div>
-      ) : filteredPrograms.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-dashed border-[#172B5026] p-10 text-center">
-          <Trophy className="w-10 h-10 text-[#F4510B] opacity-60 mx-auto mb-2" />
-          <h3 className="text-sm font-extrabold text-[#172B50]">No Sports Programs Match This Filter</h3>
-          <p className="text-xs text-[#172B50] opacity-65 mt-1">
-            Click &ldquo;Add Sports Program&rdquo; or choose a quick-add template above to configure your academy syllabus.
+      {filteredPrograms.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 py-14 px-6 text-center">
+          <Award className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+          <p className="text-base font-bold text-[#172B50]">No programs match your current filters</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Adjust your filters or click &ldquo;Add New Program&rdquo; to publish a new academy program.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredPrograms.map((prog) => (
-            <div
-              key={prog.id}
-              className={`bg-white rounded-2xl border p-5 shadow-card flex flex-col justify-between transition-all ${
-                prog.status === 'Inactive' ? 'border-[#172B5015] opacity-70' : 'border-[#172B5014] hover:border-[#F4510B66]'
-              }`}
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-2xl bg-[#FFF4E8] border border-[#F4510B25] flex items-center justify-center shrink-0">
-                      <Trophy className="w-5 h-5 text-[#F4510B]" />
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {filteredPrograms.map((prog) => {
+            const isActive = prog.status === 'Active';
+            return (
+              <div
+                key={prog.id}
+                className={`bg-white rounded-2xl border transition-all overflow-hidden flex flex-col justify-between shadow-xs ${
+                  isActive ? 'border-[#F5D5B8]' : 'border-slate-200 opacity-80'
+                }`}
+              >
+                <div>
+                  {/* Cover Image Banner */}
+                  <div className="relative h-40 bg-[#172B50] overflow-hidden">
+                    {prog.coverImage ? (
+                      <img
+                        src={prog.coverImage}
+                        alt={prog.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#172B50] via-[#223e70] to-[#F4510B] flex items-center justify-center p-4">
+                        <div className="text-center">
+                          <Award className="w-9 h-9 text-white/80 mx-auto mb-1" />
+                          <span className="text-xs font-extrabold text-white/90 uppercase tracking-wider">
+                            {prog.category}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                      <span className="px-2.5 py-1 rounded-full bg-white text-[#172B50] text-[11px] font-extrabold shadow-xs">
+                        {prog.category}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full bg-[#172B50] text-white text-[11px] font-bold">
+                        {prog.programType}
+                      </span>
                     </div>
-                    <div>
-                      <h3 className="text-sm font-extrabold text-[#172B50] leading-snug">{prog.name}</h3>
-                      <p className="text-[11px] font-semibold text-[#F4510B]">{prog.ageGroup}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-                      prog.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'
-                    }`}
-                  >
-                    {prog.status}
-                  </span>
-                </div>
-
-                {prog.description && <p className="text-xs text-[#172B50] opacity-75 line-clamp-2">{prog.description}</p>}
-
-                <div className="grid grid-cols-2 gap-2 text-[11px] bg-[#FFF4E8]/60 p-3 rounded-xl border border-[#172B500D]">
-                  <div className="flex items-center gap-1.5 text-[#172B50]">
-                    <Clock className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span className="font-semibold">{prog.sessionsTotal} sessions • {prog.termWeeks} wks</span>
-                  </div>
-                  <div className="text-right font-semibold text-[#172B50]">{prog.familyLabel}</div>
-                  <div className="flex items-center gap-1.5 text-[#172B50] col-span-2">
-                    <Users className="w-3.5 h-3.5 text-[#172B50] opacity-70" />
-                    <span>
-                      <strong>{prog.batchCount}</strong> batches • <strong>{prog.kidCount}</strong> kids
+                    <span
+                      className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow-xs ${
+                        isActive
+                          ? 'bg-emerald-500 text-white'
+                          : 'bg-slate-700 text-white'
+                      }`}
+                    >
+                      {prog.status}
                     </span>
                   </div>
-                </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {prog.centers.length === 0 ? (
-                    <span className="text-[10px] font-semibold text-[#172B50] opacity-60">Not running at any centre yet</span>
-                  ) : (
-                    prog.centers.map((loc) => (
-                      <span key={loc} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#172B500B] text-[#172B50]">
-                        <MapPin className="w-2.5 h-2.5 text-[#F4510B]" /> {loc}
+                  {/* Card Body */}
+                  <div className="p-5 space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono font-bold text-slate-400">{prog.id}</span>
+                        <span className="text-[11px] font-bold text-[#F4510B]">{prog.skillLevel}</span>
+                      </div>
+                      <h3 className="text-lg font-extrabold text-[#172B50] mt-0.5 leading-snug">
+                        {prog.name}
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">
+                        {prog.description || 'Structured Little Spartans coaching curriculum.'}
+                      </p>
+                    </div>
+
+                    {/* Eligibility & Duration */}
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-[#FFF4E8] rounded-xl px-3 py-2 border border-[#F5D5B8]">
+                        <span className="text-[10px] font-bold uppercase text-slate-500 block">Age Eligibility</span>
+                        <span className="font-bold text-[#172B50]">
+                          {prog.minAge}–{prog.maxAge} yrs ({prog.ageGroup})
+                        </span>
+                      </div>
+                      <div className="bg-slate-50 rounded-xl px-3 py-2 border border-slate-200">
+                        <span className="text-[10px] font-bold uppercase text-slate-500 block">Duration</span>
+                        <span className="font-bold text-[#172B50] flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#F4510B]" /> {prog.duration}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Locations */}
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5 flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-[#F4510B]" /> Academy Locations
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(prog.locations || []).length === 0 ? (
+                          <span className="text-xs text-slate-400">No active locations assigned</span>
+                        ) : (
+                          prog.locations.map((locName) => {
+                            const locRec = allLocations.find(
+                              (l) => normalizeLoc(l.name) === normalizeLoc(locName)
+                            );
+                            const locInactive = locRec?.status === 'Inactive';
+                            return (
+                              <span
+                                key={locName}
+                                className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border ${
+                                  locInactive
+                                    ? 'bg-slate-100 text-slate-500 border-slate-200 line-through'
+                                    : 'bg-orange-50 text-[#172B50] border-[#F5D5B8]'
+                                }`}
+                              >
+                                {locName}
+                              </span>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Live Batches & Enrollment Count */}
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                      <span className="font-bold text-[#172B50] flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-[#F4510B]" />
+                        {prog.activeBatchCount} Active / {prog.batchCount} Total Batches
                       </span>
-                    ))
-                  )}
+                      <span className="font-bold text-slate-600 flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5 text-emerald-600" />
+                        {prog.enrolledCount} Enrolled
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              <div className="mt-4 pt-3 border-t border-[#172B5010] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
+                {/* Card Actions */}
+                <div className="px-5 py-3.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => openEditProgramModal(prog)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#172B50] bg-[#FFF4E8] hover:bg-[#172B50] hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#F4510B] text-[#172B50] text-xs font-bold cursor-pointer"
                   >
-                    <Edit3 className="w-3 h-3" /> Edit
+                    <Edit3 className="w-3.5 h-3.5 text-[#F4510B]" /> Edit
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setProgramActive(prog, prog.status === 'Inactive')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                      prog.status === 'Active' ? 'text-amber-700 bg-amber-50 hover:bg-amber-100' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                    }`}
-                  >
-                    <Power className="w-3 h-3" /> {prog.status === 'Active' ? 'Deactivate' : 'Activate'}
-                  </button>
-                </div>
 
-                {onNavigateModule && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigateModule('batches')}
-                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#F4510B] hover:underline cursor-pointer"
-                  >
-                    Batches <ArrowRight className="w-3 h-3" />
-                  </button>
-                )}
+                  <div className="flex items-center gap-2">
+                    {onNavigateModule && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateModule('batches')}
+                        className="px-3 py-1.5 rounded-xl bg-[#FFF4E8] hover:bg-orange-100 text-[#172B50] border border-[#F5D5B8] text-xs font-bold cursor-pointer"
+                      >
+                        Batches
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleProgramStatus(prog)}
+                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer border ${
+                        isActive
+                          ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      <Power className="w-3.5 h-3.5" /> {isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -357,88 +663,317 @@ export default function SportsProgramsPage({ onNavigateModule }) {
       <Modal
         isOpen={isProgramModalOpen}
         onClose={() => setIsProgramModalOpen(false)}
-        title={editingProgram ? `Edit Program: ${editingProgram.name}` : 'Create Sports Program'}
-        subtitle="Name, sport family, age range and the term this program runs for."
-        maxWidth="max-w-2xl"
+        title={editingProgram ? `Edit Program: ${editingProgram.name}` : 'Create New Sports Program'}
+        subtitle="Configure program curriculum, cover image, age eligibility, and academy locations."
+        maxWidth="max-w-3xl"
       >
-        <form onSubmit={handleSaveProgram} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Program Name *</label>
+        <form onSubmit={handleSaveProgram} className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
+          {programFormError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+              <XCircle className="w-4 h-4 shrink-0" />
+              <span>{programFormError}</span>
+            </div>
+          )}
+
+          {/* Section 1: Basic Information */}
+          <div className="bg-[#FFF4E8]/60 rounded-2xl p-4 border border-[#F5D5B8] space-y-4">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#F4510B]">
+              1. Basic Information & Cover Media
+            </h4>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Program Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={programForm.name}
+                  onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })}
+                  placeholder="e.g., Junior Basketball Academy"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Program Category *</label>
+                <select
+                  value={programForm.category}
+                  onChange={(e) => setProgramForm({ ...programForm, category: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                >
+                  {PROGRAM_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Cover Image Upload */}
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1.5">
+                Program Cover Image
+              </label>
               <input
-                type="text"
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleCoverImageUpload}
+                className="hidden"
+              />
+              {programForm.coverImage ? (
+                <div className="relative rounded-xl border border-[#F5D5B8] bg-white p-3 flex flex-col sm:flex-row items-center gap-4">
+                  <img
+                    src={programForm.coverImage}
+                    alt="Program cover preview"
+                    className="w-full sm:w-44 h-28 object-cover rounded-lg border border-slate-200"
+                  />
+                  <div className="flex-1 space-y-2 text-xs text-slate-600">
+                    <p className="font-bold text-[#172B50] flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Cover image attached
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFF4E8] text-[#172B50] border border-[#F5D5B8] font-bold hover:bg-orange-100 cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-[#F4510B]" /> Replace Image
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProgramForm((prev) => ({ ...prev, coverImage: '' }));
+                          if (fileInputRef.current) fileInputRef.current.value = '';
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-bold hover:bg-rose-100 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Remove Image
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full rounded-xl border-2 border-dashed border-[#F5D5B8] bg-white hover:bg-orange-50/40 p-5 text-center transition-colors cursor-pointer"
+                >
+                  <ImageIcon className="w-7 h-7 text-[#F4510B] mx-auto mb-1.5" />
+                  <p className="text-xs font-bold text-[#172B50]">Click to upload program cover image</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">PNG, JPG, or WEBP up to 2 MB</p>
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">Program Description *</label>
+              <textarea
+                rows={3}
                 required
-                minLength={2}
-                value={programForm.name}
-                onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })}
-                placeholder="e.g., Little Strikers, Professional Gymnastics"
-                className={field}
+                value={programForm.description}
+                onChange={(e) => setProgramForm({ ...programForm, description: e.target.value })}
+                placeholder="Describe what children learn, coaching methodology, and session flow..."
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Sport Family *</label>
-              <select value={programForm.family} onChange={(e) => setProgramForm({ ...programForm, family: e.target.value })} className={field}>
-                {FAMILY_OPTIONS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1 flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#F4510B]" /> Program Highlights (one per line)
+                </label>
+                <textarea
+                  rows={3}
+                  value={programForm.highlightsText}
+                  onChange={(e) => setProgramForm({ ...programForm, highlightsText: e.target.value })}
+                  placeholder={"Certified academy coaches\nSmall 1:8 coach-to-kid ratio\nWeekly progress milestones"}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1 flex items-center gap-1">
+                  <Target className="w-3.5 h-3.5 text-[#F4510B]" /> Program Objectives (one per line)
+                </label>
+                <textarea
+                  rows={3}
+                  value={programForm.objectivesText}
+                  onChange={(e) => setProgramForm({ ...programForm, objectivesText: e.target.value })}
+                  placeholder={"Build core agility and balance\nMaster foundational sport mechanics\nDevelop teamwork and confidence"}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#172B50] mb-1">Program Description</label>
-            <textarea
-              rows={2}
-              value={programForm.description}
-              onChange={(e) => setProgramForm({ ...programForm, description: e.target.value })}
-              placeholder="Core training focus, skill milestones, and coaching structure..."
-              className={field}
-            />
+          {/* Section 2: Eligibility */}
+          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">
+              2. Age & Skill Eligibility
+            </h4>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Minimum Age (yrs) *</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={25}
+                  required
+                  value={programForm.minAge}
+                  onChange={(e) => {
+                    const nextMin = Number(e.target.value || 1);
+                    setProgramForm((prev) => ({
+                      ...prev,
+                      minAge: nextMin,
+                      ageGroup: `${nextMin}-${prev.maxAge} yrs`,
+                    }));
+                  }}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Maximum Age (yrs) *</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={25}
+                  required
+                  value={programForm.maxAge}
+                  onChange={(e) => {
+                    const nextMax = Number(e.target.value || 1);
+                    setProgramForm((prev) => ({
+                      ...prev,
+                      maxAge: nextMax,
+                      ageGroup: `${prev.minAge}-${nextMax} yrs`,
+                    }));
+                  }}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Skill Level *</label>
+                <select
+                  value={programForm.skillLevel}
+                  onChange={(e) => setProgramForm({ ...programForm, skillLevel: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                >
+                  {SKILL_LEVELS.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Suitable Age Label</label>
+                <input
+                  type="text"
+                  value={programForm.ageGroup}
+                  onChange={(e) => setProgramForm({ ...programForm, ageGroup: e.target.value })}
+                  placeholder="6-10 yrs"
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Min Age (Yrs) *</label>
-              <input type="number" required min="0" max="20" step="0.5" value={programForm.minAge} onChange={(e) => setProgramForm({ ...programForm, minAge: e.target.value })} className={field} />
+          {/* Section 3: Program Details & Active Locations */}
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-4">
+            <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">
+              3. Schedule Format, Status & Available Academy Locations
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Program Duration *</label>
+                <input
+                  type="text"
+                  required
+                  value={programForm.duration}
+                  onChange={(e) => setProgramForm({ ...programForm, duration: e.target.value })}
+                  placeholder="60 mins / session"
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Program Type *</label>
+                <select
+                  value={programForm.programType}
+                  onChange={(e) => setProgramForm({ ...programForm, programType: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                >
+                  {PROGRAM_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Program Status *</label>
+                <select
+                  value={programForm.status}
+                  onChange={(e) => setProgramForm({ ...programForm, status: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+              </div>
             </div>
+
             <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Max Age (Yrs) *</label>
-              <input type="number" required min="0" max="20" step="0.5" value={programForm.maxAge} onChange={(e) => setProgramForm({ ...programForm, maxAge: e.target.value })} className={field} />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Sessions per Term</label>
-              <input type="number" min="1" max="200" value={programForm.sessionsTotal} onChange={(e) => setProgramForm({ ...programForm, sessionsTotal: e.target.value })} className={field} />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Term (Weeks)</label>
-              <input type="number" min="1" max="104" value={programForm.termWeeks} onChange={(e) => setProgramForm({ ...programForm, termWeeks: e.target.value })} className={field} />
+              <label className="block text-xs font-bold text-[#172B50] mb-1.5">
+                Available Academy Locations * (Only Active locations can be assigned)
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {activeLocations.map((loc) => {
+                  const isChecked = programForm.locations.some(
+                    (l) => normalizeLoc(l) === normalizeLoc(loc.name)
+                  );
+                  return (
+                    <label
+                      key={loc.id}
+                      className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${
+                        isChecked
+                          ? 'bg-[#FFF4E8] border-[#F4510B] text-[#172B50]'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleLocationSelection(loc.name)}
+                          className="accent-[#F4510B] w-4 h-4"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-[#172B50]">{loc.name}</p>
+                          <p className="text-[10px] text-slate-500">{loc.city || 'Chennai'}</p>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                        Active
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          <div className="sm:w-1/2">
-            <label className="block text-xs font-bold text-[#172B50] mb-1">Program Status</label>
-            <select value={programForm.status} onChange={(e) => setProgramForm({ ...programForm, status: e.target.value })} className={field}>
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
-
-          <p className="text-[11px] text-[#172B50]/65">
-            Session length and timings are set per batch under Training Batches. Fees are managed with payments, and the centres a program runs at follow its batches.
-          </p>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
-            <button type="button" onClick={() => setIsProgramModalOpen(false)} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={() => setIsProgramModalOpen(false)}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer"
+            >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={busy}
-              className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-[#d84306] cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-orange-600 cursor-pointer"
             >
-              {editingProgram ? 'Save Changes' : 'Create Program'}
+              {editingProgram ? 'Save Program Changes' : 'Publish Program'}
             </button>
           </div>
         </form>
@@ -448,84 +983,116 @@ export default function SportsProgramsPage({ onNavigateModule }) {
       <Modal
         isOpen={isLocationModalOpen}
         onClose={() => setIsLocationModalOpen(false)}
-        title="Manage Academy Locations"
-        subtitle="Add new centres, edit their details, or close and reopen a centre."
-        maxWidth="max-w-3xl"
+        title="Academy Locations Manager"
+        subtitle="Add, edit, or deactivate centres. Deactivated locations cannot be assigned to new programs while preserving historical enrollments."
+        maxWidth="max-w-2xl"
       >
-        <div className="space-y-5">
-          <form onSubmit={handleSaveLocation} className="bg-[#FFF4E8] p-4 rounded-2xl border border-[#172B5015] space-y-3">
+        <div className="space-y-4">
+          <form onSubmit={handleSaveLocation} className="bg-[#FFF4E8]/70 p-4 rounded-2xl border border-[#F5D5B8] space-y-3">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-extrabold text-[#172B50] uppercase tracking-wider">
-                {editingLocation ? `Editing: ${editingLocation.name}` : 'Add New Academy Location'}
+              <h4 className="text-xs font-extrabold text-[#172B50]">
+                {editingLocation ? `Edit Location: ${editingLocation.name}` : 'Add New Academy Location'}
               </h4>
               {editingLocation && (
-                <button type="button" onClick={() => openLocationEditor(null)} className="text-[11px] font-bold text-[#F4510B] hover:underline cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => openLocationEditor(null)}
+                  className="text-[11px] font-bold text-[#F4510B] hover:underline cursor-pointer"
+                >
                   + Switch to Add New
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[11px] font-bold text-[#172B50] mb-1">Location Name *</label>
-                <input type="text" required minLength={2} value={locationForm.name} onChange={(e) => setLocationForm({ ...locationForm, name: e.target.value })} placeholder="e.g., KK Nagar" className={`${field} bg-white`} />
+                <input
+                  type="text"
+                  required
+                  value={locationForm.name}
+                  onChange={(e) => setLocationForm({ ...locationForm, name: e.target.value })}
+                  placeholder="e.g., OMR Flagship"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
+                />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[#172B50] mb-1">Venue Type</label>
-                <select value={locationForm.venueType} onChange={(e) => setLocationForm({ ...locationForm, venueType: e.target.value })} className={`${field} bg-white`}>
-                  {VENUE_OPTIONS.map((v) => (
-                    <option key={v.value} value={v.value}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
+                <label className="block text-[11px] font-bold text-[#172B50] mb-1">City</label>
+                <input
+                  type="text"
+                  value={locationForm.city}
+                  onChange={(e) => setLocationForm({ ...locationForm, city: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
+                />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-[#172B50] mb-1">Space Details</label>
-                <input type="text" value={locationForm.spaceDetails} onChange={(e) => setLocationForm({ ...locationForm, spaceDetails: e.target.value })} placeholder="Main Arena, Mat Zone" className={`${field} bg-white`} />
+                <label className="block text-[11px] font-bold text-[#172B50] mb-1">Courts / Venues</label>
+                <input
+                  type="text"
+                  value={locationForm.courts}
+                  onChange={(e) => setLocationForm({ ...locationForm, courts: e.target.value })}
+                  placeholder="Main Arena, Mat Zone"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
+                />
               </div>
             </div>
-            <input type="text" required minLength={5} value={locationForm.address} onChange={(e) => setLocationForm({ ...locationForm, address: e.target.value })} placeholder="Centre street address / landmark... *" className={`${field} bg-white`} />
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <input type="text" value={locationForm.managerName} onChange={(e) => setLocationForm({ ...locationForm, managerName: e.target.value })} placeholder="Venue manager name" className={`${field} bg-white flex-1`} />
-              <input type="text" value={locationForm.managerPhone} onChange={(e) => setLocationForm({ ...locationForm, managerPhone: e.target.value })} placeholder="Venue manager phone" className={`${field} bg-white flex-1`} />
-              <button type="submit" disabled={busy} className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-[#d84306] cursor-pointer shrink-0 disabled:opacity-50">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <input
+                type="text"
+                value={locationForm.address}
+                onChange={(e) => setLocationForm({ ...locationForm, address: e.target.value })}
+                placeholder="Centre street address / landmark..."
+                className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-orange-600 cursor-pointer shrink-0"
+              >
                 {editingLocation ? 'Update Location' : 'Add Location'}
               </button>
             </div>
           </form>
 
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {centers.map((loc) => {
+            {allLocations.map((loc) => {
               const isInactive = loc.status === 'Inactive';
               return (
                 <div
                   key={loc.id}
                   className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border ${
-                    isInactive ? 'bg-slate-50 border-slate-200 opacity-70' : 'bg-white border-[#172B5015]'
+                    isInactive ? 'bg-slate-50 border-slate-200 opacity-75' : 'bg-white border-slate-200'
                   }`}
                 >
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-extrabold text-[#172B50]">{loc.name}</span>
-                      <span className="text-[10px] font-semibold text-[#172B50] opacity-60">({loc.venueLabel})</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isInactive ? 'bg-slate-200 text-slate-700' : 'bg-emerald-50 text-emerald-700'}`}>{loc.status}</span>
+                      <span className="text-[10px] font-semibold text-slate-500">({loc.city || 'Chennai'})</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isInactive ? 'bg-slate-200 text-slate-700' : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {loc.status || 'Active'}
+                      </span>
                     </div>
-                    <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">
-                      {loc.address} • {loc.batchCount} open batches
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Venues: {(loc.courts || []).join(', ') || 'Main Arena'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => openLocationEditor(loc)} className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-[#172B50] hover:text-white cursor-pointer">
+                    <button
+                      type="button"
+                      onClick={() => openLocationEditor(loc)}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-[#172B50] hover:text-white cursor-pointer"
+                    >
                       Edit
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        setClosing(loc);
-                        setCloseReason('');
-                      }}
+                      onClick={() => toggleLocationStatus(loc.id)}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                        isInactive ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                        isInactive
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
                       }`}
                     >
                       {isInactive ? 'Activate' : 'Deactivate'}
@@ -534,37 +1101,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                 </div>
               );
             })}
-          </div>
-        </div>
-      </Modal>
-
-      {/* Reason for closing / reopening a centre */}
-      <Modal
-        isOpen={Boolean(closing)}
-        onClose={() => setClosing(null)}
-        title={closing?.status === 'Inactive' ? 'Reopen Location' : 'Deactivate Location'}
-        subtitle={closing?.name || ''}
-      >
-        <div className="space-y-4">
-          <textarea
-            rows={3}
-            value={closeReason}
-            onChange={(e) => setCloseReason(e.target.value)}
-            placeholder="Reason (required, recorded in the audit trail)..."
-            className={field}
-          />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setClosing(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={busy || !closeReason.trim()}
-              onClick={confirmToggle}
-              className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-[#d84306] cursor-pointer disabled:opacity-50"
-            >
-              Confirm
-            </button>
           </div>
         </div>
       </Modal>

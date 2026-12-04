@@ -536,39 +536,6 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
         {/* Right: Location selector, Notification, Coach Profile */}
         <div className="flex items-center gap-2 sm:gap-3 self-start sm:self-center shrink-0">
           
-          {/* Location Selector Dropdown */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsLocDropdownOpen(!isLocDropdownOpen)}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#172B50]/15 shadow-2xs hover:bg-[#FFF4E8] text-xs font-bold text-[#172B50] transition-all cursor-pointer"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-              <span>{selectedLocation}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60" />
-            </button>
-            {isLocDropdownOpen && (
-              <div className="absolute right-0 mt-1.5 w-48 bg-white border border-[#172B50]/15 rounded-xl shadow-lg py-1 z-30 animate-in fade-in zoom-in-95">
-                {assignedLocations.map(loc => (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => {
-                      setSelectedLocation(loc);
-                      setIsLocDropdownOpen(false);
-                    }}
-                    className={`w-full text-left px-3.5 py-2 text-xs font-bold flex items-center justify-between ${
-                      selectedLocation === loc ? 'bg-[#FFF4E8] text-[#F4510B]' : 'text-[#172B50] hover:bg-[#FFF4E8]/50'
-                    }`}
-                  >
-                    <span>{loc}</span>
-                    {selectedLocation === loc && <Check className="w-3.5 h-3.5 text-[#F4510B]" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
           {/* Notification Button with Alert */}
           <button
             type="button"

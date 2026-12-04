@@ -238,7 +238,7 @@ export default function ReportsSettingsModule() {
                 Module 9
               </span>
               <h1 className="text-2xl font-black text-[#172B50] tracking-tight">
-                Reports & Settings
+                Reports
               </h1>
             </div>
             <p className="text-xs text-[#172B50] opacity-75 mt-0.5">

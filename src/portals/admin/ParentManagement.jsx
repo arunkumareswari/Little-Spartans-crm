@@ -156,10 +156,10 @@ export default function ParentManagement() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-[#172B50] tracking-tight">
-            Parent Directory &amp; Billing
+            Directory &amp; Billing
           </h2>
           <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-            Add parents by academy location, link their children &amp; issue Parent Portal access
+            Add by academy location, link children &amp; issue portal access
           </p>
         </div>
 

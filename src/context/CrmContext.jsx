@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import { initialAcademyData } from '../data/mockData';
+import { logoutRequest } from '../services/authApi';
 import {
   DEFAULT_BRAND_PALETTE,
   applyBrandPaletteToDom,
@@ -17,7 +18,16 @@ import {
   validateReplacementSlot,
   formatReplacementSlotLabel,
 } from '../services/compensationService';
-import { upsertBatchAttendanceRecords } from '../services/attendanceService';
+import {
+  upsertBatchAttendanceRecords,
+  ATTENDANCE_APPROVAL_STATUSES,
+  ATTENDANCE_STATUSES,
+  isRecordVisibleToParent,
+  isChildActivelyEnrolledInBatch,
+  isAttendanceRecordMissed,
+  isValidRecordForApproval,
+  validateAdminCorrectionPermission
+} from '../services/attendanceService';
 import {
   executeEnquiryEnrollmentTransaction,
   generateUniquePrefixedId,
@@ -27,6 +37,24 @@ import {
   findExistingParent,
   normalizePhoneDigits,
 } from '../services/enrollmentService';
+import {
+  generateUnifiedJourneyId,
+  resolveChildUnifiedJourneyId,
+  recordUnifiedJourneyActivity,
+  getUnifiedJourneyActivities,
+  migrateAllRecordsToUnifiedId
+} from '../services/unifiedIdService';
+import {
+  ENROLLMENT_REQUEST_STATUSES,
+  CONFIRMED_ENROLLMENT_STATUSES,
+  isProgramAvailableAtLocation,
+  getBatchMetrics,
+  doesChildSatisfyAge,
+  findExistingChildProgramState,
+  parseBatchTiming,
+  normalizeName,
+  normalizeLoc
+} from '../services/programCatalogService';
 import {
   validateDemoPayload,
   buildDemoRecord,
@@ -78,13 +106,19 @@ import {
   verifyPassword,
 } from '../services/passwordService';
 import {
+  saveUserIdentity,
+  findUserIdentity,
+  getAllUserIdentities,
+  removeUserIdentity,
+  SEED_IDENTITY_ACCOUNTS,
+} from '../services/authIdentityService';
+import {
   INITIAL_CHILD_JOURNEYS,
   INITIAL_DEVELOPMENT_SUBMISSIONS,
   SUBMISSION_STATUSES,
   BADGE_STATUSES,
   calculateOverallProgress,
 } from '../services/childDevelopmentService';
-import { logoutRequest } from '../services/authApi';
 
 const CrmContext = createContext();
 
@@ -157,6 +191,10 @@ export function CrmProvider({ children }) {
           'rajesh patel', 'priya patel', 'amit sharma', 'neha verma',
           'karthik iyer', 'karthik sundaram', 'lakshmi chandran'
         ]);
+
+        const DUMMY_CLR_IDS = new Set(['CLR-001', 'CLR-002', 'CLR-003', 'CLR-DUMMY-1', 'CLR-DUMMY-2']);
+        const DUMMY_CONV_IDS = new Set(['CONV-001', 'CONV-002', 'CONV-003', 'CONV-DUMMY-1']);
+        const DUMMY_BCAST_IDS = new Set(['BCAST-001', 'BCAST-002', 'BCAST-003', 'BCAST-DUMMY-1']);
 
         const isDummyEnquiry = (e) => {
           if (!e) return true;
@@ -241,16 +279,7 @@ export function CrmProvider({ children }) {
           }
         });
 
-        const loadedEnquiries = (Array.isArray(parsed.enquiries) && parsed.enquiries.length > 0
-          ? parsed.enquiries
-          : initialAcademyData.enquiries || [])
-          .filter((e) => !isDummyEnquiry(e));
-        const storedEnquiries = [...loadedEnquiries];
-        (initialAcademyData.enquiries || []).forEach((ie) => {
-          if (!storedEnquiries.some((e) => e.id === ie.id)) {
-            storedEnquiries.push(ie);
-          }
-        });
+        const storedEnquiries = (Array.isArray(parsed.enquiries) ? parsed.enquiries : []).filter((e) => !isDummyEnquiry(e));
 
         const storedLocations = (Array.isArray(parsed.locations) && parsed.locations.length > 0
           ? parsed.locations
@@ -395,6 +424,25 @@ export function CrmProvider({ children }) {
           }
         });
 
+        // Auto-sync shared database user identities into userAccounts
+        try {
+          const sharedIdentities = getAllUserIdentities();
+          sharedIdentities.forEach((ident) => {
+            const normEmail = (ident.email || '').toLowerCase().trim();
+            const existingIdx = mergedAccounts.findIndex(a => 
+              (a.email && a.email.toLowerCase().trim() === normEmail) ||
+              (a.id && ident.id && a.id === ident.id)
+            );
+            if (existingIdx >= 0) {
+              mergedAccounts[existingIdx] = { ...mergedAccounts[existingIdx], ...ident };
+            } else {
+              mergedAccounts.push(ident);
+            }
+          });
+        } catch (e) {
+          console.warn('[CrmContext] Error loading shared user identities:', e);
+        }
+
         // Auto-sync parent accounts for all enrolled parents matching locations
         const parentAccounts = migratedParents.map((p) => {
           const existingAcc = existingAccounts.find(
@@ -427,7 +475,7 @@ export function CrmProvider({ children }) {
           }
         });
 
-        return {
+        const builtState = {
           ...initialAcademyData,
           ...parsed,
           students: migratedStudents.filter(s => !isDummyStudent(s)),
@@ -452,52 +500,21 @@ export function CrmProvider({ children }) {
             ? parsed.demos
             : (initialAcademyData.demos || [])).filter(d => !isDummyDemo(d)),
           payments: (Array.isArray(parsed.payments) ? parsed.payments : []).filter(p => !isDummyPayment(p)),
-          classSchedules: (() => {
-            const loaded = (Array.isArray(parsed.classSchedules) ? parsed.classSchedules : []).filter(s => !isDummySchedule(s));
-            const initial = initialAcademyData.classSchedules || [];
-            const map = new Map();
-            initial.forEach(s => map.set(s.id, s));
-            loaded.forEach(s => map.set(s.id, s));
-            return Array.from(map.values());
-          })(),
-          attendanceRecords: (() => {
-            const loaded = (Array.isArray(parsed.attendanceRecords) ? parsed.attendanceRecords : []).filter(a => !isDummyAttendance(a));
-            const initial = initialAcademyData.attendanceRecords || [];
-            const map = new Map();
-            initial.forEach(r => map.set(r.id, r));
-            loaded.forEach(r => map.set(r.id, r));
-            return Array.from(map.values());
-          })(),
+          classSchedules: (Array.isArray(parsed.classSchedules) ? parsed.classSchedules : []).filter(s => !isDummySchedule(s)),
+          attendanceRecords: (Array.isArray(parsed.attendanceRecords) ? parsed.attendanceRecords : []).filter(a => !isDummyAttendance(a)),
           coachAttendanceRecords: Array.isArray(parsed.coachAttendanceRecords) ? parsed.coachAttendanceRecords : [],
-          compensationRequests: (() => {
-            const loaded = Array.isArray(parsed.compensationRequests) ? parsed.compensationRequests : [];
-            const initial = initialAcademyData.compensationRequests || [];
-            const map = new Map();
-            initial.forEach(r => map.set(r.id, r));
-            loaded.forEach(r => map.set(r.id, r));
-            return Array.from(map.values());
-          })(),
-          compensationSlots: (() => {
-            const loaded = Array.isArray(parsed.compensationSlots) ? parsed.compensationSlots : [];
-            const initial = initialAcademyData.compensationSlots || [];
-            const map = new Map();
-            initial.forEach(s => map.set(s.id, s));
-            loaded.forEach(s => map.set(s.id, s));
-            return Array.from(map.values());
-          })(),
-          studentLeaveRequests: (() => {
-            const loaded = Array.isArray(parsed.studentLeaveRequests) ? parsed.studentLeaveRequests : [];
-            const initial = initialAcademyData.studentLeaveRequests || [];
-            const map = new Map();
-            initial.forEach(l => map.set(l.id, l));
-            loaded.forEach(l => map.set(l.id, l));
-            return Array.from(map.values());
-          })(),
+          compensationRequests: (Array.isArray(parsed.compensationRequests) ? parsed.compensationRequests : []).filter(r => !r.id?.startsWith('CR-DUMMY')),
+          compensationSlots: (Array.isArray(parsed.compensationSlots) ? parsed.compensationSlots : []).filter(s => !s.id?.startsWith('SLOT-DUMMY')),
+          studentLeaveRequests: (Array.isArray(parsed.studentLeaveRequests) ? parsed.studentLeaveRequests : []).filter(l => !l.id?.startsWith('SLR-DUMMY')),
           compensationHistory: (Array.isArray(parsed.compensationHistory) ? parsed.compensationHistory : []).filter(h => !h.id?.startsWith('CH-')),
           notifications: (Array.isArray(parsed.notifications) ? parsed.notifications : []).filter(n => !n.id?.startsWith('NOTIF-')),
           superCoaches: (Array.isArray(parsed.superCoaches) && parsed.superCoaches.length > 0 ? parsed.superCoaches : (initialAcademyData.superCoaches || [])).filter(sc => sc.id !== 'SCOACH-1' && !sc.name?.includes('Kabir')),
-          equipment: (Array.isArray(parsed.equipment) && parsed.equipment.length > 0) ? parsed.equipment : initialEquipmentInventory,
-          equipmentReports: (Array.isArray(parsed.equipmentReports) && parsed.equipmentReports.length > 0) ? parsed.equipmentReports : initialEquipmentReports,
+          equipment: (Array.isArray(parsed.equipment) ? parsed.equipment : []).filter(
+            (eq) => !['EQ-KKN-1001', 'EQ-KKN-1002', 'EQ-KPK-2001', 'EQ-MHL-3001', 'EQ-ANN-4001', 'EQ-KOL-5001'].includes(eq?.id)
+          ),
+          equipmentReports: (Array.isArray(parsed.equipmentReports) ? parsed.equipmentReports : []).filter(
+            (rep) => !['EQREQ-101', 'EQREQ-102'].includes(rep?.id)
+          ),
           evaluations: (Array.isArray(parsed.evaluations) && parsed.evaluations.length > 0
             ? parsed.evaluations
             : (initialAcademyData.evaluations || [])),
@@ -527,19 +544,24 @@ export function CrmProvider({ children }) {
           childDevelopmentSubmissions: (Array.isArray(parsed.childDevelopmentSubmissions) && parsed.childDevelopmentSubmissions.length > 0)
             ? parsed.childDevelopmentSubmissions
             : INITIAL_DEVELOPMENT_SUBMISSIONS,
+          programEnrollmentRequests: Array.isArray(parsed.programEnrollmentRequests) ? parsed.programEnrollmentRequests : [],
+          programEnrollments: Array.isArray(parsed.programEnrollments) ? parsed.programEnrollments : [],
+          scheduleDayNotes: parsed.scheduleDayNotes && typeof parsed.scheduleDayNotes === 'object' ? parsed.scheduleDayNotes : {},
         };
+        return migrateAllRecordsToUnifiedId(builtState);
       }
     } catch (e) {
       console.error('Error loading stored CRM data', e);
     }
-    return {
+    return migrateAllRecordsToUnifiedId({
       ...initialAcademyData,
-      equipment: initialEquipmentInventory,
-      equipmentReports: initialEquipmentReports,
+      equipment: [],
+      equipmentReports: [],
       brandPalette: getStoredBrandPalette(),
       childJourneys: INITIAL_CHILD_JOURNEYS,
       childDevelopmentSubmissions: INITIAL_DEVELOPMENT_SUBMISSIONS,
-    };
+      scheduleDayNotes: {},
+    });
   });
 
   // Authenticated user session account
@@ -808,6 +830,8 @@ export function CrmProvider({ children }) {
       programs: initialAcademyData.programs,
       childJourneys: INITIAL_CHILD_JOURNEYS,
       childDevelopmentSubmissions: INITIAL_DEVELOPMENT_SUBMISSIONS,
+      programEnrollmentRequests: [],
+      programEnrollments: [],
     });
     addToast('All dummy records cleared across all portals');
   };
@@ -1190,9 +1214,60 @@ export function CrmProvider({ children }) {
     const enqDate = enquiryData.enquiryDate || todayYmd;
     const createdAt = enquiryData.createdAt || (enquiryData.enquiryDate ? `${enquiryData.enquiryDate}T10:00:00.000Z` : nowIso);
 
+    // 1. Resolve permanent Unified Journey ID (LS-KKN-2026-001)
+    const resolution = resolveChildUnifiedJourneyId(data, {
+      childName: enquiryData.childName,
+      parentName: enquiryData.parentName,
+      parentPhone: enquiryData.phone,
+      parentEmail: enquiryData.email,
+      center: centerName,
+      existingUnifiedId: enquiryData.unifiedJourneyId
+    });
+
+    const unifiedJourneyId = resolution.unifiedJourneyId;
+
+    if (resolution.isReturning) {
+      // Returning child (e.g. parent returns after weeks/months with repeat enquiry)!
+      const existingEnq = (data.enquiries || []).find(e => 
+        (e.unifiedJourneyId === unifiedJourneyId || e.id === unifiedJourneyId)
+      );
+
+      recordUnifiedJourneyActivity(unifiedJourneyId, {
+        action: 'Repeat Enquiry Received',
+        author: 'Admin Desk',
+        note: `Returning parent submitted another enquiry for "${enquiryData.childName}" (${enquiryData.interestedProgram || 'Program'}). Retained permanent Unified Journey ID: ${unifiedJourneyId}.`,
+        program: enquiryData.interestedProgram || enquiryData.program,
+        center: centerName
+      });
+
+      if (existingEnq) {
+        const updatedEnq = {
+          ...existingEnq,
+          ...enquiryData,
+          id: unifiedJourneyId,
+          unifiedJourneyId,
+          stage: 'Active',
+          lastParentResponse: todayYmd,
+          enquiryDate: enqDate,
+          repeatEnquiryCount: (existingEnq.repeatEnquiryCount || 1) + 1,
+          updatedAt: nowIso
+        };
+
+        setData(prev => ({
+          ...prev,
+          enquiries: (prev.enquiries || []).map(e => (e.id === existingEnq.id || e.unifiedJourneyId === unifiedJourneyId) ? updatedEnq : e)
+        }));
+
+        addToast(`Returning child "${updatedEnq.childName}" recognized! Retained Unified Journey ID: ${unifiedJourneyId}.`, 'success');
+        return updatedEnq;
+      }
+    }
+
+    // New Child Registration
     const newEnq = {
       ...enquiryData,
-      id: generateUniquePrefixedId(data.enquiries || [], 'ENQ'),
+      id: unifiedJourneyId,
+      unifiedJourneyId: unifiedJourneyId,
       center: centerName,
       location: centerName,
       source: enquiryData.source || ENQUIRY_SOURCES.MANUAL,
@@ -1202,11 +1277,20 @@ export function CrmProvider({ children }) {
       stage: enquiryData.stage || 'New',
       demoId: enquiryData.demoId || null,
     };
+
+    recordUnifiedJourneyActivity(unifiedJourneyId, {
+      action: 'Initial Enquiry Registered',
+      author: 'Admin Desk',
+      note: `Initial enquiry registered for "${newEnq.childName}" under Unified Journey ID: ${unifiedJourneyId} (${newEnq.source}).`,
+      program: newEnq.interestedProgram || newEnq.program,
+      center: centerName
+    });
+
     setData(prev => ({
       ...prev,
       enquiries: [newEnq, ...(prev.enquiries || [])]
     }));
-    addToast(`New enquiry for "${newEnq.childName}" registered (${newEnq.source}).`);
+    addToast(`New enquiry for "${newEnq.childName}" registered with Unified Journey ID: ${unifiedJourneyId}.`);
     return newEnq;
   };
 
@@ -1290,31 +1374,86 @@ export function CrmProvider({ children }) {
       return { success: false, errors: validation.errors };
     }
 
-    const newDemo = buildDemoRecord(demoPayload, data.demos || []);
+    // Resolve unified journey ID across enquiry and demo
+    const matchedEnq = demoPayload.enquiryId 
+      ? (data.enquiries || []).find(e => e.id === demoPayload.enquiryId || e.unifiedJourneyId === demoPayload.enquiryId)
+      : null;
+
+    const resolution = resolveChildUnifiedJourneyId(data, {
+      childName: demoPayload.childName,
+      parentName: demoPayload.parentName,
+      parentPhone: demoPayload.phone,
+      parentEmail: demoPayload.email,
+      center: demoPayload.location || matchedEnq?.center || 'KK NAGAR',
+      existingUnifiedId: demoPayload.unifiedJourneyId || matchedEnq?.unifiedJourneyId || (demoPayload.id && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(demoPayload.id) ? demoPayload.id : null)
+    });
+
+    const unifiedJourneyId = resolution.unifiedJourneyId;
+
+    const newDemoRecord = buildDemoRecord({
+      ...demoPayload,
+      enquiryId: unifiedJourneyId,
+      unifiedJourneyId: unifiedJourneyId
+    }, data.demos || []);
+
+    const finalDemo = {
+      ...newDemoRecord,
+      id: unifiedJourneyId,
+      unifiedJourneyId: unifiedJourneyId,
+      enquiryId: unifiedJourneyId
+    };
+
+    recordUnifiedJourneyActivity(unifiedJourneyId, {
+      action: 'Demo Scheduled',
+      author: 'Admin Desk',
+      note: `Demo scheduled for "${finalDemo.childName}" on ${finalDemo.demoDate} at ${finalDemo.demoTime} (${finalDemo.location}). Retained Unified Journey ID: ${unifiedJourneyId}.`,
+      date: finalDemo.demoDate,
+      time: finalDemo.demoTime,
+      location: finalDemo.location,
+      coachName: finalDemo.coachName || 'Unassigned'
+    });
     
     setData(prev => {
       let updatedEnquiries = prev.enquiries || [];
-      if (newDemo.enquiryId) {
-        updatedEnquiries = updatedEnquiries.map(e => {
-          if (e.id === newDemo.enquiryId) {
-            return {
-              ...e,
-              demoId: newDemo.id,
-              stage: 'Demo Scheduled',
-            };
-          }
-          return e;
-        });
+      updatedEnquiries = updatedEnquiries.map(e => {
+        if (e.id === unifiedJourneyId || e.unifiedJourneyId === unifiedJourneyId || (matchedEnq && e.id === matchedEnq.id)) {
+          return {
+            ...e,
+            demoId: unifiedJourneyId,
+            stage: 'Demo Scheduled',
+          };
+        }
+        return e;
+      });
+
+      // If a demo record for this unified ID already exists, update with latest while keeping all history
+      const existingDemoIndex = (prev.demos || []).findIndex(d => d.id === unifiedJourneyId || d.unifiedJourneyId === unifiedJourneyId);
+      let updatedDemos;
+      if (existingDemoIndex >= 0) {
+        const prevDemo = prev.demos[existingDemoIndex];
+        const combinedHistory = [
+          ...(finalDemo.history || []),
+          ...(prevDemo.history || [])
+        ];
+        const mergedDemo = {
+          ...prevDemo,
+          ...finalDemo,
+          history: combinedHistory
+        };
+        updatedDemos = prev.demos.map((d, i) => i === existingDemoIndex ? mergedDemo : d);
+      } else {
+        updatedDemos = [finalDemo, ...(prev.demos || [])];
       }
+
       return {
         ...prev,
-        demos: [newDemo, ...(prev.demos || [])],
+        demos: updatedDemos,
         enquiries: updatedEnquiries,
       };
     });
 
-    addToast(`Demo ${newDemo.id} scheduled for ${newDemo.childName} on ${newDemo.demoDate} at ${newDemo.location}.`, 'success');
-    return { success: true, demo: newDemo };
+    addToast(`Demo scheduled for ${finalDemo.childName} on ${finalDemo.demoDate} (Unified Journey ID: ${unifiedJourneyId}).`, 'success');
+    return { success: true, demo: finalDemo };
   };
 
   const updateDemo = (id, updates) => {
@@ -1802,15 +1941,14 @@ export function CrmProvider({ children }) {
       phone: parentPhone,
     });
 
-    const commonMemberId = (existingParent?.id && existingParent.id.startsWith('LS-'))
-      ? existingParent.id
-      : generateCommonMemberId(data.students || [], data.parents || [], finalLocation);
+    // Retain child's permanent Unified Journey ID across Demo -> Enrolment
+    const unifiedJourneyId = demo.unifiedJourneyId ||
+      (demo.id && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(demo.id) ? demo.id : null) ||
+      (demo.enquiryId && /^LS-[A-Z0-9]+-\d{4}-\d+$/i.test(demo.enquiryId) ? demo.enquiryId : null) ||
+      generateUnifiedJourneyId(data, finalLocation);
 
-    const studentId = (existingParent && existingParent.children && existingParent.children.length > 0)
-      ? generateCommonMemberId(data.students || [], data.parents || [], finalLocation)
-      : commonMemberId;
-
-    const parentId = existingParent ? existingParent.id : commonMemberId;
+    const studentId = unifiedJourneyId;
+    const parentId = existingParent ? existingParent.id : `PAR-${phoneDigits.slice(-4) || '001'}`;
     const parentPassword = generateParentPassword(parentPhone);
     const today = new Date().toISOString().split('T')[0];
     const nowIso = new Date().toISOString();
@@ -1856,9 +1994,18 @@ export function CrmProvider({ children }) {
       nextParents = [resolvedParent, ...(data.parents || [])];
     }
 
+    recordUnifiedJourneyActivity(studentId, {
+      action: 'Converted from Demo to Student',
+      author: 'Admin Desk',
+      note: `Student enrolled after attending demo. Unified Journey ID retained: ${studentId}.`,
+      program: finalProgram,
+      location: finalLocation
+    });
+
     // Create new Student record
     const newStudent = {
       id: studentId,
+      unifiedJourneyId: studentId,
       name: childName,
       dob: demo.dob || '',
       age: computedAge,
@@ -2010,11 +2157,40 @@ export function CrmProvider({ children }) {
     addToast(`Payment of ₹${paymentData.amount.toLocaleString()} received! Receipt generated.`);
   };
 
-  const saveBatchAttendance = ({ entries, date, location, batchId }) => {
-    const coachProfile = currentPortal === 'coach' ? data.coaches[0] : null;
-    const markedBy = currentPortal === 'coach'
-      ? (coachProfile?.name || 'Coach')
-      : ((data.userAccounts && data.userAccounts[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)'));
+  const saveBatchAttendance = ({
+    entries,
+    date,
+    location,
+    batchId,
+    approvalStatus = null,
+    reason = '',
+    submissionNotes = '',
+    markedBy: customMarkedBy = null,
+    coachProfile: customCoachProfile = null
+  }) => {
+    const resolvedCoach = currentPortal === 'coach'
+      ? (
+          customCoachProfile ||
+          (data.coaches || []).find(
+            c =>
+              (currentUser?.id && c.id === currentUser.id) ||
+              (currentUser?.email && c.email?.toLowerCase() === currentUser.email.toLowerCase())
+          ) ||
+          data.coaches?.[0] ||
+          null
+        )
+      : null;
+    const coachProfile = resolvedCoach;
+    const markedBy = customMarkedBy || (currentPortal === 'coach'
+      ? (coachProfile?.name || currentUser?.name || 'Coach')
+      : (currentUser?.name ? `${currentUser.name} (Admin)` : ((data.userAccounts && data.userAccounts[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)'))));
+
+    // Coach submissions are strictly Pending Admin Approval. Admin direct saves are Approved.
+    const effectiveApprovalStatus = approvalStatus || (
+      currentPortal === 'coach'
+        ? ATTENDANCE_APPROVAL_STATUSES.PENDING
+        : ATTENDANCE_APPROVAL_STATUSES.APPROVED
+    );
 
     // Map existing records to detect edits
     const prevMap = new Map();
@@ -2033,6 +2209,9 @@ export function CrmProvider({ children }) {
       role: currentPortal,
       coachProfile,
       markedBy,
+      approvalStatus: effectiveApprovalStatus,
+      reason,
+      submissionNotes
     });
 
     if (!result.success) {
@@ -2043,154 +2222,181 @@ export function CrmProvider({ children }) {
     const newNotifications = [];
     const newHistoryLogs = [];
     let updatedCompensationRequests = [...(data.compensationRequests || [])];
+    const targetBatch = (data.classes || []).find(c => c.id === batchId);
+    const batchName = targetBatch?.name || batchId;
 
-    entries.forEach(entry => {
-      const student = (data.students || []).find(s => s.id === entry.studentId);
-      if (!student) return;
+    // RULE: Coach-submitted attendance must NEVER notify parents before Admin approval
+    if (effectiveApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+      entries.forEach(entry => {
+        const student = (data.students || []).find(s => s.id === entry.studentId);
+        if (!student) return;
 
-      const prevRec = prevMap.get(`${date}::${entry.batchId || batchId}::${entry.studentId}`);
-      const prevStatus = prevRec?.status;
+        const prevRec = prevMap.get(`${date}::${entry.batchId || batchId}::${entry.studentId}`);
+        const prevStatus = prevRec?.status;
 
-      // 1. When marked Absent (by Coach or Admin)
-      if (entry.status === 'Absent') {
-        const notif = createNotificationRecord({
-          targetRole: 'parent',
-          targetParentId: student.parentId || '',
-          targetLocation: student.center,
-          title: `Absence Recorded: ${student.name}`,
-          message: `Your child ${student.name} was absent on ${date}. You may submit a compensation request in the Parent Portal.`,
-          type: 'warning',
-        });
-        newNotifications.push(notif);
+        // 1. When marked Absent (Approved)
+        if (entry.status === 'Absent') {
+          const notif = createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Absence Recorded: ${student.name}`,
+            message: `Your child ${student.name} was absent on ${date}. You may submit a compensation request in the Parent Portal.`,
+            type: 'warning',
+          });
+          newNotifications.push(notif);
 
-        newHistoryLogs.push({
-          id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          type: prevStatus ? 'Attendance Edited' : 'Attendance Marked',
-          studentId: student.id,
-          studentName: student.name,
-          parentName: student.parentName || '',
-          location: student.center,
-          program: student.program || '',
-          date,
-          details: `Marked Absent by ${markedBy}`,
-          actor: markedBy,
-          role: currentPortal === 'coach' ? 'Coach' : 'Admin',
-          status: 'Absent',
-        });
-      }
-      // 2. When edited from Absent to Present by Admin (Rule 8)
-      else if (prevStatus === 'Absent' && entry.status === 'Present') {
-        updatedCompensationRequests = updatedCompensationRequests.map(req => {
-          if (req.studentId === student.id && req.missedDate === date && req.status === 'Pending') {
-            return {
-              ...req,
-              status: 'Cancelled',
-              adminNotes: 'Attendance was updated from Absent to Present by Admin.',
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          return req;
-        });
+          newHistoryLogs.push({
+            id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            type: prevStatus ? 'Attendance Edited' : 'Attendance Marked',
+            studentId: student.id,
+            studentName: student.name,
+            parentName: student.parentName || '',
+            location: student.center,
+            program: student.program || '',
+            date,
+            details: `Marked Absent by ${markedBy}`,
+            actor: markedBy,
+            role: currentPortal === 'coach' ? 'Coach' : 'Admin',
+            status: 'Absent',
+          });
+        }
+        // 2. When edited from Absent to Present by Admin
+        else if (prevStatus === 'Absent' && entry.status === 'Present') {
+          updatedCompensationRequests = updatedCompensationRequests.map(req => {
+            if (req.studentId === student.id && req.missedDate === date && req.status === 'Pending') {
+              return {
+                ...req,
+                status: 'Cancelled',
+                adminNotes: 'Attendance was updated from Absent to Present by Admin.',
+                updatedAt: new Date().toISOString(),
+              };
+            }
+            return req;
+          });
 
-        const notif = createNotificationRecord({
-          targetRole: 'parent',
-          targetParentId: student.parentId || '',
-          targetLocation: student.center,
-          title: `Attendance Corrected: ${student.name}`,
-          message: `Attendance for ${student.name} on ${date} was updated to Present.`,
-          type: 'info',
-        });
-        newNotifications.push(notif);
+          const notif = createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Attendance Corrected: ${student.name}`,
+            message: `Attendance for ${student.name} on ${date} was updated to Present.`,
+            type: 'info',
+          });
+          newNotifications.push(notif);
 
-        newHistoryLogs.push({
-          id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          type: 'Attendance Edited',
-          studentId: student.id,
-          studentName: student.name,
-          parentName: student.parentName || '',
-          location: student.center,
-          program: student.program || '',
-          date,
-          details: `Changed from Absent to Present by ${markedBy}`,
-          actor: markedBy,
-          role: currentPortal === 'coach' ? 'Coach' : 'Admin',
-          status: 'Present',
-        });
-      }
-      // 3. When marked Present initially
-      else if (!prevStatus && entry.status === 'Present') {
-        newHistoryLogs.push({
-          id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          type: 'Attendance Marked',
-          studentId: student.id,
-          studentName: student.name,
-          parentName: student.parentName || '',
-          location: student.center,
-          program: student.program || '',
-          date,
-          details: `Marked Present by ${markedBy}`,
-          actor: markedBy,
-          role: currentPortal === 'coach' ? 'Coach' : 'Admin',
-          status: 'Present',
-        });
-      }
-    });
+          newHistoryLogs.push({
+            id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            type: 'Attendance Edited',
+            studentId: student.id,
+            studentName: student.name,
+            parentName: student.parentName || '',
+            location: student.center,
+            program: student.program || '',
+            date,
+            details: `Changed from Absent to Present by ${markedBy}`,
+            actor: markedBy,
+            role: currentPortal === 'coach' ? 'Coach' : 'Admin',
+            status: 'Present',
+          });
+        }
+        // 3. When marked Present initially
+        else if (!prevStatus && entry.status === 'Present') {
+          newHistoryLogs.push({
+            id: `HIST-${Date.now()}-${student.id}-${Math.random().toString(36).slice(2, 6)}`,
+            timestamp: new Date().toISOString(),
+            type: 'Attendance Marked',
+            studentId: student.id,
+            studentName: student.name,
+            parentName: student.parentName || '',
+            location: student.center,
+            program: student.program || '',
+            date,
+            details: `Marked Present by ${markedBy}`,
+            actor: markedBy,
+            role: currentPortal === 'coach' ? 'Coach' : 'Admin',
+            status: 'Present',
+          });
+        }
+      });
+    } else {
+      // Pending Admin Approval (Coach Submission)
+      const adminNotif = createNotificationRecord({
+        targetRole: 'admin',
+        targetLocation: location || targetBatch?.center || 'KK NAGAR',
+        title: 'New Attendance Awaiting Approval',
+        message: `Coach ${markedBy} submitted attendance for ${batchName} (${date}) with ${result.savedCount} student(s). Review and approve required.`,
+        type: 'info',
+      });
+      newNotifications.push(adminNotif);
+
+      const coachNotif = createNotificationRecord({
+        targetRole: 'coach',
+        targetCoachId: coachProfile?.id || '',
+        targetLocation: location || targetBatch?.center || 'KK NAGAR',
+        title: 'Attendance Submitted for Approval',
+        message: `Attendance for ${batchName} on ${date} submitted successfully. Locked pending Admin review.`,
+        type: 'success',
+      });
+      newNotifications.push(coachNotif);
+    }
 
     // ------------------------------------------------------------------------
-    // Automatic Class Package Tracking & Reminder Automation
+    // Automatic Class Package Tracking & Reminder Automation (Approved Only)
     // ------------------------------------------------------------------------
     const studentPackageUpdates = {};
     const todayYmd = new Date().toISOString().split('T')[0];
 
-    (data.students || []).forEach(student => {
-      // Evaluate each student who has an active package
-      if (student.packageActivationDate) {
-        const pkg = computeStudentPackage(student, result.records, todayYmd);
-        
-        // 1. 20-Class Parent Reminder Automation
-        if (pkg.classesAttended >= PACKAGE_REMINDER_THRESHOLD && !student.reminder20Notified) {
-          const reminderNotif = createNotificationRecord({
-            targetRole: 'parent',
-            targetParentId: student.parentId || '',
-            targetLocation: student.center,
-            title: `Class Package Renewal Reminder: ${student.name}`,
-            message: `Your child ${student.name} has attended 20 of 24 classes (${pkg.classesRemaining} remaining). Package renewal is approaching.`,
-            type: 'warning'
-          });
-          newNotifications.push(reminderNotif);
+    if (effectiveApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+      (data.students || []).forEach(student => {
+        // Evaluate each student who has an active package
+        if (student.packageActivationDate) {
+          const pkg = computeStudentPackage(student, result.records, todayYmd);
+          
+          // 1. 20-Class Parent Reminder Automation
+          if (pkg.classesAttended >= PACKAGE_REMINDER_THRESHOLD && !student.reminder20Notified) {
+            const reminderNotif = createNotificationRecord({
+              targetRole: 'parent',
+              targetParentId: student.parentId || '',
+              targetLocation: student.center,
+              title: `Class Package Renewal Reminder: ${student.name}`,
+              message: `Your child ${student.name} has attended 20 of 24 classes (${pkg.classesRemaining} remaining). Package renewal is approaching.`,
+              type: 'warning'
+            });
+            newNotifications.push(reminderNotif);
 
-          studentPackageUpdates[student.id] = {
-            ...(studentPackageUpdates[student.id] || {}),
-            reminder20Notified: true,
-            reminder20Date: todayYmd,
-            packageStatus: PACKAGE_STATUSES.REMINDER_DUE
-          };
+            studentPackageUpdates[student.id] = {
+              ...(studentPackageUpdates[student.id] || {}),
+              reminder20Notified: true,
+              reminder20Date: todayYmd,
+              packageStatus: PACKAGE_STATUSES.REMINDER_DUE
+            };
+          }
+
+          // 2. 24-Class Package Completion & Renewal Notice
+          if (pkg.classesAttended >= PACKAGE_TOTAL_CLASSES && !student.completionNotified) {
+            const completionNotif = createNotificationRecord({
+              targetRole: 'parent',
+              targetParentId: student.parentId || '',
+              targetLocation: student.center,
+              title: `Package Completed - Renewal Due: ${student.name}`,
+              message: `${student.name} has completed all 24 classes of the package. Renewal is now due. Please contact the academy desk to enroll for the next term.`,
+              type: 'warning'
+            });
+            newNotifications.push(completionNotif);
+
+            studentPackageUpdates[student.id] = {
+              ...(studentPackageUpdates[student.id] || {}),
+              completionNotified: true,
+              completionDate: todayYmd,
+              packageStatus: PACKAGE_STATUSES.COMPLETED
+            };
+          }
         }
-
-        // 2. 24-Class Package Completion & Renewal Notice
-        if (pkg.classesAttended >= PACKAGE_TOTAL_CLASSES && !student.completionNotified) {
-          const completionNotif = createNotificationRecord({
-            targetRole: 'parent',
-            targetParentId: student.parentId || '',
-            targetLocation: student.center,
-            title: `Package Completed - Renewal Due: ${student.name}`,
-            message: `${student.name} has completed all 24 classes of the package. Renewal is now due. Please contact the academy desk to enroll for the next term.`,
-            type: 'warning'
-          });
-          newNotifications.push(completionNotif);
-
-          studentPackageUpdates[student.id] = {
-            ...(studentPackageUpdates[student.id] || {}),
-            completionNotified: true,
-            completionDate: todayYmd,
-            packageStatus: PACKAGE_STATUSES.COMPLETED
-          };
-        }
-      }
-    });
+      });
+    }
 
     setData(prev => ({
       ...prev,
@@ -2228,7 +2434,6 @@ export function CrmProvider({ children }) {
         : prev.students
     }));
 
-    const targetBatch = (data.classes || []).find(c => c.id === batchId);
     logSettingsAudit({
       category: 'Session & Attendance',
       action: 'Save Batch Attendance',
@@ -2253,6 +2458,587 @@ export function CrmProvider({ children }) {
       location: location || batch?.center || student?.center || '',
       batchId: classId,
     });
+  };
+
+  // ==========================================================================
+  // Attendance Approval Workflow: Admin Review, Approve, Reject & Row Edit
+  // ==========================================================================
+
+  const approveAttendanceBatch = ({ batchId, date, location, adminNotes = '', studentIds = null }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can approve and publish attendance.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const newNotifications = [];
+    const autoCompensations = [];
+    let approvedCount = 0;
+    let alreadyApprovedCount = 0;
+    const targetBatch = (data.classes || []).find(c => c.id === batchId);
+    const batchName = targetBatch?.name || batchId;
+
+    const updatedAttendance = (data.attendanceRecords || []).map(rec => {
+      const isMatch = rec.date === date && (rec.batchId === batchId || rec.batchName === batchName) &&
+        (!studentIds || studentIds.includes(rec.studentId));
+
+      if (!isMatch) return rec;
+
+      // Prevent approving records with missing or Not Marked attendance
+      if (!rec.status || rec.status === ATTENDANCE_STATUSES.NOT_MARKED) {
+        return rec;
+      }
+
+      // Prevent double approval and duplicate publishing
+      if (rec.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+        alreadyApprovedCount += 1;
+        return rec;
+      }
+
+      approvedCount += 1;
+      const existingAudit = Array.isArray(rec.auditTrail) ? rec.auditTrail : [];
+      const updatedAudit = [
+        ...existingAudit,
+        {
+          id: `AUD-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          action: 'Approved & Published',
+          actorId: adminId,
+          actorName: adminUser,
+          actorRole: 'Admin',
+          oldStatus: rec.status,
+          newStatus: rec.status,
+          oldApprovalStatus: rec.approvalStatus || 'Pending Admin Approval',
+          newApprovalStatus: 'Approved',
+          reason: adminNotes || 'Admin verified and approved attendance for Parent Portal publishing.'
+        }
+      ];
+
+      // Notify Parent ONLY upon Admin approval
+      const notif = createNotificationRecord({
+        targetRole: 'parent',
+        targetParentId: rec.parentId || '',
+        targetLocation: rec.location || location,
+        title: `Attendance Published: ${rec.studentName}`,
+        message: rec.status === 'Absent'
+          ? `Your child ${rec.studentName} was marked Absent for ${rec.batchName || batchName} on ${date}. A compensation record has been created and is pending allocation.`
+          : `Your child ${rec.studentName} was marked ${rec.status} for ${rec.batchName || batchName} on ${date}.`,
+        type: rec.status === 'Absent' ? 'warning' : 'success',
+      });
+      newNotifications.push(notif);
+
+      // Automatically create compensation record for Admin-approved Absent students (idempotent)
+      if (rec.status === 'Absent') {
+        const studentObj = (data.students || []).find(s => s.id === rec.studentId);
+        const alreadyHasComp = (data.compensationRequests || []).some(
+          c => c.attendanceRecordId === rec.id || (c.studentId === rec.studentId && (c.missedDate === date || c.originalDate === date) && (c.batchId === rec.batchId || c.batchName === (rec.batchName || batchName)))
+        );
+        if (!alreadyHasComp) {
+          autoCompensations.push({
+            id: `COMP-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+            attendanceRecordId: rec.id,
+            sessionId: rec.sessionId || `${rec.batchId || batchId}_${date}`,
+            studentId: rec.studentId,
+            studentName: rec.studentName,
+            parentId: rec.parentId || studentObj?.parentId || '',
+            parentName: rec.parentName || studentObj?.parentName || 'Parent',
+            program: rec.program || targetBatch?.program || '',
+            batchId: rec.batchId || batchId,
+            batchName: rec.batchName || batchName,
+            location: rec.location || location || targetBatch?.center || '',
+            missedDate: date,
+            originalDate: date,
+            reason: rec.notes || 'Marked Absent',
+            status: 'Pending Allocation',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
+
+      return {
+        ...rec,
+        approvalStatus: 'Approved',
+        approvedById: adminId,
+        approvedBy: adminUser,
+        approvedAt: nowIso,
+        adminNotes: adminNotes || rec.adminNotes || '',
+        auditTrail: updatedAudit,
+        updatedAt: nowIso
+      };
+    });
+
+    if (approvedCount === 0) {
+      if (alreadyApprovedCount > 0) {
+        addToast('Selected attendance record(s) are already approved and published.', 'info');
+        return { success: false, error: 'Already approved' };
+      }
+      addToast('No matching pending attendance records found to approve.', 'warning');
+      return { success: false, error: 'No matching records' };
+    }
+
+    // Notify Coach that attendance is approved & published
+    const coachApprovedNotif = createNotificationRecord({
+      targetRole: 'coach',
+      targetCoachId: targetBatch?.coachId || '',
+      targetLocation: location || targetBatch?.center || 'KK NAGAR',
+      title: 'Attendance Approved & Published',
+      message: `Attendance for ${batchName} on ${date} has been approved by ${adminUser} and published to Parent Portal.`,
+      type: 'success'
+    });
+    newNotifications.push(coachApprovedNotif);
+
+    // Check 20-class / 24-class package milestones on newly approved records
+    const studentPackageUpdates = {};
+    const todayYmd = nowIso.split('T')[0];
+    (data.students || []).forEach(student => {
+      if (student.packageActivationDate) {
+        const pkg = computeStudentPackage(student, updatedAttendance, todayYmd);
+        if (pkg.classesAttended >= PACKAGE_REMINDER_THRESHOLD && !student.reminder20Notified) {
+          newNotifications.push(createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Class Package Renewal Reminder: ${student.name}`,
+            message: `Your child ${student.name} has attended 20 of 24 classes (${pkg.classesRemaining} remaining). Package renewal is approaching.`,
+            type: 'warning'
+          }));
+          studentPackageUpdates[student.id] = {
+            ...(studentPackageUpdates[student.id] || {}),
+            reminder20Notified: true,
+            reminder20Date: todayYmd,
+            packageStatus: PACKAGE_STATUSES.REMINDER_DUE
+          };
+        }
+        if (pkg.classesAttended >= PACKAGE_TOTAL_CLASSES && !student.completionNotified) {
+          newNotifications.push(createNotificationRecord({
+            targetRole: 'parent',
+            targetParentId: student.parentId || '',
+            targetLocation: student.center,
+            title: `Package Completed - Renewal Due: ${student.name}`,
+            message: `${student.name} has completed all 24 classes of the package. Renewal is now due. Please contact the academy desk to enroll for the next term.`,
+            type: 'warning'
+          }));
+          studentPackageUpdates[student.id] = {
+            ...(studentPackageUpdates[student.id] || {}),
+            completionNotified: true,
+            completionDate: todayYmd,
+            packageStatus: PACKAGE_STATUSES.COMPLETED
+          };
+        }
+      }
+    });
+
+    // Update state
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: updatedAttendance,
+      compensationRequests: autoCompensations.length > 0
+        ? [...autoCompensations, ...(prev.compensationRequests || [])]
+        : prev.compensationRequests,
+      notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80),
+      students: Object.keys(studentPackageUpdates).length > 0
+        ? (prev.students || []).map(s => studentPackageUpdates[s.id] ? { ...s, ...studentPackageUpdates[s.id] } : s)
+        : prev.students
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Approval',
+      action: 'Approve Attendance Batch',
+      field: `${batchName} • ${date}`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Approved by ${adminUser} (${approvedCount} student records published)`
+    });
+
+    addToast(`Approved & published ${approvedCount} attendance record(s) for ${batchName} (${date})!`, 'success');
+    return { success: true, count: approvedCount };
+  };
+
+  const approveAttendanceRecordsByIds = ({ recordIds = [], adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can approve and publish attendance.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const idSet = new Set((recordIds || []).filter(Boolean));
+    if (idSet.size === 0) {
+      addToast('Select at least one valid attendance record to approve.', 'warning');
+      return { success: false, error: 'No records selected' };
+    }
+
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const newNotifications = [];
+    let approvedCount = 0;
+
+    const updatedAttendance = (data.attendanceRecords || []).map(rec => {
+      if (!idSet.has(rec.id)) return rec;
+      if (!isValidRecordForApproval(rec)) return rec;
+
+      approvedCount += 1;
+      const existingAudit = Array.isArray(rec.auditTrail) ? rec.auditTrail : [];
+      const updatedAudit = [
+        ...existingAudit,
+        {
+          id: `AUD-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          action: 'Approved & Published',
+          actorId: adminId,
+          actorName: adminUser,
+          actorRole: 'Admin',
+          oldStatus: rec.status,
+          newStatus: rec.status,
+          oldApprovalStatus: rec.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING,
+          newApprovalStatus: ATTENDANCE_APPROVAL_STATUSES.APPROVED,
+          reason: adminNotes || 'Admin verified and approved attendance for Parent Portal publishing.'
+        }
+      ];
+
+      const notif = createNotificationRecord({
+        targetRole: 'parent',
+        targetParentId: rec.parentId || '',
+        targetLocation: rec.location || 'KK NAGAR',
+        title: `Attendance Published: ${rec.studentName}`,
+        message: rec.status === 'Absent'
+          ? `Attendance published for ${rec.studentName} on ${rec.date} (${rec.batchName || 'Batch'}): Absent. You may submit a compensation request in the Parent Portal.`
+          : `Attendance published for ${rec.studentName} on ${rec.date} (${rec.batchName || 'Batch'}): ${rec.status}.`,
+        type: rec.status === 'Absent' ? 'warning' : 'success',
+      });
+      newNotifications.push(notif);
+
+      return {
+        ...rec,
+        approvalStatus: ATTENDANCE_APPROVAL_STATUSES.APPROVED,
+        approvedById: adminId,
+        approvedBy: adminUser,
+        approvedAt: nowIso,
+        adminNotes: adminNotes || rec.adminNotes || '',
+        auditTrail: updatedAudit,
+        updatedAt: nowIso
+      };
+    });
+
+    if (approvedCount === 0) {
+      addToast('No valid pending Present or Absent records found among your selection.', 'warning');
+      return { success: false, error: 'No valid records eligible for approval' };
+    }
+
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: updatedAttendance,
+      notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80),
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Approval',
+      action: 'Approve Selected Attendance Records',
+      field: `${approvedCount} record(s)`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Approved & published by ${adminUser}`
+    });
+
+    addToast(`Approved & published ${approvedCount} attendance record(s) to Parent Portal!`, 'success');
+    return { success: true, count: approvedCount };
+  };
+
+  const rejectAttendanceBatch = ({ batchId, date, location, reason = '', studentIds = null }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can reject attendance submissions.', 'error');
+      return { success: false, error: 'Unauthorized role' };
+    }
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const rejectionReason = reason.trim() || 'Attendance returned for correction by Admin.';
+    let rejectedCount = 0;
+    const targetBatch = (data.classes || []).find(c => c.id === batchId);
+    const batchName = targetBatch?.name || batchId;
+
+    const updatedAttendance = (data.attendanceRecords || []).map(rec => {
+      const isMatch = rec.date === date && (rec.batchId === batchId || rec.batchName === batchName) &&
+        (!studentIds || studentIds.includes(rec.studentId));
+
+      if (!isMatch) return rec;
+      if (rec.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED) return rec;
+
+      rejectedCount += 1;
+      const existingAudit = Array.isArray(rec.auditTrail) ? rec.auditTrail : [];
+      const updatedAudit = [
+        ...existingAudit,
+        {
+          id: `AUD-${Date.now()}-${rec.studentId}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: nowIso,
+          action: 'Rejected',
+          actorId: adminId,
+          actorName: adminUser,
+          actorRole: 'Admin',
+          oldStatus: rec.status,
+          newStatus: rec.status,
+          oldApprovalStatus: rec.approvalStatus || 'Pending Admin Approval',
+          newApprovalStatus: 'Rejected',
+          reason: rejectionReason
+        }
+      ];
+
+      return {
+        ...rec,
+        approvalStatus: 'Rejected',
+        rejectedById: adminId,
+        rejectedBy: adminUser,
+        rejectedAt: nowIso,
+        rejectionReason,
+        approvedBy: null,
+        approvedById: null,
+        approvedAt: null,
+        auditTrail: updatedAudit,
+        updatedAt: nowIso
+      };
+    });
+
+    if (rejectedCount === 0) {
+      addToast('No eligible attendance records found to reject.', 'warning');
+      return { success: false, error: 'No matching records' };
+    }
+
+    // Notify Coach that attendance is returned for correction (never notify Parent)
+    const coachRejectionNotif = createNotificationRecord({
+      targetRole: 'coach',
+      targetCoachId: targetBatch?.coachId || '',
+      targetLocation: location || targetBatch?.center || 'KK NAGAR',
+      title: 'Attendance Returned for Revision',
+      message: `Attendance for ${batchName} on ${date} was rejected by Admin: "${rejectionReason}". Please review, correct markings, and resubmit.`,
+      type: 'error'
+    });
+
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: updatedAttendance,
+      notifications: [coachRejectionNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Approval',
+      action: 'Reject Attendance Batch',
+      field: `${batchName} • ${date}`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Rejected by ${adminUser}: ${rejectionReason}`
+    });
+
+    addToast(`Attendance for ${batchName} (${date}) rejected and returned to Coach for correction.`, 'info');
+    return { success: true, count: rejectedCount };
+  };
+
+  const editSingleStudentAttendanceRecord = ({
+    recordId = null,
+    studentId,
+    batchId,
+    date,
+    sessionId = null,
+    sessionStartTime = '',
+    sessionEndTime = '',
+    newStatus,
+    reason = '',
+    approvalStatus = null,
+    onlyMissed = false
+  }) => {
+    const adminId = currentUser?.id || 'ADM-001';
+    const adminUser = currentUser?.name
+      ? `${currentUser.name} (Admin)`
+      : (data.userAccounts?.[0]?.name ? `${data.userAccounts[0].name} (Admin)` : 'Administrator (Admin)');
+    const nowIso = new Date().toISOString();
+    const student = (data.students || []).find(s => s.id === studentId);
+
+    const recIndex = (data.attendanceRecords || []).findIndex(r =>
+      (recordId && r.id === recordId) ||
+      (r.studentId === studentId && (r.date === date || r.sessionDate === date) && (r.batchId === batchId || !batchId))
+    );
+
+    const prevRec = recIndex >= 0 ? data.attendanceRecords[recIndex] : null;
+    const permCheck = validateAdminCorrectionPermission({
+      role: currentPortal,
+      record: prevRec,
+      newStatus,
+      reason,
+      onlyMissed
+    });
+    if (!permCheck.allowed) {
+      addToast(permCheck.error, 'error');
+      return { success: false, error: permCheck.error };
+    }
+    if (!student) {
+      addToast('Student not found.', 'error');
+      return { success: false, error: 'Student not found' };
+    }
+
+    const resolvedBatch = (data.classes || []).find(c => c.id === (batchId || prevRec?.batchId));
+    if (!prevRec && resolvedBatch && !isChildActivelyEnrolledInBatch(student, resolvedBatch)) {
+      addToast(`Validation failed: ${student.name} is not actively enrolled in ${resolvedBatch.name}.`, 'error');
+      return { success: false, error: 'Child does not belong to the selected batch' };
+    }
+    const cleanReason = reason.trim();
+    const wasMissed = isAttendanceRecordMissed(prevRec);
+    const oldStatus = prevRec?.status || ATTENDANCE_STATUSES.NOT_MARKED;
+    const effectiveApproval = approvalStatus || ATTENDANCE_APPROVAL_STATUSES.PENDING;
+
+    const existingAudit = Array.isArray(prevRec?.auditTrail) ? prevRec.auditTrail : [];
+    const editAuditEntry = {
+      id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: nowIso,
+      action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Admin Edited',
+      actorId: adminId,
+      actorName: adminUser,
+      actorRole: 'Admin',
+      oldStatus,
+      newStatus,
+      oldApprovalStatus: prevRec?.approvalStatus || ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED,
+      newApprovalStatus:
+        effectiveApproval === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+          ? ATTENDANCE_APPROVAL_STATUSES.PENDING
+          : effectiveApproval,
+      reason: cleanReason
+    };
+    const updatedAudit =
+      effectiveApproval === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+        ? [
+            ...existingAudit,
+            editAuditEntry,
+            {
+              id: `AUD-${Date.now()}-${studentId}-${Math.random().toString(36).slice(2, 7)}`,
+              timestamp: nowIso,
+              action: 'Admin Approved',
+              actorId: adminId,
+              actorName: adminUser,
+              actorRole: 'Admin',
+              oldStatus: newStatus,
+              newStatus,
+              oldApprovalStatus: ATTENDANCE_APPROVAL_STATUSES.PENDING,
+              newApprovalStatus: ATTENDANCE_APPROVAL_STATUSES.APPROVED,
+              reason: `Approved & published to Parent Portal (${cleanReason})`
+            }
+          ]
+        : [...existingAudit, editAuditEntry];
+
+    let newNotifications = [];
+
+    // Notify parent ONLY if effectiveApproval is Approved
+    if (effectiveApproval === ATTENDANCE_APPROVAL_STATUSES.APPROVED) {
+      if (newStatus === 'Absent') {
+        newNotifications.push(createNotificationRecord({
+          targetRole: 'parent',
+          targetParentId: student.parentId || '',
+          targetLocation: student.center,
+          title: `Absence Recorded: ${student.name}`,
+          message: `Your child ${student.name} was marked absent on ${date}. You may submit a compensation request in the Parent Portal.`,
+          type: 'warning',
+        }));
+      } else if (oldStatus === 'Absent' && newStatus === 'Present') {
+        newNotifications.push(createNotificationRecord({
+          targetRole: 'parent',
+          targetParentId: student.parentId || '',
+          targetLocation: student.center,
+          title: `Attendance Corrected: ${student.name}`,
+          message: `Attendance for ${student.name} on ${date} was updated to Present.`,
+          type: 'info',
+        }));
+      }
+    }
+
+    let nextRecords;
+    if (recIndex >= 0) {
+      const preservedCoachStatus =
+        prevRec.coachSubmittedStatus ||
+        (prevRec.submittedByRole === 'coach' ? prevRec.status : ATTENDANCE_STATUSES.NOT_MARKED);
+      nextRecords = [...data.attendanceRecords];
+      nextRecords[recIndex] = {
+        ...prevRec,
+        status: newStatus,
+        coachSubmittedStatus: preservedCoachStatus,
+        approvalStatus: effectiveApproval,
+        adminCorrected: true,
+        correctedByAdminId: adminId,
+        correctedByAdminName: adminUser,
+        correctionReason: cleanReason,
+        correctionTimestamp: nowIso,
+        sessionId: sessionId || prevRec.sessionId || null,
+        sessionStartTime: sessionStartTime || prevRec.sessionStartTime || '',
+        sessionEndTime: sessionEndTime || prevRec.sessionEndTime || '',
+        approvedById: effectiveApproval === 'Approved' ? (prevRec.approvedById || adminId) : null,
+        approvedBy: effectiveApproval === 'Approved' ? (prevRec.approvedBy || adminUser) : null,
+        approvedAt: effectiveApproval === 'Approved' ? (prevRec.approvedAt || nowIso) : null,
+        auditTrail: updatedAudit,
+        adminNotes: cleanReason ? `${prevRec.adminNotes ? prevRec.adminNotes + ' | ' : ''}${cleanReason}` : prevRec.adminNotes,
+        updatedAt: nowIso
+      };
+    } else {
+      const newRec = {
+        id: `ATT-${date}-${batchId || 'BATCH'}-${studentId}`,
+        childId: student.childId || student.id,
+        studentId: student.id,
+        childName: student.name,
+        studentName: student.name,
+        parentId: student.parentId || '',
+        parentName: student.parentName || '',
+        parentPhone: student.parentPhone || student.phone || '',
+        parentEmail: student.parentEmail || student.email || '',
+        coachId: resolvedBatch?.coachId || '',
+        coachName: resolvedBatch?.coach || student.coachName || 'Assigned Coach',
+        location: student.center,
+        locationId: student.locationId || 'LOC-001',
+        program: student.program,
+        programId: student.programId || 'PROG-001',
+        batchId: batchId || resolvedBatch?.id || 'BATCH-001',
+        batchName: resolvedBatch?.name || `${student.program} Batch`,
+        sessionId: sessionId || null,
+        sessionDate: date,
+        date,
+        sessionStartTime: sessionStartTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[0] : '08:00 AM'),
+        sessionEndTime: sessionEndTime || (resolvedBatch?.timing ? resolvedBatch.timing.split(' - ')[1] : '09:00 AM'),
+        status: newStatus,
+        coachSubmittedStatus: ATTENDANCE_STATUSES.NOT_MARKED,
+        approvalStatus: effectiveApproval,
+        adminCorrected: true,
+        correctedByAdminId: adminId,
+        correctedByAdminName: adminUser,
+        correctionReason: cleanReason,
+        correctionTimestamp: nowIso,
+        submittedBy: adminId,
+        submittedByName: adminUser,
+        submittedByRole: 'admin',
+        submittedAt: nowIso,
+        approvedById: effectiveApproval === 'Approved' ? adminId : null,
+        approvedBy: effectiveApproval === 'Approved' ? adminUser : null,
+        approvedAt: effectiveApproval === 'Approved' ? nowIso : null,
+        auditTrail: updatedAudit,
+        adminNotes: cleanReason,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      nextRecords = [newRec, ...(data.attendanceRecords || [])];
+    }
+
+    setData(prev => ({
+      ...prev,
+      attendanceRecords: nextRecords,
+      notifications: [...newNotifications, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Attendance Correction',
+      action: wasMissed ? 'Admin Corrected Missed Attendance' : 'Admin Edited Attendance',
+      field: `${student.name} (${student.id}) • ${date}`,
+      oldValue: oldStatus,
+      newValue: `${newStatus} (${effectiveApproval}) — ${cleanReason}`
+    });
+
+    addToast(`Saved Admin correction for ${student.name}: ${newStatus} (${effectiveApproval}).`, 'success');
+    return { success: true };
   };
 
   // ==========================================================================
@@ -3662,9 +4448,13 @@ export function CrmProvider({ children }) {
     const performer = currentUser?.name ? `${currentUser.name} (${currentUser.badge || currentUser.role || 'Admin'})` : (currentPortal === 'super_coach' ? 'Super Coach' : 'Admin (Super Admin)');
     const performerRole = currentUser?.badge || currentUser?.role || (currentPortal === 'super_coach' ? 'Super Coach' : 'Super Admin');
 
+    const rawPass = coachPayload.password || 'Spartan2026';
+    const pHash = coachPayload.passwordHash || hashPassword(rawPass);
+
     const newCoach = {
       ...coachPayload,
       id: coachId,
+      passwordHash: pHash,
       status: coachPayload.status || 'Active',
       rating: coachPayload.rating || '5.0',
       activeBatches: coachPayload.activeBatches || 0,
@@ -3682,10 +4472,45 @@ export function CrmProvider({ children }) {
       ]
     };
 
-    setData((prev) => ({
-      ...prev,
-      coaches: [...(prev.coaches || []), newCoach]
-    }));
+    const newAccountForCoach = {
+      id: coachId,
+      name: newCoach.name,
+      email: (newCoach.email || '').trim().toLowerCase(),
+      phone: newCoach.phone || '+91 98401 11223',
+      role: 'coach',
+      center: newCoach.center || 'KK NAGAR',
+      locations: newCoach.assignedLocations,
+      status: newCoach.status || 'Active',
+      isTemporaryPassword: false,
+      mustChangePassword: false,
+      passwordStatus: 'Set',
+      passwordHash: pHash,
+      createdAt: new Date().toISOString().split('T')[0],
+      lastLogin: 'Never',
+      permissions: ['MARK_CLASS_ATTENDANCE', 'UPDATE_STUDENT_PERFORMANCE', 'VIEW_ASSIGNED_CLASSES'],
+      notes: newCoach.specialization || 'Academy Coach'
+    };
+
+    if (newAccountForCoach.email) {
+      try {
+        saveUserIdentity(newAccountForCoach);
+      } catch (e) {
+        console.warn('[CrmContext] Error saving user identity for coach:', e);
+      }
+    }
+
+    setData((prev) => {
+      const existingAccounts = prev.userAccounts || [];
+      const hasAcc = existingAccounts.some(a => 
+        (newAccountForCoach.email && a.email && a.email.toLowerCase().trim() === newAccountForCoach.email) ||
+        a.id === coachId
+      );
+      return {
+        ...prev,
+        coaches: [...(prev.coaches || []), newCoach],
+        userAccounts: hasAcc ? existingAccounts : [newAccountForCoach, ...existingAccounts]
+      };
+    });
 
     logSettingsAudit({
       category: 'Coach Management',
@@ -3905,6 +4730,7 @@ export function CrmProvider({ children }) {
             assignedBatches: [],
             rating: 5.0,
             status: 'Active',
+            passwordHash: pHash,
             avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
           },
           ...nextCoaches,
@@ -3925,6 +4751,7 @@ export function CrmProvider({ children }) {
             phone: newAccount.phone,
             assignedLocations: locs,
             role: 'super_coach',
+            passwordHash: pHash,
           },
           ...nextSuperCoaches,
         ];
@@ -3939,6 +4766,13 @@ export function CrmProvider({ children }) {
         userAccounts: [newAccount, ...(prev.userAccounts || [])]
       };
     });
+
+    // Persist new user identity into shared database (IndexedDB + memory cache)
+    try {
+      saveUserIdentity(newAccount);
+    } catch (e) {
+      console.warn('[CrmContext] Error saving user identity to shared DB:', e);
+    }
 
     logSettingsAudit({
       category: 'Access & Security',
@@ -3972,12 +4806,28 @@ export function CrmProvider({ children }) {
     }
 
     const pHash = hashPassword(resolvedPassword);
-    const target = (data.userAccounts || []).find(a => a.id === accountId);
+    const target = (data.userAccounts || []).find(a => 
+      a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())
+    );
+
+    if (target) {
+      try {
+        saveUserIdentity({
+          ...target,
+          passwordHash: pHash,
+          passwordStatus: isTemporary ? 'Reset Required' : 'Set',
+          isTemporaryPassword: !!isTemporary,
+          mustChangePassword: !!isTemporary,
+        });
+      } catch (e) {
+        console.warn('[CrmContext] Error updating reset password in shared DB:', e);
+      }
+    }
 
     setData(prev => ({
       ...prev,
       userAccounts: (prev.userAccounts || []).map(a => 
-        a.id === accountId
+        (a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase()))
           ? {
               ...a,
               passwordHash: pHash,
@@ -3990,6 +4840,11 @@ export function CrmProvider({ children }) {
               },
             }
           : a
+      ),
+      coaches: (prev.coaches || []).map(c => 
+        (c.id === accountId || (c.email && c.email.toLowerCase() === String(accountId).toLowerCase()))
+          ? { ...c, passwordHash: pHash }
+          : c
       )
     }));
 
@@ -4012,18 +4867,37 @@ export function CrmProvider({ children }) {
   };
 
   const toggleAccountStatus = (accountId, newStatus = null, reason = '') => {
+    let nextStatus = newStatus;
+    const target = (data.userAccounts || []).find(a => 
+      a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())
+    );
+    if (target && !nextStatus) {
+      nextStatus = target.status === 'Active' ? 'Inactive' : 'Active';
+    }
+    if (!nextStatus) nextStatus = 'Active';
+
+    if (target) {
+      try {
+        saveUserIdentity({
+          ...target,
+          status: nextStatus,
+          statusReason: reason || target.statusReason
+        });
+      } catch (e) {
+        console.warn('[CrmContext] Error updating status in shared DB:', e);
+      }
+    }
+
     setData(prev => ({
       ...prev,
       userAccounts: (prev.userAccounts || []).map(a => {
-        if (a.id === accountId) {
-          const nextStatus = newStatus || (a.status === 'Active' ? 'Inactive' : 'Active');
+        if (a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())) {
           return { ...a, status: nextStatus, statusReason: reason || a.statusReason };
         }
         return a;
       }),
       coaches: (prev.coaches || []).map(c => {
-        if (c.id === accountId || c.email === accountId) {
-          const nextStatus = newStatus || (c.status === 'Active' ? 'Inactive' : 'Active');
+        if (c.id === accountId || (c.email && c.email.toLowerCase() === String(accountId).toLowerCase())) {
           return { ...c, status: nextStatus };
         }
         return c;
@@ -4035,17 +4909,70 @@ export function CrmProvider({ children }) {
       action: 'Toggle Account Status',
       field: accountId,
       oldValue: 'Status Changed',
-      newValue: newStatus || 'Toggled'
+      newValue: nextStatus || 'Toggled'
     });
 
     addToast('Account status updated successfully.', 'success');
   };
 
+  const updateAccount = (accountId, updates) => {
+    if (!accountId || !updates) return;
+
+    let updatedTarget = null;
+    setData(prev => {
+      const nextAccounts = (prev.userAccounts || []).map(a => {
+        if (a.id === accountId || (a.email && updates.email && a.email.toLowerCase() === updates.email.toLowerCase())) {
+          updatedTarget = { ...a, ...updates };
+          return updatedTarget;
+        }
+        return a;
+      });
+
+      const nextCoaches = (prev.coaches || []).map(c => {
+        if (c.id === accountId || (c.email && updates.email && c.email.toLowerCase() === updates.email.toLowerCase())) {
+          return { 
+            ...c, 
+            ...updates, 
+            name: updates.name || c.name, 
+            phone: updates.phone || c.phone, 
+            assignedLocations: updates.locations || c.assignedLocations 
+          };
+        }
+        return c;
+      });
+
+      return {
+        ...prev,
+        userAccounts: nextAccounts,
+        coaches: nextCoaches
+      };
+    });
+
+    if (updatedTarget) {
+      try {
+        saveUserIdentity(updatedTarget);
+      } catch (e) {
+        console.warn('[CrmContext] Error saving updated account to shared DB:', e);
+      }
+    }
+
+    addToast('Account updated successfully.', 'success');
+  };
+
   const deleteAccount = (accountId, accountEmail) => {
+    try {
+      removeUserIdentity(accountId, accountEmail);
+    } catch (e) {
+      console.warn('[CrmContext] Error removing identity from shared DB:', e);
+    }
+
     setData(prev => ({
       ...prev,
       userAccounts: (prev.userAccounts || []).filter(
         a => a.id !== accountId && (!accountEmail || (a.email && a.email.toLowerCase() !== accountEmail.toLowerCase()))
+      ),
+      coaches: (prev.coaches || []).filter(
+        c => c.id !== accountId && (!accountEmail || (c.email && c.email.toLowerCase() !== accountEmail.toLowerCase()))
       ),
       parents: (prev.parents || []).map(p =>
         (accountEmail && p.email && p.email.toLowerCase() === accountEmail.toLowerCase())
@@ -4794,6 +5721,84 @@ export function CrmProvider({ children }) {
     return checkScheduleConflict(candidate, data.classSchedules || [], excludeId);
   };
 
+  const saveScheduleDayNote = (dateYmd, noteText) => {
+    if (!dateYmd) return;
+    setData((prev) => {
+      const updatedNotes = {
+        ...(prev.scheduleDayNotes || {}),
+        [dateYmd]: String(noteText || '').trim(),
+      };
+      return {
+        ...prev,
+        scheduleDayNotes: updatedNotes,
+      };
+    });
+    addToast(`Notes saved for ${dateYmd}`, 'success');
+  };
+
+  const duplicateDaySchedules = (sourceDateYmd, targetDateYmd) => {
+    if (!sourceDateYmd || !targetDateYmd) {
+      addToast('Please select source and target dates.', 'error');
+      return { success: false, error: 'Source and target dates required' };
+    }
+    if (sourceDateYmd === targetDateYmd) {
+      addToast('Target date must be different from source date.', 'error');
+      return { success: false, error: 'Dates must differ' };
+    }
+    const sourceSchedules = (data.classSchedules || []).filter(
+      (s) => s.date === sourceDateYmd && s.status !== 'Cancelled'
+    );
+    if (sourceSchedules.length === 0) {
+      addToast(`No active sessions found on ${sourceDateYmd} to copy.`, 'warning');
+      return { success: false, error: 'No sessions found on source date' };
+    }
+
+    const d = new Date(`${targetDateYmd}T00:00:00`);
+    const targetWeekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()] || 'Monday';
+
+    const created = [];
+    const skipped = [];
+    const existingPool = [...(data.classSchedules || [])];
+
+    for (const src of sourceSchedules) {
+      const candidate = {
+        ...src,
+        id: `SCH-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`,
+        date: targetDateYmd,
+        weekday: targetWeekday,
+        status: 'Scheduled',
+        replacement: null,
+        completedAt: null,
+        cancelledAt: null,
+        createdAt: new Date().toISOString(),
+      };
+
+      const conflict = checkScheduleConflict(candidate, existingPool);
+      if (conflict.hasConflict) {
+        skipped.push({ session: src.batch || src.className, reason: conflict.message });
+      } else {
+        created.push(candidate);
+        existingPool.push(candidate);
+      }
+    }
+
+    if (created.length === 0) {
+      addToast(`Could not copy: all sessions conflict or already exist on ${targetDateYmd}.`, 'error');
+      return { success: false, skipped };
+    }
+
+    setData((prev) => ({
+      ...prev,
+      classSchedules: [...created, ...(prev.classSchedules || [])],
+    }));
+
+    addToast(
+      `Successfully copied ${created.length} session(s) to ${targetDateYmd}${skipped.length > 0 ? ` (${skipped.length} skipped due to conflicts)` : ''}!`,
+      'success'
+    );
+    return { success: true, createdCount: created.length, skippedCount: skipped.length };
+  };
+
   // --- Module 3: Emergency Coach Replacement Logic ---
   const assignEmergencyCoachReplacement = (scheduleId, payload) => {
     const { replacementCoachId, replacementCoachName, replacementCoachAvatar, reason } = payload || {};
@@ -5478,6 +6483,10 @@ export function CrmProvider({ children }) {
   };
 
   const addProgram = (programPayload) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can create programs.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const name = (programPayload.name || '').trim();
     if (!name) {
       addToast('Program name is required.', 'error');
@@ -5491,18 +6500,57 @@ export function CrmProvider({ children }) {
       return { success: false };
     }
 
+    const coverImage =
+      programPayload.coverImage ||
+      programPayload.image ||
+      'https://images.unsplash.com/photo-1517466787929-bc90951d0974?w=800&auto=format&fit=crop&q=80';
+
+    const minAge = Number(programPayload.minAge) || 3;
+    const maxAge = Math.max(minAge, Number(programPayload.maxAge) || 14);
+    const locationsList = Array.isArray(programPayload.locations) ? programPayload.locations : [];
+    const locationIds = locationsList
+      .map((locName) => (data.locations || []).find((l) => normalizeLoc(l.name) === normalizeLoc(locName))?.id)
+      .filter(Boolean);
+
+    const highlights = Array.isArray(programPayload.highlights)
+      ? programPayload.highlights
+      : String(programPayload.highlights || '')
+          .split(/\n|•|,/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+    const objectives = Array.isArray(programPayload.objectives)
+      ? programPayload.objectives
+      : String(programPayload.objectives || '')
+          .split(/\n|•/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
     const newProgram = {
-      id: programPayload.id || `PRG-${Math.floor(100 + Math.random() * 900)}`,
+      id: programPayload.id || `PROG-${Math.floor(100 + Math.random() * 900)}`,
       name,
+      category: (programPayload.category || name).trim(),
+      coverImage,
+      image: coverImage,
       description: (programPayload.description || '').trim(),
-      ageGroup: (programPayload.ageGroup || 'All Ages').trim(),
+      highlights,
+      skills: highlights,
+      objectives,
+      minAge,
+      maxAge,
+      skillLevel: (programPayload.skillLevel || 'Beginner to Advanced').trim(),
+      ageGroup: (programPayload.ageGroup || `Ages ${minAge} – ${maxAge}`).trim(),
       duration: (programPayload.duration || '60 mins / session').trim(),
+      programType: (programPayload.programType || 'Ongoing Term').trim(),
       feeMonthly: Number(programPayload.feeMonthly) || 0,
-      eligibility: (programPayload.eligibility || 'Open enrollment').trim(),
-      locations: Array.isArray(programPayload.locations) ? programPayload.locations : [],
+      eligibility: (programPayload.eligibility || `Ages ${minAge} – ${maxAge}`).trim(),
+      locations: locationsList,
+      locationIds,
       icon: programPayload.icon || '🏆',
       studentsCount: 0,
       status: programPayload.status || 'Active',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     setData((prev) => ({
@@ -5523,6 +6571,10 @@ export function CrmProvider({ children }) {
   };
 
   const updateProgram = (id, updates) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can edit programs.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.programs || []).find((p) => p.id === id);
     if (!existing) {
       addToast('Program not found.', 'error');
@@ -5537,6 +6589,29 @@ export function CrmProvider({ children }) {
       return { success: false };
     }
 
+    const coverImage = updates.coverImage !== undefined
+      ? updates.coverImage
+      : updates.image !== undefined
+      ? updates.image
+      : (existing.coverImage || existing.image);
+
+    const highlights = updates.highlights !== undefined
+      ? (Array.isArray(updates.highlights)
+          ? updates.highlights
+          : String(updates.highlights || '').split(/\n|•/).map((s) => s.trim()).filter(Boolean))
+      : (existing.highlights || existing.skills || []);
+
+    const objectives = updates.objectives !== undefined
+      ? (Array.isArray(updates.objectives)
+          ? updates.objectives
+          : String(updates.objectives || '').split(/\n|•/).map((s) => s.trim()).filter(Boolean))
+      : (existing.objectives || []);
+
+    const locationsList = Array.isArray(updates.locations) ? updates.locations : (existing.locations || []);
+    const locationIds = locationsList
+      .map((locName) => (data.locations || []).find((l) => normalizeLoc(l.name) === normalizeLoc(locName))?.id)
+      .filter(Boolean);
+
     const oldName = existing.name;
     setData((prev) => ({
       ...prev,
@@ -5546,16 +6621,29 @@ export function CrmProvider({ children }) {
               ...p,
               ...updates,
               name: nextName,
+              coverImage,
+              image: coverImage,
+              highlights,
+              skills: highlights,
+              objectives,
+              locations: locationsList,
+              locationIds,
+              minAge: updates.minAge !== undefined ? Number(updates.minAge) || p.minAge : p.minAge,
+              maxAge: updates.maxAge !== undefined ? Number(updates.maxAge) || p.maxAge : p.maxAge,
               feeMonthly:
                 updates.feeMonthly !== undefined ? Number(updates.feeMonthly) || 0 : p.feeMonthly,
+              updatedAt: new Date().toISOString(),
             }
           : p
       ),
       classes: (prev.classes || []).map((c) =>
-        c.program === oldName ? { ...c, program: nextName } : c
+        c.programId === id || c.program === oldName ? { ...c, programId: id, program: nextName } : c
       ),
       classSchedules: (prev.classSchedules || []).map((s) =>
-        s.program === oldName ? { ...s, program: nextName } : s
+        s.programId === id || s.program === oldName ? { ...s, programId: id, program: nextName } : s
+      ),
+      programEnrollments: (prev.programEnrollments || []).map((e) =>
+        e.programId === id || e.programName === oldName ? { ...e, programId: id, programName: nextName } : e
       ),
     }));
 
@@ -5572,13 +6660,17 @@ export function CrmProvider({ children }) {
   };
 
   const toggleProgramStatus = (id) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can change program status.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.programs || []).find((p) => p.id === id);
     if (!existing) return { success: false };
     const nextStatus = existing.status === 'Inactive' ? 'Active' : 'Inactive';
     setData((prev) => ({
       ...prev,
       programs: (prev.programs || []).map((p) =>
-        p.id === id ? { ...p, status: nextStatus } : p
+        p.id === id ? { ...p, status: nextStatus, updatedAt: new Date().toISOString() } : p
       ),
     }));
 
@@ -5596,6 +6688,10 @@ export function CrmProvider({ children }) {
 
   // --- Module 2: Training Batches (Location -> Program -> Batch -> Students/Waitlist) ---
   const createBatch = (batchPayload) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can create training batches.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const name = (batchPayload.name || '').trim();
     const center = (batchPayload.center || '').trim();
     const program = (batchPayload.program || '').trim();
@@ -5606,7 +6702,7 @@ export function CrmProvider({ children }) {
 
     const duplicate = (data.classes || []).some(
       (c) =>
-        c.center === center &&
+        normalizeLoc(c.center) === normalizeLoc(center) &&
         c.name.trim().toLowerCase() === name.toLowerCase()
     );
     if (duplicate) {
@@ -5614,23 +6710,41 @@ export function CrmProvider({ children }) {
       return { success: false };
     }
 
+    const matchedProgram = (data.programs || []).find(
+      (p) => p.id === batchPayload.programId || normalizeName(p.name) === normalizeName(program)
+    );
+    const matchedLocation = (data.locations || []).find(
+      (l) => l.id === batchPayload.locationId || normalizeLoc(l.name) === normalizeLoc(center)
+    );
+
     const primaryCoach = (data.coaches || []).find((c) => c.id === batchPayload.coachId);
     const capacity = Math.max(1, parseInt(batchPayload.capacity, 10) || 15);
     const enrolledIds = Array.isArray(batchPayload.enrolledStudentIds)
       ? batchPayload.enrolledStudentIds
       : [];
 
+    const availableDays = (batchPayload.availableDays || '').trim() || parseBatchTiming(batchPayload).availableDays;
+    const startTime = (batchPayload.startTime || '').trim() || parseBatchTiming(batchPayload).startTime;
+    const endTime = (batchPayload.endTime || '').trim() || parseBatchTiming(batchPayload).endTime;
+    const scheduleStr = (batchPayload.schedule || `${availableDays} • ${startTime} - ${endTime}`).trim();
+
     const newBatch = {
-      id: batchPayload.id || `CLS-${Math.floor(100 + Math.random() * 900)}`,
+      id: batchPayload.id || `BATCH-${Math.floor(100 + Math.random() * 900)}`,
       name,
-      program,
-      center,
-      ageGroup: (batchPayload.ageGroup || 'All Ages').trim(),
+      programId: matchedProgram?.id || batchPayload.programId || '',
+      program: matchedProgram?.name || program,
+      locationId: matchedLocation?.id || batchPayload.locationId || '',
+      center: matchedLocation?.name || center,
+      description: (batchPayload.description || '').trim(),
+      ageGroup: (batchPayload.ageGroup || matchedProgram?.ageGroup || 'All Ages').trim(),
       level: batchPayload.level || 'Beginner',
       coachId: primaryCoach?.id || batchPayload.coachId || '',
       coach: primaryCoach?.name || batchPayload.coach || 'Unassigned',
       additionalCoaches: batchPayload.additionalCoaches || [],
-      schedule: (batchPayload.schedule || 'Flexible Weekly Slots').trim(),
+      availableDays,
+      startTime,
+      endTime,
+      schedule: scheduleStr,
       capacity,
       enrolledStudentIds: enrolledIds,
       waitlistStudentIds: Array.isArray(batchPayload.waitlistStudentIds)
@@ -5638,6 +6752,7 @@ export function CrmProvider({ children }) {
         : [],
       enrolled: enrolledIds.length,
       status: batchPayload.status || 'Active',
+      createdAt: new Date().toISOString(),
     };
 
     setData((prev) => ({
@@ -5668,6 +6783,10 @@ export function CrmProvider({ children }) {
   };
 
   const updateBatch = (id, updates) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can edit training batches.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.classes || []).find((c) => c.id === id);
     if (!existing) {
       addToast('Training batch not found.', 'error');
@@ -5675,13 +6794,22 @@ export function CrmProvider({ children }) {
     }
     const nextName = (updates.name || existing.name).trim();
     const nextCenter = updates.center || existing.center;
+    const nextProgram = updates.program || existing.program;
     const duplicate = (data.classes || []).some(
-      (c) => c.id !== id && c.center === nextCenter && c.name.trim().toLowerCase() === nextName.toLowerCase()
+      (c) => c.id !== id && normalizeLoc(c.center) === normalizeLoc(nextCenter) && c.name.trim().toLowerCase() === nextName.toLowerCase()
     );
     if (duplicate) {
       addToast(`Batch "${nextName}" already exists at ${nextCenter}.`, 'error');
       return { success: false };
     }
+
+    const matchedProgram = (data.programs || []).find((p) => normalizeName(p.name) === normalizeName(nextProgram));
+    const matchedLocation = (data.locations || []).find((l) => normalizeLoc(l.name) === normalizeLoc(nextCenter));
+
+    const availableDays = updates.availableDays !== undefined ? updates.availableDays : (existing.availableDays || parseBatchTiming(existing).availableDays);
+    const startTime = updates.startTime !== undefined ? updates.startTime : (existing.startTime || parseBatchTiming(existing).startTime);
+    const endTime = updates.endTime !== undefined ? updates.endTime : (existing.endTime || parseBatchTiming(existing).endTime);
+    const nextSchedule = updates.schedule || `${availableDays} • ${startTime} - ${endTime}`;
 
     const oldName = existing.name;
     const nextCapacity =
@@ -5696,17 +6824,27 @@ export function CrmProvider({ children }) {
               ...updates,
               name: nextName,
               center: nextCenter,
+              locationId: matchedLocation?.id || c.locationId || '',
+              program: nextProgram,
+              programId: matchedProgram?.id || c.programId || '',
+              availableDays,
+              startTime,
+              endTime,
+              schedule: nextSchedule,
               capacity: nextCapacity,
+              updatedAt: new Date().toISOString(),
             }
           : c
       ),
       classSchedules: (prev.classSchedules || []).map((s) =>
-        s.batchId === id || s.batch === oldName
+        s.batchId === id || (s.batch === oldName && normalizeLoc(s.location) === normalizeLoc(existing.center))
           ? {
               ...s,
               batch: nextName,
-              program: updates.program || s.program,
+              program: nextProgram,
               location: nextCenter,
+              startTime: updates.startTime || s.startTime,
+              endTime: updates.endTime || s.endTime,
               capacity: nextCapacity,
             }
           : s
@@ -5717,6 +6855,19 @@ export function CrmProvider({ children }) {
           clsName === oldName ? nextName : clsName
         ),
       })),
+      programEnrollments: (prev.programEnrollments || []).map((enr) =>
+        enr.batchId === id
+          ? {
+              ...enr,
+              batchName: nextName,
+              programName: nextProgram,
+              locationName: nextCenter,
+              availableDays,
+              startTime,
+              endTime,
+            }
+          : enr
+      ),
     }));
 
     logSettingsAudit({
@@ -5724,7 +6875,7 @@ export function CrmProvider({ children }) {
       action: 'Update Batch',
       field: `${oldName} (${id})`,
       oldValue: `${existing.program} | Cap: ${existing.capacity}`,
-      newValue: `${updates.program || existing.program} | Cap: ${nextCapacity}`
+      newValue: `${nextProgram} | Cap: ${nextCapacity} | ${nextSchedule}`
     });
 
     addToast(`Training Batch "${nextName}" updated.`, 'info');
@@ -5732,13 +6883,17 @@ export function CrmProvider({ children }) {
   };
 
   const toggleBatchStatus = (id, forcedStatus = null) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can change batch status.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
     const existing = (data.classes || []).find((c) => c.id === id);
     if (!existing) return { success: false };
     const nextStatus = forcedStatus || (existing.status === 'Inactive' ? 'Active' : 'Inactive');
     setData((prev) => ({
       ...prev,
       classes: (prev.classes || []).map((c) =>
-        c.id === id ? { ...c, status: nextStatus } : c
+        c.id === id ? { ...c, status: nextStatus, updatedAt: new Date().toISOString() } : c
       ),
     }));
 
@@ -5752,6 +6907,422 @@ export function CrmProvider({ children }) {
 
     addToast(`Batch "${existing.name}" marked as ${nextStatus}.`, nextStatus === 'Active' ? 'success' : 'warning');
     return { success: true, status: nextStatus };
+  };
+
+  // =========================================================================
+  // Parent Enrollment Requests & Admin Confirmation Workflow
+  // =========================================================================
+  const submitProgramEnrollmentRequest = ({
+    childId,
+    programId,
+    locationName,
+    batchId,
+    notes = ''
+  }) => {
+    const student = (data.students || []).find(
+      (s) => s.id === childId || s.childId === childId
+    );
+    if (!student) {
+      addToast('Selected child profile not found.', 'error');
+      return { success: false, error: 'Child not found' };
+    }
+
+    // Security check: When in Parent Portal, validate ownership strictly
+    if (currentPortal === 'parent') {
+      const parentAcc = currentUser;
+      const ownsChild =
+        (parentAcc?.id && student.parentId === parentAcc.id) ||
+        (parentAcc?.email && student.parentEmail?.toLowerCase() === parentAcc.email.toLowerCase()) ||
+        (parentAcc?.name && student.parentName?.toLowerCase() === parentAcc.name.toLowerCase()) ||
+        (Array.isArray(parentAcc?.children) && parentAcc.children.includes(student.name));
+      if (!ownsChild) {
+        addToast('Permission denied: You can only request enrollment for your own linked children.', 'error');
+        return { success: false, error: 'Unauthorized child access' };
+      }
+    }
+
+    const program = (data.programs || []).find(
+      (p) => p.id === programId || normalizeName(p.name) === normalizeName(programId)
+    );
+    if (!program || (program.status || 'Active') !== 'Active') {
+      addToast('Selected program is inactive or unavailable for enrollment.', 'error');
+      return { success: false, error: 'Program unavailable' };
+    }
+
+    const activeLocations = (data.locations || []).filter((l) => l.status !== 'Inactive');
+    if (!isProgramAvailableAtLocation(program, locationName, activeLocations)) {
+      addToast(`${program.name} is not offered at ${locationName}.`, 'error');
+      return { success: false, error: 'Location unavailable for program' };
+    }
+
+    const batch = (data.classes || []).find((c) => c.id === batchId);
+    if (
+      !batch ||
+      (batch.status || 'Active') !== 'Active' ||
+      normalizeLoc(batch.center) !== normalizeLoc(locationName) ||
+      (normalizeName(batch.program) !== normalizeName(program.name) && batch.programId !== program.id)
+    ) {
+      addToast('Selected batch is inactive or does not match the program & location.', 'error');
+      return { success: false, error: 'Invalid batch selection' };
+    }
+
+    const ageCheck = doesChildSatisfyAge(student, batch.ageGroup ? batch : program);
+    if (!ageCheck.eligible) {
+      addToast(ageCheck.reason, 'error');
+      return { success: false, error: ageCheck.reason };
+    }
+
+    const metrics = getBatchMetrics(batch, {
+      confirmedEnrollments: data.programEnrollments || [],
+      students: data.students || []
+    });
+    if (metrics.availableSeats <= 0) {
+      addToast(`Batch "${batch.name}" is currently full (0 seats remaining). Please select another batch.`, 'error');
+      return { success: false, error: 'Batch capacity reached' };
+    }
+
+    const existingCheck = findExistingChildProgramState({
+      childId: student.id,
+      programId: program.id,
+      programName: program.name,
+      enrollmentRequests: data.programEnrollmentRequests || [],
+      confirmedEnrollments: data.programEnrollments || [],
+      student
+    });
+    if (existingCheck.exists) {
+      addToast(
+        `${student.name} already has a "${existingCheck.type}" status for ${program.name}. Duplicate request prevented.`,
+        'warning'
+      );
+      return { success: false, error: `Existing status: ${existingCheck.type}`, existing: existingCheck };
+    }
+
+    const matchedLocation = (data.locations || []).find(
+      (l) => normalizeLoc(l.name) === normalizeLoc(locationName)
+    );
+    const parentObj = (data.parents || []).find((p) => p.id === student.parentId);
+    const timing = parseBatchTiming(batch);
+    const nowIso = new Date().toISOString();
+    const newReq = {
+      id: `ENR-REQ-${Date.now().toString().slice(-6)}`,
+      parentId: parentObj?.id || student.parentId || currentUser?.id || '',
+      parentName: parentObj?.name || student.parentName || currentUser?.name || 'Parent',
+      parentContact: parentObj?.phone || student.parentPhone || currentUser?.phone || '—',
+      parentEmail: parentObj?.email || student.parentEmail || currentUser?.email || '',
+      childId: student.id,
+      childName: student.name,
+      childAge: student.age || '',
+      programId: program.id,
+      programName: program.name,
+      locationId: matchedLocation?.id || batch.locationId || '',
+      locationName: matchedLocation?.name || batch.center || locationName,
+      preferredBatchId: batch.id,
+      preferredBatchName: batch.name,
+      availableDays: timing.availableDays,
+      startTime: timing.startTime,
+      endTime: timing.endTime,
+      requestDate: nowIso.split('T')[0],
+      submittedAt: nowIso,
+      status: ENROLLMENT_REQUEST_STATUSES.PENDING,
+      notes: String(notes || '').trim(),
+      adminNotes: '',
+      rejectionReason: '',
+      createdBy: currentUser?.name || 'Parent'
+    };
+
+    const adminNotif = createNotificationRecord({
+      targetRole: 'admin',
+      targetLocation: newReq.locationName,
+      title: 'New Program Enrollment Request',
+      message: `${newReq.parentName} requested enrollment for ${newReq.childName} in ${newReq.programName} (${newReq.preferredBatchName} • ${newReq.locationName}).`,
+      type: 'info'
+    });
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollmentRequests: [newReq, ...(prev.programEnrollmentRequests || [])],
+      notifications: [adminNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Program Enrollment',
+      action: 'Submit Enrollment Request',
+      field: `${newReq.childName} -> ${newReq.programName}`,
+      oldValue: '—',
+      newValue: `${newReq.id} (${newReq.preferredBatchName} • ${newReq.locationName})`
+    });
+
+    addToast(`Enrollment request submitted for ${student.name} (${program.name}). Pending Admin Approval!`, 'success');
+    return { success: true, request: newReq };
+  };
+
+  const approveProgramEnrollmentRequest = ({ requestId, batchId = null, adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can approve enrollment requests.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
+    const req = (data.programEnrollmentRequests || []).find((r) => r.id === requestId);
+    if (!req) {
+      addToast('Enrollment request not found.', 'error');
+      return { success: false, error: 'Request not found' };
+    }
+    if (req.status === ENROLLMENT_REQUEST_STATUSES.APPROVED) {
+      addToast('This enrollment request has already been approved.', 'info');
+      return { success: false, error: 'Already approved' };
+    }
+
+    const chosenBatchId = batchId || req.preferredBatchId;
+    const batch = (data.classes || []).find((c) => c.id === chosenBatchId);
+    if (!batch || (batch.status || 'Active') !== 'Active') {
+      addToast('Assigned training batch is invalid or inactive.', 'error');
+      return { success: false, error: 'Invalid batch' };
+    }
+
+    const program = (data.programs || []).find(
+      (p) => p.id === req.programId || normalizeName(p.name) === normalizeName(req.programName)
+    );
+    if (program && (program.status || 'Active') !== 'Active') {
+      addToast('Cannot approve enrollment for an inactive program.', 'error');
+      return { success: false, error: 'Program inactive' };
+    }
+
+    const metrics = getBatchMetrics(batch, {
+      confirmedEnrollments: data.programEnrollments || [],
+      students: data.students || []
+    });
+    if (!metrics.enrolledIds.includes(req.childId) && metrics.availableSeats <= 0) {
+      addToast(`Batch "${batch.name}" is at full capacity (${metrics.capacity}/${metrics.capacity}). Please assign another batch.`, 'error');
+      return { success: false, error: 'Batch full' };
+    }
+
+    // Prevent duplicate confirmed enrollment
+    const dupConfirmed = (data.programEnrollments || []).some(
+      (e) =>
+        normalizeName(e.childId) === normalizeName(req.childId) &&
+        (e.programId === req.programId || normalizeName(e.programName) === normalizeName(req.programName)) &&
+        e.status === CONFIRMED_ENROLLMENT_STATUSES.ENROLLED
+    );
+    if (dupConfirmed) {
+      addToast('Child already has an active confirmed enrollment in this program.', 'warning');
+      return { success: false, error: 'Duplicate confirmed enrollment' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const adminName = currentUser?.name || 'Admin';
+    const timing = parseBatchTiming(batch);
+
+    const confirmedEnrollment = {
+      id: `ENR-${Date.now().toString().slice(-6)}`,
+      requestId: req.id,
+      parentId: req.parentId,
+      parentName: req.parentName,
+      childId: req.childId,
+      childName: req.childName,
+      programId: req.programId || program?.id || '',
+      programName: req.programName,
+      locationId: batch.locationId || req.locationId || '',
+      locationName: batch.center || req.locationName,
+      batchId: batch.id,
+      batchName: batch.name,
+      availableDays: timing.availableDays,
+      startTime: timing.startTime,
+      endTime: timing.endTime,
+      status: CONFIRMED_ENROLLMENT_STATUSES.ENROLLED,
+      enrollmentDate: nowIso.split('T')[0],
+      confirmationDate: nowIso.split('T')[0],
+      confirmedAt: nowIso,
+      createdBy: req.createdBy || req.parentName,
+      approvedBy: adminName,
+      adminNotes: String(adminNotes || '').trim()
+    };
+
+    const parentNotif = createNotificationRecord({
+      targetRole: 'parent',
+      targetParentId: req.parentId || '',
+      targetLocation: confirmedEnrollment.locationName,
+      title: `Enrollment Confirmed: ${req.childName}`,
+      message: `${req.childName} has been confirmed in ${req.programName} (${batch.name} • ${batch.center}). View details in My Enrolled Programs.`,
+      type: 'success'
+    });
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollmentRequests: (prev.programEnrollmentRequests || []).map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              status: ENROLLMENT_REQUEST_STATUSES.APPROVED,
+              assignedBatchId: batch.id,
+              assignedBatchName: batch.name,
+              approvedBy: adminName,
+              approvedAt: nowIso,
+              adminNotes: String(adminNotes || '').trim(),
+              enrollmentId: confirmedEnrollment.id
+            }
+          : r
+      ),
+      programEnrollments: [confirmedEnrollment, ...(prev.programEnrollments || [])],
+      classes: (prev.classes || []).map((c) => {
+        if (c.id !== batch.id) return c;
+        const nextIds = Array.from(new Set([...(c.enrolledStudentIds || []), req.childId]));
+        return {
+          ...c,
+          enrolledStudentIds: nextIds,
+          enrolled: nextIds.length
+        };
+      }),
+      students: (prev.students || []).map((st) => {
+        if (st.id !== req.childId) return st;
+        const nextEnrolled = Array.from(new Set([...(st.enrolledClasses || []), batch.name]));
+        return {
+          ...st,
+          center: batch.center || st.center,
+          program: st.program || req.programName,
+          batch: st.batch || batch.name,
+          batchName: st.batchName || batch.name,
+          enrolledClasses: nextEnrolled,
+          coachName: batch.coach && batch.coach !== 'Unassigned' ? batch.coach : st.coachName
+        };
+      }),
+      notifications: [parentNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Program Enrollment',
+      action: 'Approve Enrollment Request',
+      field: `${req.childName} • ${req.programName}`,
+      oldValue: 'Pending Admin Approval',
+      newValue: `Confirmed in ${batch.name} (${batch.center}) by ${adminName}`
+    });
+
+    addToast(`Approved enrollment for ${req.childName} in ${req.programName} (${batch.name})!`, 'success');
+    return { success: true, enrollment: confirmedEnrollment };
+  };
+
+  const rejectProgramEnrollmentRequest = ({ requestId, rejectionReason = '', adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can reject enrollment requests.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
+    const req = (data.programEnrollmentRequests || []).find((r) => r.id === requestId);
+    if (!req) {
+      addToast('Enrollment request not found.', 'error');
+      return { success: false, error: 'Request not found' };
+    }
+    if (req.status === ENROLLMENT_REQUEST_STATUSES.APPROVED) {
+      addToast('Cannot reject an already approved enrollment request.', 'warning');
+      return { success: false, error: 'Already approved' };
+    }
+    if (!String(rejectionReason || '').trim()) {
+      addToast('Please provide a rejection reason.', 'error');
+      return { success: false, error: 'Rejection reason required' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const adminName = currentUser?.name || 'Admin';
+    const cleanReason = rejectionReason.trim();
+
+    const parentNotif = createNotificationRecord({
+      targetRole: 'parent',
+      targetParentId: req.parentId || '',
+      targetLocation: req.locationName,
+      title: `Enrollment Request Update: ${req.childName}`,
+      message: `Your enrollment request for ${req.childName} in ${req.programName} was not approved: "${cleanReason}".`,
+      type: 'warning'
+    });
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollmentRequests: (prev.programEnrollmentRequests || []).map((r) =>
+        r.id === requestId
+          ? {
+              ...r,
+              status: ENROLLMENT_REQUEST_STATUSES.REJECTED,
+              rejectionReason: cleanReason,
+              adminNotes: String(adminNotes || '').trim(),
+              rejectedBy: adminName,
+              rejectedAt: nowIso
+            }
+          : r
+      ),
+      notifications: [parentNotif, ...(prev.notifications || [])].slice(0, 80)
+    }));
+
+    logSettingsAudit({
+      category: 'Program Enrollment',
+      action: 'Reject Enrollment Request',
+      field: `${req.childName} • ${req.programName}`,
+      oldValue: req.status,
+      newValue: `Rejected by ${adminName}: ${cleanReason}`
+    });
+
+    addToast(`Enrollment request ${req.id} rejected.`, 'info');
+    return { success: true };
+  };
+
+  const updateConfirmedEnrollmentBatch = ({ enrollmentId, newBatchId, adminNotes = '' }) => {
+    if (currentPortal !== 'admin') {
+      addToast('Unauthorized: Only Admin can modify confirmed batch assignments.', 'error');
+      return { success: false, error: 'Unauthorized' };
+    }
+    const existing = (data.programEnrollments || []).find((e) => e.id === enrollmentId);
+    if (!existing) {
+      addToast('Confirmed enrollment not found.', 'error');
+      return { success: false, error: 'Enrollment not found' };
+    }
+    const nextBatch = (data.classes || []).find((c) => c.id === newBatchId);
+    if (!nextBatch || (nextBatch.status || 'Active') !== 'Active') {
+      addToast('Selected target batch is invalid or inactive.', 'error');
+      return { success: false, error: 'Invalid target batch' };
+    }
+    const timing = parseBatchTiming(nextBatch);
+    const oldBatchId = existing.batchId;
+    const oldBatchName = existing.batchName;
+
+    setData((prev) => ({
+      ...prev,
+      programEnrollments: (prev.programEnrollments || []).map((e) =>
+        e.id === enrollmentId
+          ? {
+              ...e,
+              batchId: nextBatch.id,
+              batchName: nextBatch.name,
+              locationName: nextBatch.center || e.locationName,
+              availableDays: timing.availableDays,
+              startTime: timing.startTime,
+              endTime: timing.endTime,
+              adminNotes: adminNotes || e.adminNotes,
+              updatedAt: new Date().toISOString()
+            }
+          : e
+      ),
+      classes: (prev.classes || []).map((c) => {
+        if (c.id === oldBatchId && oldBatchId !== nextBatch.id) {
+          const nextIds = (c.enrolledStudentIds || []).filter((id) => id !== existing.childId);
+          return { ...c, enrolledStudentIds: nextIds, enrolled: nextIds.length };
+        }
+        if (c.id === nextBatch.id) {
+          const nextIds = Array.from(new Set([...(c.enrolledStudentIds || []), existing.childId]));
+          return { ...c, enrolledStudentIds: nextIds, enrolled: nextIds.length };
+        }
+        return c;
+      }),
+      students: (prev.students || []).map((st) => {
+        if (st.id !== existing.childId) return st;
+        const filtered = (st.enrolledClasses || []).filter((name) => name !== oldBatchName);
+        return {
+          ...st,
+          center: nextBatch.center || st.center,
+          batch: nextBatch.name,
+          batchName: nextBatch.name,
+          enrolledClasses: Array.from(new Set([...filtered, nextBatch.name])),
+          coachName: nextBatch.coach && nextBatch.coach !== 'Unassigned' ? nextBatch.coach : st.coachName
+        };
+      })
+    }));
+
+    addToast(`Updated ${existing.childName} batch assignment to ${nextBatch.name}.`, 'success');
+    return { success: true };
   };
 
   const deleteBatch = (id) => {
@@ -7660,6 +9231,30 @@ export function CrmProvider({ children }) {
           }
           setAuthenticatedUser(userToStore);
 
+          if (userToStore && userToStore.email) {
+            const uEmail = userToStore.email.toLowerCase().trim();
+            const nowTime = 'Today, ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            setData(prev => {
+              const prevAccs = prev.userAccounts || [];
+              const exists = prevAccs.some(a => a.email && a.email.toLowerCase().trim() === uEmail);
+              if (exists) {
+                return {
+                  ...prev,
+                  userAccounts: prevAccs.map(a => 
+                    a.email && a.email.toLowerCase().trim() === uEmail
+                      ? { ...a, lastLogin: nowTime }
+                      : a
+                  )
+                };
+              } else {
+                return {
+                  ...prev,
+                  userAccounts: [{ ...userToStore, lastLogin: nowTime }, ...prevAccs]
+                };
+              }
+            });
+          }
+
           try {
             localStorage.setItem('little_spartans_is_logged_in', 'true');
             localStorage.setItem(CURRENT_ROLE_KEY, resolvedRole);
@@ -7738,6 +9333,7 @@ export function CrmProvider({ children }) {
         addFeedback,
         registerCompetition,
         createAccount,
+        updateAccount,
         resetAccountPassword,
         toggleAccountStatus,
         deleteAccount,
@@ -7755,6 +9351,10 @@ export function CrmProvider({ children }) {
         renewStudentPackage,
         sendManualPackageReminder,
         saveBatchAttendance,
+        approveAttendanceBatch,
+        approveAttendanceRecordsByIds,
+        rejectAttendanceBatch,
+        editSingleStudentAttendanceRecord,
         // Location-Based Class Scheduling Actions
         createClassSchedule,
         createRecurringClassSchedules,
@@ -7762,6 +9362,8 @@ export function CrmProvider({ children }) {
         cancelClassSchedule,
         completeClassSchedule,
         checkScheduleConflictLive,
+        saveScheduleDayNote,
+        duplicateDaySchedules,
         markNotificationsRead,
         // Programs & Classes Separate Management Modules
         addLocation,
@@ -7776,6 +9378,10 @@ export function CrmProvider({ children }) {
         deleteBatch,
         updateBatchEnrollment,
         assignCoachesToBatch,
+        submitProgramEnrollmentRequest,
+        approveProgramEnrollmentRequest,
+        rejectProgramEnrollmentRequest,
+        updateConfirmedEnrollmentBatch,
         // Super Coach & Sports Equipment Management Actions
         addEquipmentItem,
         updateEquipmentItem,
@@ -7845,6 +9451,11 @@ export function CrmProvider({ children }) {
         updateParentAcknowledgementText,
         publishNewTermsVersion,
         resetTermsDataToDefault,
+        // Unified Journey ID System Actions
+        generateUnifiedJourneyId: (center, yr) => generateUnifiedJourneyId(data, center, yr),
+        resolveChildUnifiedJourneyId: (childDetails) => resolveChildUnifiedJourneyId(data, childDetails),
+        recordUnifiedJourneyActivity,
+        getUnifiedJourneyActivities,
         // Coach Attendance Storage & Authorization
         getAttendancePhoto,
         saveAttendancePhoto,

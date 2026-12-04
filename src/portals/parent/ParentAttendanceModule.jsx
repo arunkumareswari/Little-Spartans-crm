@@ -23,6 +23,7 @@ import {
   Info
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { isRecordVisibleToParent } from '../../services/attendanceService';
 
 export default function ParentAttendanceModule({
   parentProfile,
@@ -52,6 +53,14 @@ export default function ParentAttendanceModule({
     propActiveChild?.id || myChildren[0]?.id || ''
   );
   const [isChildDropdownOpen, setIsChildDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (propActiveChild?.id) {
+      setInternalActiveChildId(propActiveChild.id);
+    } else if (myChildren[0]?.id && !internalActiveChildId) {
+      setInternalActiveChildId(myChildren[0].id);
+    }
+  }, [propActiveChild, myChildren]);
 
   const activeChild = useMemo(() => {
     return (
@@ -89,13 +98,15 @@ export default function ParentAttendanceModule({
   const [additionalNote, setAdditionalNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Filter attendance records strictly for active child
+  // Filter attendance records strictly for active child & ONLY Approved records
   const childAttendanceRecords = useMemo(() => {
     if (!activeChild) return [];
     const childId = activeChild.id;
     const altChildId = activeChild.childId;
     return (data.attendanceRecords || []).filter(
-      r => r.studentId === childId || r.childId === childId || (altChildId && (r.studentId === altChildId || r.childId === altChildId))
+      r =>
+        isRecordVisibleToParent(r) &&
+        (r.studentId === childId || r.childId === childId || (altChildId && (r.studentId === altChildId || r.childId === altChildId)))
     );
   }, [activeChild, data.attendanceRecords]);
 
@@ -250,6 +261,10 @@ export default function ParentAttendanceModule({
   // Submit Leave Request
   const handleSubmitLeave = (e) => {
     e.preventDefault();
+    if (!activeChild?.id) {
+      addToast('Please select an athlete.', 'error');
+      return;
+    }
     if (!leaveDate || !leaveReason) {
       addToast('Please provide leave date and reason.', 'error');
       return;
@@ -616,50 +631,105 @@ export default function ParentAttendanceModule({
               Attendance Details – {selectedDateInfo?.dateFormatted || '19 Nov, 2026'}
             </h4>
 
-            {/* Date Details Cards */}
-            <div className="space-y-3.5 pt-3.5">
-              
-              {/* Card 1: Leave (Approved) */}
-              <div className="bg-[#FFFDF7] border border-[#F59E0B25] rounded-2xl p-4 flex items-start justify-between shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200">
-                    <CalendarIcon className="w-4 h-4 text-amber-600" />
+            {/* Date Details Cards (Live Approved Records Only) */}
+            <div className="space-y-3 pt-3.5">
+              {selectedDateInfo?.record ? (
+                <div className={`border rounded-2xl p-4 shadow-2xs ${
+                  selectedDateInfo.record.status === 'Present'
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : selectedDateInfo.record.status === 'Absent'
+                    ? 'bg-rose-50/70 border-rose-200'
+                    : 'bg-[#FFFDF7] border-[#172B5015]'
+                }`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-[#172B50]/55 block">
+                        Approved Session Attendance
+                      </span>
+                      <h5 className="text-sm font-black text-[#172B50] mt-0.5">
+                        {activeChild?.name || selectedDateInfo.record.childName || 'Athlete'}
+                      </h5>
+                    </div>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+                      selectedDateInfo.record.status === 'Present'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : selectedDateInfo.record.status === 'Absent'
+                        ? 'bg-rose-100 text-rose-800 border-rose-300'
+                        : 'bg-amber-100 text-amber-800 border-amber-300'
+                    }`}>
+                      {selectedDateInfo.record.status}
+                    </span>
                   </div>
-                  <div>
-                    <h5 className="text-sm font-extrabold text-[#172B50]">
-                      Leave (Approved)
-                    </h5>
-                    <p className="text-xs text-[#172B50]/70 mt-0.5">
-                      {selectedDateInfo?.leaveReq?.reason || selectedDateInfo?.record?.coachRemarks || 'Personal reason'}
-                    </p>
+                  <div className="grid grid-cols-2 gap-2 mt-3 pt-2.5 border-t border-[#172B5010] text-[11px]">
+                    <div>
+                      <span className="text-[#172B50]/55 font-semibold block">Program</span>
+                      <span className="font-bold text-[#172B50]">{selectedDateInfo.record.program || activeChild?.program || 'Training'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#172B50]/55 font-semibold block">Batch</span>
+                      <span className="font-bold text-[#172B50]">{selectedDateInfo.record.batchName || activeChild?.batchName || 'Batch'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#172B50]/55 font-semibold block">Location</span>
+                      <span className="font-bold text-[#F4510B]">{selectedDateInfo.record.location || activeChild?.center || 'Center'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#172B50]/55 font-semibold block">Session Time</span>
+                      <span className="font-bold text-[#172B50]">
+                        {selectedDateInfo.record.sessionStartTime && selectedDateInfo.record.sessionEndTime
+                          ? `${selectedDateInfo.record.sessionStartTime} – ${selectedDateInfo.record.sessionEndTime}`
+                          : 'Regular Session'}
+                      </span>
+                    </div>
                   </div>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  Approved
-                </span>
-              </div>
-
-              {/* Card 2: Compensation Class Scheduled */}
-              <div className="bg-[#FAF8FF] border border-[#9333EA25] rounded-2xl p-4 flex items-start justify-between shadow-2xs">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-200">
-                    <ArrowLeftRight className="w-4 h-4 text-purple-600" />
-                  </div>
-                  <div>
-                    <h5 className="text-sm font-extrabold text-[#172B50]">
-                      Compensation Class
-                    </h5>
-                    <p className="text-xs text-[#172B50]/70 mt-0.5 leading-snug">
-                      Scheduled on 22 Nov, 2026 (Sun)<br />
-                      <span className="font-semibold text-[#172B50]/90">08:00 AM – 09:00 AM</span>
-                    </p>
-                  </div>
+              ) : (
+                <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-4 text-center">
+                  <CalendarIcon className="w-6 h-6 text-[#172B50]/30 mx-auto mb-1.5" />
+                  <p className="text-xs font-bold text-[#172B50]">No Approved Attendance</p>
+                  <p className="text-[11px] text-[#172B50]/60 mt-0.5">
+                    Only Admin-approved session attendance appears here.
+                  </p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200">
-                  Scheduled
-                </span>
-              </div>
+              )}
 
+              {selectedDateInfo?.leaveReq && (
+                <div className="bg-[#FFFDF7] border border-[#F59E0B25] rounded-2xl p-3.5 flex items-start justify-between shadow-2xs">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200">
+                      <CalendarIcon className="w-4 h-4 text-amber-600" />
+                    </div>
+                    <div>
+                      <h5 className="text-xs font-extrabold text-[#172B50]">Leave Request</h5>
+                      <p className="text-[11px] text-[#172B50]/70 mt-0.5">
+                        {selectedDateInfo.leaveReq.reason || 'Personal reason'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
+                    {selectedDateInfo.leaveReq.status}
+                  </span>
+                </div>
+              )}
+
+              {selectedDateInfo?.compSlot && (
+                <div className="bg-[#FAF8FF] border border-[#9333EA25] rounded-2xl p-3.5 flex items-start justify-between shadow-2xs">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-200">
+                      <ArrowLeftRight className="w-4 h-4 text-purple-600" />
+                    </div>
+                    <div>
+                      <h5 className="text-xs font-extrabold text-[#172B50]">Compensation Class</h5>
+                      <p className="text-[11px] text-[#172B50]/70 mt-0.5 leading-snug">
+                        {formatDateDisplay(selectedDateInfo.compSlot.date)} ({selectedDateInfo.compSlot.startTime} – {selectedDateInfo.compSlot.endTime})
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-purple-100 text-purple-800 border border-purple-200">
+                    Scheduled
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -926,18 +996,20 @@ export default function ParentAttendanceModule({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-[#172B5010] text-[#172B50]/60 font-bold uppercase text-[10px]">
+                <th className="py-3 px-3">Child Name</th>
                 <th className="py-3 px-3">Date</th>
-                <th className="py-3 px-3">Day</th>
+                <th className="py-3 px-3">Program / Class</th>
+                <th className="py-3 px-3">Batch</th>
+                <th className="py-3 px-3">Location</th>
                 <th className="py-3 px-3">Status</th>
                 <th className="py-3 px-3">Session Time</th>
-                <th className="py-3 px-3">Remarks</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#172B500A]">
               {recentLogs.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="text-center py-10 text-xs text-[#172B50]/50 font-medium">
-                    No attendance records found for this student.
+                  <td colSpan="7" className="text-center py-10 text-xs text-[#172B50]/50 font-medium">
+                    No approved attendance records published for {activeChild?.name || 'this athlete'} yet.
                   </td>
                 </tr>
               ) : (
@@ -977,11 +1049,21 @@ export default function ParentAttendanceModule({
 
                 return (
                   <tr key={log.id || index} className="hover:bg-[#FFF4E8]/25 transition-colors">
-                    <td className="py-3.5 px-3 font-bold text-[#172B50] whitespace-nowrap">
-                      {dateDisplay}
+                    <td className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
+                      {log.childName || log.studentName || activeChild?.name || 'Athlete'}
                     </td>
-                    <td className="py-3.5 px-3 font-semibold text-[#172B50]/70 whitespace-nowrap">
-                      {dayName}
+                    <td className="py-3.5 px-3 font-bold text-[#172B50] whitespace-nowrap">
+                      <span>{dateDisplay}</span>
+                      <span className="text-[10px] font-semibold text-[#172B50]/55 ml-1.5">({dayName})</span>
+                    </td>
+                    <td className="py-3.5 px-3 font-semibold text-[#172B50] whitespace-nowrap">
+                      {log.program || activeChild?.program || 'Training'}
+                    </td>
+                    <td className="py-3.5 px-3 font-semibold text-[#172B50]/80 whitespace-nowrap">
+                      {log.batchName || activeChild?.batchName || 'Batch'}
+                    </td>
+                    <td className="py-3.5 px-3 font-bold text-[#F4510B] whitespace-nowrap">
+                      {log.location || activeChild?.center || 'Center'}
                     </td>
                     <td className="py-3.5 px-3 whitespace-nowrap">
                       {statusBadge}
@@ -990,9 +1072,6 @@ export default function ParentAttendanceModule({
                       {log.sessionStartTime && log.sessionEndTime && log.sessionStartTime !== '–'
                         ? `${log.sessionStartTime} – ${log.sessionEndTime}`
                         : '–'}
-                    </td>
-                    <td className="py-3.5 px-3 text-[#172B50]/70">
-                      {log.coachRemarks || '–'}
                     </td>
                   </tr>
                 );

@@ -2,33 +2,43 @@ import React, { useEffect } from 'react';
 import { 
   Users, 
   Calendar, 
-  UserCheck, 
   Search, 
   Bell, 
   Upload, 
-  CalendarDays 
+  CalendarDays,
+  Award,
+  ClipboardList
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import SportsProgramsPage from './programs/SportsProgramsPage';
 import TrainingBatchesPage from './programs/TrainingBatchesPage';
+import EnrollmentRequestsPage from './programs/EnrollmentRequestsPage';
 import ClassSchedulesPage from './programs/ClassSchedulesPage';
-import CoachAssignmentsPage from './programs/CoachAssignmentsPage';
+import { ENROLLMENT_REQUEST_STATUSES } from '../../services/programCatalogService';
 
 const MODULE_TABS = [
+  { id: 'programs', label: 'Programs', icon: Award },
   { id: 'batches', label: 'Training Batches', icon: Users },
+  { id: 'enrollment_requests', label: 'Enrollment Requests', icon: ClipboardList },
   { id: 'schedules', label: 'Class Schedules', icon: Calendar },
-  { id: 'coach_assignments', label: 'Coach Assignments', icon: UserCheck },
 ];
 
 export default function ProgramsClassesModule() {
-  const { currentView, activeSubTab, setActiveSubTab } = useCrm();
+  const { data, currentView, activeSubTab, setActiveSubTab } = useCrm();
+
+  const pendingRequestsCount = (data.programEnrollmentRequests || []).filter(
+    (req) => req.status === ENROLLMENT_REQUEST_STATUSES.PENDING || req.status === 'Pending'
+  ).length;
 
   const resolvedTab = MODULE_TABS.some((t) => t.id === activeSubTab)
     ? activeSubTab
+    : currentView === 'batches'
+    ? 'batches'
+    : currentView === 'enrollment_requests'
+    ? 'enrollment_requests'
     : currentView === 'schedules'
     ? 'schedules'
-    : currentView === 'coach_assignments'
-    ? 'coach_assignments'
-    : 'batches';
+    : 'programs';
 
   useEffect(() => {
     if (activeSubTab !== resolvedTab && setActiveSubTab) {
@@ -72,6 +82,15 @@ export default function ProgramsClassesModule() {
                 >
                   <Icon className="w-4 h-4" />
                   <span>{tab.label}</span>
+                  {tab.id === 'enrollment_requests' && pendingRequestsCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
+                        isActive ? 'bg-white text-[#F4510B]' : 'bg-[#F4510B] text-white'
+                      }`}
+                    >
+                      {pendingRequestsCount}
+                    </span>
+                  )}
                 </button>
               </React.Fragment>
             );
@@ -124,11 +143,16 @@ export default function ProgramsClassesModule() {
       </div>
 
       {/* Dedicated Management Page per Module */}
+      {resolvedTab === 'programs' && (
+        <SportsProgramsPage onNavigateModule={(targetTab) => setActiveSubTab(targetTab)} />
+      )}
       {resolvedTab === 'batches' && (
         <TrainingBatchesPage onNavigateModule={(targetTab) => setActiveSubTab(targetTab)} />
       )}
+      {resolvedTab === 'enrollment_requests' && (
+        <EnrollmentRequestsPage onNavigateModule={(targetTab) => setActiveSubTab(targetTab)} />
+      )}
       {resolvedTab === 'schedules' && <ClassSchedulesPage />}
-      {resolvedTab === 'coach_assignments' && <CoachAssignmentsPage />}
     </div>
   );
 }
