@@ -1,0 +1,236 @@
+import type { CompBookingStatus, CompCreditStatus } from '@prisma/client';
+import type { DbClient } from '../../lib/prisma.js';
+import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+
+export type { CompBookingStatus, CompCreditStatus };
+
+const fullName = (c: { firstName: string; lastName: string | null }) => [c.firstName, c.lastName].filter(Boolean).join(' ');
+
+export interface KidRef {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface CreditView {
+  id: string;
+  status: CompCreditStatus;
+  expiresOn: string;
+  createdAt: Date;
+  child: KidRef;
+  /** The missed session. */
+  missed: { sessionId: string; sessionDate: string; batchName: string };
+}
+
+export interface BookingView {
+  id: string;
+  status: CompBookingStatus;
+  cancelReason: string | null;
+  createdAt: Date;
+  child: KidRef;
+  session: { id: string; sessionDate: string; startAt: Date; endAt: Date; batch: { id: string; name: string }; center: { id: string; name: string }; program: { id: string; name: string } };
+}
+
+export interface BookingRecord {
+  id: string;
+  creditId: string;
+  childId: string;
+  sessionId: string;
+  status: CompBookingStatus;
+  sessionStartAt: Date;
+}
+
+/** A session a kid could be booked into, with the seats already taken. */
+export interface Candidate {
+  sessionId: string;
+  sessionDate: string;
+  startAt: Date;
+  endAt: Date;
+  batch: { id: string; name: string; capacity: number };
+  center: { id: string; name: string };
+  program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number };
+  taken: number;
+}
+
+export interface SessionBooking {
+  bookingId: string;
+  status: CompBookingStatus;
+  childId: string;
+  code: string;
+  name: string;
+  enrolmentId: string;
+}
+
+/** Persistence of compensation credits and bookings. Services depend on this interface, not on Prisma. */
+export interface CompensationRepository {
+  creditOfAttendance(attendanceId: string): Promise<{ id: string; status: CompCreditStatus } | null>;
+  createCredit(input: { childId: string; enrolmentId: string; attendanceId: string; expiresOn: string }): Promise<void>;
+  /** Moves a credit from one of `from` to `to`; false when it was in another state. */
+  setCreditStatus(id: string, from: CompCreditStatus[], to: CompCreditStatus): Promise<boolean>;
+  enrolmentEnd(enrolmentId: string): Promise<string | null>;
+  listCredits(filter: { childId?: string | undefined; status?: CompCreditStatus | undefined }): Promise<CreditView[]>;
+  /** Credits the kid can spend today, the one that expires first at the front. */
+  spendable(childId: string, today: string): Promise<Array<{ id: string; enrolmentId: string; expiresOn: string }>>;
+
+  child(id: string): Promise<(KidRef & { dob: string }) | null>;
+  /** True when the kid has a live enrolment in the batch covering the date (they attend that session anyway). */
+  onRegularRoster(childId: string, batchId: string, date: string): Promise<boolean>;
+  candidates(range: { minStart: Date; maxDate: string }): Promise<Candidate[]>;
+  candidate(sessionId: string): Promise<Candidate | null>;
+
+  createBooking(input: { creditId: string; childId: string; sessionId: string; by: string }): Promise<string>;
+  findBooking(id: string): Promise<BookingRecord | null>;
+  liveBooking(childId: string, sessionId: string): Promise<boolean>;
+  setBookingStatus(id: string, from: CompBookingStatus[], to: CompBookingStatus, cancelReason?: string | null): Promise<boolean>;
+  creditOfBooking(bookingId: string): Promise<{ id: string; expiresOn: string } | null>;
+  listBookings(filter: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined }): Promise<BookingView[]>;
+  /** Kids booked into a session (cancelled ones excluded), for its roster. */
+  forSession(sessionId: string): Promise<SessionBooking[]>;
+  bookingOf(childId: string, sessionId: string): Promise<{ id: string; status: CompBookingStatus } | null>;
+}
+
+export class PrismaCompensationRepository implements CompensationRepository {
+  constructor(private readonly db: DbClient) {}
+
+  creditOfAttendance(attendanceId: string) {
+    return this.db.compensationCredit.findUnique({ where: { sourceAttendanceId: attendanceId }, select: { id: true, status: true } });
+  }
+
+  async createCredit(i: { childId: string; enrolmentId: string; attendanceId: string; expiresOn: string }): Promise<void> {
+    await this.db.compensationCredit.create({ data: { childId: i.childId, enrolmentId: i.enrolmentId, sourceAttendanceId: i.attendanceId, expiresOn: isoToDate(i.expiresOn) } });
+  }
+
+  async setCreditStatus(id: string, from: CompCreditStatus[], to: CompCreditStatus): Promise<boolean> {
+    return (await this.db.compensationCredit.updateMany({ where: { id, status: { in: from } }, data: { status: to } })).count === 1;
+  }
+
+  async enrolmentEnd(enrolmentId: string): Promise<string | null> {
+    const e = await this.db.enrolment.findUnique({ where: { id: enrolmentId }, select: { endDate: true } });
+    return e ? dateToIso(e.endDate) : null;
+  }
+
+  async listCredits(f: { childId?: string | undefined; status?: CompCreditStatus | undefined }): Promise<CreditView[]> {
+    const rows = await this.db.compensationCredit.findMany({
+      where: { ...(f.childId ? { childId: f.childId } : {}), ...(f.status ? { status: f.status } : {}) },
+      include: {
+        child: { select: { id: true, code: true, firstName: true, lastName: true } },
+        sourceAttendance: { select: { session: { select: { id: true, sessionDate: true, batch: { select: { name: true } } } } } },
+      },
+      orderBy: [{ expiresOn: 'asc' }, { createdAt: 'asc' }],
+      take: 500,
+    });
+    return rows.map((r) => ({
+      id: r.id, status: r.status, expiresOn: dateToIso(r.expiresOn), createdAt: r.createdAt,
+      child: { id: r.child.id, code: r.child.code, name: fullName(r.child) },
+      missed: { sessionId: r.sourceAttendance.session.id, sessionDate: dateToIso(r.sourceAttendance.session.sessionDate), batchName: r.sourceAttendance.session.batch.name },
+    }));
+  }
+
+  async spendable(childId: string, today: string) {
+    const rows = await this.db.compensationCredit.findMany({ where: { childId, status: 'AVAILABLE', expiresOn: { gte: isoToDate(today) } }, orderBy: [{ expiresOn: 'asc' }, { createdAt: 'asc' }] });
+    return rows.map((r) => ({ id: r.id, enrolmentId: r.enrolmentId, expiresOn: dateToIso(r.expiresOn) }));
+  }
+
+  async child(id: string) {
+    const c = await this.db.child.findUnique({ where: { id }, select: { id: true, code: true, firstName: true, lastName: true, dob: true } });
+    return c ? { id: c.id, code: c.code, name: fullName(c), dob: dateToIso(c.dob) } : null;
+  }
+
+  async onRegularRoster(childId: string, batchId: string, date: string): Promise<boolean> {
+    const d = isoToDate(date);
+    return (await this.db.enrolment.count({ where: { childId, batchId, status: 'ACTIVE', startDate: { lte: d }, endDate: { gte: d } } })) > 0;
+  }
+
+  private async toCandidates(rows: Array<{ id: string; sessionDate: Date; startAt: Date; endAt: Date; batch: { id: string; name: string; capacity: number; center: { id: string; name: string }; program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number } } }>): Promise<Candidate[]> {
+    if (rows.length === 0) return [];
+    const batchIds = [...new Set(rows.map((r) => r.batch.id))];
+    const sessionIds = rows.map((r) => r.id);
+    const [enrolments, bookings] = await Promise.all([
+      this.db.enrolment.findMany({ where: { batchId: { in: batchIds }, status: 'ACTIVE' }, select: { batchId: true, startDate: true, endDate: true } }),
+      this.db.compensationBooking.groupBy({ by: ['targetSessionId'], where: { targetSessionId: { in: sessionIds }, status: { not: 'CANCELLED' } }, _count: true }),
+    ]);
+    const booked = new Map(bookings.map((b) => [b.targetSessionId, b._count]));
+    return rows.map((r) => ({
+      sessionId: r.id, sessionDate: dateToIso(r.sessionDate), startAt: r.startAt, endAt: r.endAt,
+      batch: { id: r.batch.id, name: r.batch.name, capacity: r.batch.capacity },
+      center: r.batch.center, program: r.batch.program,
+      taken: enrolments.filter((e) => e.batchId === r.batch.id && e.startDate <= r.sessionDate && e.endDate >= r.sessionDate).length + (booked.get(r.id) ?? 0),
+    }));
+  }
+
+  private readonly sessionSelect = {
+    id: true, sessionDate: true, startAt: true, endAt: true,
+    batch: { select: { id: true, name: true, capacity: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true, minAgeMonths: true, maxAgeMonths: true } } } },
+  } as const;
+
+  async candidates({ minStart, maxDate }: { minStart: Date; maxDate: string }): Promise<Candidate[]> {
+    const rows = await this.db.session.findMany({
+      where: { status: 'SCHEDULED', startAt: { gte: minStart }, sessionDate: { lte: isoToDate(maxDate) }, batch: { status: 'ACTIVE' } },
+      select: this.sessionSelect,
+      orderBy: { startAt: 'asc' },
+      take: 400,
+    });
+    return this.toCandidates(rows);
+  }
+
+  async candidate(sessionId: string): Promise<Candidate | null> {
+    const row = await this.db.session.findFirst({ where: { id: sessionId, status: 'SCHEDULED', batch: { status: 'ACTIVE' } }, select: this.sessionSelect });
+    return row ? (await this.toCandidates([row]))[0]! : null;
+  }
+
+  async createBooking(i: { creditId: string; childId: string; sessionId: string; by: string }): Promise<string> {
+    return (await this.db.compensationBooking.create({ data: { creditId: i.creditId, childId: i.childId, targetSessionId: i.sessionId, createdBy: i.by }, select: { id: true } })).id;
+  }
+
+  async findBooking(id: string): Promise<BookingRecord | null> {
+    const b = await this.db.compensationBooking.findUnique({ where: { id }, include: { targetSession: { select: { startAt: true } } } });
+    return b ? { id: b.id, creditId: b.creditId, childId: b.childId, sessionId: b.targetSessionId, status: b.status, sessionStartAt: b.targetSession.startAt } : null;
+  }
+
+  async liveBooking(childId: string, sessionId: string): Promise<boolean> {
+    return (await this.db.compensationBooking.count({ where: { childId, targetSessionId: sessionId, status: { not: 'CANCELLED' } } })) > 0;
+  }
+
+  async setBookingStatus(id: string, from: CompBookingStatus[], to: CompBookingStatus, cancelReason?: string | null): Promise<boolean> {
+    return (await this.db.compensationBooking.updateMany({ where: { id, status: { in: from } }, data: { status: to, ...(cancelReason !== undefined ? { cancelReason } : {}) } })).count === 1;
+  }
+
+  async creditOfBooking(bookingId: string) {
+    const b = await this.db.compensationBooking.findUnique({ where: { id: bookingId }, select: { credit: { select: { id: true, expiresOn: true } } } });
+    return b ? { id: b.credit.id, expiresOn: dateToIso(b.credit.expiresOn) } : null;
+  }
+
+  async listBookings(f: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined }): Promise<BookingView[]> {
+    const rows = await this.db.compensationBooking.findMany({
+      where: {
+        ...(f.childId ? { childId: f.childId } : {}),
+        ...(f.status ? { status: f.status } : {}),
+        ...(f.from || f.to ? { targetSession: { sessionDate: { ...(f.from ? { gte: isoToDate(f.from) } : {}), ...(f.to ? { lte: isoToDate(f.to) } : {}) } } } : {}),
+      },
+      include: {
+        child: { select: { id: true, code: true, firstName: true, lastName: true } },
+        targetSession: { select: { id: true, sessionDate: true, startAt: true, endAt: true, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    return rows.map((b) => ({
+      id: b.id, status: b.status, cancelReason: b.cancelReason, createdAt: b.createdAt,
+      child: { id: b.child.id, code: b.child.code, name: fullName(b.child) },
+      session: { id: b.targetSession.id, sessionDate: dateToIso(b.targetSession.sessionDate), startAt: b.targetSession.startAt, endAt: b.targetSession.endAt, batch: { id: b.targetSession.batch.id, name: b.targetSession.batch.name }, center: b.targetSession.batch.center, program: b.targetSession.batch.program },
+    }));
+  }
+
+  async forSession(sessionId: string): Promise<SessionBooking[]> {
+    const rows = await this.db.compensationBooking.findMany({
+      where: { targetSessionId: sessionId, status: { not: 'CANCELLED' } },
+      include: { child: { select: { id: true, code: true, firstName: true, lastName: true } }, credit: { select: { enrolmentId: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((b) => ({ bookingId: b.id, status: b.status, childId: b.child.id, code: b.child.code, name: fullName(b.child), enrolmentId: b.credit.enrolmentId }));
+  }
+
+  async bookingOf(childId: string, sessionId: string) {
+    return this.db.compensationBooking.findFirst({ where: { childId, targetSessionId: sessionId, status: { not: 'CANCELLED' } }, select: { id: true, status: true } });
+  }
+}

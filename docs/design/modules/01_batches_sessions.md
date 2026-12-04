@@ -271,3 +271,35 @@ Admin → **Classes** gets tabs: Centres · Programs · **Batches** · **Calenda
 - **Q2:** Can two batches run at the same centre at the same time (separate spaces)? Module 1 allows it.
 - **Q3:** Real batch timetable per centre (days, times, capacity) to load before go-live.
 - **Q4:** Should parents be told about holidays automatically (WhatsApp) or only see them in the app? (Module 7.)
+
+## Addendum: Training Batches page wire (2026-12-01)
+
+- `Batch` rows now carry `enrolled` (active enrolments that have not ended: seats held now or later). `GET /batches/:id/roster` (permissions `schedule:read` + `customer:list`) lists those kids with code, name, dob, dates and phase (UPCOMING / RUNNING).
+- UI: a batch has no lead coach, level or waiting list in this module (coaches are assigned per session, BR-23; waitlist is not built). The page shows days, times and validity instead. "Remove" became "Close" (reason required). Editing days or times regenerates the upcoming sessions and needs a reason. The Students modal is read only: kids are enrolled from the Students page or when a demo converts.
+
+## Addendum: Coach assignments (2026-12-01, CLS-04, SESS-05, BR-23, BR-24, BR-27)
+
+**Decision:** BR-23 stays locked. Only a Super Coach holds `coach_assignment:write`; Admin and Coach read. A DB trigger rejects an assignment whose `assigned_by` is not a SUPER_COACH. Admin's Coach Assignments tab is a read-only coverage view.
+
+**Model:** `coach_assignments` (session, coach, role `COACH_1|COACH_2|COACH_3|DEMO|TRAINEE`, status `ACTIVE|REMOVED`, who/when, removal reason). Partial unique indexes: one live row per (session, coach), one live coach per COACH_n slot of a session. Removed rows stay as history.
+
+| ID | Rule |
+|---|---|
+| A-01 | Only upcoming sessions that are still `SCHEDULED` can be assigned, changed or unassigned (`SESSION_NOT_ASSIGNABLE`). A batch range skips other sessions and reports `skipped`. |
+| A-02 | Only an ACTIVE coach whose login holds COACH or SUPER_COACH (`COACH_NOT_ACTIVE`). |
+| A-03 | No double booking: a coach cannot hold two live assignments on overlapping SCHEDULED sessions (`COACH_CLASH`, names the other batch and time). All-or-nothing for a range. |
+| A-04 | One coach per COACH_1/2/3 slot per session (`ROLE_TAKEN`); DEMO and TRAINEE can be several. Re-assigning the same coach is idempotent (`alreadyAssigned`). |
+| A-05 | Swap / role change / unassign need `{confirm, reason}` and are audited; a range assignment writes one audit row and one `COACH_ASSIGNED` event. |
+| A-06 | BR-24 (leave): `CoachLeaveChecker` is the plug point (`COACH_ON_LEAVE`); until the leave module exists nobody is on leave. |
+| A-07 | Rescheduling a session moves its live assignments to the new session; a coach busy at the new time is dropped and listed in the audit (`coachesDropped`). |
+| A-08 | A session with a live assignment is cancelled, never deleted, when its batch schedule changes (S-32). |
+| A-09 | C-07: a coach with upcoming assigned sessions cannot be deactivated (`COACH_HAS_UPCOMING_SESSIONS`). |
+
+**API** (`/api/v1/coach-assignments`): `GET /?from&to&centerId&batchId&coachId` (`coach_assignment:read`; a coach only sees their own, a parent gets 403), `GET /summary?from&to` (coverage per batch, load per coach), `GET /availability?sessionId` (write permission), `POST /` `{coachId, role, sessionIds | batchId+from+to(+weekdays)}`, `PATCH /:id`, `DELETE /:id`. Deviation from the LLD: availability is under `/coach-assignments`, and recurrence is the batch's own days (optionally `weekdays`).
+
+**Not built yet:** the Super Coach portal screen that calls the write endpoints; the leave module (BR-24).
+
+## Addendum: Admin Program & Classes screens (2026-12-01)
+
+- **Class Schedules** reads `/sessions` (month + week window, max 62 days) and merges live `/coach-assignments`. Admin can cancel (reason, optional make-up credit) and reschedule (date, times, reason) one upcoming SCHEDULED session. Sessions are never created or edited by hand; they come from the batch (S-xx). The old mock features (create/recurring session, emergency replacement and its history, complete, venue, attachments) were removed: coach cover is the Super Coach's (BR-23) and no API exists for the rest.
+- **Sports Programs** uses `/programs` and `/centers`. Program form: name, family, age range (years, stored as months), sessions per term, term weeks, description, status. Not in the schema, so not on the screen: icon, duration (per batch), monthly fee (payments module), eligibility text, per-program centre list (derived from its open batches). Centre form: name, address, venue type, space details, venue manager; close/reopen needs a reason. The "city" and "courts" fields were dropped.

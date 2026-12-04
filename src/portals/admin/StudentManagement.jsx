@@ -30,12 +30,14 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
-import { getCommonLocations } from '../../services/locationService';
+import { useKidsApi } from '../../features/people/useKidsApi';
 import { getLocationCode } from '../../services/enrollmentService';
 
 export default function StudentManagement() {
-  const { data, addStudent, updateStudent, deleteStudent, focusedRecord, setFocusedRecord } = useCrm();
-  const commonLocations = getCommonLocations(data);
+  const { data, focusedRecord, setFocusedRecord } = useCrm();
+  const api = useKidsApi();
+  const students = api.students; // from the server: one row per kid
+  const commonLocations = api.centers;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedLocation, setSelectedLocation] = useState('All');
@@ -43,7 +45,12 @@ export default function StudentManagement() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [viewStudent, setViewStudent] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null);
-  const [openFeeDropdownId, setOpenFeeDropdownId] = useState(null);
+  const [editOriginal, setEditOriginal] = useState(null);
+  const [withdrawTarget, setWithdrawTarget] = useState(null);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawDate, setWithdrawDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   // Attendance details for the selected profile modal
   const viewStudentAttendance = useMemo(() => {
@@ -65,48 +72,39 @@ export default function StudentManagement() {
     return { present, absent, leave, compensation, pct, total: viewStudentAttendance.length };
   }, [viewStudentAttendance]);
 
-  // Close fee status dropdown on outside click or Escape
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (!e.target.closest('.fee-status-dropdown-container')) {
-        setOpenFeeDropdownId(null);
-      }
-    };
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setOpenFeeDropdownId(null);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
-
-  const handleSelectFeeStatus = (student, newStatus) => {
-    updateStudent(student.id, { feeStatus: newStatus });
-    setOpenFeeDropdownId(null);
+  // Opens a profile or the edit form: the list row first, then the full record (parent email, medical notes) from the server.
+  const openProfile = (student) => {
+    setViewStudent(student);
+    api.loadProfile(student).then(
+      (full) => setViewStudent((current) => (current && current.uuid === full.uuid ? full : current)),
+      () => {},
+    );
+  };
+  const openEdit = async (student) => {
+    const full = await api.loadProfile(student).catch(() => student);
+    setEditOriginal(full);
+    setEditingStudent({ ...full });
   };
 
   useEffect(() => {
     if (focusedRecord?.type === 'student' && focusedRecord.id) {
-      const target = (data.students || []).find((s) => s.id === focusedRecord.id);
+      const target = (students || []).find((s) => s.id === focusedRecord.id);
       if (target) {
-        setViewStudent(target);
+        openProfile(target);
         setSearchTerm(target.id);
       }
       setFocusedRecord(null);
     }
-  }, [focusedRecord, data.students, setFocusedRecord]);
+  }, [focusedRecord, students, setFocusedRecord]);
 
   // Form states
   const [name, setName] = useState('');
-  const [age, setAge] = useState('7');
+  const [dob, setDob] = useState('');
+  const [batchId, setBatchId] = useState('');
+  const [startDate, setStartDate] = useState(todayYmd);
   const [gender, setGender] = useState('Male');
-  const [program, setProgram] = useState(data.programs[0]?.name || '');
-  const [center, setCenter] = useState(commonLocations[0]?.name || 'KK NAGAR');
+  const [program, setProgram] = useState('');
+  const [center, setCenter] = useState('');
   const [parentName, setParentName] = useState('');
   const [parentPhone, setParentPhone] = useState('');
   const [parentEmail, setParentEmail] = useState('');
@@ -120,7 +118,7 @@ export default function StudentManagement() {
     const cleanQuery = rawQuery.replace(/[-\s]/g, '');
     const queryDigits = rawQuery.replace(/\D/g, '');
 
-    return (data.students || []).filter((s) => {
+    return (students || []).filter((s) => {
       // 1. Location filter
       const matchesLocation = selectedLocation === 'All' || s.center === selectedLocation;
       if (!matchesLocation) return false;
@@ -169,65 +167,77 @@ export default function StudentManagement() {
 
       return matchesId || matchesChildName || matchesParentName || matchesPhone || matchesCenter;
     });
-  }, [data.students, searchTerm, selectedLocation, selectedProgram]);
+  }, [students, searchTerm, selectedLocation, selectedProgram]);
 
   const handleOpenAddModal = () => {
-    if (selectedLocation !== 'All') {
-      setCenter(selectedLocation);
-    } else {
-      setCenter(commonLocations[0]?.name || 'KK NAGAR');
-    }
+    api.refreshBatches(); // a batch created a moment ago must be listed
+    setCenter(selectedLocation !== 'All' ? selectedLocation : commonLocations[0]?.name || '');
+    setProgram(selectedProgram !== 'All' ? selectedProgram : api.programs[0]?.name || '');
+    setBatchId('');
+    setStartDate(todayYmd);
     setIsAddOpen(true);
   };
 
-  const handleAddStudent = (e) => {
+  // Batches that fit the chosen centre and program
+  const batchChoices = useMemo(
+    () => api.batches.filter((b) => b.center === center && b.program === program),
+    [api.batches, center, program],
+  );
+
+  const handleAddStudent = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !parentName.trim()) return;
-
-    addStudent({
-      name,
-      age: parseInt(age) || 7,
-      gender,
-      program,
-      center,
-      parentName,
-      parentPhone: parentPhone || '+91 98000 00000',
-      parentEmail: parentEmail || `${parentName.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
-      medicalNote: medicalNote || 'No special medical conditions reported.',
-      rank: 'Junior Warrior',
-      feeStatus: 'Paid',
-      coachName: data.coaches[0]?.name || 'Unassigned Coach'
-    });
-
+    if (!name.trim() || !parentName.trim() || busy) return;
+    setBusy(true);
+    const kid = await api.addStudent({ name: name.trim(), dob, gender, parentName: parentName.trim(), parentPhone, parentEmail, medicalNote, batchId, startDate });
+    setBusy(false);
+    if (!kid) return;
     setIsAddOpen(false);
     setName('');
+    setDob('');
     setParentName('');
     setParentPhone('');
     setParentEmail('');
     setMedicalNote('');
   };
 
+  const handleWithdraw = async (e) => {
+    e.preventDefault();
+    if (!withdrawTarget || busy) return;
+    setBusy(true);
+    const ok = await api.withdrawStudent(withdrawTarget, { reason: withdrawReason.trim(), effectiveDate: withdrawDate });
+    setBusy(false);
+    if (ok) setWithdrawTarget(null);
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await api.saveStudent(editOriginal, editingStudent);
+    setBusy(false);
+    if (ok) setEditingStudent(null);
+  };
+
   // Dynamic Student and Location Counting Logic
-  const totalKids = (data.students || []).length;
+  const totalKids = (students || []).length;
   const activeKids = useMemo(() => {
-    return (data.students || []).filter(
+    return (students || []).filter(
       (s) => (s.status || 'Active').toLowerCase() === 'active'
     ).length;
-  }, [data.students]);
+  }, [students]);
 
   const inactiveKids = useMemo(() => {
-    return (data.students || []).filter((s) => {
+    return (students || []).filter((s) => {
       const st = (s.status || '').toLowerCase();
-      return st === 'inactive' || st === 'paused';
+      return st !== '' && st !== 'active';
     }).length;
-  }, [data.students]);
+  }, [students]);
 
   const locationsCount = useMemo(() => {
     return (
       commonLocations.length ||
-      Array.from(new Set((data.students || []).map((s) => s.center).filter(Boolean))).length
+      Array.from(new Set((students || []).map((s) => s.center).filter(Boolean))).length
     );
-  }, [commonLocations, data.students]);
+  }, [commonLocations, students]);
 
   return (
     <div className="space-y-6">
@@ -341,10 +351,10 @@ export default function StudentManagement() {
                   onChange={(e) => setSelectedLocation(e.target.value)}
                   className="pl-3.5 pr-8 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5018] rounded-2xl shadow-2xs hover:border-[#F4510B50] focus:outline-none focus:border-[#F4510B] cursor-pointer appearance-none transition-all"
                 >
-                  <option value="All">All Locations ({(data.students || []).length})</option>
+                  <option value="All">All Locations ({(students || []).length})</option>
                   {commonLocations.map((loc) => (
                     <option key={loc.id} value={loc.name}>
-                      {loc.name} ({(data.students || []).filter((s) => s.center === loc.name).length})
+                      {loc.name} ({(students || []).filter((s) => s.center === loc.name).length})
                     </option>
                   ))}
                 </select>
@@ -366,7 +376,7 @@ export default function StudentManagement() {
                   className="pl-3.5 pr-8 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5018] rounded-2xl shadow-2xs hover:border-[#F4510B50] focus:outline-none focus:border-[#F4510B] cursor-pointer appearance-none transition-all"
                 >
                   <option value="All">All Sports Programs</option>
-                  {data.programs.map((p) => (
+                  {api.programs.map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
                     </option>
@@ -572,7 +582,7 @@ export default function StudentManagement() {
                         <div>
                           <button
                             type="button"
-                            onClick={() => setViewStudent(student)}
+                            onClick={() => openProfile(student)}
                             className="font-extrabold text-[#172B50] hover:text-[#F4510B] text-sm block leading-tight text-left cursor-pointer transition-colors"
                           >
                             {student.name}
@@ -622,90 +632,14 @@ export default function StudentManagement() {
                       )}
                     </td>
 
-                    {/* 6. Fee Status */}
+                    {/* 6. Fee Status: comes with the Fees module */}
                     <td className="py-3.5 px-5 whitespace-nowrap">
-                      <div className="relative inline-block text-left fee-status-dropdown-container">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenFeeDropdownId((prev) => (prev === student.id ? null : student.id));
-                          }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-extrabold border transition-all cursor-pointer shadow-2xs hover:opacity-90 hover:shadow-xs active:scale-95 ${
-                            (student.feeStatus || 'Pending') === 'Paid'
-                              ? 'bg-[#DCFCE7] text-[#16A34A] border-[#BBF7D0]'
-                              : (student.feeStatus || 'Pending') === 'Unpaid'
-                              ? 'bg-[#FFE4E6] text-[#E11D48] border-[#FECDD3]'
-                              : 'bg-[#FFF5ED] text-[#F4510B] border-[#F4510B30]'
-                          } ${
-                            openFeeDropdownId === student.id ? 'ring-2 ring-offset-1 ring-[#172B5020]' : ''
-                          }`}
-                          title="Click to change Fee Status"
-                        >
-                          <span>{student.feeStatus || 'Pending'}</span>
-                          <ChevronDown
-                            className={`w-3 h-3 stroke-[2.5] transition-transform duration-200 ${
-                              openFeeDropdownId === student.id ? 'rotate-180' : ''
-                            } ${
-                              (student.feeStatus || 'Pending') === 'Paid'
-                                ? 'text-[#16A34A]'
-                                : (student.feeStatus || 'Pending') === 'Unpaid'
-                                ? 'text-[#E11D48]'
-                                : 'text-[#F4510B]'
-                            }`}
-                          />
-                        </button>
-
-                        {/* Dropdown Options Menu */}
-                        {openFeeDropdownId === student.id && (
-                          <div 
-                            className="absolute left-0 top-full mt-1.5 w-36 bg-white rounded-2xl border border-[#172B5018] shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 backdrop-blur-sm"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="px-3 py-1 text-[10px] font-black uppercase tracking-wider text-[#172B50]/50 border-b border-[#172B500C] mb-1">
-                              Fee Status
-                            </div>
-
-                            {/* Option: Unpaid */}
-                            <button
-                              type="button"
-                              onClick={() => handleSelectFeeStatus(student, 'Unpaid')}
-                              className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
-                                student.feeStatus === 'Unpaid'
-                                  ? 'bg-[#FFE4E6]/70 text-[#E11D48] font-black'
-                                  : 'text-[#172B50] hover:bg-rose-50 hover:text-[#E11D48]'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-[#E11D48] shrink-0" />
-                                <span>Unpaid</span>
-                              </div>
-                              {student.feeStatus === 'Unpaid' && (
-                                <Check className="w-3.5 h-3.5 text-[#E11D48] stroke-[2.5]" />
-                              )}
-                            </button>
-
-                            {/* Option: Paid */}
-                            <button
-                              type="button"
-                              onClick={() => handleSelectFeeStatus(student, 'Paid')}
-                              className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
-                                student.feeStatus === 'Paid'
-                                  ? 'bg-[#DCFCE7]/70 text-[#16A34A] font-black'
-                                  : 'text-[#172B50] hover:bg-emerald-50 hover:text-[#16A34A]'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="w-2 h-2 rounded-full bg-[#16A34A] shrink-0" />
-                                <span>Paid</span>
-                              </div>
-                              {student.feeStatus === 'Paid' && (
-                                <Check className="w-3.5 h-3.5 text-[#16A34A] stroke-[2.5]" />
-                              )}
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      <span
+                        className="inline-flex items-center px-3 py-1 rounded-full text-[10.5px] font-extrabold border bg-slate-50 text-[#172B50]/50 border-[#172B5015]"
+                        title="Fees are managed in the Fees & Payments module"
+                      >
+                        {student.feeStatus || 'Not billed yet'}
+                      </span>
                     </td>
 
                     {/* 7. Actions */}
@@ -713,7 +647,7 @@ export default function StudentManagement() {
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          onClick={() => setViewStudent(student)}
+                          onClick={() => openProfile(student)}
                           className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
                           title="View Athlete Profile & Badges"
                         >
@@ -721,7 +655,7 @@ export default function StudentManagement() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setEditingStudent({ ...student })}
+                          onClick={() => openEdit(student)}
                           className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
                           title="Edit Student Record"
                         >
@@ -729,9 +663,14 @@ export default function StudentManagement() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteStudent(student.id)}
-                          className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
-                          title="Delete Record"
+                          onClick={() => {
+                            setWithdrawTarget(student);
+                            setWithdrawReason('');
+                            setWithdrawDate(todayYmd);
+                          }}
+                          disabled={student.status === 'Withdrawn'}
+                          className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                          title={student.status === 'Withdrawn' ? 'Already withdrawn' : 'Withdraw from the academy'}
                         >
                           <Trash2 className="w-4 h-4 text-[#F4510B]" />
                         </button>
@@ -751,7 +690,7 @@ export default function StudentManagement() {
           isOpen={!!viewStudent}
           onClose={() => setViewStudent(null)}
           title={`Spartan Profile: ${viewStudent.name}`}
-          subtitle={`Student ID: ${viewStudent.id} • Joined: ${viewStudent.joinDate}`}
+          subtitle={`Student ID: ${viewStudent.id} • Joined: ${viewStudent.joinDate || '-'}`}
         >
           <div className="space-y-4">
             
@@ -769,7 +708,7 @@ export default function StudentManagement() {
                     {viewStudent.id}
                   </span>
                 </div>
-                <p className="text-xs font-bold text-[#F4510B]">{viewStudent.rank} • {viewStudent.status || 'Active'}</p>
+                <p className="text-xs font-bold text-[#F4510B]">{viewStudent.status || 'Active'}{viewStudent.batchName ? ` • ${viewStudent.batchName}` : ''}</p>
                 <p className="text-xs text-[#172B50] opacity-75 mt-0.5">
                   {viewStudent.program} • {viewStudent.center}
                 </p>
@@ -808,7 +747,7 @@ export default function StudentManagement() {
                 <span>Medical & Physical Conditioning Notes</span>
               </div>
               <p className="text-xs text-[#172B50] opacity-80 leading-relaxed">
-                {viewStudent.medicalNote || 'No special restrictions recorded. Certified fit for agility and strength routines.'}
+                {viewStudent.medicalLocked ? 'Medical notes are visible to roles with medical access only.' : viewStudent.medicalNote || 'No medical notes recorded.'}
               </p>
             </div>
 
@@ -822,7 +761,7 @@ export default function StudentManagement() {
                   </span>
                 </div>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
-                  {viewStudentAttStats.pct}% Attendance
+                  {viewStudentAttStats.total ? `${viewStudentAttStats.pct}% Attendance` : 'No attendance yet'}
                 </span>
               </div>
 
@@ -934,36 +873,17 @@ export default function StudentManagement() {
         <form onSubmit={handleAddStudent} className="space-y-3.5">
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Athlete Full Name *</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Samarth Reddy"
-              className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-            />
+            <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Samarth Reddy" className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Age *</label>
-              <input
-                type="number"
-                min="3"
-                max="16"
-                required
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth *</label>
+              <input type="date" required max={todayYmd} value={dob} onChange={(e) => setDob(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Gender</label>
-              <select
-                value={gender}
-                onChange={(e) => setGender(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
+              <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
               </select>
@@ -973,24 +893,16 @@ export default function StudentManagement() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sport Program *</label>
-              <select
-                value={program}
-                onChange={(e) => setProgram(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
-                {data.programs.map(p => (
+              <select value={program} onChange={(e) => { setProgram(e.target.value); setBatchId(''); }} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+                {api.programs.map((p) => (
                   <option key={p.id} value={p.name}>{p.name}</option>
                 ))}
               </select>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Center *</label>
-              <select
-                value={center}
-                onChange={(e) => setCenter(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
-                {commonLocations.map(loc => (
+              <select value={center} onChange={(e) => { setCenter(e.target.value); setBatchId(''); }} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+                {commonLocations.map((loc) => (
                   <option key={loc.id} value={loc.name}>{loc.name}</option>
                 ))}
               </select>
@@ -999,53 +911,53 @@ export default function StudentManagement() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Training Batch *</label>
+              <select required value={batchId} onChange={(e) => setBatchId(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+                <option value="">{batchChoices.length ? 'Choose a batch' : 'No active batch here'}</option>
+                {batchChoices.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name} • {b.schedule}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Start Date *</label>
+              <input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+            </div>
+          </div>
+          {batchChoices.length === 0 && (
+            <p className="text-[11px] text-[#172B50]/60 -mt-2">There is no active batch for this centre and program yet. Create one in Programs &amp; Batches first.</p>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Parent / Guardian Name *</label>
-              <input
-                type="text"
-                required
-                value={parentName}
-                onChange={(e) => setParentName(e.target.value)}
-                placeholder="Parent's Name"
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
+              <input type="text" required value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="Parent's Name" className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Phone Number *</label>
-              <input
-                type="tel"
-                required
-                value={parentPhone}
-                onChange={(e) => setParentPhone(e.target.value)}
-                placeholder="+91 99..."
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
+              <input type="tel" required value={parentPhone} onChange={(e) => setParentPhone(e.target.value)} placeholder="+91 99..." className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
           </div>
 
-          <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Medical / Health Notes</label>
-            <input
-              type="text"
-              value={medicalNote}
-              onChange={(e) => setMedicalNote(e.target.value)}
-              placeholder="e.g. Allergies, asthma, past sprains..."
-              className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Email</label>
+              <input type="email" value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} placeholder="optional" className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Medical / Health Notes</label>
+              <input type="text" value={medicalNote} onChange={(e) => setMedicalNote(e.target.value)} placeholder="e.g. Allergies, asthma..." className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+            </div>
           </div>
 
+          <p className="text-[11px] text-[#172B50]/60">The parent's paper consent form is recorded with this enrolment.</p>
+
           <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setIsAddOpen(false)}
-              className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl"
-            >
+            <button type="button" onClick={() => setIsAddOpen(false)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl">
               Cancel
             </button>
-            <button
-              type="submit"
-              className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all"
-            >
-              Confirm Enrollment
+            <button type="submit" disabled={busy} className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all disabled:opacity-60">
+              {busy ? 'Saving...' : 'Confirm Enrollment'}
             </button>
           </div>
         </form>
@@ -1056,123 +968,111 @@ export default function StudentManagement() {
         isOpen={Boolean(editingStudent)}
         onClose={() => setEditingStudent(null)}
         title={editingStudent ? `Edit Student: ${editingStudent.id}` : 'Edit Student'}
-        subtitle="Update athlete, program, academy location, or guardian contact details"
+        subtitle="Update the athlete and guardian details. Program, centre and batch change through enrolment."
       >
         {editingStudent && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateStudent(editingStudent.id, {
-                name: editingStudent.name,
-                age: parseInt(editingStudent.age, 10) || editingStudent.age,
-                gender: editingStudent.gender,
-                center: editingStudent.center,
-                program: editingStudent.program,
-                parentName: editingStudent.parentName,
-                parentPhone: editingStudent.parentPhone,
-                parentEmail: editingStudent.parentEmail,
-                status: editingStudent.status || 'Active',
-                feeStatus: editingStudent.feeStatus || 'Pending',
-                medicalNote: editingStudent.medicalNote,
-              });
-              setEditingStudent(null);
-            }}
-            className="space-y-3.5"
-          >
+          <form onSubmit={handleSaveEdit} className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Student Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={editingStudent.name || ''}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, name: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
-                />
+                <input type="text" required value={editingStudent.name || ''} onChange={(e) => setEditingStudent({ ...editingStudent, name: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
               </div>
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Status</label>
-                <select
-                  value={editingStudent.status || 'Active'}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, status: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
-                >
-                  <option value="Active">Active</option>
-                  <option value="Paused">Paused</option>
-                  <option value="Inactive">Inactive</option>
+                <input type="text" readOnly value={editingStudent.status || 'Active'} className="w-full px-3 py-2 text-xs bg-slate-50 text-[#172B50]/70 border border-[#172B5015] rounded-xl" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth</label>
+                <input type="date" max={todayYmd} value={editingStudent.dob || ''} onChange={(e) => setEditingStudent({ ...editingStudent, dob: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Gender</label>
+                <select value={editingStudent.gender || 'Male'} onChange={(e) => setEditingStudent({ ...editingStudent, gender: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
                 </select>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
-                <select
-                  value={editingStudent.center || ''}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, center: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
-                >
-                  {commonLocations.map((loc) => (
-                    <option key={loc.id} value={loc.name}>
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location</label>
+                <input type="text" readOnly value={editingStudent.center || ''} className="w-full px-3 py-2 text-xs bg-slate-50 text-[#172B50]/70 border border-[#172B5015] rounded-xl" />
               </div>
               <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
-                <select
-                  value={editingStudent.program || ''}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, program: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
-                >
-                  {data.programs.map((p) => (
-                    <option key={p.id} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program</label>
+                <input type="text" readOnly value={editingStudent.program || ''} className="w-full px-3 py-2 text-xs bg-slate-50 text-[#172B50]/70 border border-[#172B5015] rounded-xl" />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Phone</label>
-                <input
-                  type="tel"
-                  value={editingStudent.parentPhone || ''}
-                  onChange={(e) =>
-                    setEditingStudent({ ...editingStudent, parentPhone: e.target.value })
-                  }
-                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
-                />
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Name</label>
+                <input type="text" value={editingStudent.parentName || ''} onChange={(e) => setEditingStudent({ ...editingStudent, parentName: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
               </div>
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Phone (login number)</label>
+                <input type="tel" readOnly value={editingStudent.parentPhone || ''} className="w-full px-3 py-2 text-xs bg-slate-50 text-[#172B50]/70 border border-[#172B5015] rounded-xl" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Email</label>
+                <input type="email" value={editingStudent.parentEmail || ''} onChange={(e) => setEditingStudent({ ...editingStudent, parentEmail: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Medical / Health Notes</label>
                 <input
-                  type="email"
-                  value={editingStudent.parentEmail || ''}
-                  onChange={(e) =>
-                    setEditingStudent({ ...editingStudent, parentEmail: e.target.value })
-                  }
-                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
+                  type="text"
+                  disabled={editingStudent.medicalLocked}
+                  value={editingStudent.medicalNote || ''}
+                  placeholder={editingStudent.medicalLocked ? 'Needs medical access' : ''}
+                  onChange={(e) => setEditingStudent({ ...editingStudent, medicalNote: e.target.value })}
+                  className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                 />
               </div>
             </div>
 
             <div className="pt-3 border-t border-[#172B5015] flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingStudent(null)}
-                className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer"
-              >
+              <button type="button" onClick={() => setEditingStudent(null)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer">
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl cursor-pointer"
-              >
-                Save Student
+              <button type="submit" disabled={busy} className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl cursor-pointer disabled:opacity-60">
+                {busy ? 'Saving...' : 'Save Student'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Withdraw: a kid record is never deleted, the enrolment ends with a reason (kept in the audit log) */}
+      <Modal
+        isOpen={Boolean(withdrawTarget)}
+        onClose={() => !busy && setWithdrawTarget(null)}
+        title={withdrawTarget ? `Withdraw ${withdrawTarget.name}?` : 'Withdraw'}
+        subtitle="The enrolment ends on the date you choose. The record and history are kept."
+      >
+        {withdrawTarget && (
+          <form onSubmit={handleWithdraw} className="space-y-3.5">
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Reason *</label>
+              <textarea required minLength={3} rows={3} value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} placeholder="e.g. Family relocated" className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Effective date *</label>
+              <input type="date" required value={withdrawDate} onChange={(e) => setWithdrawDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+            </div>
+            <div className="pt-3 border-t border-[#172B5015] flex justify-end gap-2">
+              <button type="button" disabled={busy} onClick={() => setWithdrawTarget(null)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer">
+                Keep enrolled
+              </button>
+              <button type="submit" disabled={busy} className="px-5 py-2 text-xs font-bold bg-[#E11D48] text-white rounded-xl cursor-pointer disabled:opacity-60">
+                {busy ? 'Saving...' : 'Withdraw'}
               </button>
             </div>
           </form>

@@ -1,0 +1,329 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { RoleName } from '../src/core/permissions.js';
+import { FakeClock } from './fakes.js';
+import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
+
+// "Now" is Sun 29 Nov 2026, 10:00 IST: the reference point of plan 03 §10.
+const clock = new FakeClock(new Date('2026-11-29T04:30:00Z'));
+let ctx: TestContext;
+let batchId: string;
+let kkNagar: string;
+const cookies = new Map<RoleName, string>();
+
+beforeAll(async () => {
+  ctx = await createTestContext({}, { clock });
+});
+afterAll(async () => {
+  await ctx.app.close();
+  await ctx.prisma.$disconnect();
+});
+
+async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, role: RoleName | null, payload?: unknown) {
+  let cookie: string | undefined;
+  if (role) {
+    if (!cookies.has(role)) cookies.set(role, await loginAs(ctx, role));
+    cookie = cookies.get(role);
+  }
+  return ctx.app.inject({ method, url: `/api/v1${url}`, payload: payload as object | undefined, headers: { ...(cookie ? { cookie } : {}), origin: WEB_ORIGIN } });
+}
+const admin = (method: Parameters<typeof call>[0], url: string, payload?: unknown) => call(method, url, 'ADMIN', payload);
+const CONFIRM = { confirm: true, reason: 'Parent asked on the phone' };
+
+beforeEach(async () => {
+  await resetDatabase(ctx.prisma);
+  cookies.clear();
+  kkNagar = (await ctx.prisma.center.create({ data: { name: 'KK Nagar', address: '#1063, Munusamy Salai, Chennai' } })).id;
+  const gamers = await ctx.prisma.program.create({ data: { name: 'Multi-Sports Gamers', family: 'MULTI_SPORTS', minAgeMonths: 42, maxAgeMonths: 60, defaultSessionsTotal: 24 } });
+  const res = await admin('POST', '/batches', { programId: gamers.id, centerId: kkNagar, name: 'Gamers Tue/Thu', daysOfWeek: [2, 4], startTime: '17:00', endTime: '18:00', capacity: 2, validFrom: '2026-12-01' });
+  expect(res.statusCode).toBe(201);
+  batchId = res.json().batch.id;
+  for (const date of ['2026-12-24', '2026-12-31']) {
+    expect((await admin('POST', '/holidays', { scope: 'GLOBAL', dateFrom: date, dateTo: date, reason: 'PUBLIC' })).statusCode).toBe(201);
+  }
+});
+
+const guardian = (phone = '98400 12345', over: Record<string, unknown> = {}) => ({ phone, fullName: 'Priya', relationship: 'MOTHER', ...over });
+const newKid = (over: { child?: object; guardians?: object[]; consent?: object; enrolment?: object } = {}) => ({
+  child: { firstName: 'Aarav', dob: '2022-03-10', specialNeeds: false, ...over.child },
+  guardians: over.guardians ?? [guardian()],
+  consent: { dataProcessing: true, photoVideo: false, whatsapp: true, ...over.consent },
+  enrolment: { batchId, startDate: '2026-12-01', ...over.enrolment },
+});
+async function enrolKid(over: Parameters<typeof newKid>[0] = {}) {
+  const res = await admin('POST', '/kids', newKid(over));
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json();
+}
+
+describe('batch roster and seats', () => {
+  it('counts a kid in the batch once enrolled, lists them on the roster, and drops them when withdrawn', async () => {
+    expect((await admin('GET', `/batches/${batchId}`)).json().enrolled).toBe(0);
+    const kid = await enrolKid();
+    expect((await admin('GET', `/batches/${batchId}`)).json().enrolled).toBe(1);
+    const roster = await admin('GET', `/batches/${batchId}/roster`);
+    expect(roster.statusCode).toBe(200);
+    expect(roster.json().items).toEqual([expect.objectContaining({ code: kid.code, name: 'Aarav', phase: 'UPCOMING', startDate: '2026-12-01' })]);
+    const enrolment = kid.enrolments[0];
+    const out = await admin('POST', `/enrolments/${enrolment.id}/withdraw`, { ...CONFIRM, effectiveDate: '2026-11-29', version: enrolment.version });
+    expect(out.statusCode, out.body).toBe(200);
+    expect((await admin('GET', `/batches/${batchId}`)).json().enrolled).toBe(0);
+    expect((await admin('GET', `/batches/${batchId}/roster`)).json().items).toEqual([]);
+    expect((await call('GET', `/batches/${batchId}/roster`, 'COACH')).statusCode).toBe(403);
+  });
+});
+
+describe('S1: enrol a new kid', () => {
+  it('previews first session, end date and seats, then creates everything in one go', async () => {
+    const preview = await admin('POST', '/enrolments/preview', { batchId, startDate: '2026-12-01', dob: '2022-03-10' });
+    expect(preview.json()).toMatchObject({ firstSessionDate: '2026-12-01', endDate: '2027-02-25', sessionsTotal: 24, ageMonths: 56, outsideAgeBand: false, seatsLeft: 2, problems: [] });
+
+    const kid = await enrolKid();
+    expect(kid).toMatchObject({ code: 'LS-2026-0001', ageMonths: 56 });
+    expect(kid.guardians).toHaveLength(1);
+    expect(kid.enrolments[0]).toMatchObject({ phase: 'UPCOMING', termNo: 1, sessionsTotal: 24, sessionsLeft: 24, firstSessionDate: '2026-12-01', endDate: '2027-02-25' });
+    expect(kid.consents.map((c: { purpose: string }) => c.purpose).sort()).toEqual(['DATA_PROCESSING', 'WHATSAPP_UTILITY']);
+
+    const parentUser = await ctx.prisma.user.findFirst({ where: { phoneE164: '+919840012345' }, include: { roles: true } });
+    expect(parentUser).toMatchObject({ status: 'INVITED', passwordHash: null });
+    expect(parentUser!.roles.map((r) => r.role)).toEqual(['PARENT']);
+    const audits = (await ctx.prisma.auditLog.findMany()).map((a) => a.action);
+    expect(audits).toEqual(expect.arrayContaining(['child.create', 'enrolment.create']));
+    expect(await ctx.prisma.domainEvent.count({ where: { type: 'ENROLMENT_ACTIVATED' } })).toBe(1);
+    expect((await admin('GET', '/kids')).json().items[0]).toMatchObject({ code: 'LS-2026-0001', primaryGuardian: { name: 'Priya' } });
+  });
+
+  it('K-10 refuses without data-processing consent and saves nothing', async () => {
+    const res = await admin('POST', '/kids', newKid({ consent: { dataProcessing: false } }));
+    expect(res.statusCode).toBe(422);
+    expect(res.json().code).toBe('CONSENT_REQUIRED');
+    expect(await ctx.prisma.child.count()).toBe(0);
+  });
+
+  it('K-03 names the guardian phone field when it is invalid', async () => {
+    const res = await admin('POST', '/kids', newKid({ guardians: [guardian('123')] }));
+    expect(res.statusCode).toBe(400);
+    expect(JSON.stringify(res.json())).toContain('guardians/0/phone');
+  });
+
+  it('K-05 refuses a phone that belongs to staff', async () => {
+    await ctx.prisma.user.create({ data: { fullName: 'Coach', phoneE164: '+919840099999', status: 'ACTIVE', roles: { create: [{ role: 'COACH' }] } } });
+    const res = await admin('POST', '/kids', newKid({ guardians: [guardian('98400 99999')] }));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('PHONE_BELONGS_TO_STAFF');
+    expect((await admin('GET', '/parents/lookup?phone=98400%2099999')).statusCode).toBe(409);
+  });
+});
+
+describe('S2: age band and capacity', () => {
+  it('K-23 needs a reason outside the band, then flags the kid', async () => {
+    const outside = { child: { firstName: 'Meera', dob: '2021-06-15' }, guardians: [guardian('98400 22222', { fullName: 'Lakshmi' })] };
+    const refused = await admin('POST', '/kids', newKid(outside));
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toMatchObject({ code: 'OUTSIDE_AGE_BAND' });
+    const kid = await enrolKid({ ...outside, enrolment: { ageBandOverrideReason: 'Coach assessed her at Gamers level' } });
+    expect(kid.flags).toContain('outsideAgeBand');
+  });
+
+  it('K-24 a third kid in a batch of two is refused', async () => {
+    await enrolKid();
+    await enrolKid({ child: { firstName: 'Diya', dob: '2022-08-01' }, guardians: [guardian('98400 33333', { fullName: 'Anu' })] });
+    const res = await admin('POST', '/kids', newKid({ child: { firstName: 'Ravi', dob: '2022-05-05' }, guardians: [guardian('98400 44444', { fullName: 'Sam' })] }));
+    expect(res.statusCode).toBe(422);
+    expect(res.json().code).toBe('BATCH_FULL');
+  });
+});
+
+describe('S3: the calendar moves the end date', () => {
+  it('K-33 a holiday on Tue 5 Jan 2027 moves the end to Tue 2 Mar 2027, and removing it puts it back', async () => {
+    const kid = await enrolKid();
+    const declared = await admin('POST', '/holidays', { scope: 'GLOBAL', dateFrom: '2027-01-05', dateTo: '2027-01-05', reason: 'OTHER' });
+    expect(declared.statusCode).toBe(201);
+    expect((await admin('GET', `/kids/${kid.id}`)).json().enrolments[0].endDate).toBe('2027-03-02');
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'enrolment.end_date_recalculated' } })).toBe(1);
+
+    expect((await admin('DELETE', `/holidays/${declared.json().holiday.id}`, CONFIRM)).statusCode).toBe(204);
+    expect((await admin('GET', `/kids/${kid.id}`)).json().enrolments[0].endDate).toBe('2027-02-25');
+  });
+
+  it('K-34 a batch with running enrolments cannot be closed', async () => {
+    await enrolKid();
+    const res = await admin('POST', `/batches/${batchId}/close`, CONFIRM);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().code).toBe('HAS_ACTIVE_ENROLMENTS');
+  });
+
+  it('K-33 shrinking the batch below the kid’s sessions is refused', async () => {
+    await enrolKid();
+    const res = await admin('PATCH', `/batches/${batchId}`, { validTo: '2027-01-12', ...CONFIRM });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().code).toBe('ENROLMENTS_WOULD_BREAK');
+  });
+});
+
+describe('S4: same parent, renew, withdraw', () => {
+  it('K-04 reuses the parent; K-28 renews as term 2; K-50 withdrawal frees the seat', async () => {
+    const aarav = await enrolKid();
+    const lookup = (await admin('GET', '/parents/lookup?phone=98400%2012345')).json();
+    expect(lookup).toMatchObject({ found: true, fullName: 'Priya', kids: [{ code: 'LS-2026-0001' }] });
+
+    const diya = await enrolKid({ child: { firstName: 'Diya', dob: '2022-08-01' } });
+    expect(await ctx.prisma.parent.count()).toBe(1);
+    expect(diya.code).toBe('LS-2026-0002');
+
+    const renewal = await admin('POST', `/kids/${aarav.id}/enrolments`, { batchId, renewalOfId: aarav.enrolments[0].id, renewalVersion: aarav.enrolments[0].version });
+    expect(renewal.statusCode, renewal.body).toBe(201);
+    const term2 = renewal.json().enrolments.find((e: { termNo: number }) => e.termNo === 2);
+    expect(term2).toMatchObject({ startDate: '2027-02-26', firstSessionDate: '2027-03-02' });
+    expect(renewal.json().flags).toContain('reEnrolled');
+    expect((await admin('POST', `/kids/${aarav.id}/enrolments`, { batchId, renewalOfId: aarav.enrolments[0].id })).json().code).toBe('ALREADY_RENEWED');
+
+    const withdrawn = await admin('POST', `/enrolments/${diya.enrolments[0].id}/withdraw`, { ...CONFIRM, effectiveDate: '2026-11-29', version: diya.enrolments[0].version });
+    expect(withdrawn.statusCode, withdrawn.body).toBe(200);
+    expect(withdrawn.json().enrolments[0]).toMatchObject({ phase: 'WITHDRAWN', sessionsLeft: null });
+    expect((await admin('POST', `/enrolments/${diya.enrolments[0].id}/withdraw`, { ...CONFIRM, effectiveDate: '2026-11-29', version: 2 })).json().code).toBe('ALREADY_WITHDRAWN');
+    expect((await admin('POST', '/enrolments/preview', { batchId, startDate: '2026-12-01', dob: '2022-05-05' })).json().seatsLeft).toBe(1);
+  });
+
+  it('K-25 the same kid cannot join the same program twice at once', async () => {
+    const kid = await enrolKid();
+    const res = await admin('POST', `/kids/${kid.id}/enrolments`, { batchId, startDate: '2026-12-01' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('ALREADY_ENROLLED');
+  });
+});
+
+describe('list, filters and the KPI summary', () => {
+  it('filters by branch and phase, searches by parent phone, and counts distinct kids', async () => {
+    await enrolKid();
+    await enrolKid({ child: { firstName: 'Diya', dob: '2022-08-01', specialNeeds: true }, guardians: [guardian('98400 33333', { fullName: 'Anu' })] });
+    expect((await admin('GET', '/kids/summary')).json()).toEqual({ running: 0, endingSoon: 0, upcoming: 2 });
+    expect((await admin('GET', `/kids?centerId=${kkNagar}&phase=UPCOMING`)).json().total).toBe(2);
+    expect((await admin('GET', '/kids?phase=RUNNING')).json().total).toBe(0);
+    expect((await admin('GET', '/kids?flag=specialNeeds')).json().items.map((k: { firstName: string }) => k.firstName)).toEqual(['Diya']);
+    expect((await admin('GET', '/kids?search=33333')).json().items).toHaveLength(1);
+    expect((await admin('GET', '/kids?search=LS-2026-0001')).json().items[0].firstName).toBe('Aarav');
+  });
+});
+
+describe('guardians, consents and care notes', () => {
+  it('K-08 changing a phone needs a reason, is audited masked, and signs the parent out', async () => {
+    const kid = await enrolKid();
+    const parentId = kid.guardians[0].id;
+    const res = await admin('PATCH', `/kids/${kid.id}/guardians/${parentId}`, { phone: { value: '98400 55555', confirm: true, reason: 'New SIM' } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().guardians[0].phoneE164).toBe('+919840055555');
+    const entry = await ctx.prisma.auditLog.findFirst({ where: { action: 'parent.phone_change' } });
+    expect(entry).toMatchObject({ reason: 'New SIM' });
+    expect(JSON.stringify(entry)).not.toContain('9840012345');
+  });
+
+  it('K-09 the last guardian cannot be removed; with two, the primary moves', async () => {
+    const kid = await enrolKid();
+    expect((await admin('DELETE', `/kids/${kid.id}/guardians/${kid.guardians[0].id}`, CONFIRM)).json().code).toBe('LAST_GUARDIAN');
+    const two = await admin('POST', `/kids/${kid.id}/guardians`, { phone: '98400 66666', fullName: 'Ravi', relationship: 'FATHER' });
+    expect(two.statusCode, two.body).toBe(201);
+    const removed = await admin('DELETE', `/kids/${kid.id}/guardians/${kid.guardians[0].id}`, CONFIRM);
+    expect(removed.json().guardians).toMatchObject([{ fullName: 'Ravi', isPrimary: true }]);
+  });
+
+  it('K-12 data-processing consent cannot be withdrawn while a term runs; consents are never deleted', async () => {
+    const kid = await enrolKid();
+    const consent = kid.consents.find((c: { purpose: string }) => c.purpose === 'DATA_PROCESSING');
+    expect((await admin('POST', `/kids/${kid.id}/consents/${consent.id}/withdraw`, CONFIRM)).json().code).toBe('CONSENT_IN_USE');
+    const wa = kid.consents.find((c: { purpose: string }) => c.purpose === 'WHATSAPP_UTILITY');
+    const res = await admin('POST', `/kids/${kid.id}/consents/${wa.id}/withdraw`, CONFIRM);
+    expect(res.json().consents.find((c: { id: string }) => c.id === wa.id).withdrawnAt).not.toBeNull();
+  });
+
+  it('K-61 care notes are encrypted at rest, never in the kid record, and every read is logged', async () => {
+    const kid = await enrolKid({ child: { specialNeeds: true, specialNeedsNotes: 'Needs a quiet start', medicalNotes: 'Asthma' } });
+    expect(JSON.stringify(kid)).not.toContain('Asthma');
+    const row = await ctx.prisma.child.findUniqueOrThrow({ where: { id: kid.id } });
+    expect(Buffer.from(row.medicalNotesEnc!).toString('utf8')).not.toContain('Asthma');
+    const before = await ctx.prisma.auditLog.count({ where: { action: 'child.sensitive.read' } });
+    expect((await admin('GET', `/kids/${kid.id}/sensitive`)).json()).toEqual({ specialNeedsNotes: 'Needs a quiet start', medicalNotes: 'Asthma' });
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'child.sensitive.read' } })).toBe(before + 1);
+    expect((await admin('PUT', `/kids/${kid.id}/sensitive`, { medicalNotes: '' })).statusCode).toBe(200);
+    expect((await admin('GET', `/kids/${kid.id}/sensitive`)).json().medicalNotes).toBeNull();
+  });
+
+  it('K-60 editing a kid logs the field names, not the values', async () => {
+    const kid = await enrolKid();
+    const res = await admin('PATCH', `/kids/${kid.id}`, { firstName: 'Aarav K', specialNeeds: true });
+    expect(res.json()).toMatchObject({ firstName: 'Aarav K', specialNeeds: true });
+    const entry = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'child.update' } });
+    expect(JSON.stringify(entry.after)).toContain('firstName');
+    expect(JSON.stringify(entry.after)).not.toContain('Aarav K');
+  });
+});
+
+describe('parents sign in with email and password', () => {
+  const parentWithEmail = () => newKid({ guardians: [guardian('98400 12345', { email: 'Priya.R@example.com' })] });
+  const tokenFrom = (link: string) => link.split('#token=')[1]!;
+
+  it('admin sends a link, the parent chooses an 8-character password and signs in with email', async () => {
+    const kid = (await admin('POST', '/kids', parentWithEmail())).json();
+    const parentId = kid.guardians[0].id;
+    const invite = await admin('POST', `/kids/${kid.id}/guardians/${parentId}/invite`);
+    expect(invite.statusCode, invite.body).toBe(200);
+    const token = tokenFrom(invite.json().link);
+
+    const accept = (password: string) => ctx.app.inject({ method: 'POST', url: '/api/v1/auth/invite/accept', payload: { token, password }, headers: { origin: WEB_ORIGIN } });
+    for (const weak of ['1234567', '12345678', 'password']) expect((await accept(weak)).statusCode, weak).toBe(400); // too short, or too easy
+    expect((await accept('Kv7mQ2xw')).statusCode).toBe(204);
+
+    const login = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'priya.r@example.com', password: 'Kv7mQ2xw' }, headers: { origin: WEB_ORIGIN } });
+    expect(login.statusCode, login.body).toBe(200);
+    const cookie = `ls_session=${login.cookies.find((c) => c.name === 'ls_session')!.value}`;
+    const me = await ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } });
+    expect(me.json()).toMatchObject({ activeRole: 'PARENT', mfaEnabled: false });
+    expect((await admin('POST', `/kids/${kid.id}/guardians/${parentId}/invite`)).json().code).toBe('ALREADY_HAS_PASSWORD');
+    expect(await ctx.prisma.auditLog.findFirst({ where: { action: 'guardian.invite' } })).not.toBeNull();
+  });
+
+  it('a parent without an email cannot be invited; the link is never written to the audit log', async () => {
+    const kid = await enrolKid();
+    expect((await admin('POST', `/kids/${kid.id}/guardians/${kid.guardians[0].id}/invite`)).json().code).toBe('PARENT_EMAIL_REQUIRED');
+    const withEmail = (await admin('PATCH', `/kids/${kid.id}/guardians/${kid.guardians[0].id}`, { email: 'priya@example.com' }));
+    expect(withEmail.statusCode, withEmail.body).toBe(200);
+    const invite = await admin('POST', `/kids/${kid.id}/guardians/${kid.guardians[0].id}/invite`);
+    const token = tokenFrom(invite.json().link);
+    expect(JSON.stringify(await ctx.prisma.auditLog.findMany())).not.toContain(token);
+  });
+
+  it('an email that belongs to another account is refused', async () => {
+    await ctx.prisma.user.create({ data: { fullName: 'Coach', email: 'coach@example.com', status: 'ACTIVE', roles: { create: [{ role: 'COACH' }] } } });
+    const res = await admin('POST', '/kids', newKid({ guardians: [guardian('98400 12345', { email: 'coach@example.com' })] }));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('EMAIL_IN_USE');
+    expect(await ctx.prisma.child.count()).toBe(0);
+  });
+});
+
+describe('RBAC: only ADMIN reaches kids and enrolments', () => {
+  it.each<[string, 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', (id: string) => string, (id: string) => unknown]>([
+    ['list', 'GET', () => '/kids', () => undefined],
+    ['summary', 'GET', () => '/kids/summary', () => undefined],
+    ['detail', 'GET', (k) => `/kids/${k}`, () => undefined],
+    ['lookup', 'GET', () => '/parents/lookup?phone=9840012345', () => undefined],
+    ['preview', 'POST', () => '/enrolments/preview', () => ({ batchId, startDate: '2026-12-01', dob: '2022-03-10' })],
+    ['enrol', 'POST', () => '/kids', () => newKid({ guardians: [guardian('98400 77777')] })],
+    ['edit', 'PATCH', (k) => `/kids/${k}`, () => ({ specialNeeds: true })],
+    ['add guardian', 'POST', (k) => `/kids/${k}/guardians`, () => ({ phone: '98400 88888', fullName: 'Ravi', relationship: 'FATHER' })],
+    ['renew', 'POST', (k) => `/kids/${k}/enrolments`, () => ({ batchId, startDate: '2027-02-26' })],
+    ['record consent', 'POST', (k) => `/kids/${k}/consents`, () => ({ purpose: 'PHOTO_VIDEO_CAPTURE' })],
+    ['send login link', 'POST', (k) => `/kids/${k}/guardians/00000000-0000-7000-8000-000000000001/invite`, () => undefined],
+    ['read notes', 'GET', (k) => `/kids/${k}/sensitive`, () => undefined],
+    ['write notes', 'PUT', (k) => `/kids/${k}/sensitive`, () => ({ medicalNotes: 'x' })],
+    ['withdraw', 'POST', () => '/enrolments/00000000-0000-7000-8000-000000000001/withdraw', () => ({ ...CONFIRM, effectiveDate: '2026-12-01', version: 1 })],
+  ])('%s', async (_name, method, url, payload) => {
+    const kid = await enrolKid();
+    for (const role of ['SUPER_COACH', 'COACH', 'PARENT'] as const) {
+      const res = await call(method, url(kid.id), role, payload(kid.id));
+      expect(res.statusCode, `${role} ${method} ${url(kid.id)}`).toBe(403);
+    }
+    expect((await call(method, url(kid.id), null, payload(kid.id))).statusCode).toBe(401);
+    const allowed = await call(method, url(kid.id), 'ADMIN', payload(kid.id));
+    expect([200, 201, 409, 404]).toContain(allowed.statusCode); // allowed to try; 404/409 come from the data, never 401/403
+  });
+});

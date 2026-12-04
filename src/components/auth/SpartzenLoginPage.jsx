@@ -10,10 +10,10 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import SportsBallsCorner from './SportsBallsCorner';
-import { verifyPassword } from '../../services/passwordService';
+import { loginWithPassword, forgotPassword, toUiAccount } from '../../services/authApi';
 
 export default function SpartzenLoginPage() {
-  const { login, addToast, setCurrentPortal, data } = useCrm();
+  const { login, addToast } = useCrm();
 
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -22,230 +22,63 @@ export default function SpartzenLoginPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
   const [forgotInput, setForgotInput] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSignIn = (e) => {
+  const handleSignIn = async (e) => {
     e && e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
 
-    if (!emailOrPhone.trim()) {
+    const identifier = emailOrPhone.trim();
+    if (!identifier) {
       setErrorMsg('Please enter your email or mobile number.');
       return;
     }
 
-    if (!password.trim()) {
+    if (!password) {
       setErrorMsg('Please enter your password.');
       return;
     }
 
-    const rawInput = emailOrPhone.toLowerCase().trim();
-    const phoneDigits = emailOrPhone.replace(/\D/g, '');
-
-    // Normalize domain shorthands (e.g. admin@littlespartans -> admin@littlespartans.co.in)
-    let input = rawInput;
-    if (rawInput.endsWith('@littlespartans')) {
-      input = `${rawInput}.co.in`;
-    } else if (rawInput.endsWith('@littlespartans.com')) {
-      input = rawInput.replace('@littlespartans.com', '@littlespartans.co.in');
-    }
-
-    // 1. Check against registered user accounts in CRM Context
-    let matchedAccount = (data?.userAccounts || []).find(
-      (a) =>
-        (a.email && (a.email.toLowerCase().trim() === input || a.email.toLowerCase().trim() === rawInput)) ||
-        (phoneDigits.length >= 10 && a.phone && a.phone.replace(/\D/g, '') === phoneDigits)
-    );
-
-    // 2. Check against coaches in CRM Context
-    if (!matchedAccount) {
-      const matchedCoach = (data?.coaches || []).find(
-        (c) =>
-          (c.email && (c.email.toLowerCase().trim() === input || c.email.toLowerCase().trim() === rawInput)) ||
-          (phoneDigits.length >= 10 && c.phone && c.phone.replace(/\D/g, '') === phoneDigits)
-      );
-      if (matchedCoach) {
-        matchedAccount = {
-          ...matchedCoach,
-          role: 'coach',
-          locations: matchedCoach.assignedLocations || [matchedCoach.center || 'KK NAGAR']
-        };
-      }
-    }
-
-    // 3. Check against super coaches in CRM Context
-    if (!matchedAccount) {
-      const matchedSC = (data?.superCoaches || []).find(
-        (sc) =>
-          (sc.email && (sc.email.toLowerCase().trim() === input || sc.email.toLowerCase().trim() === rawInput)) ||
-          (phoneDigits.length >= 10 && sc.phone && sc.phone.replace(/\D/g, '') === phoneDigits)
-      );
-      if (matchedSC) {
-        matchedAccount = {
-          ...matchedSC,
-          role: 'super_coach',
-          locations: matchedSC.assignedLocations || ['KK NAGAR', 'ANNA NAGAR', 'KILPAUK', 'MAHALINGAPURAM']
-        };
-      }
-    }
-
-    // 4. Check against parents in CRM Context
-    if (!matchedAccount) {
-      const matchedParent = (data?.parents || []).find(
-        (p) =>
-          (p.email && (p.email.toLowerCase().trim() === input || p.email.toLowerCase().trim() === rawInput)) ||
-          (phoneDigits.length >= 10 && p.phone && p.phone.replace(/\D/g, '') === phoneDigits)
-      );
-      if (matchedParent) {
-        matchedAccount = {
-          ...matchedParent,
-          role: 'parent',
-          locations: [matchedParent.center || 'KK NAGAR']
-        };
-      }
-    }
-
-    // 5. Standard role aliases & smart matching (handles admin@littlespartans, admin, director, coach, etc.)
-    if (!matchedAccount) {
-      if (
-        input === 'admin@littlespartans.co.in' ||
-        rawInput === 'admin@littlespartans' ||
-        rawInput === 'admin@littlespartans.com' ||
-        rawInput === 'admin' ||
-        rawInput.includes('admin') ||
-        rawInput === 'director' ||
-        rawInput.includes('director') ||
-        rawInput.startsWith('admin@') ||
-        rawInput.includes('balavivek')
-      ) {
-        matchedAccount = (data?.userAccounts || []).find(a => a.role === 'admin' || a.role === 'super_admin') || {
-          id: 'ACC-001',
-          name: 'Balavivek S',
-          email: 'admin@littlespartans.co.in',
-          role: 'admin',
-          status: 'Active'
-        };
-      } else if (
-        input === 'supercoach@littlespartans.co.in' ||
-        rawInput === 'supercoach@littlespartans' ||
-        rawInput === 'supercoach@littlespartans.com' ||
-        rawInput === 'supercoach' ||
-        rawInput.includes('supercoach') ||
-        rawInput.includes('super_coach') ||
-        rawInput.startsWith('supercoach@') ||
-        rawInput.includes('anita')
-      ) {
-        matchedAccount = (data?.superCoaches || [])[0] ? { ...data.superCoaches[0], role: 'super_coach' } : {
-          id: 'SC-001',
-          name: 'Anita R.',
-          email: 'anita.r@littlespartans.co.in',
-          role: 'super_coach',
-          status: 'Active'
-        };
-      } else if (
-        input === 'coach@littlespartans.co.in' ||
-        rawInput === 'coach@littlespartans' ||
-        rawInput === 'coach@littlespartans.com' ||
-        rawInput === 'coach' ||
-        rawInput.includes('coach') ||
-        rawInput.startsWith('coach@') ||
-        rawInput.includes('arun') ||
-        rawInput.includes('vikram')
-      ) {
-        matchedAccount = (data?.coaches || [])[0] ? { ...data.coaches[0], role: 'coach' } : {
-          id: 'COACH-ARUN',
-          name: 'Arun Prakash',
-          email: 'arun.prakash@littlespartans.co.in',
-          role: 'coach',
-          status: 'Active'
-        };
-      } else if (
-        input.includes('parent') ||
-        rawInput.includes('parent') ||
-        rawInput.startsWith('parent@') ||
-        rawInput.includes('karthik') ||
-        rawInput.includes('aarav') ||
-        rawInput.includes('rohan')
-      ) {
-        matchedAccount = (data?.parents || [])[0] ? { ...data.parents[0], role: 'parent' } : {
-          id: 'PAR-002',
-          name: 'Karthik K',
-          email: 'parent.aarav@littlespartans.co.in',
-          role: 'parent',
-          status: 'Active'
-        };
-      }
-    }
-
-    // If still no account found, reject authentication. Never default to admin!
-    if (!matchedAccount) {
-      setErrorMsg('Invalid email or mobile number. No registered account found.');
+    // The API signs in with email + password. Mobile numbers sign in with a WhatsApp code (separate flow).
+    if (!identifier.includes('@')) {
+      setErrorMsg('Please sign in with your email address.');
       return;
     }
 
-    if (matchedAccount.status === 'Inactive' || matchedAccount.status === 'Suspended') {
-      setErrorMsg(`Account is ${matchedAccount.status.toLowerCase()}. Please contact academy administration.`);
-      return;
-    }
-
-    let isValidPass = false;
-    const cleanPass = password.trim();
-    const lowerPass = cleanPass.toLowerCase();
-    const acceptedDemoPasswords = [
-      'spartan2026',
-      'spartan@2026',
-      'spartan@123',
-      'spartan123',
-      'admin123',
-      'supercoach123',
-      'coach123',
-      'parent123',
-      'password',
-      `${matchedAccount.role}123`
-    ];
-
-    if (
-      acceptedDemoPasswords.includes(lowerPass) ||
-      acceptedDemoPasswords.includes(cleanPass) ||
-      cleanPass === 'Spartan2026' ||
-      cleanPass === 'Spartan@2026'
-    ) {
-      isValidPass = true;
-    } else if (matchedAccount.passwordHash) {
-      isValidPass = verifyPassword(cleanPass, matchedAccount.passwordHash);
-    } else if (matchedAccount.password) {
-      isValidPass = matchedAccount.password === cleanPass;
-    } else {
-      isValidPass = true;
-    }
-
-    if (!isValidPass) {
-      setErrorMsg('Invalid password. Please enter the correct password.');
-      return;
-    }
-
-    let resolvedRole = matchedAccount.role || 'coach';
-    const rLower = String(resolvedRole).toLowerCase();
-    if (rLower === 'super_coach' || rLower === 'supercoach') resolvedRole = 'super_coach';
-    else if (rLower === 'coach') resolvedRole = 'coach';
-    else if (rLower === 'parent') resolvedRole = 'parent';
-    else if (rLower === 'support') resolvedRole = 'support';
-    else if (rLower === 'admin' || rLower === 'super_admin') resolvedRole = 'admin';
-
-    setCurrentPortal(resolvedRole);
-    login(resolvedRole, matchedAccount);
-
-    if (matchedAccount.mustChangePassword || matchedAccount.isTemporaryPassword) {
-      addToast('Notice: You logged in with a temporary password. Please update your password in settings.', 'warning');
-    } else {
-      addToast(`Welcome back, ${matchedAccount.name}! Signed in to ${resolvedRole === 'super_coach' ? 'SUPER COACH' : resolvedRole.toUpperCase()} Portal.`);
+    setIsSubmitting(true);
+    try {
+      const result = await loginWithPassword(identifier.toLowerCase(), password);
+      if (result.status === 'MFA_REQUIRED') {
+        setErrorMsg('This account needs two-step verification, which is not available on this screen yet.');
+        return;
+      }
+      const account = toUiAccount(result.user);
+      login(account.role, account);
+      addToast(`Welcome back, ${account.name}! Signed in to ${account.role === 'super_coach' ? 'SUPER COACH' : account.role.toUpperCase()} Portal.`);
+    } catch (err) {
+      setErrorMsg(
+        err.status === 401
+          ? 'That email and password do not match. Please try again.'
+          : err.message
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleForgotSubmit = (e) => {
+  const handleForgotSubmit = async (e) => {
     e.preventDefault();
-    if (!forgotInput.trim()) return;
-    addToast(`Password recovery instructions dispatched to ${forgotInput}`);
-    setIsForgotPasswordOpen(false);
-    setForgotInput('');
+    const email = forgotInput.trim().toLowerCase();
+    if (!email) return;
+    try {
+      await forgotPassword(email);
+      addToast(`If an account exists for ${email}, a password reset link is on its way.`);
+      setIsForgotPasswordOpen(false);
+      setForgotInput('');
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
   };
 
   return (

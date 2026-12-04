@@ -66,9 +66,9 @@ import CameraCaptureModal from '../../components/common/CameraCaptureModal';
 import KpiCard, { AnimatedCounter } from '../../components/common/KpiCard';
 import FloatingCard from '../../components/common/FloatingCard';
 import CoachAttendanceRegister from '../admin/CoachAttendanceRegister';
-import AttendanceManagement from '../admin/AttendanceManagement';
+import SessionAttendancePage from '../common/SessionAttendancePage';
 import Modal from '../../components/common/Modal';
-import EquipmentManagementModule from '../common/EquipmentManagementModule';
+import CoachEquipmentPage from './CoachEquipmentPage';
 import SportsEventsModule from '../admin/SportsEventsModule';
 import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
@@ -2104,13 +2104,7 @@ export default function CoachPortalView() {
           </div>
 
           {coachAttSubView === 'mark_session' ? (
-            <AttendanceManagement 
-              initialLocation={coachProfile.center || 'KK NAGAR'}
-              initialCoach={coachProfile.name}
-              fixedLocation={true}
-              fixedCoach={true}
-              portalRole="coach"
-            />
+            <SessionAttendancePage portalRole="coach" />
           ) : coachAttSubView === 'my_leaves' ? (
             <CoachLeaveRequestsManager mode="coach" coachProfile={coachProfile} />
           ) : (
@@ -2339,12 +2333,7 @@ export default function CoachPortalView() {
       )}
 
       {/* 8. EQUIPMENT INSPECTION & REPORTING */}
-      {currentView === 'equipment' && (
-        <EquipmentManagementModule
-          role="coach"
-          allowedLocations={coachProfile.center ? [coachProfile.center] : null}
-        />
-      )}
+      {currentView === 'equipment' && <CoachEquipmentPage />}
 
       {/* 9. MY WORKSPACE (Profile, Credentials, Circulars & Leave Management) */}
       {(currentView === 'workspace' || currentView === 'profile' || currentView === 'announcements' || currentView === 'performance') && (

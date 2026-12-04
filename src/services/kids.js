@@ -1,0 +1,28 @@
+// Kids and enrolments API. Contract: docs/design/modules/03_kids_enrolments.md
+import { request } from './http';
+
+const PAGE_SIZE = 100;
+
+/** Enrols a new kid. With `leadId` the lead is marked Converted in the same transaction (rule L-12). */
+export const enrolNewKid = (body) => request('POST', '/kids', body);
+
+/** Every kid, one row each (the list pages are followed until the total is reached). */
+export async function listAllKids() {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const res = await request('GET', `/kids?page=${page}&limit=${PAGE_SIZE}`);
+    items.push(...res.items);
+    if (items.length >= res.total || res.items.length === 0) return items;
+  }
+}
+
+export const getKid = (id) => request('GET', `/kids/${id}`);
+/** Body: { firstName?, lastName?, dob?, gender?, specialNeeds? } */
+export const updateKid = (id, body) => request('PATCH', `/kids/${id}`, body);
+/** Body: { fullName?, email?, relationship? } (the mobile number is the parent's login and is not edited here). */
+export const updateGuardian = (kidId, parentId, body) => request('PATCH', `/kids/${kidId}/guardians/${parentId}`, body);
+/** Medical notes are separate and need their own permission: { specialNeedsNotes, medicalNotes } */
+export const getKidSensitive = (id) => request('GET', `/kids/${id}/sensitive`);
+export const putKidSensitive = (id, body) => request('PUT', `/kids/${id}/sensitive`, body);
+/** Body: { confirm: true, reason, effectiveDate, version } (version = the enrolment's version). */
+export const withdrawEnrolment = (enrolmentId, body) => request('POST', `/enrolments/${enrolmentId}/withdraw`, body);

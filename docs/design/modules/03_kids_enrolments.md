@@ -264,3 +264,9 @@ Parents can now sign in with **email + password** as well as the WhatsApp code (
 - **Q6** How long do we keep data of kids who left (DPDP retention)? Then we anonymise.
 - **Q7** Can a staff member (coach) also be a parent with their own login?
 - **Q8** Is 24 sessions the right default for every program, and is the renewal start "right after the previous end date"?
+
+## Addendum 1 Dec 2026: People Management (Students page) on the API
+- The Students page reads `GET /kids` (rows now carry `gender`) and opens `GET /kids/:id` (now carries `lead: {id, code}`, the enquiry the kid was converted from) plus `GET /kids/:id/sensitive` (medical notes, own permission; hidden when the role lacks it).
+- Edit: `PATCH /kids/:id` (name, DOB, gender), `PATCH /kids/:id/guardians/:parentId` (name, email; the mobile is the parent's login and is not edited), `PUT /kids/:id/sensitive`. Program, centre and batch are not edited on the kid: they change through enrolment.
+- No hard delete. The trash action is a withdrawal with reason and effective date (`POST /enrolments/:id/withdraw`, audited). Status shown on the page is derived from the enrolment phase (Active / Ended / Withdrawn), never stored.
+- Fees, rank and badges belong to other modules and are shown empty until those exist.

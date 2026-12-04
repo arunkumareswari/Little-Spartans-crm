@@ -1,0 +1,211 @@
+import type { DemoBookedVia, DemoStatus, Prisma } from '@prisma/client';
+import type { Page, PaginationQuery } from '../../core/pagination.js';
+import type { DbClient } from '../../lib/prisma.js';
+import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+
+export interface DemoBooking {
+  id: string;
+  /** `DEMO-0001` */
+  code: string;
+  leadId: string;
+  parentName: string;
+  phoneE164: string;
+  coachId: string | null;
+  coachName: string | null;
+  /** Times the booking was moved to another slot (D-03). */
+  rescheduleCount: number;
+  centerId: string;
+  centerName: string;
+  programId: string;
+  programName: string;
+  sessionId: string | null;
+  /** IST calendar date, `YYYY-MM-DD`. */
+  demoDate: string;
+  /** `HH:MM`, IST. */
+  startTime: string;
+  childName: string;
+  childAgeMonths: number;
+  status: DemoStatus;
+  bookedVia: DemoBookedVia;
+  cancelReason: string | null;
+  markedBy: string | null;
+  markedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface NewDemo {
+  code: string;
+  leadId: string;
+  centerId: string;
+  programId: string;
+  demoDate: string;
+  startTime: string;
+  childName: string;
+  childAgeMonths: number;
+  bookedVia: DemoBookedVia;
+  createdBy: string | null;
+}
+
+export interface DemoSlot {
+  centerId: string;
+  programId: string;
+  demoDate: string;
+  startTime: string;
+}
+
+export interface DemoFilter extends PaginationQuery {
+  centerId?: string | undefined;
+  programId?: string | undefined;
+  status?: DemoStatus | undefined;
+  leadId?: string | undefined;
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
+}
+
+export interface DemoTransition {
+  status: DemoStatus;
+  cancelReason?: string | null;
+  markedBy?: string | null;
+  markedAt?: Date | null;
+}
+
+export interface DemoRepository {
+  list(filter: DemoFilter): Promise<Page<DemoBooking>>;
+  findById(id: string): Promise<DemoBooking | null>;
+  listByLead(leadId: string): Promise<DemoBooking[]>;
+  findLiveForLead(leadId: string): Promise<DemoBooking | null>;
+  create(input: NewDemo): Promise<DemoBooking>;
+  nextSequence(name: string): Promise<number>;
+  /** Moves a demo only if it is currently in one of `from` (D-08). Returns null when nobody matched. */
+  transition(id: string, from: readonly DemoStatus[], change: DemoTransition): Promise<DemoBooking | null>;
+  /** D-03: gives a demo a new slot in place and books it again. Only from the statuses in `from`; null when it moved meanwhile. */
+  reschedule(id: string, slot: DemoSlot, from: readonly DemoStatus[]): Promise<DemoBooking | null>;
+  /** Sets or clears the coach of a demo that is still booked. Returns null when it is no longer booked. */
+  setCoach(id: string, coachId: string | null): Promise<DemoBooking | null>;
+  /** Demos still booked for this coach from `fromDate` on (a coach with some cannot be deactivated, C-07). */
+  countBookedForCoach(coachId: string, fromDate: string): Promise<number>;
+}
+
+const include = {
+  lead: { select: { parentName: true, phoneE164: true } },
+  coach: { select: { fullName: true } },
+  center: { select: { name: true } },
+  program: { select: { name: true } },
+} as const;
+type DemoRow = Prisma.DemoBookingGetPayload<{ include: typeof include }>;
+
+function toDemo(row: DemoRow): DemoBooking {
+  const { lead, coach, center, program, demoDate, ...rest } = row;
+  return {
+    ...rest,
+    demoDate: dateToIso(demoDate),
+    parentName: lead.parentName,
+    phoneE164: lead.phoneE164,
+    coachName: coach?.fullName ?? null,
+    centerName: center.name,
+    programName: program.name,
+  };
+}
+
+export class PrismaDemoRepository implements DemoRepository {
+  constructor(private readonly db: DbClient) {}
+
+  async list({ page, limit, centerId, programId, status, leadId, dateFrom, dateTo }: DemoFilter): Promise<Page<DemoBooking>> {
+    const where: Prisma.DemoBookingWhereInput = {
+      ...(centerId ? { centerId } : {}),
+      ...(programId ? { programId } : {}),
+      ...(status ? { status } : {}),
+      ...(leadId ? { leadId } : {}),
+      ...(dateFrom || dateTo
+        ? { demoDate: { ...(dateFrom ? { gte: isoToDate(dateFrom) } : {}), ...(dateTo ? { lte: isoToDate(dateTo) } : {}) } }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      this.db.demoBooking.findMany({
+        where,
+        include,
+        orderBy: [{ demoDate: 'desc' }, { startTime: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.db.demoBooking.count({ where }),
+    ]);
+    return { items: rows.map(toDemo), total, page, limit };
+  }
+
+  async nextSequence(name: string): Promise<number> {
+    const rows = await this.db.$queryRaw<{ value: number }[]>`
+      INSERT INTO id_sequences (name, value) VALUES (${name}, 1)
+      ON CONFLICT (name) DO UPDATE SET value = id_sequences.value + 1
+      RETURNING value`;
+    return rows[0]!.value;
+  }
+
+  async findById(id: string): Promise<DemoBooking | null> {
+    const row = await this.db.demoBooking.findUnique({ where: { id }, include });
+    return row ? toDemo(row) : null;
+  }
+
+  async listByLead(leadId: string): Promise<DemoBooking[]> {
+    const rows = await this.db.demoBooking.findMany({ where: { leadId }, include, orderBy: { createdAt: 'desc' } });
+    return rows.map(toDemo);
+  }
+
+  async findLiveForLead(leadId: string): Promise<DemoBooking | null> {
+    const row = await this.db.demoBooking.findFirst({ where: { leadId, status: 'BOOKED' }, include });
+    return row ? toDemo(row) : null;
+  }
+
+  async create(input: NewDemo): Promise<DemoBooking> {
+    const row = await this.db.demoBooking.create({
+      data: {
+        code: input.code,
+        leadId: input.leadId,
+        centerId: input.centerId,
+        programId: input.programId,
+        demoDate: isoToDate(input.demoDate),
+        startTime: input.startTime,
+        childName: input.childName,
+        childAgeMonths: input.childAgeMonths,
+        bookedVia: input.bookedVia,
+        createdBy: input.createdBy,
+      },
+      include,
+    });
+    return toDemo(row);
+  }
+
+  async reschedule(id: string, slot: DemoSlot, from: readonly DemoStatus[]): Promise<DemoBooking | null> {
+    const { count } = await this.db.demoBooking.updateMany({
+      where: { id, status: { in: [...from] } },
+      data: {
+        status: 'BOOKED', centerId: slot.centerId, programId: slot.programId, demoDate: isoToDate(slot.demoDate), startTime: slot.startTime,
+        sessionId: null, coachId: null, cancelReason: null, markedBy: null, markedAt: null, rescheduleCount: { increment: 1 },
+      },
+    });
+    return count === 0 ? null : this.findById(id);
+  }
+
+  countBookedForCoach(coachId: string, fromDate: string): Promise<number> {
+    return this.db.demoBooking.count({ where: { coachId, status: 'BOOKED', demoDate: { gte: isoToDate(fromDate) } } });
+  }
+
+  async setCoach(id: string, coachId: string | null): Promise<DemoBooking | null> {
+    const { count } = await this.db.demoBooking.updateMany({ where: { id, status: 'BOOKED' }, data: { coachId } });
+    return count === 0 ? null : this.findById(id);
+  }
+
+  async transition(id: string, from: readonly DemoStatus[], change: DemoTransition): Promise<DemoBooking | null> {
+    const { count } = await this.db.demoBooking.updateMany({
+      where: { id, status: { in: [...from] } },
+      data: {
+        status: change.status,
+        ...(change.cancelReason !== undefined ? { cancelReason: change.cancelReason } : {}),
+        ...(change.markedBy !== undefined ? { markedBy: change.markedBy } : {}),
+        ...(change.markedAt !== undefined ? { markedAt: change.markedAt } : {}),
+      },
+    });
+    return count === 0 ? null : this.findById(id);
+  }
+}

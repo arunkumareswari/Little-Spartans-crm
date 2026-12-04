@@ -25,14 +25,14 @@ import {
   COMPENSATION_REASONS,
   COMPENSATION_STATUSES,
 } from '../../services/compensationService';
-import AttendanceManagement from './AttendanceManagement';
+import SessionAttendancePage from '../common/SessionAttendancePage';
 import CoachAttendanceRegister from './CoachAttendanceRegister';
 import CoachAttendanceCalendar from '../common/CoachAttendanceCalendar';
 import StudentCompensationManager from './StudentCompensationManager';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import SuperCoachAttendanceOverview from '../supercoach/SuperCoachAttendanceOverview';
 import AdminLeaveManagementTab from './AdminLeaveManagementTab';
-import AdminCompensationSlotManager from './AdminCompensationSlotManager';
+import AdminCompensationPage from './AdminCompensationPage';
 import Modal from '../../components/common/Modal';
 
 const STATUS_BADGE_MAP = {
@@ -440,18 +440,13 @@ export default function AttendanceCompensationModule() {
               })}
             </div>
           </div>
-          <AttendanceManagement
-            key={selectedLoc}
-            initialLocation={selectedLoc}
-            allowedLocations={[selectedLoc]}
-            fixedLocation={true}
-          />
+          <SessionAttendancePage portalRole="admin" />
         </div>
       )}
 
       {/* SUBTAB 3: Student Attendance Register */}
       {currentTab === 'student_attendance' && (
-        <AttendanceManagement />
+        <SessionAttendancePage portalRole="admin" />
       )}
 
       {/* SUBTAB 4: Coach Attendance Calendar */}
@@ -466,7 +461,7 @@ export default function AttendanceCompensationModule() {
 
       {/* SUBTAB 6: Compensation Class Management */}
       {currentTab === 'compensation_management' && (
-        <AdminCompensationSlotManager />
+        <AdminCompensationPage />
       )}
 
       {/* SUBTAB 4: Coach Compensation Classes */}

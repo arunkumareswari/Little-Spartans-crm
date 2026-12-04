@@ -30,8 +30,9 @@ import ParentPortalView from './portals/parent/ParentPortalView';
 import CoachPortalView from './portals/coach/CoachPortalView';
 import SuperCoachPortalView from './portals/supercoach/SuperCoachPortalView';
 import SupportPortalView from './portals/support/SupportPortalView';
-import EquipmentManagementModule from './portals/common/EquipmentManagementModule';
+import AdminEquipmentPage from './portals/admin/AdminEquipmentPage';
 import EvaluationReviewModule from './portals/supercoach/EvaluationReviewModule';
+import { fetchMe, toUiAccount } from './services/authApi';
 
 export default function App() {
   const {
@@ -43,7 +44,27 @@ export default function App() {
     setSidebarOpen,
     currentUser,
     checkUserTermsAcceptance,
+    login,
+    logout,
   } = useCrm();
+
+  // The server cookie session is the source of truth: restore it on load, drop a stale local login.
+  useEffect(() => {
+    let cancelled = false;
+    fetchMe()
+      .then((user) => {
+        if (cancelled) return;
+        const account = toUiAccount(user);
+        if (!isLoggedIn || currentUser?.id !== account.id) login(account.role, account);
+      })
+      .catch((err) => {
+        if (!cancelled && err.status === 401 && isLoggedIn) logout();
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [forceShowTermsModal, setForceShowTermsModal] = useState(false);
@@ -183,7 +204,7 @@ export default function App() {
       // 12. Sports Equipment Management (Academy-Wide Inventory & Sanctions)
       case 'equipment':
       case 'equipment_management':
-        return <EquipmentManagementModule role="admin" />;
+        return <AdminEquipmentPage />;
 
       default:
         return <AdminDashboard />;

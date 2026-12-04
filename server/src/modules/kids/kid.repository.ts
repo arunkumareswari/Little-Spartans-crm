@@ -1,0 +1,328 @@
+import type { Prisma } from '@prisma/client';
+import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+import type { DbClient } from '../../lib/prisma.js';
+import type {
+  ChildRecord, ConsentRecord, EnrolmentRecord, EnrolmentWithContext, GuardianLink, KidListFilter, KidWithEnrolments,
+  NewChild, NewConsent, NewEnrolment, NewParent, ParentRecord,
+} from './kid.types.js';
+import type { Gender, Relationship } from './kid.types.js';
+
+export interface ChildPatch {
+  firstName?: string;
+  lastName?: string | null;
+  dob?: string;
+  gender?: Gender | null;
+  specialNeeds?: boolean;
+}
+
+export interface SensitiveNotes {
+  specialNeedsNotesEnc: Uint8Array | null;
+  medicalNotesEnc: Uint8Array | null;
+}
+
+export interface ParentPatch {
+  fullName?: string;
+  email?: string | null;
+  relationship?: Relationship;
+  phoneE164?: string;
+  whatsappOptIn?: boolean;
+}
+
+/** Children, parents, guardianships, consents and the kid-code counter. */
+export interface KidRepository {
+  nextSequence(name: string): Promise<number>;
+  createChild(input: NewChild, createdBy: string): Promise<ChildRecord>;
+  findChild(id: string): Promise<ChildRecord | null>;
+  updateChild(id: string, patch: ChildPatch): Promise<ChildRecord>;
+  getSensitive(id: string): Promise<SensitiveNotes | null>;
+  setSensitive(id: string, notes: Partial<SensitiveNotes>): Promise<void>;
+  /** Kids (with their enrolments at the filtered centre/program) matching the filter. Derived fields and paging are the service's job. */
+  listWithEnrolments(filter: KidListFilter): Promise<KidWithEnrolments[]>;
+
+  findParentByPhone(phoneE164: string): Promise<ParentRecord | null>;
+  findParent(id: string): Promise<ParentRecord | null>;
+  createParent(input: NewParent, createdBy: string): Promise<ParentRecord>;
+  updateParent(id: string, patch: ParentPatch): Promise<ParentRecord>;
+  kidsOfParent(parentId: string): Promise<{ id: string; code: string; firstName: string }[]>;
+
+  guardiansOf(childId: string): Promise<GuardianLink[]>;
+  link(parentId: string, childId: string, isPrimary: boolean): Promise<void>;
+  unlink(parentId: string, childId: string): Promise<void>;
+  setPrimary(childId: string, parentId: string): Promise<void>;
+
+  addConsent(input: NewConsent, recordedBy: string): Promise<ConsentRecord>;
+  consentsOf(childId: string): Promise<ConsentRecord[]>;
+  /** The enquiry this kid was enrolled from (L-12), if any. */
+  originLead(childId: string): Promise<{ id: string; code: string } | null>;
+  findConsent(id: string): Promise<ConsentRecord | null>;
+  withdrawConsent(id: string, at: Date): Promise<void>;
+}
+
+export interface EnrolmentSpanRow {
+  id: string;
+  childId: string;
+  status: 'ACTIVE' | 'WITHDRAWN';
+  firstSessionDate: string;
+  endDate: string;
+  withdrawnOn: string | null;
+}
+
+export interface EnrolmentRepository {
+  create(input: NewEnrolment, activatedBy: string): Promise<EnrolmentRecord>;
+  findById(id: string): Promise<EnrolmentWithContext | null>;
+  forChild(childId: string): Promise<EnrolmentWithContext[]>;
+  /** Enrolments of a batch that overlap the range (withdrawn ones included; the rules decide). */
+  spansForBatch(batchId: string, range: { from: string; to: string }): Promise<EnrolmentSpanRow[]>;
+  /** ACTIVE enrolments of a batch that have not ended before `fromDate` (K-33, K-34). */
+  openForBatch(batchId: string, fromDate: string): Promise<EnrolmentWithContext[]>;
+  updateDates(id: string, dates: { firstSessionDate: string; baseEndDate: string; endDate: string }): Promise<void>;
+  setAgeBandOverride(id: string, reason: string): Promise<void>;
+  /** Returns false when `version` is stale (K-62). */
+  withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean>;
+}
+
+// ─── Prisma implementations ─────────────────────────────────────────
+
+const parentSelect = { id: true, userId: true, fullName: true, phoneE164: true, email: true, relationship: true, whatsappOptIn: true } as const satisfies Prisma.ParentSelect;
+const childSelect = { id: true, code: true, firstName: true, lastName: true, dob: true, gender: true, specialNeeds: true, status: true, createdAt: true } as const satisfies Prisma.ChildSelect;
+const consentSelect = { id: true, childId: true, parentId: true, purpose: true, policyVersion: true, method: true, evidenceNote: true, grantedAt: true, withdrawnAt: true } as const satisfies Prisma.ConsentSelect;
+
+const toChild = (row: Prisma.ChildGetPayload<{ select: typeof childSelect }>): ChildRecord => ({ ...row, dob: dateToIso(row.dob) });
+
+const enrolmentSelect = {
+  id: true, childId: true, batchId: true, programId: true, renewalOfId: true, termNo: true, paymentNote: true,
+  startDate: true, firstSessionDate: true, baseEndDate: true, endDate: true, sessionsTotal: true, status: true,
+  ageBandOverrideReason: true, withdrawnOn: true, withdrawReason: true, activatedAt: true, version: true,
+  renewedBy: { select: { id: true } },
+} as const satisfies Prisma.EnrolmentSelect;
+
+const contextSelect = {
+  ...enrolmentSelect,
+  program: { select: { id: true, name: true, family: true, minAgeMonths: true, maxAgeMonths: true } },
+  batch: { select: { id: true, name: true, daysOfWeek: true, startTime: true, endTime: true, centerId: true, validFrom: true, validTo: true, generatedThrough: true, capacity: true, center: { select: { id: true, name: true } } } },
+} as const satisfies Prisma.EnrolmentSelect;
+
+type EnrolmentRow = Prisma.EnrolmentGetPayload<{ select: typeof enrolmentSelect }>;
+type ContextRow = Prisma.EnrolmentGetPayload<{ select: typeof contextSelect }>;
+
+const opt = (d: Date | null) => (d ? dateToIso(d) : null);
+
+function toRecord(row: EnrolmentRow): EnrolmentRecord {
+  const { renewedBy, ...rest } = row;
+  return {
+    ...rest,
+    renewedById: renewedBy?.id ?? null,
+    startDate: dateToIso(row.startDate),
+    firstSessionDate: dateToIso(row.firstSessionDate),
+    baseEndDate: dateToIso(row.baseEndDate),
+    endDate: dateToIso(row.endDate),
+    withdrawnOn: opt(row.withdrawnOn),
+  };
+}
+
+function toContext(row: ContextRow): EnrolmentWithContext {
+  const { program, batch, ...rest } = row;
+  const { center, ...b } = batch;
+  return {
+    ...toRecord(rest),
+    program,
+    center,
+    batch: { ...b, validFrom: dateToIso(b.validFrom), validTo: opt(b.validTo), generatedThrough: opt(b.generatedThrough) },
+  };
+}
+
+export class PrismaKidRepository implements KidRepository {
+  constructor(private readonly db: DbClient) {}
+
+  async nextSequence(name: string): Promise<number> {
+    const rows = await this.db.$queryRaw<{ value: number }[]>`
+      INSERT INTO id_sequences (name, value) VALUES (${name}, 1)
+      ON CONFLICT (name) DO UPDATE SET value = id_sequences.value + 1
+      RETURNING value`;
+    return rows[0]!.value;
+  }
+
+  async createChild(input: NewChild, createdBy: string): Promise<ChildRecord> {
+    const { dob, specialNeedsNotesEnc, medicalNotesEnc, ...rest } = input;
+    const row = await this.db.child.create({
+      data: { ...rest, dob: isoToDate(dob), specialNeedsNotesEnc: specialNeedsNotesEnc ? Buffer.from(specialNeedsNotesEnc) : null, medicalNotesEnc: medicalNotesEnc ? Buffer.from(medicalNotesEnc) : null, createdBy },
+      select: childSelect,
+    });
+    return toChild(row);
+  }
+
+  async findChild(id: string): Promise<ChildRecord | null> {
+    const row = await this.db.child.findUnique({ where: { id }, select: childSelect });
+    return row ? toChild(row) : null;
+  }
+
+  async updateChild(id: string, patch: ChildPatch): Promise<ChildRecord> {
+    const { dob, ...rest } = patch;
+    const row = await this.db.child.update({ where: { id }, data: { ...rest, ...(dob ? { dob: isoToDate(dob) } : {}) }, select: childSelect });
+    return toChild(row);
+  }
+
+  async getSensitive(id: string): Promise<SensitiveNotes | null> {
+    return this.db.child.findUnique({ where: { id }, select: { specialNeedsNotesEnc: true, medicalNotesEnc: true } });
+  }
+
+  async setSensitive(id: string, notes: Partial<SensitiveNotes>): Promise<void> {
+    const data: Prisma.ChildUpdateInput = {};
+    if (notes.specialNeedsNotesEnc !== undefined) data.specialNeedsNotesEnc = notes.specialNeedsNotesEnc ? Buffer.from(notes.specialNeedsNotesEnc) : null;
+    if (notes.medicalNotesEnc !== undefined) data.medicalNotesEnc = notes.medicalNotesEnc ? Buffer.from(notes.medicalNotesEnc) : null;
+    await this.db.child.update({ where: { id }, data });
+  }
+
+  async listWithEnrolments(filter: KidListFilter): Promise<KidWithEnrolments[]> {
+    const and: Prisma.ChildWhereInput[] = [];
+    const search = filter.search?.trim();
+    if (search) {
+      const digits = search.replace(/\D/g, '');
+      and.push({
+        OR: [
+          { firstName: { contains: search, mode: 'insensitive' } },
+          { lastName: { contains: search, mode: 'insensitive' } },
+          { code: { contains: search, mode: 'insensitive' } },
+          { guardianships: { some: { parent: { fullName: { contains: search, mode: 'insensitive' } } } } },
+          ...(digits.length >= 3 ? [{ guardianships: { some: { parent: { phoneE164: { contains: digits } } } } }] : []),
+        ],
+      });
+    }
+    const enrolmentWhere: Prisma.EnrolmentWhereInput = {
+      ...(filter.centerId ? { batch: { centerId: filter.centerId } } : {}),
+      ...(filter.programId ? { programId: filter.programId } : {}),
+    };
+    if (filter.centerId || filter.programId) and.push({ enrolments: { some: enrolmentWhere } });
+
+    const rows = await this.db.child.findMany({
+      where: { AND: and },
+      select: {
+        ...childSelect,
+        guardianships: { where: { isPrimary: true }, select: { parent: { select: parentSelect } } },
+        enrolments: { where: enrolmentWhere, select: contextSelect, orderBy: { startDate: 'desc' } },
+      },
+      orderBy: [{ firstName: 'asc' }, { code: 'asc' }],
+    });
+    return rows.map((r) => ({
+      child: toChild(r),
+      primaryGuardian: r.guardianships[0]?.parent ?? null,
+      enrolments: r.enrolments.map(toContext),
+    }));
+  }
+
+  findParentByPhone(phoneE164: string): Promise<ParentRecord | null> {
+    return this.db.parent.findUnique({ where: { phoneE164 }, select: parentSelect });
+  }
+
+  findParent(id: string): Promise<ParentRecord | null> {
+    return this.db.parent.findUnique({ where: { id }, select: parentSelect });
+  }
+
+  createParent(input: NewParent, createdBy: string): Promise<ParentRecord> {
+    return this.db.parent.create({ data: { ...input, createdBy }, select: parentSelect });
+  }
+
+  updateParent(id: string, patch: ParentPatch): Promise<ParentRecord> {
+    return this.db.parent.update({ where: { id }, data: patch, select: parentSelect });
+  }
+
+  async kidsOfParent(parentId: string): Promise<{ id: string; code: string; firstName: string }[]> {
+    const rows = await this.db.guardianship.findMany({ where: { parentId }, select: { child: { select: { id: true, code: true, firstName: true } } } });
+    return rows.map((r) => r.child);
+  }
+
+  async originLead(childId: string): Promise<{ id: string; code: string } | null> {
+    const row = await this.db.enrolment.findFirst({ where: { childId, leadId: { not: null } }, select: { lead: { select: { id: true, code: true } } }, orderBy: { createdAt: 'asc' } });
+    return row?.lead ?? null;
+  }
+
+  async guardiansOf(childId: string): Promise<GuardianLink[]> {
+    const rows = await this.db.guardianship.findMany({ where: { childId }, select: { isPrimary: true, canConsent: true, parent: { select: parentSelect } }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] });
+    return rows.map((r) => ({ parent: r.parent, isPrimary: r.isPrimary, canConsent: r.canConsent }));
+  }
+
+  async link(parentId: string, childId: string, isPrimary: boolean): Promise<void> {
+    await this.db.guardianship.create({ data: { parentId, childId, isPrimary } });
+  }
+
+  async unlink(parentId: string, childId: string): Promise<void> {
+    await this.db.guardianship.delete({ where: { parentId_childId: { parentId, childId } } });
+  }
+
+  async setPrimary(childId: string, parentId: string): Promise<void> {
+    // The partial unique index allows one primary per kid, so clear first.
+    await this.db.guardianship.updateMany({ where: { childId, isPrimary: true }, data: { isPrimary: false } });
+    await this.db.guardianship.update({ where: { parentId_childId: { parentId, childId } }, data: { isPrimary: true } });
+  }
+
+  addConsent(input: NewConsent, recordedBy: string): Promise<ConsentRecord> {
+    return this.db.consent.create({ data: { ...input, recordedBy }, select: consentSelect });
+  }
+
+  consentsOf(childId: string): Promise<ConsentRecord[]> {
+    return this.db.consent.findMany({ where: { childId }, select: consentSelect, orderBy: { grantedAt: 'asc' } });
+  }
+
+  findConsent(id: string): Promise<ConsentRecord | null> {
+    return this.db.consent.findUnique({ where: { id }, select: consentSelect });
+  }
+
+  async withdrawConsent(id: string, at: Date): Promise<void> {
+    await this.db.consent.update({ where: { id }, data: { withdrawnAt: at } });
+  }
+}
+
+export class PrismaEnrolmentRepository implements EnrolmentRepository {
+  constructor(private readonly db: DbClient) {}
+
+  async create(input: NewEnrolment, activatedBy: string): Promise<EnrolmentRecord> {
+    const { startDate, firstSessionDate, endDate, ...rest } = input;
+    const row = await this.db.enrolment.create({
+      data: { ...rest, startDate: isoToDate(startDate), firstSessionDate: isoToDate(firstSessionDate), baseEndDate: isoToDate(endDate), endDate: isoToDate(endDate), activatedBy },
+      select: enrolmentSelect,
+    });
+    return toRecord(row);
+  }
+
+  async findById(id: string): Promise<EnrolmentWithContext | null> {
+    const row = await this.db.enrolment.findUnique({ where: { id }, select: contextSelect });
+    return row ? toContext(row) : null;
+  }
+
+  async forChild(childId: string): Promise<EnrolmentWithContext[]> {
+    const rows = await this.db.enrolment.findMany({ where: { childId }, select: contextSelect, orderBy: { startDate: 'desc' } });
+    return rows.map(toContext);
+  }
+
+  async spansForBatch(batchId: string, range: { from: string; to: string }): Promise<EnrolmentSpanRow[]> {
+    const rows = await this.db.enrolment.findMany({
+      where: { batchId, firstSessionDate: { lte: isoToDate(range.to) }, endDate: { gte: isoToDate(range.from) } },
+      select: { id: true, childId: true, status: true, firstSessionDate: true, endDate: true, withdrawnOn: true },
+    });
+    return rows.map((r) => ({ ...r, firstSessionDate: dateToIso(r.firstSessionDate), endDate: dateToIso(r.endDate), withdrawnOn: opt(r.withdrawnOn) }));
+  }
+
+  async openForBatch(batchId: string, fromDate: string): Promise<EnrolmentWithContext[]> {
+    const rows = await this.db.enrolment.findMany({ where: { batchId, status: 'ACTIVE', endDate: { gte: isoToDate(fromDate) } }, select: contextSelect, orderBy: { startDate: 'asc' } });
+    return rows.map(toContext);
+  }
+
+  async updateDates(id: string, dates: { firstSessionDate: string; baseEndDate: string; endDate: string }): Promise<void> {
+    await this.db.enrolment.update({
+      where: { id },
+      data: { firstSessionDate: isoToDate(dates.firstSessionDate), baseEndDate: isoToDate(dates.baseEndDate), endDate: isoToDate(dates.endDate), version: { increment: 1 } },
+    });
+  }
+
+  async setAgeBandOverride(id: string, reason: string): Promise<void> {
+    await this.db.enrolment.update({ where: { id }, data: { ageBandOverrideReason: reason } });
+  }
+
+  async withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean> {
+    const result = await this.db.enrolment.updateMany({
+      where: { id, version: details.version, status: 'ACTIVE' },
+      data: { status: 'WITHDRAWN', withdrawnOn: isoToDate(details.withdrawnOn), withdrawReason: details.reason, version: { increment: 1 } },
+    });
+    return result.count === 1;
+  }
+}

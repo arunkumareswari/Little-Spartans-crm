@@ -1,107 +1,56 @@
 import React, { useMemo, useState } from 'react';
-import {
-  UserCheck,
-  MapPin,
-  Calendar,
-  Clock,
-  ShieldCheck,
-  Edit3,
-  Users,
-  CheckCircle2,
-  AlertCircle,
-  Search,
-} from 'lucide-react';
-import { useCrm } from '../../../context/CrmContext';
-import { getCommonLocations } from '../../../services/locationService';
-import Modal from '../../../components/common/Modal';
+import { UserCheck, MapPin, ShieldCheck, Users, CheckCircle2, AlertCircle, Search, Lock } from 'lucide-react';
+import { useCoachAssignmentsApi } from '../../../features/scheduling/useCoachAssignmentsApi';
+
+const istStamp = (iso) =>
+  new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
 export default function CoachAssignmentsPage() {
-  const { data, assignCoachesToBatch } = useCrm();
-  const activeLocations = getCommonLocations(data);
+  const { rows, coaches, workload, windowDays, loading, loadError } = useCoachAssignmentsApi();
 
   const [locationFilter, setLocationFilter] = useState('All');
   const [programFilter, setProgramFilter] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Coach Assignment Modal
-  const [assigningBatch, setAssigningBatch] = useState(null);
-  const [primaryCoachId, setPrimaryCoachId] = useState('');
-  const [additionalCoachIds, setAdditionalCoachIds] = useState([]);
+  const locations = useMemo(() => [...new Set(rows.map((b) => b.center))].sort(), [rows]);
+  const programs = useMemo(() => [...new Set(rows.map((b) => b.program))].sort(), [rows]);
 
   const filteredBatches = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return (data.classes || []).filter((cls) => {
-      const matchesLoc = locationFilter === 'All' || cls.center === locationFilter;
-      const matchesProg = programFilter === 'All' || cls.program === programFilter;
-      const matchesSearch =
-        !q ||
-        cls.name?.toLowerCase().includes(q) ||
-        cls.coach?.toLowerCase().includes(q) ||
-        cls.program?.toLowerCase().includes(q);
+    return rows.filter((b) => {
+      const matchesLoc = locationFilter === 'All' || b.center === locationFilter;
+      const matchesProg = programFilter === 'All' || b.program === programFilter;
+      const matchesSearch = !q || b.name.toLowerCase().includes(q) || b.program.toLowerCase().includes(q) || b.assigned.some((c) => c.name.toLowerCase().includes(q));
       return matchesLoc && matchesProg && matchesSearch;
     });
-  }, [data.classes, locationFilter, programFilter, searchTerm]);
-
-  const coachesList = data.coaches || [];
-
-  const getCoachWorkload = (coachId, coachName) => {
-    const first = (coachName || '').split(' ')[0].toLowerCase();
-    const assignedBatches = (data.classes || []).filter(
-      (c) =>
-        c.coachId === coachId ||
-        (c.additionalCoaches || []).some((ac) => ac.coachId === coachId) ||
-        (first && c.coach?.toLowerCase().includes(first))
-    );
-    const assignedSchedules = (data.classSchedules || []).filter(
-      (s) =>
-        s.status !== 'Cancelled' &&
-        (s.coachId === coachId ||
-          (s.additionalCoaches || []).some((ac) => ac.coachId === coachId) ||
-          (first && s.coachName?.toLowerCase().includes(first)))
-    );
-    return { assignedBatches, assignedSchedules };
-  };
-
-  const openAssignmentModal = (batch) => {
-    setAssigningBatch(batch);
-    setPrimaryCoachId(batch.coachId || '');
-    setAdditionalCoachIds((batch.additionalCoaches || []).map((c) => c.coachId));
-  };
-
-  const toggleAdditionalCoach = (coachId) => {
-    if (coachId === primaryCoachId) return;
-    setAdditionalCoachIds((prev) =>
-      prev.includes(coachId) ? prev.filter((id) => id !== coachId) : [...prev, coachId]
-    );
-  };
-
-  const handleSaveAssignment = (e) => {
-    e.preventDefault();
-    if (!assigningBatch) return;
-    const res = assignCoachesToBatch({
-      batchId: assigningBatch.id,
-      primaryCoachId,
-      additionalCoachIds,
-    });
-    if (res.success) {
-      setAssigningBatch(null);
-    }
-  };
+  }, [rows, locationFilter, programFilter, searchTerm]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header */}
       <div className="bg-white p-5 rounded-2xl border border-[#172B5012] shadow-card">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4510B]">
-          <UserCheck className="w-3.5 h-3.5" /> Module 4 • Coach Assignments & Portal Sync
+          <UserCheck className="w-3.5 h-3.5" /> Coach Assignments
         </div>
-        <h2 className="text-xl font-extrabold text-[#172B50] tracking-tight mt-0.5">
-          Coach Assignments, Availability & Timetables
-        </h2>
+        <h2 className="text-xl font-extrabold text-[#172B50] tracking-tight mt-0.5">Who is coaching which sessions</h2>
         <p className="text-xs text-[#172B50] opacity-70 mt-0.5">
-          Assign primary and additional coaches per Location → Sports Program → Training Batch. Changes immediately sync to all active schedules and the Coach Portal.
+          Coverage of the next {windowDays} days, per batch and per coach.
         </p>
+        <div className="mt-3 flex items-start gap-2 p-3 rounded-xl bg-[#FFF4E8] border border-[#F4510B25] text-xs text-[#172B50]">
+          <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[#F4510B]" />
+          <span>
+            This view is read only. Coaches are assigned to sessions by the Super Coach, who can also see who is free or on leave. A coach who is
+            already teaching at the same time cannot be picked twice.
+          </span>
+        </div>
       </div>
+
+      {loadError && (
+        <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>Could not load the assignments. {loadError.message}</span>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card flex flex-wrap items-center gap-3">
@@ -115,99 +64,85 @@ export default function CoachAssignmentsPage() {
             className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]"
           />
         </div>
-
         <select
           value={locationFilter}
           onChange={(e) => setLocationFilter(e.target.value)}
           className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]"
         >
           <option value="All">All Locations</option>
-          {activeLocations.map((loc) => (
-            <option key={loc.id} value={loc.name}>
-              {loc.name}
+          {locations.map((name) => (
+            <option key={name} value={name}>
+              {name}
             </option>
           ))}
         </select>
-
         <select
           value={programFilter}
           onChange={(e) => setProgramFilter(e.target.value)}
           className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]"
         >
           <option value="All">All Sports Programs</option>
-          {(data.programs || []).map((p) => (
-            <option key={p.id} value={p.name}>
-              {p.name}
+          {programs.map((name) => (
+            <option key={name} value={name}>
+              {name}
             </option>
           ))}
         </select>
       </div>
 
-      {/* Batch Coach Assignment Table */}
+      {/* Batch coverage */}
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-card overflow-hidden">
         <div className="px-5 py-3.5 bg-[#FFF4E8] border-b border-[#172B5012] flex items-center justify-between">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">
-            Batch Coach Allocations ({filteredBatches.length})
-          </h3>
-          <span className="text-[11px] font-semibold text-[#172B50] opacity-70">
-            Reassigning checks live schedule conflicts automatically
-          </span>
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">Batch Coverage ({filteredBatches.length})</h3>
+          <span className="text-[11px] font-semibold text-[#172B50] opacity-70">Sessions with at least one coach</span>
         </div>
 
-        {filteredBatches.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#172B50] opacity-65">
-            No training batches available. Create batches in Module 2 (Training Batches) first.
-          </div>
+        {loading ? (
+          <div className="p-8 text-center text-xs text-[#172B50] opacity-65">Loading…</div>
+        ) : filteredBatches.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[#172B50] opacity-65">No training batches match. Create batches under Training Batches first.</div>
         ) : (
           <div className="divide-y divide-[#172B5010]">
             {filteredBatches.map((batch) => {
-              const linkedSchedules = (data.classSchedules || []).filter(
-                (s) =>
-                  s.status !== 'Cancelled' &&
-                  (s.batchId === batch.id || (s.batch === batch.name && s.location === batch.center))
-              );
-
+              const complete = batch.upcoming > 0 && batch.covered === batch.upcoming;
+              const none = batch.covered === 0;
               return (
-                <div
-                  key={batch.id}
-                  className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FFF4E8]/30 transition-colors"
-                >
+                <div key={batch.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FFF4E8]/30 transition-colors">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-[#FFF4E8] text-[#F4510B]">
                         <MapPin className="w-2.5 h-2.5" /> {batch.center}
                       </span>
-                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#172B500D] text-[#172B50]">
-                        {batch.program}
-                      </span>
+                      <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#172B500D] text-[#172B50]">{batch.program}</span>
                     </div>
                     <h4 className="text-sm font-extrabold text-[#172B50]">{batch.name}</h4>
                     <p className="text-[11px] text-[#172B50] opacity-70">
-                      {linkedSchedules.length} scheduled sessions linked • {batch.enrolled || 0}/{batch.capacity || 15} athletes enrolled
+                      {batch.days} • {batch.startTime} - {batch.endTime} • {batch.enrolled}/{batch.capacity} athletes enrolled
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
-                    <div className="bg-[#FFF4E8]/80 px-3.5 py-2 rounded-xl border border-[#172B5012] min-w-[220px]">
-                      <p className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">Primary Coach</p>
-                      <p className="text-xs font-extrabold text-[#172B50]">
-                        {batch.coach || 'Unassigned'}
-                      </p>
-                      {(batch.additionalCoaches || []).length > 0 && (
-                        <p className="text-[10px] font-semibold text-[#F4510B] mt-0.5">
-                          + Additional: {batch.additionalCoaches.map((c) => c.coachName).join(', ')}
+                    <div className="bg-[#FFF4E8]/80 px-3.5 py-2 rounded-xl border border-[#172B5012] min-w-[240px]">
+                      <p className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">Coaches (next {windowDays} days)</p>
+                      {batch.assigned.length === 0 ? (
+                        <p className="text-xs font-extrabold text-[#172B50]">Unassigned</p>
+                      ) : (
+                        <p className="text-xs font-extrabold text-[#172B50]">
+                          {batch.assigned.map((c) => `${c.name} (${c.sessions})`).join(', ')}
                         </p>
                       )}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => openAssignmentModal(batch)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                        complete
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : none
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                      }`}
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      {batch.coachId ? 'Reassign Coach' : 'Assign Coach'}
-                    </button>
+                      {batch.covered} of {batch.upcoming} sessions covered
+                    </span>
                   </div>
                 </div>
               );
@@ -216,67 +151,50 @@ export default function CoachAssignmentsPage() {
         )}
       </div>
 
-      {/* Coach Availability & Assigned Schedules Grid */}
+      {/* Coach workload */}
       <div className="space-y-3">
         <h3 className="text-sm font-extrabold text-[#172B50] flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#F4510B]" />
-          Coach Roster Availability & Portal Schedules
+          Coach Workload
         </h3>
 
-        {coachesList.length === 0 ? (
+        {coaches.length === 0 ? (
           <div className="bg-white rounded-2xl border border-dashed border-[#172B5026] p-8 text-center">
             <Users className="w-9 h-9 text-[#F4510B] opacity-60 mx-auto mb-2" />
-            <p className="text-xs font-bold text-[#172B50]">No Coaches Added Yet</p>
-            <p className="text-xs text-[#172B50] opacity-65 mt-1">
-              Add coach accounts in User & Staff Access so they appear here for location, program & batch allocation.
-            </p>
+            <p className="text-xs font-bold text-[#172B50]">No active coaches yet</p>
+            <p className="text-xs text-[#172B50] opacity-65 mt-1">Add coaches under People Management so a Super Coach can assign them to sessions.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {coachesList.map((coach) => {
-              const { assignedBatches, assignedSchedules } = getCoachWorkload(coach.id, coach.name);
-              const isBusy = assignedSchedules.length > 0;
-
+            {coaches.map((coach) => {
+              const load = workload.get(coach.uuid);
+              const busy = Boolean(load && load.sessions > 0);
               return (
-                <div
-                  key={coach.id}
-                  className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-card space-y-3"
-                >
+                <div key={coach.uuid} className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-card space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h4 className="text-sm font-extrabold text-[#172B50]">{coach.name}</h4>
-                      <p className="text-[11px] font-semibold text-[#F4510B]">
-                        {coach.specialization || 'Academy Coach'}
-                      </p>
-                      <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">
-                        Home Centre: {coach.center || 'Multi-centre'}
-                      </p>
+                      <p className="text-[11px] font-semibold text-[#F4510B]">{coach.specialization || 'Academy Coach'}</p>
+                      <p className="text-[11px] text-[#172B50] opacity-65 mt-0.5">{coach.id}</p>
                     </div>
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        isBusy
-                          ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        busy ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       }`}
                     >
                       <CheckCircle2 className="w-3 h-3" />
-                      {isBusy ? `${assignedSchedules.length} Active Slots` : 'Available'}
+                      {busy ? `${load.sessions} sessions` : 'Available'}
                     </span>
                   </div>
 
                   <div className="bg-[#FFF4E8]/60 p-3 rounded-xl border border-[#172B500D] space-y-1.5">
-                    <p className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">
-                      Assigned Batches ({assignedBatches.length})
-                    </p>
-                    {assignedBatches.length === 0 ? (
-                      <p className="text-[11px] text-[#172B50] opacity-60">No batches assigned yet.</p>
+                    <p className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">Assigned Batches ({busy ? load.batches.length : 0})</p>
+                    {!busy ? (
+                      <p className="text-[11px] text-[#172B50] opacity-60">No sessions assigned in the next {windowDays} days.</p>
                     ) : (
                       <div className="flex flex-wrap gap-1">
-                        {assignedBatches.map((b) => (
-                          <span
-                            key={b.id}
-                            className="px-2 py-0.5 rounded-md bg-white text-[10px] font-bold text-[#172B50] border border-[#172B5012]"
-                          >
+                        {load.batches.map((b) => (
+                          <span key={b.id} className="px-2 py-0.5 rounded-md bg-white text-[10px] font-bold text-[#172B50] border border-[#172B5012]">
                             {b.name} ({b.center})
                           </span>
                         ))}
@@ -284,22 +202,15 @@ export default function CoachAssignmentsPage() {
                     )}
                   </div>
 
-                  {assignedSchedules.length > 0 && (
+                  {busy && (
                     <div className="space-y-1">
-                      <p className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">
-                        Upcoming Synced Coach Portal Sessions
-                      </p>
-                      {assignedSchedules.slice(0, 3).map((sch) => (
-                        <div
-                          key={sch.id}
-                          className="flex items-center justify-between text-[11px] text-[#172B50] bg-slate-50 px-2.5 py-1.5 rounded-lg"
-                        >
+                      <p className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">Next sessions</p>
+                      {load.next.map((s) => (
+                        <div key={s.sessionId} className="flex items-center justify-between text-[11px] text-[#172B50] bg-slate-50 px-2.5 py-1.5 rounded-lg">
                           <span className="font-semibold truncate">
-                            {sch.batch} ({sch.location})
+                            {s.batchName} ({s.center})
                           </span>
-                          <span className="text-[10px] font-bold text-[#F4510B] shrink-0 ml-2">
-                            {sch.date} • {sch.startTime}
-                          </span>
+                          <span className="text-[10px] font-bold text-[#F4510B] shrink-0 ml-2">{istStamp(s.startAt)}</span>
                         </div>
                       ))}
                     </div>
@@ -310,93 +221,6 @@ export default function CoachAssignmentsPage() {
           </div>
         )}
       </div>
-
-      {/* Assign Primary & Additional Coaches Modal */}
-      <Modal
-        isOpen={Boolean(assigningBatch)}
-        onClose={() => setAssigningBatch(null)}
-        title={assigningBatch ? `Assign Coaches: ${assigningBatch.name}` : 'Assign Coaches'}
-        subtitle={
-          assigningBatch
-            ? `${assigningBatch.center} • ${assigningBatch.program} — Automatically syncs to Class Schedules & Coach Portal`
-            : ''
-        }
-      >
-        {assigningBatch && (
-          <form onSubmit={handleSaveAssignment} className="space-y-4">
-            {coachesList.length === 0 && (
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>No coaches registered in the system yet. Please create a Coach account first.</span>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Primary Coach</label>
-              <select
-                value={primaryCoachId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setPrimaryCoachId(nextId);
-                  setAdditionalCoachIds((prev) => prev.filter((id) => id !== nextId));
-                }}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              >
-                <option value="">Unassigned</option>
-                {coachesList.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} — {c.center || 'Multi-centre'} ({c.specialization || 'Coach'})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1.5">
-                Additional / Assistant Coaches (optional)
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {coachesList
-                  .filter((c) => c.id !== primaryCoachId)
-                  .map((c) => {
-                    const checked = additionalCoachIds.includes(c.id);
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => toggleAdditionalCoach(c.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                          checked
-                            ? 'bg-[#172B50] text-white border-[#172B50]'
-                            : 'bg-[#FFF4E8] text-[#172B50] border-[#172B501C]'
-                        }`}
-                      >
-                        {checked ? '✓ ' : '+ '}
-                        {c.name}
-                      </button>
-                    );
-                  })}
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
-              <button
-                type="button"
-                onClick={() => setAssigningBatch(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-[#d84306] cursor-pointer"
-              >
-                Save & Sync Coach Portal
-              </button>
-            </div>
-          </form>
-        )}
-      </Modal>
     </div>
   );
 }

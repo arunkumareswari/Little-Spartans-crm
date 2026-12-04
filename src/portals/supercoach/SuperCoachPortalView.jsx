@@ -44,16 +44,18 @@ import { useCrm } from '../../context/CrmContext';
 import { AnimatedCounter } from '../../components/common/KpiCard';
 import FloatingCard from '../../components/common/FloatingCard';
 import Modal from '../../components/common/Modal';
-import EquipmentManagementModule from '../common/EquipmentManagementModule';
+import SuperCoachEquipmentTab from './SuperCoachEquipmentTab';
 import { checkScheduleConflict } from '../../services/scheduleService';
 import CoachAttendanceRegister from '../admin/CoachAttendanceRegister';
-import AttendanceManagement from '../admin/AttendanceManagement';
+import SessionAttendancePage from '../common/SessionAttendancePage';
 import SuperCoachAttendanceOverview from './SuperCoachAttendanceOverview';
 import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import EvaluationReviewModule from './EvaluationReviewModule';
-import CoachManagementModule from './CoachManagementModule';
-import SuperCoachDashboardView from './SuperCoachDashboardView';
+import SuperCoachCoachesTab from './SuperCoachCoachesTab';
+import SuperCoachLocationsTab from './SuperCoachLocationsTab';
+import SuperCoachAssignmentsTab from './SuperCoachAssignmentsTab';
+import SuperCoachDashboard from './SuperCoachDashboard';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
 
 export default function SuperCoachPortalView() {
@@ -533,183 +535,21 @@ export default function SuperCoachPortalView() {
       {/* 2. TAB 1: OPERATIONS DASHBOARD */}
       {/* ============================================================ */}
       {activeTab === 'dashboard' && (
-        <SuperCoachDashboardView
-          kpis={kpis}
-          scopedLocations={scopedLocations}
-          scopedStudents={scopedStudents}
-          scopedCoaches={scopedCoaches}
-          locationFilteredCoaches={locationFilteredCoaches}
-          todayClasses={todayClasses}
-          assignedLocations={assignedLocations}
+        <SuperCoachDashboard
+          selectedLocation={selectedLocation}
           setSelectedLocation={setSelectedLocation}
           setActiveTab={handleTabChange}
-          setIsCreateScheduleModalOpen={setIsCreateScheduleModalOpen}
-          handleOpenIssueModal={handleOpenIssueModal}
-          handleOpenReassign={handleOpenReassign}
         />
       )}
 
       {/* 3. TAB 2: MULTI-LOCATION HUB: ADAPTED FROM ADMIN ACADEMY SETTINGS & CENTERS */}
-      {activeTab === 'locations' && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Multi-Location Operations Hub
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Center operational oversight, arena capacity, equipment distribution, and staffing compliance across authorized branches
-              </p>
-            </div>
-          </div>
-
-          {/* Top 4 KPI Cards matching Admin Academy Settings */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Authorized Centers</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {scopedLocations.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4 text-[#16A34A]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Arenas &amp; Courts</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {scopedLocations.reduce((sum, l) => sum + (l.courts?.length || 0), 0)}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
-                <Users className="w-4 h-4 text-[#0284C7]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Supervised Faculty</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {scopedCoaches.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
-                <GraduationCap className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Enrolled Athletes</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {scopedStudents.length}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {scopedLocations.map((loc) => {
-              const locStudents = scopedStudents.filter((s) => s.center === loc.name);
-              const locCoaches = scopedCoaches.filter((c) => c.center === loc.name);
-              const locEq = scopedEquipment.filter((i) => i.location === loc.name);
-              const locSchedules = scopedSchedules.filter((s) => s.location === loc.name);
-
-              return (
-                <FloatingCard
-                  key={loc.id}
-                  className="bg-white rounded-3xl p-6 border border-[#172B5014] shadow-card"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-[#F4510B]">
-                        <MapPin className="w-4 h-4" />
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider">
-                          Academy Location
-                        </span>
-                      </div>
-                      <h3 className="text-xl font-black text-[#172B50] mt-1">{loc.name}</h3>
-                      <p className="text-xs text-[#172B50] opacity-60 mt-0.5">{loc.address}</p>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Operational
-                    </span>
-                  </div>
-
-                  {/* Courts list */}
-                  <div className="mt-4 pt-3 border-t border-[#172B5010]">
-                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B50] opacity-60 block mb-1.5">
-                      Courts &amp; Arenas ({loc.courts?.length || 0})
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(loc.courts || []).map((court, i) => (
-                        <span
-                          key={i}
-                          className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#FFF4E8] text-[#172B50] border border-[#172B5015]"
-                        >
-                          {court}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Operational counts */}
-                  <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-[#172B5010]">
-                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
-                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Coaches</span>
-                      <strong className="text-lg font-black text-[#172B50]">
-                        <AnimatedCounter value={locCoaches.length} />
-                      </strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
-                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Athletes</span>
-                      <strong className="text-lg font-black text-[#172B50]">
-                        <AnimatedCounter value={locStudents.length} />
-                      </strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
-                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Equipment Types</span>
-                      <strong className="text-lg font-black text-[#172B50]">
-                        <AnimatedCounter value={locEq.length} />
-                      </strong>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
-                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Active Schedules</span>
-                      <strong className="text-lg font-black text-[#172B50]">
-                        <AnimatedCounter value={locSchedules.length} />
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedLocation(loc.name);
-                        setActiveTab('coaches');
-                      }}
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
-                    >
-                      Inspect Operations →
-                    </button>
-                  </div>
-                </FloatingCard>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {activeTab === 'locations' && <SuperCoachLocationsTab setActiveTab={handleTabChange} />}
 
       {/* ============================================================ */}
       {/* 4. TAB 3: COACH MANAGEMENT                                    */}
       {/* ============================================================ */}
       {activeTab === 'coaches' && (
-        <CoachManagementModule onNavigateToEvaluations={() => setActiveTab('evaluations')} />
+        <SuperCoachCoachesTab />
       )}
 
       {/* ============================================================ */}
@@ -727,225 +567,12 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 5. TAB 4: EQUIPMENT MANAGEMENT MODULE                         */}
       {/* ============================================================ */}
-      {activeTab === 'equipment' && (
-        <EquipmentManagementModule
-          role="super_coach"
-          allowedLocations={assignedLocations}
-        />
-      )}
+      {activeTab === 'equipment' && <SuperCoachEquipmentTab />}
 
       {/* ============================================================ */}
       {/* 6. TAB 5: CLASS & SCHEDULE MANAGEMENT                         */}
       {/* ============================================================ */}
-      {activeTab === 'schedules' && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Class Timetable &amp; Schedule Oversight
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Session scheduling, court allocations, and coach reassignment across authorized locations
-              </p>
-            </div>
-          </div>
-
-          {/* Top 4 KPI Cards matching Admin ClassSchedulesPage */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
-                <CalendarDays className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Published Schedules</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {scopedSchedules.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4 text-[#16A34A]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Authorized Centers</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {assignedLocations.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
-                <UserCheck className="w-4 h-4 text-[#0284C7]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Instructors Assigned</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {new Set(scopedSchedules.map(s => s.coachName)).size}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Status Compliance</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  100%
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-3xl p-5 border border-[#172B5014] shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-5 rounded-full bg-[#F4510B]" />
-              <h3 className="text-base font-black text-[#172B50]">
-                Class Timetable for Authorized Locations
-              </h3>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsCreateScheduleModalOpen(true)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#F4510B] hover:bg-[#E04505] text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Create Schedule</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-3xl border border-[#172B5014] shadow-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-[#172B50]">
-                <thead className="bg-[#FFF4E8] border-b border-[#172B5015] text-[10.5px] font-extrabold uppercase tracking-wider text-[#172B50]">
-                  <tr>
-                    <th className="py-3 px-4">Class / Batch</th>
-                    <th className="py-3 px-3">Location</th>
-                    <th className="py-3 px-3">Assigned Coach</th>
-                    <th className="py-3 px-3">Date</th>
-                    <th className="py-3 px-3">Time</th>
-                    <th className="py-3 px-3">Venue</th>
-                    <th className="py-3 px-3 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#172B5010]">
-                  {scopedSchedules.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-12 text-center text-xs opacity-60">
-                        No active class schedules found in your assigned locations.
-                      </td>
-                    </tr>
-                  ) : (
-                    scopedSchedules.map((schedule) => (
-                      <tr key={schedule.id} className="hover:bg-[#FFF4E8]/40 transition-colors">
-                        <td className="py-3.5 px-4 font-bold">
-                          <span className="text-sm font-black text-[#172B50] block">
-                            {schedule.className || schedule.batch}
-                          </span>
-                          <span className="text-[11px] opacity-60">{schedule.program}</span>
-                        </td>
-                        <td className="py-3.5 px-3 font-bold text-[#F4510B]">
-                          {schedule.location}
-                        </td>
-                        <td className="py-3.5 px-3 font-bold">
-                          {schedule.coachName}
-                        </td>
-                        <td className="py-3.5 px-3 text-xs">
-                          {schedule.date}
-                        </td>
-                        <td className="py-3.5 px-3 font-mono font-bold text-xs">
-                          {schedule.startTime} - {schedule.endTime}
-                        </td>
-                        <td className="py-3.5 px-3 text-xs opacity-75">
-                          {schedule.venue}
-                        </td>
-                        <td className="py-3.5 px-3 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                              schedule.status === 'Completed'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : schedule.status === 'Cancelled'
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-blue-50 text-blue-700'
-                            }`}
-                          >
-                            {schedule.status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenViewSchedule(schedule)}
-                              className="px-2 py-1 rounded-lg text-xs font-bold bg-[#FFF4E8] text-[#172B50] hover:text-[#F4510B] border border-[#172B5015] hover:border-[#F4510B30] transition-colors cursor-pointer flex items-center gap-1"
-                              title="View Class Details"
-                            >
-                              <Eye className="w-3 h-3 text-[#172B50]" />
-                              <span>View</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditSchedule(schedule)}
-                              className="px-2 py-1 rounded-lg text-xs font-bold bg-[#172B50] hover:bg-[#F4510B] text-white transition-colors cursor-pointer flex items-center gap-1"
-                              title="Edit Class Schedule"
-                            >
-                              <Edit2 className="w-3 h-3" />
-                              <span>Edit</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleOpenReassign(schedule)}
-                              className="px-2 py-1 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white transition-colors cursor-pointer flex items-center gap-1"
-                              title="Reassign Coach"
-                            >
-                              <UserCheck className="w-3 h-3" />
-                              <span>Reassign</span>
-                            </button>
-
-                            {schedule.status !== 'Completed' && schedule.status !== 'Cancelled' && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditSchedule({ ...schedule, status: 'Completed' })}
-                                className="px-2 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer flex items-center gap-1"
-                                title="Complete Session & Record Highlights"
-                              >
-                                <Check className="w-3 h-3" />
-                                <span>Complete</span>
-                              </button>
-                            )}
-
-                            {schedule.status !== 'Cancelled' && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenCancelSchedule(schedule)}
-                                className="px-2 py-1 rounded-lg text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 transition-colors cursor-pointer flex items-center gap-1"
-                                title="Cancel Class Session"
-                              >
-                                <XCircle className="w-3 h-3" />
-                                <span>Cancel</span>
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+      {activeTab === 'schedules' && <SuperCoachAssignmentsTab />}
 
       {/* ============================================================ */}
       {/* 7. TAB 6: ATTENDANCE & PERFORMANCE: ADAPTED FROM ADMIN ATTENDANCE & COMPENSATION */}
@@ -1040,10 +667,7 @@ export default function SuperCoachPortalView() {
           )}
 
           {attendanceSubView === 'student_attendance' && (
-            <AttendanceManagement
-              allowedLocations={assignedLocations}
-              portalRole="super_coach"
-            />
+            <SessionAttendancePage portalRole="super_coach" />
           )}
 
           {attendanceSubView === 'coach_leaves' && (

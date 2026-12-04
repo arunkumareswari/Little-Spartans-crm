@@ -28,6 +28,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useEnquiryApi } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
 import KpiCard from '../../components/common/KpiCard';
 import { getCommonLocations } from '../../services/locationService';
@@ -60,12 +61,6 @@ const formatDateLabel = (ymdStr) => {
 export default function DemoManagementModule({ initialFilterLocation = 'All' }) {
   const {
     data,
-    addDemo,
-    updateDemo,
-    updateDemoStatus,
-    updateDemoConversionStatus,
-    rescheduleDemo,
-    convertDemoToStudent,
     navigateToPersonRecord,
     setCurrentView,
     addToast,
@@ -73,8 +68,18 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     setFocusedRecord,
   } = useCrm();
 
-  const commonLocations = getCommonLocations(data);
-  const activeLocations = (data.locations || []).filter((l) => l.status !== 'Inactive');
+  // Demos, leads, centres and programs come from the API (leads module).
+  const api = useEnquiryApi();
+  const { enquiries, demos, bookFromForm, reschedule, editDemo, setDemoStatus, assignCoach, enrollLead, closeLead } = api;
+  const apiPrograms = api.programs;
+  const activeLocations = useMemo(
+    () => api.centers.map((c) => ({ id: c.id, name: c.name.toUpperCase(), city: c.city || '', courts: [], status: 'Active' })),
+    [api.centers]
+  );
+  const commonLocations = activeLocations;
+  useEffect(() => {
+    if (api.error) addToast(api.error.message || 'Could not load demos.', 'error');
+  }, [api.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const todayYmd = new Date().toISOString().split('T')[0];
 
   // Filters
@@ -89,6 +94,9 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   // Active conversion dropdown menu
   const [activeConversionDropdown, setActiveConversionDropdown] = useState(null);
+  // Converting a demo that is not marked attended yet: ask first, then mark it attended and open the enrol dialog
+  const [attendConfirm, setAttendConfirm] = useState(null);
+  const [attendBusy, setAttendBusy] = useState(false);
 
   useEffect(() => {
     const handleGlobalClick = () => {
@@ -98,23 +106,60 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     return () => window.removeEventListener('click', handleGlobalClick);
   }, []);
 
-  const handleUpdateConversionStage = (demoId, stage) => {
-    if (stage === 'Converted to Student') {
-      const target = (data.demos || []).find((d) => d.id === demoId);
-      if (target && !target.convertedToStudent) {
-        handleOpenConvertModal(target);
-        return;
-      }
+  // The stage shown is worked out from the lead and the demo. Choosing one performs the matching action.
+  const handleUpdateConversionStage = async (demoId, stage) => {
+    const target = demos.find((d) => d.id === demoId);
+    if (!target) return;
+    const lead = enquiries.find((l) => l.id === target.enquiryId);
+    if (target.convertedToStudent) {
+      addToast('This lead is already enrolled as a student.', 'info');
+      return;
     }
-    if (updateDemoConversionStatus) {
-      updateDemoConversionStatus(demoId, stage);
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const isBooked = target.status === 'Scheduled';
+    switch (stage) {
+      case 'Converted to Student':
+        if (target.status === 'Attended') handleOpenConvertModal(target);
+        else if (!isBooked) addToast('This demo was missed or cancelled. Reschedule it, then mark it attended before enrolling.', 'info');
+        else if (target.demoDate > todayIst) addToast(`This demo is on ${target.demoDate}. It can be marked attended on the demo day, then the student can be enrolled.`, 'info');
+        else setAttendConfirm(target);
+        break;
+      case 'Demo Attended':
+      case 'Demo Absent': {
+        const status = stage === 'Demo Attended' ? 'Attended' : 'No Show';
+        if (isBooked && target.demoDate > todayIst) {
+          addToast(`This demo is on ${target.demoDate}. You can mark it attended or absent on the demo day. If the parent wants another day, use Re-demo Requested.`, 'info');
+          break;
+        }
+        const res = await setDemoStatus(target, status, '');
+        if (res.success) addToast(`${target.childName} marked as ${stage === 'Demo Attended' ? 'attended' : 'absent'}.`, 'success');
+        break;
+      }
+      case 'Not Converted':
+        if (!lead) break;
+        if (await closeLead(lead)) addToast('Marked as not converted. The lead is closed.', 'info');
+        break;
+      case 'Re-demo Requested':
+      case 'Pending Demo':
+        // "Re-demo Requested" = the parent could not come and picks another day: that is a reschedule.
+        if (target.status === 'Attended') addToast('This demo was attended, so it cannot be rescheduled.', 'info');
+        else if (stage === 'Pending Demo' && isBooked) addToast('This demo is already pending (booked).', 'info');
+        else handleOpenRescheduleModal(target);
+        break;
+      default:
+        break;
     }
   };
+
+  // Keep the open details panel in step with the latest data (for example after a coach is assigned)
+  useEffect(() => {
+    setDetailDemo((current) => (current ? demos.find((d) => d.id === current.id) || current : current));
+  }, [demos]);
 
   // Focus navigation from other modules (e.g. Enquiry List -> View in Demo Management)
   useEffect(() => {
     if (focusedRecord && (focusedRecord.type === 'demo' || !focusedRecord.type) && focusedRecord.id) {
-      const target = (data.demos || []).find(
+      const target = demos.find(
         (d) => d.id === focusedRecord.id || d.enquiryId === focusedRecord.id
       );
       if (target) {
@@ -122,7 +167,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         if (setFocusedRecord) setFocusedRecord(null);
       }
     }
-  }, [focusedRecord, data.demos, setFocusedRecord]);
+  }, [focusedRecord, demos, setFocusedRecord]);
 
   // Add Demo Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -136,7 +181,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     phone: '',
     email: '',
     location: commonLocations[0]?.name || 'KK NAGAR',
-    program: data.programs[0]?.name || 'Spartan Gymnastics & Agility',
+    program: apiPrograms[0]?.name || 'Spartan Gymnastics & Agility',
     demoDate: todayYmd,
     demoTime: '17:00',
     notes: '',
@@ -184,6 +229,9 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
   const [convertOverrides, setConvertOverrides] = useState({
     preferredBatchId: '',
     notes: '',
+    startDate: '',
+    dob: '',
+    consent: false,
   });
   const [convertResult, setConvertResult] = useState(null);
   const [conversionError, setConversionError] = useState(null);
@@ -201,7 +249,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   // Filtered Demos
   const filteredDemos = useMemo(() => {
-    const list = data.demos || [];
+    const list = demos;
     const query = searchTerm.trim().toLowerCase();
 
     return list.filter((d) => {
@@ -221,7 +269,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       return matchLoc && matchStatus && matchProg && matchDate && matchQuery;
     });
   }, [
-    data.demos,
+    demos,
     searchTerm,
     filterLocation,
     filterStatus,
@@ -238,8 +286,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   // Overall metrics
   const metrics = useMemo(() => {
-    return calculateDemoMetrics(data.enquiries || [], data.demos || [], data.students || []);
-  }, [data.enquiries, data.demos, data.students]);
+    return calculateDemoMetrics(enquiries, demos, data.students || []);
+  }, [enquiries, demos, data.students]);
 
   // Handlers
   const handleOpenAddModal = (fromEnquiry = null) => {
@@ -257,7 +305,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         phone: fromEnquiry.phone || '',
         email: fromEnquiry.email || '',
         location: fromEnquiry.center || commonLocations[0]?.name || 'KK NAGAR',
-        program: fromEnquiry.interestedProgram || data.programs[0]?.name || '',
+        program: fromEnquiry.interestedProgram || apiPrograms[0]?.name || '',
         demoDate: todayYmd,
         demoTime: '17:00',
         notes: fromEnquiry.notes ? `Enquiry note: ${fromEnquiry.notes}` : '',
@@ -273,7 +321,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         phone: '',
         email: '',
         location: commonLocations[0]?.name || 'KK NAGAR',
-        program: data.programs[0]?.name || 'Spartan Gymnastics & Agility',
+        program: apiPrograms[0]?.name || 'Spartan Gymnastics & Agility',
         demoDate: todayYmd,
         demoTime: '17:00',
         notes: '',
@@ -282,16 +330,14 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     setIsAddModalOpen(true);
   };
 
-  const handleSaveAddDemo = (e) => {
+  const handleSaveAddDemo = async (e) => {
     e.preventDefault();
-    const payload = {
-      ...addForm,
-      conversionStatus: 'Pending Demo',
-    };
-
-    const res = addDemo(payload);
+    const res = await bookFromForm(addForm);
     if (res.success) {
+      addToast('Demo booked successfully.', 'success');
       setIsAddModalOpen(false);
+    } else {
+      addToast(res.error || 'Could not book the demo.', 'error');
     }
   };
 
@@ -311,41 +357,31 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       phone: demo.phone || '',
       email: demo.email || '',
       location: demo.location || activeLocations[0]?.name || 'KK NAGAR',
-      program: demo.program || (data.programs || [])[0]?.name || 'Spartan Gymnastics & Agility',
+      program: demo.program || apiPrograms[0]?.name || 'Spartan Gymnastics & Agility',
       demoDate: demo.demoDate || todayYmd,
       demoTime: demo.demoTime || '17:00',
       notes: demo.notes || '',
     });
   };
 
-  const handleSaveEditDemo = (e) => {
+  const handleSaveEditDemo = async (e) => {
     e.preventDefault();
     if (!editingDemo) return;
     setIsSavingEdit(true);
-    try {
-      const updates = {
-        childName: (editDemoForm.childName || '').trim(),
-        dob: editDemoForm.dob,
-        childAge: editDemoForm.childAge,
-        gender: editDemoForm.gender,
-        parentName: (editDemoForm.parentName || '').trim(),
-        phone: (editDemoForm.phone || '').trim(),
-        email: (editDemoForm.email || '').trim(),
-        location: editDemoForm.location,
-        program: editDemoForm.program,
-        demoDate: editDemoForm.demoDate,
-        demoTime: editDemoForm.demoTime,
-        notes: (editDemoForm.notes || '').trim(),
-      };
-      if (updateDemo) {
-        updateDemo(editingDemo.id, updates);
-      }
+    const res = await editDemo(editingDemo, {
+      ...editDemoForm,
+      childName: (editDemoForm.childName || '').trim(),
+      parentName: (editDemoForm.parentName || '').trim(),
+      phone: (editDemoForm.phone || '').trim(),
+      email: (editDemoForm.email || '').trim(),
+      notes: (editDemoForm.notes || '').trim(),
+    });
+    setIsSavingEdit(false);
+    if (res.success) {
+      addToast('Demo details saved.', 'success');
       setEditingDemo(null);
-    } catch (err) {
-      console.error('Error updating demo record:', err);
-      if (addToast) addToast('An error occurred while saving demo changes.', 'error');
-    } finally {
-      setIsSavingEdit(false);
+    } else if (res.error) {
+      addToast(res.error, 'error');
     }
   };
 
@@ -361,28 +397,13 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     });
   };
 
-  const handleSaveReschedule = (e) => {
+  const handleSaveReschedule = async (e) => {
     e.preventDefault();
     if (!rescheduleTarget) return;
-
-    try {
-      const updates = {
-        demoDate: rescheduleForm.demoDate,
-        demoTime: rescheduleForm.demoTime,
-        location: rescheduleForm.location || rescheduleTarget.location,
-        coachId: '',
-        coachName: '',
-        rescheduleReason: rescheduleForm.rescheduleReason,
-        status: DEMO_STATUSES.RESCHEDULED,
-      };
-
-      const res = rescheduleDemo(rescheduleTarget.id, updates);
-      if (res && res.success !== false) {
-        setRescheduleTarget(null);
-      }
-    } catch (err) {
-      console.error('Error rescheduling demo:', err);
-      if (addToast) addToast('Failed to reschedule demo.', 'error');
+    const res = await reschedule(rescheduleTarget, rescheduleForm);
+    if (res.success) {
+      addToast('Demo rescheduled.', 'success');
+      setRescheduleTarget(null);
     }
   };
 
@@ -392,57 +413,72 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     setStatusNote('');
   };
 
-  const handleSaveStatusChange = (e) => {
+  const handleSaveStatusChange = async (e) => {
     e.preventDefault();
     if (!statusChangeTarget) return;
-    try {
-      updateDemoStatus(statusChangeTarget.id, newStatusValue, statusNote);
+    const res = await setDemoStatus(statusChangeTarget, newStatusValue, statusNote);
+    if (res.success) {
+      addToast('Demo status updated.', 'success');
       setStatusChangeTarget(null);
-    } catch (err) {
-      console.error('Error saving demo status change:', err);
-      if (addToast) addToast('Failed to update demo status.', 'error');
+    }
+  };
+
+  const confirmAttendAndConvert = async () => {
+    const target = attendConfirm;
+    if (!target) return;
+    setAttendBusy(true);
+    const res = await setDemoStatus(target, 'Attended', '');
+    setAttendBusy(false);
+    setAttendConfirm(null);
+    if (res.success) {
+      addToast(`${target.childName} marked as attended.`, 'success');
+      handleOpenConvertModal({ ...target, status: 'Attended' });
     }
   };
 
   const handleOpenConvertModal = (demo) => {
+    api.refreshBatches();
     setConvertTarget(demo);
     setConvertOverrides({
       preferredBatchId: '',
-      notes: demo.notes ? `Converted from Demo ${demo.id}: ${demo.notes}` : `Converted from Demo ${demo.id}`,
+      startDate: todayYmd,
+      dob: demo.dob || '',
+      consent: false,
+      notes: demo.notes ? `Converted from Demo ${demo.code}: ${demo.notes}` : `Converted from Demo ${demo.code}`,
     });
     setConvertResult(null);
     setConversionError(null);
   };
 
-  const handleExecuteConversion = () => {
-    if (!convertTarget) return;
+  const handleExecuteConversion = async () => {
+    if (!convertTarget || isConverting) return;
+    const lead = enquiries.find((l) => l.id === convertTarget.enquiryId);
+    if (!lead) {
+      setConversionError('This demo has no lead to enrol.');
+      return;
+    }
     setIsConverting(true);
     setConversionError(null);
-    try {
-      const res = convertDemoToStudent(convertTarget.id, convertOverrides);
-      if (res && res.success) {
-        setConvertResult(res);
-      } else {
-        const errorMsg = res?.error || (res?.errors && res.errors[0]) || 'Student enrollment failed. Please verify the demo details.';
-        setConversionError(errorMsg);
-      }
-    } catch (err) {
-      console.error('Error converting demo to student:', err);
-      setConversionError(err.message || 'An unexpected error occurred during enrollment.');
-    } finally {
-      setIsConverting(false);
-    }
+    const res = await enrollLead(lead, {
+      dob: convertOverrides.dob,
+      gender: convertTarget.gender,
+      batchId: convertOverrides.preferredBatchId,
+      startDate: convertOverrides.startDate,
+      consent: convertOverrides.consent,
+      email: convertTarget.email,
+    });
+    setIsConverting(false);
+    if (res.success) setConvertResult(res);
+    else setConversionError((res.errors || ['Student enrollment failed.']).join(' '));
   };
 
   // Batches available at the demo's location
   const matchingBatchesForConvert = useMemo(() => {
     if (!convertTarget) return [];
-    return (data.classes || []).filter(
-      (c) =>
-        c.center === convertTarget.location &&
-        (!convertTarget.program || c.program === convertTarget.program)
+    return api.batches.filter(
+      (b) => b.center === convertTarget.location && (!convertTarget.program || b.program === convertTarget.program)
     );
-  }, [data.classes, convertTarget]);
+  }, [api.batches, convertTarget]);
 
   return (
     <div className="space-y-6">
@@ -638,7 +674,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#172B5020] bg-white font-semibold text-[#172B50]"
             >
               <option value="All">All Programs</option>
-              {(data.programs || []).map((p) => (
+              {apiPrograms.map((p) => (
                 <option key={p.id} value={p.name}>
                   {p.name}
                 </option>
@@ -791,7 +827,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <tbody className="divide-y divide-[#172B500C]">
                 {paginatedDemos.map((demo) => {
                   const cfg = DEMO_STATUS_CONFIG[demo.status] || DEMO_STATUS_CONFIG[DEMO_STATUSES.SCHEDULED];
-                  const isCompleted = demo.status === DEMO_STATUSES.COMPLETED;
+                  const isCompleted = demo.status === DEMO_STATUSES.COMPLETED || demo.status === DEMO_STATUSES.ATTENDED;
                   const currentConversion = demo.conversionStatus || (demo.convertedToStudent ? 'Converted to Student' : 'Pending Demo');
                   const convCfg = CONVERSION_STAGE_CONFIG[currentConversion] || CONVERSION_STAGE_CONFIG['Pending Demo'];
 
@@ -804,7 +840,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                           onClick={() => setDetailDemo(demo)}
                           className="font-extrabold text-[#172B50] hover:text-[#F4510B] cursor-pointer block"
                         >
-                          {demo.id}
+                          {demo.code}
                         </button>
                         <div className="flex items-center gap-1.5 text-[11px] text-[#172B50] opacity-70 mt-0.5">
                           <CalendarDays className="w-3 h-3 text-[#F4510B]" />
@@ -818,7 +854,12 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                         </div>
                         {demo.enquiryId && (
                           <span className="text-[10px] font-mono text-[#172B50] opacity-50 block mt-0.5">
-                            Ref: {demo.enquiryId}
+                            Ref: {demo.enquiryCode || demo.enquiryId}
+                          </span>
+                        )}
+                        {demo.rescheduleCount > 0 && (
+                          <span className="text-[10px] font-bold text-purple-700 block mt-0.5">
+                            {`Rescheduled ×${demo.rescheduleCount}`}
                           </span>
                         )}
                       </td>
@@ -955,7 +996,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>
 
-                        {demo.studentId ? (
+                        {demo.studentId || demo.convertedToStudent ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -971,7 +1012,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                             <GraduationCap className="w-3 h-3 text-[#F4510B]" />
                             <span>View Athlete</span>
                           </button>
-                        ) : (
+                        ) : demo.status === 'Attended' ? (
                           <button
                             type="button"
                             onClick={() => handleOpenConvertModal(demo)}
@@ -985,7 +1026,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                             <UserPlus className="w-3 h-3" />
                             <span>Convert to Student</span>
                           </button>
-                        )}
+                        ) : null}
                       </td>
                     </tr>
                   );
@@ -1040,7 +1081,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
-        title={addForm.enquiryId ? `Book Demo for Lead: ${addForm.enquiryId}` : 'Book New Demo Class'}
+        title={addForm.enquiryId ? `Book Demo for Lead: ${(enquiries.find((l) => l.id === addForm.enquiryId) || {}).code || addForm.enquiryId}` : 'Book New Demo Class'}
         subtitle="Schedule a trial sports session for a prospective athlete"
         maxWidth="max-w-xl"
       >
@@ -1070,7 +1111,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 onChange={(e) => setAddForm({ ...addForm, program: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
-                {(data.programs || []).map((p) => (
+                {apiPrograms.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
                   </option>
@@ -1218,7 +1259,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(rescheduleTarget)}
         onClose={() => setRescheduleTarget(null)}
-        title={rescheduleTarget ? `Reschedule Demo: ${rescheduleTarget.id}` : 'Reschedule Demo'}
+        title={rescheduleTarget ? `Reschedule Demo: ${rescheduleTarget.code}` : 'Reschedule Demo'}
         subtitle={rescheduleTarget ? `${rescheduleTarget.childName} • Current: ${rescheduleTarget.demoDate} ${rescheduleTarget.demoTime}` : ''}
         maxWidth="max-w-lg"
       >
@@ -1303,7 +1344,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(statusChangeTarget)}
         onClose={() => setStatusChangeTarget(null)}
-        title={statusChangeTarget ? `Update Status: ${statusChangeTarget.id}` : 'Update Status'}
+        title={statusChangeTarget ? `Update Status: ${statusChangeTarget.code}` : 'Update Status'}
         subtitle={statusChangeTarget ? `${statusChangeTarget.childName} • ${statusChangeTarget.program}` : ''}
         maxWidth="max-w-md"
       >
@@ -1358,7 +1399,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(detailDemo)}
         onClose={() => setDetailDemo(null)}
-        title={detailDemo ? `Demo Class Dossier: ${detailDemo.id}` : 'Demo Details'}
+        title={detailDemo ? `Demo Class Dossier: ${detailDemo.code}` : 'Demo Details'}
         subtitle={detailDemo ? `${detailDemo.childName} • ${detailDemo.location}` : ''}
         maxWidth="max-w-2xl"
       >
@@ -1382,9 +1423,24 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">Coach</span>
-                <p className="text-xs font-extrabold text-[#172B50] mt-0.5">
-                  {detailDemo.coachName || 'Unassigned'}
-                </p>
+                {detailDemo.status === 'Scheduled' ? (
+                  <select
+                    value={detailDemo.coachId || ''}
+                    onChange={(e) => assignCoach(detailDemo, e.target.value)}
+                    className="mt-0.5 w-full px-2 py-1 text-xs font-extrabold rounded-lg border border-[#172B5022] text-[#172B50] bg-white cursor-pointer"
+                  >
+                    <option value="">Unassigned</option>
+                    {api.coaches.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.fullName}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-xs font-extrabold text-[#172B50] mt-0.5">
+                    {detailDemo.coachName || 'Unassigned'}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1452,7 +1508,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             {/* Modal Actions */}
             <div className="flex justify-between items-center pt-3 border-t border-[#172B5014]">
               <div className="flex items-center gap-2">
-                {!detailDemo.convertedToStudent && (
+                {!detailDemo.convertedToStudent && detailDemo.status === 'Attended' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1479,6 +1535,69 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         )}
       </Modal>
 
+      <Modal isOpen={Boolean(attendConfirm)} onClose={() => !attendBusy && setAttendConfirm(null)} title="Confirm attendance">
+        {attendConfirm && (
+          <div className="space-y-5">
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 shrink-0 rounded-2xl bg-gradient-to-br from-[#FFF1E8] to-[#FFE0CC] text-[#F4510B] flex items-center justify-center shadow-sm">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-extrabold text-[#172B50] leading-snug">Did {attendConfirm.childName} attend the demo?</h4>
+                <p className="text-xs text-[#172B50] opacity-60 mt-1 leading-relaxed">
+                  A student can be enrolled only after the demo. Confirm attendance and we will take you straight to enrolment.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#172B5014] bg-[#F8FAFC] p-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Demo</span>
+                <span className="font-mono font-bold text-[#172B50]">{attendConfirm.code}</span>
+              </div>
+              <div>
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Session</span>
+                <span className="font-semibold text-[#172B50]">{attendConfirm.demoDate} • {attendConfirm.demoTime}</span>
+              </div>
+              <div className="col-span-2">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Program</span>
+                <span className="font-semibold text-[#172B50]">{attendConfirm.location} • {attendConfirm.program}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F4510B] text-white">
+                <span className="w-4 h-4 rounded-full bg-white/25 flex items-center justify-center text-[10px]">1</span> Mark attended
+              </span>
+              <span className="h-px w-5 bg-[#172B5030]" />
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#172B500F] text-[#172B50] opacity-70">
+                <span className="w-4 h-4 rounded-full bg-[#172B5018] flex items-center justify-center text-[10px]">2</span> Enrol student
+              </span>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={attendBusy}
+                onClick={() => setAttendConfirm(null)}
+                className="px-5 py-2.5 rounded-xl text-xs font-bold text-[#172B50] bg-white border border-[#172B5020] hover:bg-slate-50 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                Not yet
+              </button>
+              <button
+                type="button"
+                disabled={attendBusy}
+                onClick={confirmAttendAndConvert}
+                className="flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-[#F4510B] to-[#FF7A33] text-white shadow-md shadow-[#F4510B]/25 hover:brightness-110 active:scale-[0.98] cursor-pointer transition-all disabled:opacity-60"
+              >
+                <Check className="w-4 h-4" />
+                {attendBusy ? 'Saving...' : 'Yes, attended. Continue'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* =================================================================== */}
       {/* MODAL 5: CONVERT DEMO TO STUDENT                                    */}
       {/* =================================================================== */}
@@ -1491,7 +1610,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         title={convertResult ? 'Enrollment Confirmed!' : 'Convert Demo to Student'}
         subtitle={
           convertTarget
-            ? `Demo ${convertTarget.id} → Student Record (${convertTarget.childName})`
+            ? `Demo ${convertTarget.code} → Student Record (${convertTarget.childName})`
             : ''
         }
         maxWidth="max-w-xl"
@@ -1625,7 +1744,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               {/* Assign Batch */}
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">
-                  Assign Training Batch (Optional)
+                  Assign Training Batch *
                 </label>
                 {matchingBatchesForConvert.length > 0 ? (
                   <select
@@ -1638,7 +1757,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     }
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
                   >
-                    <option value="">No Batch Assigned Yet (Assign Later)</option>
+                    <option value="">Select a batch</option>
                     {matchingBatchesForConvert.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name} ({b.schedule || 'Regular'}) • Cap {b.capacity}
@@ -1648,10 +1767,44 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 ) : (
                   <p className="text-[11px] text-[#172B50] opacity-60 italic">
                     No active batches found at {convertTarget.location} for {convertTarget.program}.
-                    Batch can be assigned later under Programs &amp; Batches.
+                    Create a batch for this centre and program under Programs &amp; Batches first.
                   </p>
                 )}
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#172B50] mb-1">Start Date *</label>
+                  <input
+                    type="date"
+                    value={convertOverrides.startDate}
+                    onChange={(e) => setConvertOverrides({ ...convertOverrides, startDate: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                  />
+                </div>
+                {!convertTarget.dob && (
+                  <div>
+                    <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth *</label>
+                    <input
+                      type="date"
+                      value={convertOverrides.dob}
+                      max={todayYmd}
+                      onChange={(e) => setConvertOverrides({ ...convertOverrides, dob: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-start gap-2 text-xs font-semibold text-[#172B50] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={convertOverrides.consent}
+                  onChange={(e) => setConvertOverrides({ ...convertOverrides, consent: e.target.checked })}
+                  className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer"
+                />
+                <span>The parent has signed the paper consent form for processing the child&apos;s data.</span>
+              </label>
 
               {/* Notes */}
               <div>
@@ -1728,7 +1881,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, program: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 >
-                  {(data.programs || []).map((p) => (
+                  {apiPrograms.map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
                     </option>

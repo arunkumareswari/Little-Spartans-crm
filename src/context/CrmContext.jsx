@@ -84,6 +84,7 @@ import {
   BADGE_STATUSES,
   calculateOverallProgress,
 } from '../services/childDevelopmentService';
+import { logoutRequest } from '../services/authApi';
 
 const CrmContext = createContext();
 
@@ -7668,6 +7669,7 @@ export function CrmProvider({ children }) {
           setShowMotivationalModal(true);
         },
         logout: () => {
+          logoutRequest().catch(() => {}); // revoke the server session; ignore errors (e.g. already expired)
           setIsLoggedIn(false);
           setAuthenticatedUser(null);
           setCurrentPortalRaw('admin');

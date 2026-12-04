@@ -46,6 +46,7 @@ import {
   History,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
 import EnquiryLiveCalendarFilter, { getDateFilterBounds } from '../../components/common/EnquiryLiveCalendarFilter';
 import { getCommonLocations, filterEnquiries } from '../../services/locationService';
@@ -70,8 +71,6 @@ import {
   getDonutChartData,
   getStoredAutomationLogs,
   saveAutomationLog,
-  getEnquiryActivities,
-  addEnquiryActivity,
   parseCSVLeads,
   getSampleLeadsCSV,
 } from '../../services/enquiryFunnelService';
@@ -79,18 +78,32 @@ import {
 export default function EnquiryManagement() {
   const {
     data,
-    addEnquiry,
-    updateEnquiry,
-    syncEnquiryLeadStatus,
-    enrollFromEnquiry,
-    addDemo,
     navigateToPersonRecord,
     setCurrentView,
     setFocusedRecord,
     addToast,
   } = useCrm();
 
-  const commonLocations = getCommonLocations(data);
+  // Enquiries, demos, centres and programs come from the API (leads module).
+  const api = useEnquiryApi();
+  const {
+    saveEnquiry,
+    scheduleDemo,
+    markLost: apiMarkLost,
+    reopen: apiReopen,
+    logFollowUp,
+    changeStatus,
+    enrollLead,
+    addActivity: addEnquiryActivity,
+  } = api;
+  const commonLocations = useMemo(
+    () => api.centers.map((c) => ({ id: c.id, name: c.name.toUpperCase(), city: c.city || '', courts: [], status: 'Active' })),
+    [api.centers]
+  );
+  const apiPrograms = api.programs;
+  useEffect(() => {
+    if (api.error) addToast(api.error.message || 'Could not load enquiries.', 'error');
+  }, [api.error]); // eslint-disable-line react-hooks/exhaustive-deps
   const todayYmd = new Date().toISOString().split('T')[0];
 
   // ==========================================
@@ -142,7 +155,7 @@ export default function EnquiryManagement() {
     parentName: '',
     phone: '',
     email: '',
-    interestedProgram: data.programs[0]?.name || 'Football',
+    interestedProgram: apiPrograms[0]?.name || '',
     center: commonLocations[0]?.name || 'KK NAGAR',
     preferredBatchId: '',
     source: ENQUIRY_SOURCES.MANUAL,
@@ -174,6 +187,8 @@ export default function EnquiryManagement() {
     interestedProgram: '',
     email: '',
     phone: '',
+    startDate: '',
+    consent: false,
   });
   const [enrollErrors, setEnrollErrors] = useState([]);
   const [isSubmittingEnrollment, setIsSubmittingEnrollment] = useState(false);
@@ -206,6 +221,7 @@ export default function EnquiryManagement() {
 
   // 7. Activity History Modal
   const [activityHistoryEnquiry, setActivityHistoryEnquiry] = useState(null);
+  const [isSavingForm, setIsSavingForm] = useState(false);
   const [currentActivities, setCurrentActivities] = useState([]);
 
   // 8. View Automation Logs Modal
@@ -226,31 +242,18 @@ export default function EnquiryManagement() {
     setAutomationLogs(getStoredAutomationLogs());
   }, [isAutomationLogsModalOpen]);
 
-  // Load activities when activity modal opens
+  // Activity timeline comes from the API (the server records creation, stage changes and demo bookings itself)
+  const { activities: historyActivities } = useLeadActivities(activityHistoryEnquiry?.id);
+  const { activities: detailActivities } = useLeadActivities(detailEnquiryId);
   useEffect(() => {
-    if (activityHistoryEnquiry) {
-      const stored = getEnquiryActivities(activityHistoryEnquiry.id);
-      if (stored.length === 0) {
-        // Generate baseline intake activity
-        const initActivity = {
-          type: 'Lead Created',
-          description: `Enquiry received via ${activityHistoryEnquiry.source || 'Admissions Desk'}`,
-          timestamp: activityHistoryEnquiry.enquiryDate || activityHistoryEnquiry.createdAt || todayYmd,
-          author: 'Admissions Desk',
-        };
-        addEnquiryActivity(activityHistoryEnquiry.id, initActivity);
-        setCurrentActivities([initActivity]);
-      } else {
-        setCurrentActivities(stored);
-      }
-    }
-  }, [activityHistoryEnquiry, todayYmd]);
+    setCurrentActivities(historyActivities);
+  }, [historyActivities]);
 
   // ==========================================
   // Dynamic KPIs, Funnel & Status Resolution
   // ==========================================
-  const rawEnquiries = useMemo(() => data.enquiries || [], [data.enquiries]);
-  const demos = useMemo(() => data.demos || [], [data.demos]);
+  const rawEnquiries = api.enquiries;
+  const demos = api.demos;
   const students = useMemo(() => data.students || [], [data.students]);
 
   // Enrich enquiries with dynamic status and days
@@ -451,10 +454,8 @@ export default function EnquiryManagement() {
   const availableEnrollBatches = useMemo(() => {
     const loc = enrollOverrides.center || enrollModalEnquiry?.center;
     const prog = enrollOverrides.interestedProgram || enrollModalEnquiry?.interestedProgram;
-    return (data.classes || []).filter(
-      (c) => c.status !== 'Inactive' && (!loc || c.center === loc) && (!prog || c.program === prog)
-    );
-  }, [data.classes, enrollModalEnquiry, enrollOverrides]);
+    return api.batches.filter((b) => (!loc || b.center === loc) && (!prog || b.program === prog));
+  }, [api.batches, enrollModalEnquiry, enrollOverrides]);
 
   // Sort handler
   const handleSort = (field) => {
@@ -481,7 +482,7 @@ export default function EnquiryManagement() {
       parentName: '',
       phone: '',
       email: '',
-      interestedProgram: data.programs[0]?.name || 'Football',
+      interestedProgram: apiPrograms[0]?.name || '',
       center: initialCenter,
       preferredBatchId: '',
       source: ENQUIRY_SOURCES.MANUAL,
@@ -503,7 +504,7 @@ export default function EnquiryManagement() {
       parentName: enq.parentName || '',
       phone: enq.phone || '',
       email: enq.email || '',
-      interestedProgram: enq.interestedProgram || data.programs[0]?.name || 'Football',
+      interestedProgram: enq.interestedProgram || apiPrograms[0]?.name || '',
       center: enq.center || commonLocations[0]?.name || 'KK NAGAR',
       preferredBatchId: enq.preferredBatchId || '',
       source: enq.source || ENQUIRY_SOURCES.MANUAL,
@@ -525,54 +526,24 @@ export default function EnquiryManagement() {
     }));
   };
 
-  const handleFormSubmit = (e) => {
+  const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formState.childName.trim() || !formState.parentName.trim() || !formState.phone.trim()) return;
+    if (isSavingForm) return;
 
-    const pickedBatch = (data.classes || []).find((c) => c.id === formState.preferredBatchId);
-    const payload = {
+    setIsSavingForm(true);
+    const saved = await saveEnquiry(editingEnquiry, {
+      ...formState,
       childName: formState.childName.trim(),
-      dob: formState.dob,
-      childAge: parseInt(formState.childAge, 10) || calculateAgeFromDob(formState.dob) || 6,
-      gender: formState.gender,
       parentName: formState.parentName.trim(),
       phone: formState.phone.trim(),
       email: formState.email.trim(),
-      interestedProgram: formState.interestedProgram,
-      center: formState.center,
-      location: formState.center,
-      preferredBatchId: pickedBatch?.id || '',
-      preferredBatchName: pickedBatch?.name || '',
-      source: formState.source || ENQUIRY_SOURCES.MANUAL,
-      enquiryDate: formState.enquiryDate || todayYmd,
-      lastParentResponse: formState.lastParentResponse || formState.enquiryDate || todayYmd,
-      notes: formState.notes.trim() || 'Enquiry recorded at admissions desk.',
-      stage: formState.stage || 'New',
-    };
+      notes: formState.notes.trim() || (editingEnquiry ? '' : 'Enquiry recorded at admissions desk.'),
+    });
+    setIsSavingForm(false);
+    if (!saved) return;
 
-    if (editingEnquiry) {
-      updateEnquiry(editingEnquiry.id, payload);
-      addEnquiryActivity(editingEnquiry.id, {
-        type: 'Enquiry Updated',
-        description: `Lead details updated by Admin.`,
-        author: 'Admin Desk',
-      });
-      addToast(`Enquiry ${editingEnquiry.id} updated successfully.`, 'success');
-    } else {
-      const created = addEnquiry({
-        ...payload,
-        trialDate: '-',
-        assignedTo: 'Admissions Desk',
-      });
-      if (created?.id) {
-        addEnquiryActivity(created.id, {
-          type: 'Lead Created',
-          description: `Initial enquiry intake via ${created.source}.`,
-          author: 'Admissions Desk',
-        });
-      }
-    }
-
+    addToast(editingEnquiry ? `Enquiry ${saved.code} updated successfully.` : `Enquiry ${saved.code} added.`, 'success');
     setIsFormModalOpen(false);
     setEditingEnquiry(null);
   };
@@ -588,102 +559,49 @@ export default function EnquiryManagement() {
     setActiveMenuId(null);
   };
 
-  const handleSaveDemoFromEnquiry = (e) => {
+  const handleSaveDemoFromEnquiry = async (e) => {
     e.preventDefault();
     if (!demoModalEnquiry) return;
 
-    // Resolve DOB if missing from older mock enquiry
-    const resolvedDob =
-      demoModalEnquiry.dob ||
-      (demoModalEnquiry.childAge
-        ? `${new Date().getFullYear() - (parseInt(demoModalEnquiry.childAge, 10) || 6)}-01-01`
-        : '2019-01-01');
-
-    const payload = {
-      enquiryId: demoModalEnquiry.id,
-      childName: demoModalEnquiry.childName,
-      childAge: demoModalEnquiry.childAge,
-      gender: demoModalEnquiry.gender || 'Male',
-      dob: resolvedDob,
-      parentName: demoModalEnquiry.parentName,
-      phone: demoModalEnquiry.phone,
-      email: demoModalEnquiry.email || '',
-      location: demoModalEnquiry.center,
-      program: demoModalEnquiry.interestedProgram,
-      demoDate: demoModalForm.demoDate,
-      demoTime: demoModalForm.demoTime,
-      coachId: '',
-      coachName: '',
-      notes: demoModalForm.notes,
-    };
-
-    const res = addDemo(payload);
+    const res = await scheduleDemo(demoModalEnquiry, demoModalForm);
     if (res.success) {
-      updateEnquiry(demoModalEnquiry.id, {
-        status: LEAD_STATUS.DEMO_REQUESTED,
-        stage: 'Trial Scheduled',
-        demoId: res.demo.id,
-        lastParentResponse: todayYmd,
-      });
-      addEnquiryActivity(demoModalEnquiry.id, {
-        type: 'Demo Scheduled',
-        description: `Trial demo session scheduled for ${demoModalForm.demoDate} at ${demoModalForm.demoTime} (${demoModalEnquiry.center}).`,
-        author: 'Admissions Desk',
-      });
       addToast(`Demo scheduled successfully for ${demoModalEnquiry.childName}!`, 'success');
       setDemoModalEnquiry(null);
     } else {
-      addToast(res.error || (res.errors && res.errors[0]) || 'Failed to schedule demo.', 'error');
+      addToast(res.error || 'Failed to schedule demo.', 'error');
     }
   };
 
   // Mark as Lost
-  const handleMarkAsLost = (enq) => {
-    updateEnquiry(enq.id, {
-      status: LEAD_STATUS.LOST,
-      isLost: true,
-      autoMarkedLost: false,
-    });
-    saveAutomationLog({
-      enquiryId: enq.id,
-      childName: enq.childName,
-      fromStatus: enq.resolvedStatus,
-      toStatus: LEAD_STATUS.LOST,
-      rule: 'Manual Mark as Lost',
-      reason: 'Admin manually marked enquiry as Lost.',
-    });
-    addEnquiryActivity(enq.id, {
-      type: 'Status Changed',
-      description: 'Lead marked as Lost.',
-      author: 'Admin Desk',
-    });
-    addToast(`Lead ${enq.id} (${enq.childName}) marked as Lost.`, 'info');
+  const handleMarkAsLost = async (enq) => {
     setActiveMenuId(null);
+    if (await apiMarkLost(enq)) {
+      saveAutomationLog({
+        enquiryId: enq.id,
+        childName: enq.childName,
+        fromStatus: enq.resolvedStatus,
+        toStatus: LEAD_STATUS.LOST,
+        rule: 'Manual Mark as Lost',
+        reason: 'Admin manually marked enquiry as Lost.',
+      });
+      addToast(`Lead ${enq.code} (${enq.childName}) marked as Lost.`, 'info');
+    }
   };
 
   // Reopen Lead
-  const handleReopenLead = (enq) => {
-    updateEnquiry(enq.id, {
-      status: LEAD_STATUS.ACTIVE,
-      isLost: false,
-      autoMarkedLost: false,
-      lastParentResponse: todayYmd,
-    });
-    saveAutomationLog({
-      enquiryId: enq.id,
-      childName: enq.childName,
-      fromStatus: LEAD_STATUS.LOST,
-      toStatus: LEAD_STATUS.ACTIVE,
-      rule: 'Manual Lead Reopen',
-      reason: 'Lead reopened by Admin. Follow-up cycle restored to Active (0-5 days).',
-    });
-    addEnquiryActivity(enq.id, {
-      type: 'Lead Reopened',
-      description: 'Lead reopened by Admin. Activity timer reset to 0 days.',
-      author: 'Admin Desk',
-    });
-    addToast(`Lead ${enq.id} (${enq.childName}) successfully reopened as Active.`, 'success');
+  const handleReopenLead = async (enq) => {
     setActiveMenuId(null);
+    if (await apiReopen(enq)) {
+      saveAutomationLog({
+        enquiryId: enq.id,
+        childName: enq.childName,
+        fromStatus: LEAD_STATUS.LOST,
+        toStatus: LEAD_STATUS.ACTIVE,
+        rule: 'Manual Lead Reopen',
+        reason: 'Lead reopened by Admin. The follow-up timer restarts.',
+      });
+      addToast(`Lead ${enq.code} (${enq.childName}) successfully reopened as Active.`, 'success');
+    }
   };
 
   // Follow-up
@@ -699,27 +617,17 @@ export default function EnquiryManagement() {
     setActiveMenuId(null);
   };
 
-  const handleSaveFollowUp = (e) => {
+  const handleSaveFollowUp = async (e) => {
     e.preventDefault();
     if (!followUpModalEnquiry) return;
 
-    const updates = {
-      notes: followUpForm.notes ? `${followUpModalEnquiry.notes || ''}\n[${todayYmd} ${followUpForm.type}]: ${followUpForm.notes}`.trim() : followUpModalEnquiry.notes,
-    };
-
-    if (followUpForm.parentResponded) {
-      updates.lastParentResponse = todayYmd;
-      updates.status = LEAD_STATUS.ACTIVE;
-      updates.isLost = false;
-    }
-
-    updateEnquiry(followUpModalEnquiry.id, updates);
-
-    addEnquiryActivity(followUpModalEnquiry.id, {
+    const summary = `${followUpForm.type} conducted. Outcome: ${followUpForm.outcome}. Parent responded: ${followUpForm.parentResponded ? 'Yes' : 'No'}.`;
+    const ok = await logFollowUp(followUpModalEnquiry, {
       type: followUpForm.type,
-      description: `${followUpForm.type} conducted. Outcome: ${followUpForm.outcome}. Parent responded: ${followUpForm.parentResponded ? 'Yes' : 'No'}. Notes: ${followUpForm.notes || 'None'}`,
-      author: 'Admissions Desk',
+      description: followUpForm.notes ? `${summary} ${followUpForm.notes}` : summary,
+      parentResponded: followUpForm.parentResponded,
     });
+    if (!ok) return;
 
     addToast(`Follow-up logged for ${followUpModalEnquiry.childName}.`, 'success');
     setFollowUpModalEnquiry(null);
@@ -734,20 +642,28 @@ export default function EnquiryManagement() {
     setActiveMenuId(null);
   };
 
-  const handleSaveStatusUpdate = (e) => {
+  const handleSaveStatusUpdate = async (e) => {
     e.preventDefault();
     if (!statusUpdateEnquiry || !newStatusChoice) return;
 
-    let res = null;
-    if (syncEnquiryLeadStatus) {
-      res = syncEnquiryLeadStatus(statusUpdateEnquiry.id, newStatusChoice, statusReason);
-    } else {
-      updateEnquiry(statusUpdateEnquiry.id, {
-        status: newStatusChoice,
-        lastParentResponse: newStatusChoice === LEAD_STATUS.ACTIVE ? todayYmd : statusUpdateEnquiry.lastParentResponse,
-      });
-      res = { success: true, status: newStatusChoice };
+    // Demo Requested and Converted need details (date and time; batch and consent), so they open the matching dialog.
+    const hasBookedDemo = demos.some((d) => d.enquiryId === statusUpdateEnquiry.id && d.status === 'Scheduled');
+    if (newStatusChoice === LEAD_STATUS.DEMO_REQUESTED || (newStatusChoice === LEAD_STATUS.DEMO_ATTENDED && !hasBookedDemo)) {
+      const target = statusUpdateEnquiry;
+      if (newStatusChoice === LEAD_STATUS.DEMO_ATTENDED) addToast('Book the demo first. Mark it attended on the demo day.', 'info');
+      setStatusUpdateEnquiry(null);
+      handleOpenConvertDemo(target);
+      return;
     }
+    if (newStatusChoice === LEAD_STATUS.CONVERTED) {
+      const target = statusUpdateEnquiry;
+      setStatusUpdateEnquiry(null);
+      openEnrollConfirmation(target);
+      return;
+    }
+
+    const res = await changeStatus(statusUpdateEnquiry, newStatusChoice, statusReason);
+    if (!res.success) return;
 
     saveAutomationLog({
       enquiryId: statusUpdateEnquiry.id,
@@ -758,25 +674,8 @@ export default function EnquiryManagement() {
       reason: statusReason || 'Status changed by Admin.',
     });
 
-    addEnquiryActivity(statusUpdateEnquiry.id, {
-      type: 'Status Changed',
-      description: `Status updated from "${statusUpdateEnquiry.resolvedStatus || statusUpdateEnquiry.status}" to "${newStatusChoice}". Reason: ${statusReason || 'Manual update'}${res?.demoId ? ` | Linked Demo: ${res.demoId}` : ''}`,
-      author: 'Admin Desk',
-    });
-
-    // Check if Demo Requested or Demo Attended
-    const isDemoStatus =
-      newStatusChoice === LEAD_STATUS.DEMO_REQUESTED ||
-      newStatusChoice === LEAD_STATUS.DEMO_ATTENDED ||
-      newStatusChoice.includes('Demo Requested') ||
-      newStatusChoice.includes('Demo Attended');
-
-    if (isDemoStatus && res?.demoId) {
-      setStatusSavedSuccess({
-        newStatus: newStatusChoice,
-        demoId: res.demoId,
-        enquiryId: statusUpdateEnquiry.id,
-      });
+    if (res.demoId) {
+      setStatusSavedSuccess({ newStatus: newStatusChoice, demoId: res.demoId, enquiryId: statusUpdateEnquiry.id });
     } else {
       setStatusUpdateEnquiry(null);
       setStatusSavedSuccess(null);
@@ -791,6 +690,7 @@ export default function EnquiryManagement() {
 
   // Enroll Student Confirmation
   const openEnrollConfirmation = (enq) => {
+    api.refreshBatches();
     if (enq.resolvedStatus === LEAD_STATUS.CONVERTED || enq.stage === 'Enrolled') return;
     setEnrollModalEnquiry(enq);
     setEnrollOverrides({
@@ -802,6 +702,8 @@ export default function EnquiryManagement() {
       interestedProgram: enq.interestedProgram || '',
       email: enq.email || '',
       phone: enq.phone || '',
+      startDate: todayYmd,
+      consent: false,
     });
     setEnrollErrors([]);
     setEnrollmentResult(null);
@@ -809,54 +711,26 @@ export default function EnquiryManagement() {
     setActiveMenuId(null);
   };
 
-  const handleConfirmEnrollment = (e) => {
+  const handleConfirmEnrollment = async (e) => {
     e.preventDefault();
     if (!enrollModalEnquiry || isSubmittingEnrollment) return;
 
     setIsSubmittingEnrollment(true);
     setEnrollErrors([]);
-
-    const pickedBatch = (data.classes || []).find((c) => c.id === enrollOverrides.preferredBatchId);
-    const overridesPayload = {
+    const res = await enrollLead(enrollModalEnquiry, {
       dob: enrollOverrides.dob,
-      childAge: parseInt(enrollOverrides.childAge, 10) || calculateAgeFromDob(enrollOverrides.dob) || enrollModalEnquiry.childAge,
       gender: enrollOverrides.gender,
-      preferredBatchId: pickedBatch?.id || '',
-      preferredBatchName: pickedBatch?.name || '',
-      center: enrollOverrides.center,
-      interestedProgram: enrollOverrides.interestedProgram,
-      email: enrollOverrides.email.trim(),
-      phone: enrollOverrides.phone.trim(),
-    };
-
-    const check = validateEnquiryForEnrollment(enrollModalEnquiry, overridesPayload, commonLocations);
-    if (!check.valid) {
-      setEnrollErrors(check.errors);
-      setIsSubmittingEnrollment(false);
-      return;
-    }
-
-    const res = enrollFromEnquiry(enrollModalEnquiry.id, overridesPayload);
+      batchId: enrollOverrides.preferredBatchId,
+      startDate: enrollOverrides.startDate,
+      consent: enrollOverrides.consent,
+      email: enrollOverrides.email,
+    });
+    setIsSubmittingEnrollment(false);
     if (!res.success) {
       setEnrollErrors(res.errors || ['Unable to complete enrollment.']);
-      setIsSubmittingEnrollment(false);
       return;
     }
-
-    updateEnquiry(enrollModalEnquiry.id, {
-      status: LEAD_STATUS.CONVERTED,
-      stage: 'Enrolled',
-      enrolledStudentId: res.student?.id,
-    });
-
-    addEnquiryActivity(enrollModalEnquiry.id, {
-      type: 'Student Enrolled',
-      description: `Successfully converted and enrolled as Student ${res.student?.id || ''}.`,
-      author: 'Admissions Desk',
-    });
-
     setEnrollmentResult(res);
-    setIsSubmittingEnrollment(false);
   };
 
   // CSV Import Handlers
@@ -895,24 +769,17 @@ export default function EnquiryManagement() {
     document.body.removeChild(link);
   };
 
-  const handleConfirmImport = () => {
-    if (!importPreview || importPreview.valid.length === 0) return;
+  const handleConfirmImport = async () => {
+    if (!importPreview || importPreview.valid.length === 0 || isImporting) return;
     setIsImporting(true);
 
     let count = 0;
-    importPreview.valid.forEach((lead) => {
-      const created = addEnquiry(lead);
-      if (created?.id) {
-        addEnquiryActivity(created.id, {
-          type: 'CSV Lead Imported',
-          description: `Imported via bulk CSV intake.`,
-          author: 'Admin Desk',
-        });
-      }
-      count++;
-    });
+    for (const lead of importPreview.valid) {
+      const saved = await saveEnquiry(null, { ...lead, notes: lead.notes || 'Imported via bulk CSV intake.' });
+      if (saved) count += 1;
+    }
 
-    addToast(`Successfully imported ${count} admission lead${count === 1 ? '' : 's'}.`, 'success');
+    addToast(`Successfully imported ${count} admission lead${count === 1 ? '' : 's'}.`, count > 0 ? 'success' : 'error');
     setIsImporting(false);
     setIsImportModalOpen(false);
     setCsvText('');
@@ -1061,7 +928,7 @@ export default function EnquiryManagement() {
           <div className="mt-2.5 z-10">
             <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.activeLeads}</div>
             <div className="text-xs font-bold text-[#172B50] mt-0.5">Active Leads</div>
-            <div className="text-[10.5px] text-[#10B981] font-bold mt-0.5">≤ 5 days</div>
+            <div className="text-[10.5px] text-[#10B981] font-bold mt-0.5">≤ 14 days</div>
           </div>
         </div>
 
@@ -1075,7 +942,7 @@ export default function EnquiryManagement() {
           <div className="mt-2.5 z-10">
             <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.staleLeads}</div>
             <div className="text-xs font-bold text-[#172B50] mt-0.5">Stale Leads</div>
-            <div className="text-[10.5px] text-[#F59E0B] font-bold mt-0.5">&gt; 5 days</div>
+            <div className="text-[10.5px] text-[#F59E0B] font-bold mt-0.5">&gt; 14 days</div>
           </div>
           {/* Subtle Amber Bottom Arc Decor */}
           <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full border-4 border-[#F59E0B18] pointer-events-none" />
@@ -1133,7 +1000,7 @@ export default function EnquiryManagement() {
           <div className="mt-2.5 z-10">
             <div className="text-2xl font-black text-[#172B50] tracking-tight">{kpis.lostLeads}</div>
             <div className="text-xs font-bold text-[#172B50] mt-0.5">Lost Leads</div>
-            <div className="text-[10.5px] text-[#EF4444] font-semibold mt-0.5">No response for 5 days</div>
+            <div className="text-[10.5px] text-[#EF4444] font-semibold mt-0.5">No response for 30 days</div>
           </div>
         </div>
       </div>
@@ -1228,7 +1095,7 @@ export default function EnquiryManagement() {
               className="pl-8 pr-7 py-2 text-xs font-bold bg-[#F8FAFC] text-[#172B50] border border-[#172B5018] rounded-xl hover:border-[#F4510B50] focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] cursor-pointer appearance-none"
             >
               <option value="All">All Programs</option>
-              {data.programs.map((prog) => (
+              {apiPrograms.map((prog) => (
                 <option key={prog.id} value={prog.name}>
                   {prog.name}
                 </option>
@@ -1479,7 +1346,7 @@ export default function EnquiryManagement() {
 
                   return (
                     <tr
-                      key={enq.id}
+                      key={enq.code}
                       className="hover:bg-[#FFF9F5]/70 transition-colors"
                     >
                       {/* 1. Enquiry ID */}
@@ -1490,7 +1357,7 @@ export default function EnquiryManagement() {
                           className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left font-mono text-xs"
                           title="Click to view full enquiry details"
                         >
-                          {enq.id}
+                          {enq.code}
                         </button>
                       </td>
 
@@ -1685,11 +1552,11 @@ export default function EnquiryManagement() {
                             </button>
 
                             {/* 7. View in Demo Management (if linked) */}
-                            {(enq.demoId || (data.demos || []).some((d) => d.enquiryId === enq.id)) && (
+                            {(enq.demoId || demos.some((d) => d.enquiryId === enq.id)) && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const matched = (data.demos || []).find(
+                                  const matched = demos.find(
                                     (d) => d.id === enq.demoId || d.enquiryId === enq.id
                                   );
                                   handleNavigateToDemo(matched ? matched.id : (enq.demoId || enq.id));
@@ -2050,7 +1917,7 @@ export default function EnquiryManagement() {
                   <Zap className="w-3 h-3" />
                 </div>
                 <div>
-                  <span className="font-extrabold text-[#172B50]">Active: 0 – 5 days</span>
+                  <span className="font-extrabold text-[#172B50]">Active: 0 – 14 days</span>
                   <span className="text-[11px] text-[#172B50]/60 block sm:inline sm:ml-1.5">
                     New enquiry, under follow-up
                   </span>
@@ -2059,7 +1926,7 @@ export default function EnquiryManagement() {
 
               <div className="hidden lg:block w-px h-6 bg-[#172B5018]" />
 
-              {/* Rule 2: Stale > 5 days */}
+              {/* Rule 2: Stale > 14 days */}
               <div
                 onClick={() => {
                   setActiveTab('Stale');
@@ -2072,9 +1939,9 @@ export default function EnquiryManagement() {
                   <Clock className="w-3 h-3" />
                 </div>
                 <div>
-                  <span className="font-extrabold text-[#172B50]">Stale: &gt; 5 days</span>
+                  <span className="font-extrabold text-[#172B50]">Stale: &gt; 14 days</span>
                   <span className="text-[11px] text-[#172B50]/60 block sm:inline sm:ml-1.5">
-                    No response after 5 days
+                    No response after 14 days
                   </span>
                 </div>
               </div>
@@ -2094,7 +1961,7 @@ export default function EnquiryManagement() {
                   <XCircle className="w-3 h-3" />
                 </div>
                 <div>
-                  <span className="font-extrabold text-[#172B50]">Lost: No response for 5 days</span>
+                  <span className="font-extrabold text-[#172B50]">Lost: No response for 30 days</span>
                   <span className="text-[11px] text-[#172B50]/60 block sm:inline sm:ml-1.5">
                     Automatically marked as Lost
                   </span>
@@ -2121,7 +1988,7 @@ export default function EnquiryManagement() {
       <Modal
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
-        title={editingEnquiry ? `Edit Enquiry: ${editingEnquiry.id}` : 'New Admission Lead'}
+        title={editingEnquiry ? `Edit Enquiry: ${editingEnquiry.code}` : 'New Admission Lead'}
         subtitle="Capture prospective student details, batch preferences, and parent contact information"
       >
         <form onSubmit={handleFormSubmit} className="space-y-4">
@@ -2231,7 +2098,7 @@ export default function EnquiryManagement() {
                 onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
-                {data.programs.map((p) => (
+                {apiPrograms.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
                   </option>
@@ -2612,7 +2479,7 @@ export default function EnquiryManagement() {
           setStatusSavedSuccess(null);
         }}
         title={statusSavedSuccess ? "Status Updated Successfully" : "Update Lead Status"}
-        subtitle={statusUpdateEnquiry ? `Changing status for ${statusUpdateEnquiry.childName} (${statusUpdateEnquiry.id})` : ''}
+        subtitle={statusUpdateEnquiry ? `Changing status for ${statusUpdateEnquiry.childName} (${statusUpdateEnquiry.code})` : ''}
       >
         {statusUpdateEnquiry && (
           statusSavedSuccess ? (
@@ -2626,7 +2493,7 @@ export default function EnquiryManagement() {
                     Status Updated to {statusSavedSuccess.newStatus}
                   </h4>
                   <p className="text-xs text-[#172B50] opacity-80 mt-1 leading-relaxed">
-                    Lead <strong>{statusUpdateEnquiry.childName} ({statusUpdateEnquiry.id})</strong> has been successfully updated.
+                    Lead <strong>{statusUpdateEnquiry.childName} ({statusUpdateEnquiry.code})</strong> has been successfully updated.
                     {statusSavedSuccess.demoId && (
                       <span className="block mt-1 font-bold text-emerald-800">
                         Linked Demo Record: {statusSavedSuccess.demoId} in Demo Management.
@@ -2673,8 +2540,8 @@ export default function EnquiryManagement() {
                   onChange={(e) => setNewStatusChoice(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
                 >
-                  <option value={LEAD_STATUS.ACTIVE}>Active Lead (0-5 days)</option>
-                  <option value={LEAD_STATUS.STALE}>Stale Lead (&gt; 5 days)</option>
+                  <option value={LEAD_STATUS.ACTIVE}>Active Lead (0-14 days)</option>
+                  <option value={LEAD_STATUS.STALE}>Stale Lead (&gt; 14 days)</option>
                   <option value={LEAD_STATUS.DEMO_REQUESTED}>Demo Requested</option>
                   <option value={LEAD_STATUS.DEMO_ATTENDED}>Demo Attended</option>
                   <option value={LEAD_STATUS.CONVERTED}>Converted (Enrolled)</option>
@@ -2720,7 +2587,7 @@ export default function EnquiryManagement() {
         isOpen={Boolean(activityHistoryEnquiry)}
         onClose={() => setActivityHistoryEnquiry(null)}
         title="Activity History Timeline"
-        subtitle={activityHistoryEnquiry ? `${activityHistoryEnquiry.childName} • ${activityHistoryEnquiry.id} • ${activityHistoryEnquiry.center}` : ''}
+        subtitle={activityHistoryEnquiry ? `${activityHistoryEnquiry.childName} • ${activityHistoryEnquiry.code} • ${activityHistoryEnquiry.center}` : ''}
         maxWidth="max-w-2xl"
       >
         {activityHistoryEnquiry && (
@@ -2794,7 +2661,7 @@ export default function EnquiryManagement() {
         <div className="space-y-4">
           <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex items-center justify-between">
             <span>
-              Rules active: <strong>Active (0-5 days)</strong>, <strong>Stale (&gt; 5 days)</strong>, and <strong>Lost (no response for 5 days)</strong>.
+              Rules active: <strong>Active (0-14 days)</strong>, <strong>Stale (&gt; 14 days)</strong>, and <strong>Lost (no response for 5 days)</strong>.
             </span>
             <button
               type="button"
@@ -2872,7 +2739,7 @@ export default function EnquiryManagement() {
       <Modal
         isOpen={Boolean(detailEnquiry)}
         onClose={() => setDetailEnquiryId(null)}
-        title={detailEnquiry ? `Enquiry Details: ${detailEnquiry.id}` : 'Enquiry Details'}
+        title={detailEnquiry ? `Enquiry Details: ${detailEnquiry.code}` : 'Enquiry Details'}
         subtitle={
           detailEnquiry
             ? `${detailEnquiry.center} • ${detailEnquiry.interestedProgram} • Status: ${detailEnquiry.resolvedStatus}`
@@ -2881,7 +2748,7 @@ export default function EnquiryManagement() {
         maxWidth="max-w-2xl"
       >
         {detailEnquiry && (() => {
-          const activities = getEnquiryActivities(detailEnquiry.id);
+          const activities = detailActivities;
           const daysText = `${detailEnquiry.daysSinceResponse ?? 0} ${detailEnquiry.daysSinceResponse === 1 ? 'day' : 'days'}`;
           const lastResponseText = formatDisplayDate(detailEnquiry.lastParentResponse || detailEnquiry.enquiryDate || detailEnquiry.createdAt);
           const enquiryDateText = formatDisplayDate(detailEnquiry.enquiryDate || detailEnquiry.createdAt);
@@ -2893,7 +2760,7 @@ export default function EnquiryManagement() {
                 <div className="flex flex-wrap items-center gap-3">
                   <div>
                     <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Enquiry ID</span>
-                    <span className="font-mono font-black text-sm text-[#172B50]">{detailEnquiry.id}</span>
+                    <span className="font-mono font-black text-sm text-[#172B50]">{detailEnquiry.code}</span>
                   </div>
                   <div className="h-6 w-px bg-[#172B5015]" />
                   <div>
@@ -3093,7 +2960,7 @@ export default function EnquiryManagement() {
 
                 <div className="flex items-center gap-2">
                   {(() => {
-                    const detailLinkedDemo = (data.demos || []).find(
+                    const detailLinkedDemo = demos.find(
                       (d) => d.id === detailEnquiry.demoId || d.enquiryId === detailEnquiry.id
                     );
                     if (detailLinkedDemo) {
@@ -3107,7 +2974,7 @@ export default function EnquiryManagement() {
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#F4510B35] bg-[#FFF4E8] text-[#F4510B] hover:bg-[#FFE8D5] text-xs font-extrabold cursor-pointer shadow-2xs"
                         >
-                          <span>View in Demo ({detailLinkedDemo.id})</span>
+                          <span>View in Demo ({detailLinkedDemo.code})</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       );
@@ -3154,7 +3021,7 @@ export default function EnquiryManagement() {
           enrollmentResult
             ? `Student profile and parent credentials established`
             : enrollModalEnquiry
-            ? `Converting lead ${enrollModalEnquiry.id} into active enrolled student`
+            ? `Converting lead ${enrollModalEnquiry.code} into active enrolled student`
             : ''
         }
         maxWidth="max-w-2xl"
@@ -3229,7 +3096,7 @@ export default function EnquiryManagement() {
                     onChange={(e) => setEnrollOverrides({ ...enrollOverrides, interestedProgram: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
                   >
-                    {data.programs.map((p) => (
+                    {apiPrograms.map((p) => (
                       <option key={p.id} value={p.name}>
                         {p.name}
                       </option>
@@ -3245,7 +3112,7 @@ export default function EnquiryManagement() {
                   onChange={(e) => setEnrollOverrides({ ...enrollOverrides, preferredBatchId: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
                 >
-                  <option value="">Open / Standard Batch</option>
+                  <option value="">Select a batch</option>
                   {availableEnrollBatches.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name} ({b.center} • {b.timeSlot || 'Session'})
@@ -3253,6 +3120,40 @@ export default function EnquiryManagement() {
                   ))}
                 </select>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1">Start Date *</label>
+                  <input
+                    type="date"
+                    value={enrollOverrides.startDate || ''}
+                    onChange={(e) => setEnrollOverrides({ ...enrollOverrides, startDate: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
+                  />
+                </div>
+                {!enrollModalEnquiry.dob && (
+                  <div>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Child Date of Birth *</label>
+                    <input
+                      type="date"
+                      value={enrollOverrides.dob || ''}
+                      max={todayYmd}
+                      onChange={(e) => setEnrollOverrides({ ...enrollOverrides, dob: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <label className="flex items-start gap-2 text-xs font-semibold text-[#172B50] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(enrollOverrides.consent)}
+                  onChange={(e) => setEnrollOverrides({ ...enrollOverrides, consent: e.target.checked })}
+                  className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer"
+                />
+                <span>The parent has signed the paper consent form for processing the child&apos;s data.</span>
+              </label>
 
               <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
                 <button

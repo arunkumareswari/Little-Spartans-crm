@@ -1,0 +1,111 @@
+import type { DbClient } from '../../lib/prisma.js';
+import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+import type { SessionDependencies } from '../scheduling/session-dependencies.js';
+import type { AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, SummaryData } from './attendance.types.js';
+
+/** Persistence of attendance marks. Services depend on this interface, not on Prisma. */
+export interface AttendanceRepository extends SessionDependencies {
+  /** Kids with an active enrolment in the batch that covers `date`. */
+  rosterOf(batchId: string, date: string): Promise<RosterKid[]>;
+  forSession(sessionId: string): Promise<AttendanceRecord[]>;
+  /** Creates the mark or changes it (version + 1); returns the stored row. */
+  upsert(mark: NewMark): Promise<AttendanceRecord>;
+  list(filter: AttendanceFilter): Promise<AttendanceView[]>;
+  /** Sessions of the range with enrolments, marks and make-up bookings, for the overview. */
+  summaryData(range: { from: string; to: string; centerId?: string | undefined }): Promise<SummaryData>;
+  /** Kids by id, even when no longer on a roster (old marks shown in a roster). */
+  kidsByIds(ids: string[]): Promise<Array<{ id: string; code: string; name: string }>>;
+}
+
+const fullName = (c: { firstName: string; lastName: string | null }) => [c.firstName, c.lastName].filter(Boolean).join(' ');
+
+type Row = { id: string; sessionId: string; childId: string; enrolmentId: string; status: 'PRESENT' | 'ABSENT'; markedBy: string; markedAt: Date; overrideReason: string | null; version: number };
+const toRecord = (r: Row): AttendanceRecord => ({
+  id: r.id, sessionId: r.sessionId, childId: r.childId, enrolmentId: r.enrolmentId, status: r.status, markedBy: r.markedBy, markedAt: r.markedAt, overrideReason: r.overrideReason, version: r.version,
+});
+
+export class PrismaAttendanceRepository implements AttendanceRepository {
+  constructor(private readonly db: DbClient) {}
+
+  async hasDependents(sessionIds: string[]): Promise<Set<string>> {
+    if (sessionIds.length === 0) return new Set();
+    const rows = await this.db.attendance.findMany({ where: { sessionId: { in: sessionIds } }, select: { sessionId: true }, distinct: ['sessionId'] });
+    return new Set(rows.map((r) => r.sessionId));
+  }
+
+  async rosterOf(batchId: string, date: string): Promise<RosterKid[]> {
+    const d = isoToDate(date);
+    const rows = await this.db.enrolment.findMany({
+      where: { batchId, status: 'ACTIVE', startDate: { lte: d }, endDate: { gte: d } },
+      include: { child: { select: { id: true, code: true, firstName: true, lastName: true } } },
+      orderBy: [{ child: { firstName: 'asc' } }, { child: { code: 'asc' } }],
+    });
+    return rows.map((e) => ({ enrolmentId: e.id, childId: e.child.id, code: e.child.code, name: fullName(e.child), kind: 'REGULAR' as const, endDate: dateToIso(e.endDate), bookingId: null }));
+  }
+
+  async forSession(sessionId: string): Promise<AttendanceRecord[]> {
+    return (await this.db.attendance.findMany({ where: { sessionId } })).map(toRecord);
+  }
+
+  async upsert(m: NewMark): Promise<AttendanceRecord> {
+    const row = await this.db.attendance.upsert({
+      where: { sessionId_childId: { sessionId: m.sessionId, childId: m.childId } },
+      create: { sessionId: m.sessionId, childId: m.childId, enrolmentId: m.enrolmentId, status: m.status, markedBy: m.by, markedAt: m.at, overrideReason: m.overrideReason ?? null },
+      update: { status: m.status, markedBy: m.by, markedAt: m.at, overrideReason: m.overrideReason ?? null, version: { increment: 1 } },
+    });
+    return toRecord(row);
+  }
+
+  async list(f: AttendanceFilter): Promise<AttendanceView[]> {
+    const rows = await this.db.attendance.findMany({
+      where: {
+        ...(f.sessionId ? { sessionId: f.sessionId } : {}),
+        ...(f.childId ? { childId: f.childId } : {}),
+        ...(f.status ? { status: f.status } : {}),
+        session: {
+          ...(f.from || f.to ? { sessionDate: { ...(f.from ? { gte: isoToDate(f.from) } : {}), ...(f.to ? { lte: isoToDate(f.to) } : {}) } } : {}),
+          ...(f.centerId ? { batch: { centerId: f.centerId } } : {}),
+          ...(f.coachId ? { assignments: { some: { coachId: f.coachId, status: 'ACTIVE' as const } } } : {}),
+        },
+      },
+      select: {
+        id: true, status: true, markedAt: true, overrideReason: true,
+        child: { select: { id: true, code: true, firstName: true, lastName: true } },
+        session: { select: { id: true, sessionDate: true, startAt: true, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
+      },
+      orderBy: [{ session: { sessionDate: 'desc' } }, { child: { firstName: 'asc' } }],
+      take: 1000,
+    });
+    return rows.map((r) => ({
+      id: r.id, status: r.status, markedAt: r.markedAt, overridden: r.overrideReason !== null,
+      child: { id: r.child.id, code: r.child.code, name: fullName(r.child) },
+      session: { id: r.session.id, sessionDate: dateToIso(r.session.sessionDate), startAt: r.session.startAt, batch: { id: r.session.batch.id, name: r.session.batch.name }, center: r.session.batch.center, program: r.session.batch.program },
+    }));
+  }
+
+  async summaryData({ from, to, centerId }: { from: string; to: string; centerId?: string | undefined }): Promise<SummaryData> {
+    const sessions = await this.db.session.findMany({
+      where: { status: { in: ['SCHEDULED', 'COMPLETED'] }, sessionDate: { gte: isoToDate(from), lte: isoToDate(to) }, ...(centerId ? { batch: { centerId } } : {}) },
+      select: { id: true, sessionDate: true, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } } } } },
+    });
+    const ids = sessions.map((x) => x.id);
+    const batchIds = [...new Set(sessions.map((x) => x.batch.id))];
+    const [enrolments, marks, bookings] = await Promise.all([
+      this.db.enrolment.findMany({ where: { batchId: { in: batchIds }, status: 'ACTIVE' }, select: { batchId: true, startDate: true, endDate: true } }),
+      this.db.attendance.groupBy({ by: ['sessionId', 'status'], where: { sessionId: { in: ids } }, _count: true }),
+      this.db.compensationBooking.groupBy({ by: ['targetSessionId'], where: { targetSessionId: { in: ids }, status: { not: 'CANCELLED' } }, _count: true }),
+    ]);
+    return {
+      sessions: sessions.map((x) => ({ id: x.id, date: dateToIso(x.sessionDate), batchId: x.batch.id, batchName: x.batch.name, centerId: x.batch.center.id, centerName: x.batch.center.name })),
+      enrolments: enrolments.map((e) => ({ batchId: e.batchId, startDate: dateToIso(e.startDate), endDate: dateToIso(e.endDate) })),
+      marks: marks.map((m) => ({ sessionId: m.sessionId, status: m.status, count: m._count })),
+      bookings: bookings.map((b) => ({ sessionId: b.targetSessionId, count: b._count })),
+    };
+  }
+
+  async kidsByIds(ids: string[]): Promise<Array<{ id: string; code: string; name: string }>> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.child.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, firstName: true, lastName: true } });
+    return rows.map((c) => ({ id: c.id, code: c.code, name: fullName(c) }));
+  }
+}

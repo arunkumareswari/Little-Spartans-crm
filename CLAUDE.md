@@ -3,8 +3,9 @@
 Platform for Little Spartans (kids' sports academy, Chennai): Admin, Super Coach, Coach and Parent portals (ZenConnect).
 
 ## The one rule above all: the UI design is frozen
-- The existing React UI in `src/` (ZenConnect design: teal sidebar, orange active pill, pastel cards, login card) is **the product design**. Never redesign, re-theme, rename or move existing screens, colours, layout or copy.
-- Work is **page by page**: keep the page exactly as it looks, replace its fake/localStorage data with real API calls. A visual change needs the owner's explicit request.
+- The existing React UI in `src/` (ZenConnect design: teal sidebar, orange active pill, pastel cards, login card) is **the product design**. Never redesign, re-theme, rename or move existing screens, colours, layout or copy on your own.
+- **UI changes only on the owner's explicit instruction.** When the owner asks for a UI change, do exactly what was asked and nothing more. Never change the UI by yourself, not even "small improvements", cleanups or fixes you think look better. If a feature seems to need a UI change, ask the owner first.
+- Work is **page by page**: keep the page exactly as it looks, replace its fake/localStorage data with real API calls.
 - Use `ui-ux-pro-max` / `web-design-guidelines` only for a **new** screen that does not exist yet, and match the existing look. Never to "improve" an existing one.
 
 ## Source of truth

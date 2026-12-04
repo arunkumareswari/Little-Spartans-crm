@@ -1,0 +1,100 @@
+import type { PrismaClient } from '@prisma/client';
+import type { DbClient } from '../lib/prisma.js';
+import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
+import { PrismaCenterRepository, type CenterRepository } from '../modules/centers/center.repository.js';
+import {
+  PrismaSessionRepository,
+  PrismaUserRepository,
+  type SessionRepository,
+  type UserRepository,
+} from '../modules/identity/identity.repository.js';
+import { PrismaAssignmentRepository, type AssignmentRepository } from '../modules/assignments/assignment.repository.js';
+import { PrismaCoachRepository, type CoachRepository } from '../modules/coaches/coach.repository.js';
+import { PrismaCompensationRepository, type CompensationRepository } from '../modules/compensation/compensation.repository.js';
+import { PrismaCoachAttendanceRepository, type CoachAttendanceRepository } from '../modules/coach-attendance/coach-attendance.repository.js';
+import { PrismaLeaveRepository, type LeaveRepository } from '../modules/leave/leave.repository.js';
+import { PrismaAttendanceRepository, type AttendanceRepository } from '../modules/attendance/attendance.repository.js';
+import { PrismaEquipmentRepository, type EquipmentRepository } from '../modules/equipment/equipment.repository.js';
+import { PrismaDomainEventRepository, type DomainEventRepository } from '../modules/events/domain-event.repository.js';
+import { PrismaEnrolmentRepository, PrismaKidRepository, type EnrolmentRepository, type KidRepository } from '../modules/kids/kid.repository.js';
+import { PrismaDemoRepository, type DemoRepository } from '../modules/leads/demo.repository.js';
+import { PrismaLeadRepository, type LeadRepository } from '../modules/leads/lead.repository.js';
+import { PrismaProgramRepository, type ProgramRepository } from '../modules/programs/program.repository.js';
+import { PrismaBatchRepository, type BatchRepository } from '../modules/scheduling/batch.repository.js';
+import { PrismaHolidayRepository, type HolidayRepository } from '../modules/scheduling/holiday.repository.js';
+import { PrismaSessionRepository as PrismaScheduleSessionRepository, type SessionRepository as ScheduleSessionRepository } from '../modules/scheduling/session.repository.js';
+
+/** Every repository available inside a transaction. */
+export interface Repositories {
+  audit: AuditRepository;
+  auditLog: AuditReadRepository;
+  centers: CenterRepository;
+  programs: ProgramRepository;
+  users: UserRepository;
+  /** Login sessions (identity). */
+  sessions: SessionRepository;
+  batches: BatchRepository;
+  classSessions: ScheduleSessionRepository;
+  holidays: HolidayRepository;
+  events: DomainEventRepository;
+  kids: KidRepository;
+  enrolments: EnrolmentRepository;
+  leads: LeadRepository;
+  demos: DemoRepository;
+  coaches: CoachRepository;
+  assignments: AssignmentRepository;
+  equipment: EquipmentRepository;
+  attendance: AttendanceRepository;
+  leaves: LeaveRepository;
+  coachAttendance: CoachAttendanceRepository;
+  compensation: CompensationRepository;
+}
+
+/**
+ * Runs a unit of work atomically. Services depend on this interface with only
+ * the repositories they need (interface segregation), e.g.
+ * `UnitOfWork<Pick<Repositories, 'centers' | 'audit'>>`.
+ */
+export interface UnitOfWork<R = Repositories> {
+  /** Non-transactional access for reads. */
+  readonly repos: R;
+  run<T>(work: (repos: R) => Promise<T>): Promise<T>;
+}
+
+export function createRepositories(db: DbClient): Repositories {
+  return {
+    audit: new PrismaAuditRepository(db),
+    auditLog: new PrismaAuditReadRepository(db),
+    centers: new PrismaCenterRepository(db),
+    programs: new PrismaProgramRepository(db),
+    users: new PrismaUserRepository(db),
+    sessions: new PrismaSessionRepository(db),
+    batches: new PrismaBatchRepository(db),
+    classSessions: new PrismaScheduleSessionRepository(db),
+    holidays: new PrismaHolidayRepository(db),
+    events: new PrismaDomainEventRepository(db),
+    kids: new PrismaKidRepository(db),
+    enrolments: new PrismaEnrolmentRepository(db),
+    leads: new PrismaLeadRepository(db),
+    demos: new PrismaDemoRepository(db),
+    coaches: new PrismaCoachRepository(db),
+    assignments: new PrismaAssignmentRepository(db),
+    equipment: new PrismaEquipmentRepository(db),
+    attendance: new PrismaAttendanceRepository(db),
+    leaves: new PrismaLeaveRepository(db),
+    coachAttendance: new PrismaCoachAttendanceRepository(db),
+    compensation: new PrismaCompensationRepository(db),
+  };
+}
+
+export class PrismaUnitOfWork implements UnitOfWork<Repositories> {
+  readonly repos: Repositories;
+
+  constructor(private readonly prisma: PrismaClient) {
+    this.repos = createRepositories(prisma);
+  }
+
+  run<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction((tx) => work(createRepositories(tx)));
+  }
+}

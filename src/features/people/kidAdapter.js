@@ -1,0 +1,68 @@
+// Kids API <-> the shape the Students page already uses (the page keeps its look; only the data source changes).
+import { formatPhone } from '../enquiries/enquiryAdapter';
+
+const GENDER_TO_UI = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' };
+export const GENDER_TO_API = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
+
+/** Derived from the enrolment phase, never stored (K-40). */
+const PHASE_TO_STATUS = { UPCOMING: 'Active', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
+
+export const fullName = (kid) => [kid.firstName, kid.lastName].filter(Boolean).join(' ');
+
+/** Splits "Aarav Kumar" into the two name fields the server keeps. */
+export function splitName(name) {
+  const [firstName, ...rest] = String(name || '').trim().split(/\s+/);
+  return { firstName, lastName: rest.join(' ') || null };
+}
+
+/** One row of GET /kids. `id` is the kid code (what the page shows); `uuid` is the real id for API calls. */
+export function toUiStudent(kid) {
+  const current = kid.current;
+  return {
+    id: kid.code,
+    uuid: kid.id,
+    name: fullName(kid),
+    age: Math.floor(kid.ageMonths / 12),
+    ageMonths: kid.ageMonths,
+    gender: GENDER_TO_UI[kid.gender] || '',
+    program: current ? current.program.name : '',
+    programId: current ? current.program.id : '',
+    center: current ? current.center.name.toUpperCase() : '',
+    centerId: current ? current.center.id : '',
+    batchName: current ? current.batch.name : '',
+    parentName: kid.primaryGuardian ? kid.primaryGuardian.name : '',
+    parentPhone: kid.primaryGuardian ? formatPhone(kid.primaryGuardian.phoneE164) : '',
+    status: current ? PHASE_TO_STATUS[current.phase] : 'Active',
+    phase: current ? current.phase : null,
+    joinDate: current ? current.startDate : '',
+    sessionsLeft: current ? current.sessionsLeft : null,
+    sessionsTotal: current ? current.sessionsTotal : null,
+    endDate: current ? current.endDate : '',
+    enrolmentId: current ? current.id : null,
+    enrolmentVersion: current ? current.version : null,
+    specialNeeds: kid.specialNeeds,
+    flags: kid.flags,
+    // Fees, ranks and badges belong to other modules that are not on the server yet: shown as empty, not made up.
+    feeStatus: '',
+    rank: '',
+    badges: [],
+    medicalNote: '',
+    parentEmail: '',
+    enquiryId: '',
+  };
+}
+
+/** Fills in what only GET /kids/:id (and the medical notes) know. */
+export function withDetail(student, detail, sensitive) {
+  const primary = detail.guardians.find((g) => g.isPrimary) || detail.guardians[0] || null;
+  return {
+    ...student,
+    dob: detail.dob,
+    parentId: primary ? primary.id : '',
+    parentEmail: primary ? primary.email || '' : '',
+    enquiryId: detail.lead ? detail.lead.code : '',
+    leadId: detail.lead ? detail.lead.id : '',
+    medicalNote: sensitive ? sensitive.medicalNotes || '' : student.medicalNote,
+    medicalLocked: !sensitive,
+  };
+}

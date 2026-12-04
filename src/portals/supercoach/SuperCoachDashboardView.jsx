@@ -155,8 +155,8 @@ export default function SuperCoachDashboardView({
             ) : (
               <div className="py-2 space-y-1.5 max-h-[195px] overflow-y-auto scrollbar-thin pr-0.5">
                 {scopedLocations.map((loc) => {
-                  const locStudents = scopedStudents.filter(s => s.center === loc.name).length;
-                  const locCoaches = scopedCoaches.filter(c => c.center === loc.name).length;
+                  const locStudents = loc.athletes;
+                  const locCoaches = loc.coaches;
                   return (
                     <div
                       key={loc.id}
@@ -235,17 +235,9 @@ export default function SuperCoachDashboardView({
                         {c.name}
                       </p>
                       <p className="text-[10px] font-medium text-[#172B50]/60 mt-0.5 truncate leading-tight">
-                        {c.center} • {c.specialization} ({c.rating}★)
+                        {c.specialization || 'Coach'} • {c.sessions} sessions
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenIssueModal(c)}
-                      className="w-6 h-6 rounded-lg bg-white border border-[#172B5015] flex items-center justify-center text-rose-600 hover:bg-rose-50 transition-all cursor-pointer shrink-0"
-                      title="Report Faculty Issue"
-                    >
-                      <AlertTriangle className="w-3 h-3" />
-                    </button>
                   </div>
                 ))}
               </div>
@@ -290,7 +282,7 @@ export default function SuperCoachDashboardView({
                   onClick={() => setIsCreateScheduleModalOpen(true)}
                   className="mt-2.5 px-3 py-1 text-[11px] font-bold text-[#16A34A] bg-white border border-[#16A34A30] hover:bg-[#16A34A] hover:text-white rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
                 >
-                  + Create Class
+                  View Timetable
                 </button>
               </div>
             ) : (
@@ -313,7 +305,7 @@ export default function SuperCoachDashboardView({
                       onClick={() => handleOpenReassign(item)}
                       className="px-2 py-0.5 rounded-lg text-[9.5px] font-bold bg-[#172B500C] text-[#172B50] hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer shrink-0"
                     >
-                      Reassign
+                      Assign
                     </button>
                   </div>
                 ))}
@@ -365,7 +357,7 @@ export default function SuperCoachDashboardView({
                     <Plus className="w-3.5 h-3.5 text-white" />
                   </div>
                   <span className="text-[11px] font-black text-white leading-tight">
-                    Create Class
+                    Assign Coaches
                   </span>
                 </button>
 
@@ -578,7 +570,7 @@ export default function SuperCoachDashboardView({
                     <span className="text-[9.5px] font-bold text-[#172B50]">Equipment</span>
                   </div>
                   <strong className="text-base sm:text-lg font-black text-[#172B50] block leading-tight">
-                    {kpis.equipmentHealth}%
+                    {kpis.equipmentHealth == null ? '—' : `${kpis.equipmentHealth}%`}
                   </strong>
                   <span className="text-[8.5px] font-bold text-[#172B50]/55 uppercase tracking-tight block mt-0.5">
                     Health
