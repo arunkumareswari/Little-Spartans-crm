@@ -3331,9 +3331,9 @@ export default function EnquiryManagement() {
               type="button"
               onClick={() => setIsQuickFabOpen((prev) => !prev)}
               aria-label="Quick Add Actions"
-              className="w-13 h-13 rounded-full bg-[#F4510B] hover:bg-[#d94406] text-white shadow-lg flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+              className="w-16 h-16 rounded-full bg-[#F4510B] hover:bg-[#d94406] text-white shadow-xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
             >
-              <Plus className={`w-6 h-6 transition-transform duration-200 ${isQuickFabOpen ? 'rotate-45' : ''}`} />
+              <Plus className={`w-7 h-7 transition-transform duration-200 ${isQuickFabOpen ? 'rotate-45' : ''}`} />
             </button>
           </div>
         </>,
