@@ -11,14 +11,18 @@ import {
 import Modal from '../../components/common/Modal';
 import { useCrm } from '../../context/CrmContext';
 
-const TERMS_VERSION = 'v1.0';
-
 export default function ParentOnboardingModals({
   parentProfile,
   myChildren = [],
   onSelectChild,
 }) {
-  const { data, addToast, setShowMotivationalModal } = useCrm();
+  const {
+    data,
+    addToast,
+    setShowMotivationalModal,
+    hasAcceptedLatestTerms,
+    recordTermsAcceptance,
+  } = useCrm();
   const parentKey = parentProfile?.id || parentProfile?.email || 'default_parent';
   const storageKey = `ls_parent_onboarding_${parentKey}`;
 
@@ -38,7 +42,13 @@ export default function ParentOnboardingModals({
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [showSelectChildModal, setShowSelectChildModal] = useState(false);
 
-  const needsTerms = onboardingState.acceptedTermsVersion !== TERMS_VERSION;
+  const needsTerms = hasAcceptedLatestTerms
+    ? !hasAcceptedLatestTerms({
+        userId: parentProfile?.id,
+        userEmail: parentProfile?.email,
+        userRole: 'parent',
+      })
+    : false;
   const todayYmd = new Date().toISOString().split('T')[0];
 
   const saveOnboarding = (patch) => {
@@ -65,12 +75,16 @@ export default function ParentOnboardingModals({
     }
   }, [needsTerms, showLinkModal, showSelectChildModal, onboardingState.lastMotivationDate, todayYmd]);
 
-  const handleAcceptTerms = () => {
+  const handleAcceptTerms = async () => {
     if (!termsChecked) return;
-    saveOnboarding({
-      acceptedTermsVersion: TERMS_VERSION,
-      acceptedTermsAt: new Date().toISOString(),
-    });
+    if (recordTermsAcceptance) {
+      await recordTermsAcceptance({
+        userId: parentProfile?.id,
+        userEmail: parentProfile?.email,
+        userName: parentProfile?.name,
+        userRole: 'parent',
+      });
+    }
     addToast('Terms & Conditions accepted.', 'success');
     if (myChildren.length === 0) {
       setShowLinkModal(true);
@@ -142,16 +156,13 @@ export default function ParentOnboardingModals({
         <Modal
           isOpen={true}
           onClose={() => {}}
-          title="Little Spartans Terms & Conditions"
-          subtitle={`Version ${TERMS_VERSION} • Required before accessing Parent Portal`}
+          title={data.termsDocument?.title || 'Little Spartans Terms & Conditions'}
+          subtitle={`Version ${data.termsDocument?.version || '1.0'} • Required before accessing Parent Portal`}
           maxWidth="max-w-lg"
         >
           <div className="space-y-4 text-xs text-[#172B50]">
-            <div className="max-h-56 overflow-y-auto p-3.5 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15 space-y-2 leading-relaxed">
-              <p className="font-bold">Welcome to Little Spartans ZenConnect Parent Portal.</p>
-              <p>1. Parent accounts are linked strictly to their registered email and verified Kid IDs.</p>
-              <p>2. Attendance, compensation classes, and progress evaluations are published only after Academy verification.</p>
-              <p>3. Parents agree to abide by Little Spartans Academy safety, conduct, and fee policies.</p>
+            <div className="max-h-56 overflow-y-auto p-3.5 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15 space-y-2 leading-relaxed whitespace-pre-line">
+              {data.termsDocument?.content || 'Welcome to Little Spartans ZenConnect Parent Portal.'}
             </div>
             <label className="flex items-center gap-2 cursor-pointer font-bold">
               <input
