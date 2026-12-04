@@ -78,6 +78,7 @@ import SportsEventsModule from '../admin/SportsEventsModule';
 import ProgramsAchievementsModule from './ProgramsAchievementsModule';
 import ParentAttendanceModule from './ParentAttendanceModule';
 import ParentProgramsModule from './ParentProgramsModule';
+import ParentOnboardingModals from './ParentOnboardingModals';
 
 const formatSessionDate = (dateStr) => {
   if (!dateStr) return '';
@@ -624,6 +625,11 @@ export default function ParentPortalView() {
 
   return (
     <div className="space-y-6">
+      <ParentOnboardingModals
+        parentProfile={parentProfile}
+        myChildren={myChildren}
+        onSelectChild={setSelectedChildId}
+      />
       
       {/* 1. SINGLE GLOBAL PARENT PORTAL HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
