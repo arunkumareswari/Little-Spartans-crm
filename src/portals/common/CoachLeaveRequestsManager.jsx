@@ -28,6 +28,7 @@ import {
   Edit3
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import Modal from '../../components/common/Modal';
 import { getCommonLocations } from '../../services/locationService';
 import {
@@ -53,13 +54,18 @@ export default function CoachLeaveRequestsManager({
   const {
     data,
     applyCoachLeave,
-    reviewCoachLeave,
+    reviewCoachLeave: reviewLocalLeave,
     resubmitCoachLeave,
     deleteCoachLeave,
     addToast,
     currentUser,
     currentPortal,
   } = useCrm();
+
+  // Admin works on the server; the coach and Super Coach views keep what they had until they are wired.
+  const isApi = mode === 'admin';
+  const api = useCoachLeaveApi(isApi);
+  const reviewCoachLeave = isApi ? api.decide : reviewLocalLeave;
 
   const commonLocations = getCommonLocations(data);
   const todayYmd = new Date().toISOString().split('T')[0];
@@ -270,7 +276,7 @@ export default function CoachLeaveRequestsManager({
   };
 
   // Execute Admin Final Review Action
-  const handleExecuteAdminReview = (e) => {
+  const handleExecuteAdminReview = async (e) => {
     e.preventDefault();
     if (!adminActionTarget) return;
 
@@ -280,7 +286,7 @@ export default function CoachLeaveRequestsManager({
         ? 'Final approval granted by Academy Administration. Roster and attendance register locked.'
         : 'Final rejection issued by Academy Administration.';
 
-    const res = reviewCoachLeave(adminActionTarget.id, {
+    const res = await reviewCoachLeave(adminActionTarget.id, {
       status: targetStatus,
       reviewerId,
       reviewedBy: reviewerName,
@@ -300,8 +306,8 @@ export default function CoachLeaveRequestsManager({
 
   // All coach leave requests from single shared CRM state
   const allRequests = useMemo(() => {
-    return data.coachLeaveRequests || [];
-  }, [data.coachLeaveRequests]);
+    return isApi ? api.requests : data.coachLeaveRequests || [];
+  }, [isApi, api.requests, data.coachLeaveRequests]);
 
   // Scoped requests based on mode
   const scopedRequests = useMemo(() => {

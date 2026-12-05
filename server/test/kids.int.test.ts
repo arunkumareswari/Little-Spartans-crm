@@ -327,3 +327,31 @@ describe('RBAC: only ADMIN reaches kids and enrolments', () => {
     expect([200, 201, 409, 404]).toContain(allowed.statusCode); // allowed to try; 404/409 come from the data, never 401/403
   });
 });
+
+describe('training batch screen: details, pause and waiting list', () => {
+  it('saves description, age group and level, and pauses and resumes the batch', async () => {
+    const saved = await admin('PATCH', `/batches/${batchId}`, { ...CONFIRM, description: 'Evening squad', ageLabel: '4 - 5 Yrs', level: 'Beginner', status: 'PAUSED' });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().batch).toMatchObject({ description: 'Evening squad', ageLabel: '4 - 5 Yrs', level: 'Beginner', status: 'PAUSED' });
+    expect((await admin('POST', '/kids', newKid())).statusCode).toBe(422); // a paused batch takes no new enrolments
+    expect((await admin('PATCH', `/batches/${batchId}`, { ...CONFIRM, status: 'ACTIVE' })).json().batch.status).toBe('ACTIVE');
+  });
+
+  it('keeps a waiting list: once per kid, not for enrolled kids, Admin only', async () => {
+    const enrolled = await enrolKid();
+    const waiting = await enrolKid({ child: { firstName: 'Diya' }, guardians: [guardian('98400 22222')] });
+    const url = `/batches/${batchId}/waitlist`;
+    expect((await admin('POST', url, { childId: enrolled.id })).statusCode).toBe(409);
+
+    const withdrawn = (await admin('GET', `/batches/${batchId}/roster`)).json().items.find((r: { kidId: string }) => r.kidId === waiting.id);
+    expect((await admin('POST', `/enrolments/${withdrawn.enrolmentId}/withdraw`, { ...CONFIRM, effectiveDate: '2026-12-01', version: withdrawn.version })).statusCode).toBe(200);
+
+    for (let i = 0; i < 2; i++) expect((await admin('POST', url, { childId: waiting.id })).statusCode).toBe(204);
+    expect((await admin('GET', url)).json().items).toMatchObject([{ kidId: waiting.id, name: 'Diya' }]);
+    expect((await admin('GET', `/batches/${batchId}`)).json().waitlisted).toBe(1);
+    expect((await call('GET', url, 'COACH')).statusCode).toBe(403);
+
+    expect((await admin('DELETE', `${url}/${waiting.id}`)).statusCode).toBe(204);
+    expect((await admin('DELETE', `${url}/${waiting.id}`)).statusCode).toBe(404);
+  });
+});

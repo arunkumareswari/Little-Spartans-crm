@@ -1,4 +1,7 @@
 import cookie from '@fastify/cookie';
+import { compensationSlotRoutes } from './modules/compensation/compensation-slot.routes.js';
+import { settingsRoutes } from './modules/settings/settings.routes.js';
+import { classPlanRoutes } from './modules/scheduling/class-plan.routes.js';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
@@ -72,6 +75,9 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(programRoutes, { prefix: '/programs', programService: container.programService });
       await api.register(batchRoutes, { prefix: '/batches', batchService: container.batchService });
       await api.register(sessionRoutes, { prefix: '/sessions', sessionService: container.sessionService });
+      await api.register(classPlanRoutes, { prefix: '/class-plan', classPlanService: container.classPlanService });
+      await api.register(compensationSlotRoutes, { prefix: '/compensation-slots', compensationSlotService: container.compensationSlotService });
+      await api.register(settingsRoutes, { prefix: '/settings', settingsService: container.settingsService });
       await api.register(holidayRoutes, { prefix: '/holidays', holidayService: container.holidayService });
       await api.register(leadRoutes, { prefix: '/leads', leadService: container.leadService });
       await api.register(demoRoutes, { prefix: '/demos', demoService: container.demoService });

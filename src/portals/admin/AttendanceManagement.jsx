@@ -29,6 +29,7 @@ import {
   Eye
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { getCommonLocations } from '../../services/locationService';
 import { isProgramAvailableAtLocation } from '../../services/programCatalogService';
 import {
@@ -101,14 +102,15 @@ export default function AttendanceManagement({
   portalRole = 'admin',
 } = {}) {
   const isSuperCoachViewOnly = portalRole === 'super_coach';
+  const { addToast } = useCrm();
   const {
     data,
+    loadError,
     approveAttendanceBatch,
     approveAttendanceRecordsByIds,
     rejectAttendanceBatch,
-    editSingleStudentAttendanceRecord,
-    addToast
-  } = useCrm();
+    editSingleStudentAttendanceRecord
+  } = useAttendanceApi(portalRole === 'admin');
 
   const todayYmd = useMemo(() => new Date().toISOString().split('T')[0], []);
   const allLocations = getCommonLocations(data);
@@ -730,7 +732,7 @@ export default function AttendanceManagement({
     setEditConfirmed(false);
   };
 
-  const handleConfirmRowEdit = (e, approveImmediately = false) => {
+  const handleConfirmRowEdit = async (e, approveImmediately = false) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!editModalRow) return;
     const { student, batch, savedRecord, source } = editModalRow;
@@ -757,7 +759,7 @@ export default function AttendanceManagement({
       return;
     }
 
-    const res = editSingleStudentAttendanceRecord({
+    const res = await editSingleStudentAttendanceRecord({
       recordId: savedRecord?.id || null,
       studentId: student.id,
       batchId: savedRecord?.batchId || batch?.id,
@@ -823,11 +825,11 @@ export default function AttendanceManagement({
     setApproveNotes('');
   };
 
-  const handleConfirmApprove = (e) => {
+  const handleConfirmApprove = async (e) => {
     e.preventDefault();
     if (!approveModalTarget) return;
     if (approveModalTarget.isBulk || (Array.isArray(approveModalTarget.recordIds) && approveModalTarget.recordIds.length > 0)) {
-      const res = approveAttendanceRecordsByIds({
+      const res = await approveAttendanceRecordsByIds({
         recordIds: approveModalTarget.recordIds,
         adminNotes: approveNotes.trim()
       });
@@ -897,6 +899,11 @@ export default function AttendanceManagement({
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
+      {loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {loadError.message}
+        </div>
+      )}
       {/* 1. Header, View Switcher & Dependent Filters Card */}
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-hidden">
         {/* Top Row: Title, Mode Switch & Action Buttons */}

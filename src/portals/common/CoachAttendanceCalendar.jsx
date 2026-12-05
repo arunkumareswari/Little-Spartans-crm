@@ -31,6 +31,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useCoachCalendarApi } from '../../features/attendance/useCoachRegisterApi';
 import { 
   COACH_ATTENDANCE_STATUS, 
   calculateWorkingDuration, 
@@ -117,7 +118,10 @@ export default function CoachAttendanceCalendar({
   allowedCoaches = null,
   defaultCoachId = null
 }) {
-  const { data, currentPortal, addToast } = useCrm();
+  const { data: crmData, currentPortal, addToast } = useCrm();
+  // Admin reads the server; the other portals keep what they had until they are wired.
+  const api = useCoachCalendarApi(portalRole === 'admin');
+  const data = portalRole === 'admin' ? api.data : crmData;
   const effectiveRole = portalRole || currentPortal || 'admin';
   const isSuperCoach = effectiveRole === 'super_coach';
 
@@ -312,7 +316,13 @@ export default function CoachAttendanceCalendar({
       }
 
       // Check if late check-in (after 09:30 AM or after assigned schedule time)
-      if (rec.checkInTime && typeof rec.checkInTime === 'string') {
+      if (rec.late !== undefined) {
+        if (rec.late && eventStatus !== 'incomplete') {
+          eventStatus = 'late';
+          statusLabel = 'Late Check-In';
+          statusColor = 'amber';
+        }
+      } else if (rec.checkInTime && typeof rec.checkInTime === 'string') {
         const timeClean = rec.checkInTime.toLowerCase();
         if (timeClean.includes('10:') || timeClean.includes('11:') || timeClean.includes('12:')) {
           if (eventStatus !== 'incomplete') {

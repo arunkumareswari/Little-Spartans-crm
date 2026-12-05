@@ -1,0 +1,159 @@
+// API data for the Class Schedules page (Admin and Super Coach), in the shapes and under the names the page already uses.
+// Class changes are the Admin's; coaches are assigned by the Super Coach. The server enforces both.
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCrm } from '../../context/CrmContext';
+import { assignCoach, changeAssignment } from '../../services/assignments';
+import { listAllBatches } from '../../services/batches';
+import { addClasses, completeClass, copyDay, getClassPlan, saveClassDetails, saveDayNote } from '../../services/classPlan';
+import { listAllCoaches } from '../../services/coaches';
+import { listAllKids } from '../../services/kids';
+import { listAllCenters, listAllPrograms } from '../../services/masterData';
+import { cancelSession, listAssignments, listSessions, rescheduleSession } from '../../services/sessions';
+import { checkScheduleConflict } from '../../services/scheduleService';
+import { todayLocalIso } from '../scheduling/batchAdapter';
+import { addDaysIso, istTime, mondayOf } from '../scheduling/sessionAdapter';
+import { toUiBatch } from './batchPageAdapter';
+import { toLocation } from './programAdapter';
+import { datesFor, toUiSchedule } from './scheduleAdapter';
+
+const REASON = 'Changed from the Class Schedule screen';
+
+export function useSchedulePageApi(focusDate) {
+  const qc = useQueryClient();
+  const { addToast, currentPortal } = useCrm();
+  const isSuperCoach = currentPortal === 'super_coach';
+
+  // The server serves at most 62 days at once: the focused month with a week before it.
+  const from = addDaysIso(mondayOf(`${focusDate.slice(0, 7)}-01`), -7);
+  const to = addDaysIso(from, 62);
+
+  const sessionsQuery = useQuery({ queryKey: ['sessions', from, to], queryFn: () => listSessions(from, to) });
+  const planQuery = useQuery({ queryKey: ['sessions', 'plan', from, to], queryFn: () => getClassPlan(from, to) });
+  const assignmentsQuery = useQuery({ queryKey: ['sessions', 'assignments', from, to], queryFn: () => listAssignments(from, to) });
+  const batchesQuery = useQuery({ queryKey: ['batches', 'all'], queryFn: listAllBatches });
+  const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
+  const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
+  const coachesQuery = useQuery({ queryKey: ['coaches', 'all'], queryFn: listAllCoaches, retry: false });
+  const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids, enabled: !isSuperCoach });
+
+  const batches = useMemo(() => (batchesQuery.data || []).filter((b) => b.status !== 'CLOSED'), [batchesQuery.data]);
+  const classes = useMemo(() => batches.map((b) => toUiBatch(b)), [batches]);
+
+  const classSchedules = useMemo(() => {
+    const details = new Map((planQuery.data?.details || []).map((d) => [d.sessionId, d]));
+    const coachesOf = new Map();
+    for (const a of assignmentsQuery.data || []) {
+      if (!coachesOf.has(a.session.id)) coachesOf.set(a.session.id, []);
+      coachesOf.get(a.session.id).push(a);
+    }
+    const batchOf = new Map(batches.map((b) => [b.id, b]));
+    return (sessionsQuery.data || [])
+      .filter((s) => s.status !== 'RESCHEDULED')
+      .map((s) => toUiSchedule(s, { details: details.get(s.id), assignments: coachesOf.get(s.id), batch: batchOf.get(s.batchId), istTime }));
+  }, [sessionsQuery.data, planQuery.data, assignmentsQuery.data, batches]);
+
+  const data = {
+    classSchedules,
+    classes,
+    locations: (centersQuery.data || []).map(toLocation),
+    programs: (programsQuery.data || []).map((p) => ({ id: p.id, name: p.name })),
+    coaches: (coachesQuery.data || []).map((c) => ({ id: c.id, name: c.fullName, center: '' })),
+    students: (kidsQuery.data || [])
+      .filter((k) => k.current)
+      .map((k) => ({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), batchId: k.current.batch.id, status: 'Active' })),
+    scheduleDayNotes: Object.fromEntries((planQuery.data?.dayNotes || []).map((n) => [n.date, n.note])),
+    // Replacement history is not recorded as its own list yet; leave is checked by the server when assigning.
+    coachReplacements: [],
+    coachLeaveRequests: [],
+  };
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ['sessions'] });
+  const run = async (call, message) => {
+    try {
+      const note = await call();
+      addToast(typeof note === 'string' ? note : message, 'success');
+      return { success: true };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false, error: error.message };
+    } finally {
+      await refresh();
+    }
+  };
+
+  /** Super Coach: give the class this lead coach (adds, or swaps the one it has). */
+  const setCoach = async (schedule, coachId, reason = REASON) => {
+    if (!coachId || coachId === schedule.coachId) return;
+    if (schedule.assignmentId) await changeAssignment(schedule.assignmentId, { coachId, confirm: true, reason });
+    else await assignCoach({ coachId, role: 'COACH_1', sessionIds: [schedule.id] });
+  };
+  const coachNote = (payload, current = '') => {
+    if (payload.coachId && payload.coachId !== current) addToast('The coach was not assigned: the Super Coach assigns coaches.', 'warning');
+  };
+
+  const create = (payload) =>
+    run(async () => {
+      const batch = classes.find((c) => c.name === payload.batch && c.center === payload.location);
+      if (!batch) throw new Error('Choose a batch of this location.');
+      const dates = datesFor(payload, todayLocalIso());
+      const res = await addClasses({
+        batchId: batch.id,
+        dates,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        title: payload.className || null,
+        venue: payload.venue || null,
+        notes: payload.notes || null,
+      });
+      coachNote(payload);
+      if (payload.attachment) addToast('The attachment was not saved: file upload is not available yet.', 'warning');
+      if (!res.created) throw new Error(`No class was added: ${res.skipped.map((s) => `${s.date} (${s.reason.toLowerCase()})`).join(', ')}.`);
+      return `${res.created} class(es) added${res.skipped.length ? `, ${res.skipped.length} skipped (holiday or clash)` : ''}.`;
+    });
+
+  const update = (id, payload) => {
+    const current = classSchedules.find((s) => s.id === id);
+    return run(async () => {
+      if (isSuperCoach) return setCoach(current, payload.coachId);
+      if (payload.batch !== current.batch || payload.location !== current.location) {
+        throw new Error('A class cannot move to another batch or location. Cancel it and add a new class.');
+      }
+      let target = id;
+      if (payload.date !== current.date || payload.startTime !== current.startTime || payload.endTime !== current.endTime) {
+        const moved = await rescheduleSession(id, { confirm: true, reason: REASON, date: payload.date, startTime: payload.startTime, endTime: payload.endTime });
+        target = moved.to.id;
+      }
+      await saveClassDetails(target, { title: payload.className || null, venue: payload.venue || null, notes: payload.notes || null });
+      coachNote(payload, current.coachId);
+      return undefined;
+    }, 'Class updated.');
+  };
+
+  return {
+    data,
+    loadError: sessionsQuery.error || batchesQuery.error || centersQuery.error || null,
+    createClassSchedule: create,
+    createRecurringClassSchedules: create,
+    updateClassSchedule: update,
+    cancelClassSchedule: (id, reason) => run(() => cancelSession(id, { confirm: true, reason: reason?.trim() || REASON }), 'Class cancelled.'),
+    completeClassSchedule: (id) => run(() => completeClass(id), 'Class marked completed.'),
+    checkScheduleConflictLive: (candidate, excludeId) => checkScheduleConflict(candidate, classSchedules, excludeId),
+    saveScheduleDayNote: (date, note) => run(() => saveDayNote(date, note), 'Day note saved.'),
+    duplicateDaySchedules: (source, target) =>
+      run(async () => {
+        const res = await copyDay(source, target);
+        return `${res.created} class(es) copied${res.skipped ? `, ${res.skipped} skipped` : ''}.`;
+      }),
+    assignEmergencyCoachReplacement: (id, { replacementCoachName, reason }) => {
+      const schedule = classSchedules.find((s) => s.id === id);
+      const coach = data.coaches.find((c) => c.name === replacementCoachName);
+      return run(() => setCoach(schedule, coach?.id, reason), 'Replacement coach assigned.');
+    },
+    revokeEmergencyCoachReplacement: () => {
+      addToast('Assign the original coach again to undo a replacement.', 'warning');
+      return { success: false };
+    },
+    addToast,
+  };
+}

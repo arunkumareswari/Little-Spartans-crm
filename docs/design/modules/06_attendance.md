@@ -40,3 +40,7 @@ Screen: one shared `portals/common/CoachAttendanceCalendar.jsx` (week view) used
 ## Overview (SESS-10)
 `GET /attendance/summary?from&to&centerId` (Admin, Super Coach; at most 92 days). Counts sessions up to today that can carry attendance, per centre, class and day: `expected` = kids enrolled on that date plus make-up kids, `present`, `absent`, `unmarked` = expected minus marked, `ratePct` = present out of the kids marked (null when none).
 Screen: `SuperCoachAttendanceOverview.jsx` (Admin overview tab and Super Coach) with range and location filters, six totals, a day-by-day bar chart and two tables. The old 824-line mock is replaced. Not built: per-program and per-coach breakdowns, export.
+
+## Approval (added 2026-12-04, owner decision)
+- AT-06 A coach's mark is PENDING; the Admin's is APPROVED. A coach cannot change an approved mark.
+- AT-07 `POST /attendance/review {attendanceIds, decision: APPROVE|REJECT, note, confirm}` (`attendance:override`): rejecting needs a reason; an approved mark cannot be rejected. Make-up credits (BR-15) are created on approval.

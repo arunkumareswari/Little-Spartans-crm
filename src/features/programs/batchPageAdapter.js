@@ -1,0 +1,88 @@
+// Training batches: API records <-> the fields of the Training Batches screen.
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** "Mon, Wed, Fri", "Tue/Thu" or "Mon - Fri" -> ISO weekdays (Mon = 1). */
+export function parseDays(text) {
+  const value = String(text || '').toLowerCase();
+  if (/daily|every ?day/.test(value)) return [1, 2, 3, 4, 5, 6, 7];
+  if (/week ?days?/.test(value)) return [1, 2, 3, 4, 5];
+  if (/week ?ends?/.test(value)) return [6, 7];
+  const dayOf = (word) => DAYS.findIndex((d) => word.startsWith(d.toLowerCase())) + 1;
+  const range = value.match(/^\s*([a-z]{3,})\s*(?:-|–|to)\s*([a-z]{3,})\s*$/);
+  if (range) {
+    const from = dayOf(range[1]);
+    const to = dayOf(range[2]);
+    return from && to >= from ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : [];
+  }
+  const days = (value.match(/[a-z]{3,}/g) || []).map(dayOf);
+  return days.length && days.every(Boolean) ? [...new Set(days)].sort((a, b) => a - b) : [];
+}
+
+/** "4:30 PM" or "16:30" -> "16:30"; null when it is not a time. */
+export function to24h(text) {
+  const m = String(text || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])?\.?\s*(?:m\.?)?$/i);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2] || 0);
+  const half = (m[3] || '').toLowerCase();
+  if (half) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (half === 'p' ? 12 : 0);
+  }
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+export function to12h(time) {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+export function toUiBatch(b, { coach } = {}) {
+  const availableDays = b.daysOfWeek.map((d) => DAYS[d - 1]).join(', ');
+  const startTime = to12h(b.startTime);
+  const endTime = to12h(b.endTime);
+  const schedule = `${availableDays} • ${startTime} - ${endTime}`;
+  return {
+    id: b.id,
+    code: `BAT-${b.id.slice(-6).toUpperCase()}`,
+    name: b.name,
+    center: b.center.name,
+    locationId: b.centerId,
+    program: b.program.name,
+    programId: b.programId,
+    description: b.description || '',
+    ageGroup: b.ageLabel || '',
+    level: b.level || 'Beginner',
+    capacity: b.capacity,
+    enrolled: b.enrolled,
+    waitlisted: b.waitlisted,
+    availableDays,
+    startTime,
+    endTime,
+    schedule,
+    timing: schedule,
+    coach: coach?.name || 'Unassigned',
+    coachId: coach?.coachId || '',
+    status: b.status === 'ACTIVE' ? 'Active' : 'Paused',
+  };
+}
+
+/** The form as an API body; throws with a readable message when days or times cannot be read. */
+export function toBatchBody(form) {
+  const daysOfWeek = parseDays(form.availableDays);
+  const startTime = to24h(form.startTime);
+  const endTime = to24h(form.endTime);
+  if (!daysOfWeek.length) throw new Error('Enter the days like "Mon, Wed, Fri".');
+  if (!startTime || !endTime) throw new Error('Enter the times like "4:30 PM".');
+  return {
+    name: form.name.trim(),
+    daysOfWeek,
+    startTime,
+    endTime,
+    capacity: Number(form.capacity),
+    description: form.description.trim() || null,
+    ageLabel: form.ageGroup.trim() || null,
+    level: form.level || null,
+  };
+}

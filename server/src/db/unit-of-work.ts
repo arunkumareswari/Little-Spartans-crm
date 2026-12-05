@@ -1,4 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
+import { PrismaCompensationSlotRepository, type CompensationSlotRepository } from '../modules/compensation/compensation-slot.repository.js';
+import { PrismaSettingsRepository, type SettingsRepository } from '../modules/settings/settings.repository.js';
+import { PrismaClassPlanRepository, type ClassPlanRepository } from '../modules/scheduling/class-plan.repository.js';
 import type { DbClient } from '../lib/prisma.js';
 import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
 import { PrismaCenterRepository, type CenterRepository } from '../modules/centers/center.repository.js';
@@ -35,6 +38,9 @@ export interface Repositories {
   sessions: SessionRepository;
   batches: BatchRepository;
   classSessions: ScheduleSessionRepository;
+  classPlan: ClassPlanRepository;
+  compensationSlots: CompensationSlotRepository;
+  settings: SettingsRepository;
   holidays: HolidayRepository;
   events: DomainEventRepository;
   kids: KidRepository;
@@ -71,6 +77,9 @@ export function createRepositories(db: DbClient): Repositories {
     sessions: new PrismaSessionRepository(db),
     batches: new PrismaBatchRepository(db),
     classSessions: new PrismaScheduleSessionRepository(db),
+    classPlan: new PrismaClassPlanRepository(db),
+    compensationSlots: new PrismaCompensationSlotRepository(db),
+    settings: new PrismaSettingsRepository(db),
     holidays: new PrismaHolidayRepository(db),
     events: new PrismaDomainEventRepository(db),
     kids: new PrismaKidRepository(db),

@@ -17,22 +17,14 @@ import {
   Armchair,
   ChevronDown,
 } from 'lucide-react';
-import { useCrm } from '../../../context/CrmContext';
-import { getCommonLocations } from '../../../services/locationService';
+import { useBatchesPageApi } from '../../../features/programs/useBatchesPageApi';
 import Modal from '../../../components/common/Modal';
-import { getBatchMetrics, parseBatchTiming } from '../../../services/programCatalogService';
 
 export default function TrainingBatchesPage({ onNavigateModule }) {
-  const {
-    data,
-    createBatch,
-    updateBatch,
-    toggleBatchStatus,
-    deleteBatch,
-    updateBatchEnrollment,
-  } = useCrm();
+  const { data, loadError, getRoster, createBatch, updateBatch, toggleBatchStatus, deleteBatch, enrol, wait, unwait, withdraw } =
+    useBatchesPageApi();
 
-  const activeLocations = getCommonLocations(data);
+  const activeLocations = data.locations.filter((l) => l.status === 'Active');
   const activePrograms = (data.programs || []).filter((p) => (p.status || 'Active') === 'Active');
 
   const [locationFilter, setLocationFilter] = useState('All');
@@ -74,7 +66,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       const matchesStatus = statusFilter === 'All' || cStatus === statusFilter;
       const matchesSearch =
         !q ||
-        cls.id?.toLowerCase().includes(q) ||
+        cls.code.toLowerCase().includes(q) ||
         cls.name?.toLowerCase().includes(q) ||
         cls.program?.toLowerCase().includes(q) ||
         cls.description?.toLowerCase().includes(q) ||
@@ -93,7 +85,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
     if (!managingBatch) return [];
     const q = studentSearch.trim().toLowerCase();
     return (data.students || []).filter((s) => {
-      const matchesCentre = s.center === managingBatch.center;
+      const matchesCentre = !s.center || s.center === managingBatch.center;
       const matchesQuery =
         !q ||
         s.name?.toLowerCase().includes(q) ||
@@ -133,8 +125,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
   };
 
   const openEditModal = (batch) => {
-    const parsedTiming = parseBatchTiming(batch);
-    const matchedProg = (data.programs || []).find((p) => p.id === batch.programId || p.name === batch.program);
+        const matchedProg = (data.programs || []).find((p) => p.id === batch.programId || p.name === batch.program);
     const matchedLoc = activeLocations.find((l) => l.id === batch.locationId || l.name === (batch.center || batch.location));
     setEditingBatch(batch);
     setBatchForm({
@@ -148,9 +139,9 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       level: batch.level || 'Beginner',
       capacity: String(batch.capacity || 15),
       coachId: batch.coachId || '',
-      availableDays: batch.availableDays || parsedTiming.availableDays || 'Mon, Wed, Fri',
-      startTime: batch.startTime || parsedTiming.startTime || '4:30 PM',
-      endTime: batch.endTime || parsedTiming.endTime || '5:30 PM',
+      availableDays: batch.availableDays,
+      startTime: batch.startTime,
+      endTime: batch.endTime,
       schedule: batch.schedule || batch.timing || '',
       status: batch.status || 'Active',
     });
@@ -168,97 +159,44 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
     }));
   };
 
-  const handleSaveBatch = (e) => {
+  const handleSaveBatch = async (e) => {
     e.preventDefault();
-    const matchedLoc = (data.locations || []).find((l) => l.name === batchForm.center);
-    const matchedProg = (data.programs || []).find((p) => p.name === batchForm.program);
-    const combinedSchedule =
-      batchForm.availableDays && batchForm.startTime && batchForm.endTime
-        ? `${batchForm.availableDays} • ${batchForm.startTime} - ${batchForm.endTime}`
-        : batchForm.schedule;
+    const matchedLoc = data.locations.find((l) => l.name === batchForm.center);
+    const matchedProg = data.programs.find((p) => p.name === batchForm.program);
     const payload = {
       ...batchForm,
-      location: batchForm.center,
-      locationId: matchedLoc?.id || batchForm.locationId || '',
-      programId: matchedProg?.id || batchForm.programId || '',
-      schedule: combinedSchedule,
-      timing: combinedSchedule,
+      locationId: matchedLoc?.id || batchForm.locationId,
+      programId: matchedProg?.id || batchForm.programId,
     };
-
-    if (editingBatch) {
-      const selectedCoach = (data.coaches || []).find((c) => c.id === batchForm.coachId);
-      const res = updateBatch(editingBatch.id, {
-        ...payload,
-        coach: selectedCoach?.name || editingBatch.coach || 'Unassigned',
-      });
-      if (res.success) setIsBatchModalOpen(false);
-    } else {
-      const res = createBatch(payload);
-      if (res.success) setIsBatchModalOpen(false);
-    }
+    const res = editingBatch ? await updateBatch(editingBatch.id, payload) : await createBatch(payload);
+    if (res.success) setIsBatchModalOpen(false);
   };
 
-  // Helper to resolve enrolled & waitlisted student lists cleanly from state
-  const getBatchRosterState = (batch) => {
-    const metrics = getBatchMetrics(batch, {
-      confirmedEnrollments: data.programEnrollments || [],
-      students: data.students || [],
-    });
-    const idSet = new Set(metrics.enrolledIds);
-    const allStudents = data.students || [];
-    const enrolledStudents = allStudents.filter((s) => idSet.has(s.id));
-    const waitlistIds = (batch.waitlistStudentIds || []).filter((sid) => !idSet.has(sid));
-    const waitlistStudents = allStudents.filter((s) => waitlistIds.includes(s.id));
-    return {
-      enrolledIds: metrics.enrolledIds,
-      waitlistIds: waitlistStudents.map((s) => s.id),
-      enrolledStudents,
-      waitlistStudents,
-    };
+  const getBatchRosterState = getRoster;
+
+  // An enrolment change by the Admin is always confirmed first.
+  const confirmEnrol = (studentId) => {
+    if (window.confirm(`Enrol this student in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId);
   };
 
   const handleEnrollOrWaitlist = (studentId) => {
     if (!managingBatch) return;
     const { enrolledIds, waitlistIds } = getBatchRosterState(managingBatch);
     if (enrolledIds.includes(studentId) || waitlistIds.includes(studentId)) return;
-
-    if (enrolledIds.length < managingBatch.capacity) {
-      updateBatchEnrollment(managingBatch.id, {
-        enrolledStudentIds: [...enrolledIds, studentId],
-        waitlistStudentIds: waitlistIds,
-      });
-    } else {
-      updateBatchEnrollment(managingBatch.id, {
-        enrolledStudentIds: enrolledIds,
-        waitlistStudentIds: [...waitlistIds, studentId],
-      });
-    }
+    if (enrolledIds.length >= managingBatch.capacity) wait(managingBatch.id, studentId);
+    else confirmEnrol(studentId);
   };
 
   const handleRemoveStudent = (studentId, fromWaitlist = false) => {
     if (!managingBatch) return;
-    const { enrolledIds, waitlistIds } = getBatchRosterState(managingBatch);
-    if (fromWaitlist) {
-      updateBatchEnrollment(managingBatch.id, {
-        enrolledStudentIds: enrolledIds,
-        waitlistStudentIds: waitlistIds.filter((id) => id !== studentId),
-      });
-    } else {
-      updateBatchEnrollment(managingBatch.id, {
-        enrolledStudentIds: enrolledIds.filter((id) => id !== studentId),
-        waitlistStudentIds: waitlistIds,
-      });
-    }
+    if (fromWaitlist) unwait(managingBatch.id, studentId);
+    else if (window.confirm('Withdraw this student from the batch? Their enrolment ends today.')) withdraw(managingBatch.id, studentId);
   };
 
   const handlePromoteFromWaitlist = (studentId) => {
     if (!managingBatch) return;
-    const { enrolledIds, waitlistIds } = getBatchRosterState(managingBatch);
-    if (enrolledIds.length >= managingBatch.capacity) return;
-    updateBatchEnrollment(managingBatch.id, {
-      enrolledStudentIds: [...enrolledIds, studentId],
-      waitlistStudentIds: waitlistIds.filter((id) => id !== studentId),
-    });
+    if (getBatchRosterState(managingBatch).enrolledIds.length >= managingBatch.capacity) return;
+    confirmEnrol(studentId);
   };
 
   const totalSlots = (data.classes || []).reduce((sum, b) => sum + (Number(b.capacity) || 20), 0);
@@ -275,6 +213,12 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
 
   return (
     <div className="space-y-5 animate-in fade-in duration-300">
+      {loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load training batches: {loadError.message}
+        </div>
+      )}
+
       {/* 1. Four Horizontally Aligned Dynamic KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         {/* Card 1 – Total Locations */}
@@ -512,7 +456,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
 
             return (
               <div
-                key={batch.id}
+                key={batch.code}
                 className={`bg-white rounded-2xl border p-5 shadow-card space-y-4 ${
                   bStatus === 'Inactive' ? 'border-slate-200 opacity-70' : 'border-[#172B5014]'
                 }`}
@@ -521,7 +465,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 text-slate-500">
-                        {batch.id}
+                        {batch.code}
                       </span>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B25]">
                         <MapPin className="w-2.5 h-2.5" /> {batch.center}
@@ -585,7 +529,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                     <div className="flex flex-wrap gap-1 pt-1">
                       {roster.enrolledStudents.slice(0, 5).map((st) => (
                         <span
-                          key={st.id}
+                          key={st.code}
                           className="px-2 py-0.5 rounded-md bg-white text-[10px] font-semibold text-[#172B50] border border-[#172B5014]"
                         >
                           {st.name}
@@ -889,12 +833,12 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                     <div className="space-y-1.5 max-h-48 overflow-y-auto">
                       {roster.enrolledStudents.map((st) => (
                         <div
-                          key={st.id}
+                          key={st.code}
                           className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-[#172B5012]"
                         >
                           <div>
                             <p className="text-xs font-bold text-[#172B50]">{st.name}</p>
-                            <p className="text-[10px] text-[#172B50] opacity-60">{st.id} • Age {st.age || '-'}</p>
+                            <p className="text-[10px] text-[#172B50] opacity-60">{st.code} • Age {st.age || '-'}</p>
                           </div>
                           <button
                             type="button"
@@ -922,12 +866,12 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                     <div className="space-y-1.5 max-h-48 overflow-y-auto">
                       {roster.waitlistStudents.map((st) => (
                         <div
-                          key={st.id}
+                          key={st.code}
                           className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-amber-200"
                         >
                           <div>
                             <p className="text-xs font-bold text-[#172B50]">{st.name}</p>
-                            <p className="text-[10px] text-[#172B50] opacity-60">{st.id}</p>
+                            <p className="text-[10px] text-[#172B50] opacity-60">{st.code}</p>
                           </div>
                           <div className="flex items-center gap-1">
                             {!isFull && (
@@ -976,7 +920,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
                     {availableStudents.map((st) => (
                       <div
-                        key={st.id}
+                        key={st.code}
                         className="flex items-center justify-between p-2.5 rounded-xl border border-[#172B5014] bg-white"
                       >
                         <div>

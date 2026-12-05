@@ -5,7 +5,7 @@ import { ForbiddenError } from '../../core/errors.js';
 import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.js';
 import { idParams, isoDate, uuid } from '../scheduling/scheduling.schemas.js';
 import type { AttendanceService } from './attendance.service.js';
-import { MARKS } from './attendance.types.js';
+import { APPROVALS, MARKS } from './attendance.types.js';
 
 /** Staff (Admin, Super Coach, coach) read attendance; a parent does not have a screen for it yet. */
 async function requireStaffReader(request: FastifyRequest): Promise<void> {
@@ -33,12 +33,12 @@ const rosterSchema = z.object({
   summary: z.object({ total: z.number(), present: z.number(), absent: z.number(), unmarked: z.number() }),
   rows: z.array(z.object({
     enrolmentId: uuid, childId: uuid, code: z.string(), name: z.string(), kind: z.enum(['REGULAR', 'COMPENSATION']),
-    status: z.enum(['PRESENT', 'ABSENT', 'UNMARKED']), attendanceId: uuid.nullable(), markedAt: z.date().nullable(), overridden: z.boolean(),
+    status: z.enum(['PRESENT', 'ABSENT', 'UNMARKED']), attendanceId: uuid.nullable(), approvalStatus: z.enum(APPROVALS).nullable(), markedAt: z.date().nullable(), overridden: z.boolean(),
   })),
 });
 
 const viewSchema = z.object({
-  id: uuid, status: mark, markedAt: z.date(), overridden: z.boolean(),
+  id: uuid, status: mark, markedAt: z.date(), overridden: z.boolean(), approvalStatus: z.enum(APPROVALS), reviewNote: z.string().nullable(), coachName: z.string().nullable(),
   child: z.object({ id: uuid, code: z.string(), name: z.string() }),
   session: z.object({ id: uuid, sessionDate: isoDate, startAt: z.date(), batch: named, center: centre, program: named }),
 });
@@ -83,6 +83,18 @@ export const attendanceRoutes: FastifyPluginAsyncZod<{ attendanceService: Attend
       },
     },
     async (request) => attendanceService.summary(request.query),
+  );
+
+  app.post(
+    '/attendance/review',
+    {
+      preHandler: requirePermission('attendance:override'),
+      schema: {
+        body: z.object({ attendanceIds: z.array(uuid).min(1).max(500), decision: z.enum(['APPROVE', 'REJECT']), note: z.string().trim().max(300).optional(), confirm: z.literal(true) }),
+        response: { 200: z.object({ reviewed: z.number().int() }) },
+      },
+    },
+    async (request) => attendanceService.review(getAuth(request), request.body),
   );
 
   app.get(

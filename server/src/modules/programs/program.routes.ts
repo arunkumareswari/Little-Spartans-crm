@@ -18,7 +18,20 @@ const programInput = z.object({
   philosophyMd: z.string().max(10_000).nullable().optional(),
   structureMd: z.string().max(10_000).nullable().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+  category: z.string().trim().max(60).nullable().optional(),
+  skillLevel: z.string().trim().max(40).nullable().optional(),
+  programType: z.string().trim().max(60).nullable().optional(),
+  durationLabel: z.string().trim().max(60).nullable().optional(),
+  ageLabel: z.string().trim().max(60).nullable().optional(),
+  highlights: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  objectives: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  /** A data: URL, about 2 MB of image at most. */
+  coverImage: z.string().max(2_900_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPG or WEBP image').nullable().optional(),
+  centerIds: z.array(z.string().uuid()).max(50).optional(),
 });
+
+/** Program writes may carry a cover image, so they are allowed a bigger body than the rest of the API. */
+const IMAGE_BODY_LIMIT = 3_145_728;
 
 const programSchema = z.object({
   id: z.string().uuid(),
@@ -31,6 +44,15 @@ const programSchema = z.object({
   descriptionMd: z.string().nullable(),
   philosophyMd: z.string().nullable(),
   structureMd: z.string().nullable(),
+  category: z.string().nullable(),
+  skillLevel: z.string().nullable(),
+  programType: z.string().nullable(),
+  durationLabel: z.string().nullable(),
+  ageLabel: z.string().nullable(),
+  highlights: z.array(z.string()),
+  objectives: z.array(z.string()),
+  coverImage: z.string().nullable(),
+  centerIds: z.array(z.string().uuid()),
   status: z.enum(['ACTIVE', 'INACTIVE']),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -54,7 +76,7 @@ export const programRoutes: FastifyPluginAsyncZod<{ programService: ProgramServi
 
   app.post(
     '/',
-    { preHandler: requirePermission('master:write'), schema: { body: programInput, response: { 201: programSchema } } },
+    { preHandler: requirePermission('master:write'), bodyLimit: IMAGE_BODY_LIMIT, schema: { body: programInput, response: { 201: programSchema } } },
     async (request, reply) => reply.status(201).send(await programService.create(getAuth(request), request.body)),
   );
 
@@ -62,6 +84,7 @@ export const programRoutes: FastifyPluginAsyncZod<{ programService: ProgramServi
     '/:id',
     {
       preHandler: requirePermission('master:write'),
+      bodyLimit: IMAGE_BODY_LIMIT,
       schema: { params: idParams, body: programInput.partial().refine((b) => Object.keys(b).length > 0, 'Nothing to update'), response: { 200: programSchema } },
     },
     async (request) => programService.update(getAuth(request), request.params.id, request.body),

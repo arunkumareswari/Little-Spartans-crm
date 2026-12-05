@@ -37,22 +37,30 @@ export const batchSchema = z.object({
   status: z.enum(BATCH_STATUSES),
   generatedThrough: isoDate.nullable(),
   createdAt: z.date(),
+  description: z.string().nullable(),
+  ageLabel: z.string().nullable(),
+  level: z.string().nullable(),
   center: nameRef,
   program: nameRef.extend({ minAgeMonths: z.number().int(), maxAgeMonths: z.number().int() }),
   upcomingSessions: z.number().int(),
   enrolled: z.number().int(),
+  waitlisted: z.number().int(),
+});
+
+export const waitlistSchema = z.object({
+  items: z.array(z.object({ kidId: uuid, code: z.string(), name: z.string(), dob: isoDate, addedAt: z.date() })),
 });
 
 export const batchRosterSchema = z.object({
   items: z.array(z.object({
-    enrolmentId: uuid, kidId: uuid, code: z.string(), name: z.string(), dob: isoDate, startDate: isoDate, endDate: isoDate, phase: z.enum(['UPCOMING', 'RUNNING']),
+    enrolmentId: uuid, kidId: uuid, code: z.string(), name: z.string(), dob: isoDate, startDate: isoDate, endDate: isoDate, phase: z.enum(['UPCOMING', 'RUNNING']), version: z.number().int(),
   })),
 });
 
 export const sessionSchema = z.object({
   id: uuid,
   batchId: uuid,
-  origin: z.enum(['REGULAR', 'RESCHEDULE']),
+  origin: z.enum(['REGULAR', 'RESCHEDULE', 'EXTRA']),
   occurrenceDate: isoDate.nullable(),
   sessionDate: isoDate,
   startAt: z.date(),
@@ -85,6 +93,7 @@ export const holidaySchema = z.object({
   dateTo: isoDate,
   reason: z.enum(HOLIDAY_REASONS),
   note: z.string().nullable(),
+  category: z.string().nullable().optional(),
   createdAt: z.date(),
   center: nameRef.nullable(),
   batch: nameRef.nullable(),

@@ -6,6 +6,14 @@ export interface Center {
   id: string;
   name: string;
   address: string;
+  code: string | null;
+  state: string | null;
+  pinCode: string | null;
+  operatingDays: string | null;
+  operatingHours: string | null;
+  capacity: number | null;
+  city: string | null;
+  courts: string[];
   geoLat: number | null;
   geoLng: number | null;
   venueType: VenueType;
@@ -20,6 +28,14 @@ export interface Center {
 export interface CenterInput {
   name: string;
   address: string;
+  code?: string | null | undefined;
+  state?: string | null | undefined;
+  pinCode?: string | null | undefined;
+  operatingDays?: string | null | undefined;
+  operatingHours?: string | null | undefined;
+  capacity?: number | null | undefined;
+  city?: string | null | undefined;
+  courts?: string[] | undefined;
   geoLat?: number | null | undefined;
   geoLng?: number | null | undefined;
   venueType?: VenueType | undefined;
@@ -49,7 +65,7 @@ type CenterRow = Omit<Center, 'geoLat' | 'geoLng'> & {
 };
 
 const select = {
-  id: true, name: true, address: true, geoLat: true, geoLng: true, venueType: true,
+  id: true, name: true, address: true, code: true, state: true, pinCode: true, operatingDays: true, operatingHours: true, capacity: true, city: true, courts: true, geoLat: true, geoLng: true, venueType: true,
   spaceDetails: true, venueManagerName: true, venueManagerPhone: true, status: true,
   createdAt: true, updatedAt: true,
 } as const;

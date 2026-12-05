@@ -23,6 +23,8 @@ type Access = { ok: true } | { ok: false; code: string; message: string; forbidd
  *  AT-03 Cancelled, holiday and rescheduled sessions cannot be marked.
  *  AT-04 Only kids on the roster can be marked; one mark per kid per session, re-marking updates it.
  *  AT-05 The Admin can mark any session at any time; changing an existing mark needs a reason, and is audited as an override.
+ *  AT-06 A coach's mark waits for the Admin's approval; the Admin's own marks are approved. A coach cannot change an approved mark.
+ *  AT-07 The Admin approves or rejects; rejecting needs a reason, and an approved mark cannot be rejected. Make-up credits follow approval.
  */
 export class AttendanceService {
   constructor(private readonly deps: { uow: UnitOfWork<AttendanceRepos>; clock: Clock }) {}
@@ -64,7 +66,7 @@ export class AttendanceService {
     const byChild = new Map(marks.map((m) => [m.childId, m]));
     const rows: RosterRow[] = expected.map((k) => {
       const m = byChild.get(k.childId);
-      return { ...k, status: m?.status ?? 'UNMARKED', attendanceId: m?.id ?? null, markedAt: m?.markedAt ?? null, overridden: Boolean(m?.overrideReason) };
+      return { ...k, status: m?.status ?? 'UNMARKED', attendanceId: m?.id ?? null, approvalStatus: m?.approvalStatus ?? null, markedAt: m?.markedAt ?? null, overridden: Boolean(m?.overrideReason) };
     });
     // A kid marked earlier but no longer on the roster (withdrew) stays visible.
     const gone = marks.filter((m) => !expected.some((k) => k.childId === m.childId));
@@ -72,7 +74,7 @@ export class AttendanceService {
       const kids = new Map((await attendance.kidsByIds(gone.map((m) => m.childId))).map((k) => [k.id, k]));
       for (const m of gone) {
         const k = kids.get(m.childId);
-        if (k) rows.push({ enrolmentId: m.enrolmentId, childId: k.id, code: k.code, name: k.name, kind: 'REGULAR', endDate: null, bookingId: null, status: m.status, attendanceId: m.id, markedAt: m.markedAt, overridden: Boolean(m.overrideReason) });
+        if (k) rows.push({ enrolmentId: m.enrolmentId, childId: k.id, code: k.code, name: k.name, kind: 'REGULAR', endDate: null, bookingId: null, status: m.status, attendanceId: m.id, approvalStatus: m.approvalStatus, markedAt: m.markedAt, overridden: Boolean(m.overrideReason) });
       }
     }
     const access = await this.access(actor, this.repos, sessionId, session.sessionDate, session.status);
@@ -109,18 +111,24 @@ export class AttendanceService {
         const kid = expected.get(e.childId);
         const before = existing.get(e.childId);
         if (!kid && !before) throw new BusinessRuleError('NOT_ON_ROSTER', 'One of the kids is not enrolled for this session.', { childId: e.childId });
-        if (before && before.status === e.status) continue;
-        const override = Boolean(before) && actor.role === 'ADMIN';
+        const sameValue = before?.status === e.status;
+        // The same value again changes nothing, unless it is sent back after a rejection or the Admin settles a waiting mark.
+        if (sameValue && before!.approvalStatus !== 'REJECTED' && (actor.role !== 'ADMIN' || before!.approvalStatus === 'APPROVED')) continue;
+        if (before?.approvalStatus === 'APPROVED' && actor.role !== 'ADMIN') {
+          throw new BusinessRuleError('ALREADY_APPROVED', 'This mark is already approved. Ask the Admin to correct it.');
+        }
+        const approvalStatus = actor.role === 'ADMIN' ? ('APPROVED' as const) : ('PENDING' as const);
+        const override = Boolean(before) && !sameValue && actor.role === 'ADMIN';
         if (override && !note) throw new BusinessRuleError('REASON_REQUIRED', 'Say why an existing attendance mark is being changed.');
         const saved = await repos.attendance.upsert({
           sessionId, childId: e.childId, enrolmentId: (kid ?? before)!.enrolmentId, status: e.status, by: actor.userId, at: now,
-          overrideReason: override ? note : null,
+          overrideReason: override ? note : null, approvalStatus,
         });
-        await this.syncCompensation(repos, { kid, saved, previous: before?.status ?? null });
+        if (approvalStatus === 'APPROVED') await this.syncCompensation(repos, { kid, saved });
         changes.push({ childId: e.childId, from: before?.status ?? null, to: e.status });
       }
       if (changes.length > 0) {
-        const overridden = actor.role === 'ADMIN' && changes.some((c) => c.from);
+        const overridden = actor.role === 'ADMIN' && changes.some((c) => c.from && c.from !== c.to);
         await repos.audit.append(auditFrom(actor, {
           action: overridden ? 'attendance.override' : 'attendance.mark',
           entityType: 'session', entityId: sessionId, after: { changes }, ...(overridden ? { reason: note } : {}),
@@ -128,6 +136,39 @@ export class AttendanceService {
         await repos.events.append('ATTENDANCE_MARKED', { sessionId, batchId: session.batch.id, count: changes.length, by: actor.userId });
       }
       return { saved: changes.length };
+    });
+  }
+
+  /** AT-07: the Admin's decision on marks waiting for approval. */
+  review(actor: ActorContext, input: { attendanceIds: string[]; decision: 'APPROVE' | 'REJECT'; note?: string | undefined }): Promise<{ reviewed: number }> {
+    const note = input.note?.trim() || null;
+    if (input.decision === 'REJECT' && !note) throw new BusinessRuleError('REASON_REQUIRED', 'Say why the attendance is being returned.');
+    const status = input.decision === 'APPROVE' ? ('APPROVED' as const) : ('REJECTED' as const);
+    return this.deps.uow.run(async (repos) => {
+      const marks = await repos.attendance.byIds(input.attendanceIds);
+      if (marks.length !== new Set(input.attendanceIds).size) throw new NotFoundError('Attendance', input.attendanceIds.join(', '));
+      const waiting = marks.filter((m) => m.approvalStatus !== status);
+      if (status === 'REJECTED' && waiting.some((m) => m.approvalStatus === 'APPROVED')) {
+        throw new BusinessRuleError('ALREADY_APPROVED', 'An approved mark cannot be rejected. Correct it instead.');
+      }
+      const now = this.deps.clock.now();
+      const rosters = new Map<string, Map<string, RosterKid>>();
+      for (const m of waiting) {
+        await repos.attendance.setReview(m.id, { status, by: actor.userId, at: now, note });
+        if (status !== 'APPROVED') continue;
+        if (!rosters.has(m.sessionId)) {
+          const session = (await repos.classSessions.findViewById(m.sessionId))!;
+          rosters.set(m.sessionId, new Map((await this.expectedKids(repos, session.batch.id, session.sessionDate, m.sessionId)).map((k) => [k.childId, k])));
+        }
+        await this.syncCompensation(repos, { kid: rosters.get(m.sessionId)!.get(m.childId), saved: m });
+      }
+      if (waiting.length > 0) {
+        await repos.audit.append(auditFrom(actor, {
+          action: status === 'APPROVED' ? 'attendance.approve' : 'attendance.reject',
+          entityType: 'attendance', entityId: waiting[0]!.id, after: { attendanceIds: waiting.map((m) => m.id) }, ...(note ? { reason: note } : {}),
+        }));
+      }
+      return { reviewed: waiting.length };
     });
   }
 
@@ -142,8 +183,8 @@ export class AttendanceService {
    * CP-01 (BR-15): a regular ABSENT earns a credit; changing it back voids the credit, unless it is already spent.
    * A make-up session's mark moves its booking to ATTENDED or MISSED (no new credit).
    */
-  private async syncCompensation(repos: AttendanceRepos, input: { kid: RosterKid | undefined; saved: { id: string; childId: string; enrolmentId: string; status: Mark }; previous: Mark | null }): Promise<void> {
-    const { kid, saved, previous } = input;
+  private async syncCompensation(repos: AttendanceRepos, input: { kid: RosterKid | undefined; saved: { id: string; childId: string; enrolmentId: string; status: Mark } }): Promise<void> {
+    const { kid, saved } = input;
     const { compensation } = repos;
     if (kid?.kind === 'COMPENSATION' && kid.bookingId) {
       await compensation.setBookingStatus(kid.bookingId, ['CONFIRMED', 'ATTENDED', 'MISSED'], saved.status === 'PRESENT' ? 'ATTENDED' : 'MISSED');
@@ -159,7 +200,7 @@ export class AttendanceService {
       }
       return;
     }
-    if (previous === 'ABSENT' && credit) {
+    if (credit && credit.status !== 'VOID') {
       if (credit.status === 'USED') throw new BusinessRuleError('CREDIT_IN_USE', 'This absence already earned a make-up class that is booked. Cancel that booking first.');
       await compensation.setCreditStatus(credit.id, ['AVAILABLE'], 'VOID');
     }

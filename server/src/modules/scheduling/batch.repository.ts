@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import type { Page, PaginationQuery } from '../../core/pagination.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { DbClient } from '../../lib/prisma.js';
-import type { BatchRecord, BatchRosterItem, BatchStatus, BatchView } from './scheduling.types.js';
+import type { BatchRecord, BatchRosterItem, BatchStatus, BatchView, WaitlistItem } from './scheduling.types.js';
 import { phaseOf } from '../kids/enrolment-phase.js';
 
 export interface BatchFilter extends PaginationQuery {
@@ -23,9 +23,12 @@ export interface NewBatch {
   capacity: number;
   validFrom: string;
   validTo: string | null;
+  description?: string | null | undefined;
+  ageLabel?: string | null | undefined;
+  level?: string | null | undefined;
 }
 
-export type BatchPatch = Partial<NewBatch>;
+export type BatchPatch = Partial<NewBatch> & { status?: 'ACTIVE' | 'PAUSED' };
 
 /** Narrow contract used by centre and program services to enforce S-09. */
 export interface ActiveBatchCounter {
@@ -46,11 +49,16 @@ export interface BatchRepository extends ActiveBatchCounter {
   setGeneratedThrough(id: string, date: string | null): Promise<void>;
   close(id: string, at: Date): Promise<BatchRecord>;
   listActive(): Promise<BatchRecord[]>;
+  waitlist(batchId: string): Promise<WaitlistItem[]>;
+  kidExists(childId: string): Promise<boolean>;
+  /** Adds the kid to the waiting list; a kid already on it stays once. */
+  addToWaitlist(batchId: string, childId: string, by: string): Promise<void>;
+  removeFromWaitlist(batchId: string, childId: string): Promise<boolean>;
 }
 
 const recordSelect = {
   id: true, programId: true, centerId: true, name: true, daysOfWeek: true, startTime: true, endTime: true,
-  capacity: true, validFrom: true, validTo: true, status: true, generatedThrough: true, closedAt: true, createdAt: true,
+  capacity: true, validFrom: true, validTo: true, status: true, generatedThrough: true, closedAt: true, createdAt: true, description: true, ageLabel: true, level: true,
 } as const satisfies Prisma.BatchSelect;
 
 type RecordRow = Prisma.BatchGetPayload<{ select: typeof recordSelect }>;
@@ -73,13 +81,14 @@ const viewSelect = (today: string) =>
       select: {
         sessions: { where: { sessionDate: { gte: isoToDate(today) }, status: 'SCHEDULED' as const } },
         enrolments: { where: { status: 'ACTIVE' as const, endDate: { gte: isoToDate(today) } } },
+        waitlist: true,
       },
     },
   }) satisfies Prisma.BatchSelect;
 
 function toBatchView(row: Prisma.BatchGetPayload<{ select: ReturnType<typeof viewSelect> }>): BatchView {
   const { center, program, _count, ...rest } = row;
-  return { ...toBatchRecord(rest), center, program, upcomingSessions: _count.sessions, enrolled: _count.enrolments };
+  return { ...toBatchRecord(rest), center, program, upcomingSessions: _count.sessions, enrolled: _count.enrolments, waitlisted: _count.waitlist };
 }
 
 export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounter {
@@ -121,6 +130,7 @@ export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounte
       .map((e) => ({
         enrolmentId: e.id, kidId: e.child.id, code: e.child.code, name: [e.child.firstName, e.child.lastName].filter(Boolean).join(' '),
         dob: dateToIso(e.child.dob), startDate: dateToIso(e.startDate), endDate: dateToIso(e.endDate),
+        version: e.version,
         phase: phaseOf({ status: 'ACTIVE', firstSessionDate: dateToIso(e.firstSessionDate), endDate: dateToIso(e.endDate) }, today) as 'UPCOMING' | 'RUNNING',
       }))
       .sort((a, b) => (a.phase === b.phase ? 0 : a.phase === 'RUNNING' ? -1 : 1));
@@ -166,6 +176,27 @@ export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounte
   async listActive(): Promise<BatchRecord[]> {
     const rows = await this.db.batch.findMany({ where: { status: 'ACTIVE' }, select: recordSelect, orderBy: { createdAt: 'asc' } });
     return rows.map(toBatchRecord);
+  }
+
+  async waitlist(batchId: string): Promise<WaitlistItem[]> {
+    const rows = await this.db.batchWaitlist.findMany({
+      where: { batchId },
+      include: { child: { select: { id: true, code: true, firstName: true, lastName: true, dob: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map((w) => ({ kidId: w.child.id, code: w.child.code, name: [w.child.firstName, w.child.lastName].filter(Boolean).join(' '), dob: dateToIso(w.child.dob), addedAt: w.createdAt }));
+  }
+
+  async kidExists(childId: string): Promise<boolean> {
+    return (await this.db.child.count({ where: { id: childId } })) > 0;
+  }
+
+  async addToWaitlist(batchId: string, childId: string, by: string): Promise<void> {
+    await this.db.batchWaitlist.upsert({ where: { batchId_childId: { batchId, childId } }, create: { batchId, childId, createdBy: by }, update: {} });
+  }
+
+  async removeFromWaitlist(batchId: string, childId: string): Promise<boolean> {
+    return (await this.db.batchWaitlist.deleteMany({ where: { batchId, childId } })).count > 0;
   }
 
   countActiveForCenter(centerId: string): Promise<number> {

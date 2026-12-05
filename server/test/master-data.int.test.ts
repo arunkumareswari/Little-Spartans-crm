@@ -128,3 +128,61 @@ describe('/api/v1/programs', () => {
     expect((await ctx.app.inject({ method: 'POST', url: '/api/v1/programs', headers: coach, payload: graspers })).statusCode).toBe(403);
   });
 });
+
+describe('fields of the Sports Programs and Academy Locations screens', () => {
+  it('stores them, and takes a cover image bigger than the normal body limit', async () => {
+    const headers = await as('ADMIN');
+    const centre = await ctx.app.inject({
+      method: 'POST', url: '/api/v1/centers', headers, payload: { name: 'Anna Nagar', address: '', city: 'Chennai', courts: ['Court 1', 'Turf'] },
+    });
+    expect(centre.statusCode).toBe(201);
+    expect(centre.json()).toMatchObject({ city: 'Chennai', courts: ['Court 1', 'Turf'], address: '' });
+
+    const coverImage = `data:image/png;base64,${'A'.repeat(1_500_000)}`;
+    const program = await ctx.app.inject({
+      method: 'POST', url: '/api/v1/programs', headers,
+      payload: {
+        name: 'Football Basics', family: 'MULTI_SPORTS', minAgeMonths: 60, maxAgeMonths: 120, category: 'Football', skillLevel: 'Beginner',
+        programType: 'Ongoing Term', durationLabel: '60 mins / session', ageLabel: '5-10 yrs', highlights: ['Drills'], objectives: ['Balance'],
+        centerIds: [centre.json().id], coverImage,
+      },
+    });
+    expect(program.statusCode).toBe(201);
+    expect(program.json()).toMatchObject({ category: 'Football', highlights: ['Drills'], centerIds: [centre.json().id] });
+
+    const bad = await ctx.app.inject({
+      method: 'PATCH', url: `/api/v1/programs/${program.json().id}`, headers, payload: { coverImage: 'https://example.com/a.png' },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+});
+
+describe('Center Management and Academic Calendar fields', () => {
+  it('stores code, timings and capacity, and refuses a repeated code', async () => {
+    const headers = await as('ADMIN');
+    const payload = { name: 'Velachery', address: '', code: 'LS-VEL', state: 'Tamil Nadu', pinCode: '600042', operatingDays: 'Mon - Sat', operatingHours: '6 AM - 8 PM', capacity: 120 };
+    const first = await ctx.app.inject({ method: 'POST', url: '/api/v1/centers', headers, payload });
+    expect(first.statusCode, first.body).toBe(201);
+    expect(first.json()).toMatchObject({ code: 'LS-VEL', pinCode: '600042', capacity: 120 });
+    const again = await ctx.app.inject({ method: 'POST', url: '/api/v1/centers', headers, payload: { ...payload, name: 'Velachery 2' } });
+    expect(again.statusCode, again.body).toBe(409);
+  });
+
+  it('keeps the academic year (admin writes, others read) and a holiday category', async () => {
+    const url = '/api/v1/settings/academic-year';
+    const admin = await as('ADMIN');
+    const coach = await as('COACH');
+    expect((await ctx.app.inject({ method: 'PUT', url, headers: coach, payload: { academicYear: '2026-2027' } })).statusCode).toBe(403);
+    expect((await ctx.app.inject({ method: 'PUT', url, headers: admin, payload: { academicYear: '2026-2029' } })).statusCode).toBe(422);
+    expect((await ctx.app.inject({ method: 'PUT', url, headers: admin, payload: { academicYear: '2026-2027' } })).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: 'GET', url, headers: coach })).json()).toEqual({ academicYear: '2026-2027' });
+    expect((await ctx.app.inject({ method: 'GET', url })).statusCode).toBe(401);
+
+    const holiday = await ctx.app.inject({
+      method: 'POST', url: '/api/v1/holidays', headers: admin,
+      payload: { scope: 'GLOBAL', dateFrom: '2099-01-26', dateTo: '2099-01-26', reason: 'PUBLIC', note: 'Republic Day', category: 'National Holiday' },
+    });
+    expect(holiday.statusCode, holiday.body).toBe(201);
+    expect(holiday.json().holiday).toMatchObject({ note: 'Republic Day', category: 'National Holiday' });
+  });
+});

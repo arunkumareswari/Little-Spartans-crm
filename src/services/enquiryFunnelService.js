@@ -112,11 +112,17 @@ export function formatDisplayDate(dateStr) {
  * - Demo Attended: demo completed
  * - Demo Requested: demo booked
  * - Lost: marked lost or 5+ consecutive days without parent response
- * - Stale: > 5 days without response
+ * - Stale: > 14 days without response
  * - Active: 0-5 days with response / under follow-up
  */
+/** Same numbers as the server (lead-rules.ts): stale after 14 days without a response, lost after 30. */
+export const STALE_AFTER_DAYS = 14;
+
 export function resolveLeadStatus(enquiry, demos = [], students = []) {
   if (!enquiry) return LEAD_STATUS.ACTIVE;
+
+  // Leads from the API already carry the server-resolved status (stale after 14 days, rules L-01..L-10).
+  if (enquiry.fromApi) return enquiry.status;
 
   // 1. Converted / Enrolled Check
   if (
@@ -166,7 +172,7 @@ export function resolveLeadStatus(enquiry, demos = [], students = []) {
   const days = calculateDaysSince(lastResponse);
 
   // If explicitly flagged stale or days > 5
-  if (enquiry.status === LEAD_STATUS.STALE || days > 5) {
+  if (enquiry.status === LEAD_STATUS.STALE || days > STALE_AFTER_DAYS) {
     return LEAD_STATUS.STALE;
   }
 
@@ -284,12 +290,12 @@ export function getDonutChartData(kpis) {
   const circumference = 2 * Math.PI * radius; // ~251.327
 
   const items = [
-    { label: 'Active Leads (≤ 5 days)', count: kpis.activeLeads, color: STATUS_COLORS.Active.hex },
-    { label: 'Stale Leads (> 5 days)', count: kpis.staleLeads, color: STATUS_COLORS.Stale.hex },
+    { label: 'Active Leads (≤ 14 days)', count: kpis.activeLeads, color: STATUS_COLORS.Active.hex },
+    { label: 'Stale Leads (> 14 days)', count: kpis.staleLeads, color: STATUS_COLORS.Stale.hex },
     { label: 'Demo Requested', count: kpis.demoRequested, color: STATUS_COLORS['Demo Requested'].hex },
     { label: 'Demo Attended', count: kpis.demoAttended, color: STATUS_COLORS['Demo Attended'].hex },
     { label: 'Converted (Enrolled)', count: kpis.converted, color: STATUS_COLORS.Converted.hex },
-    { label: 'Lost (No response for 5 days)', count: kpis.lostLeads, color: STATUS_COLORS.Lost.hex },
+    { label: 'Lost (No response for 30 days)', count: kpis.lostLeads, color: STATUS_COLORS.Lost.hex },
   ];
 
   let accumulatedPercent = 0;

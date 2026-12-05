@@ -12,3 +12,5 @@ export const listAttendance = async (query = {}) => {
 };
 /** Overview counts per centre, class and day for sessions up to today. Query: from, to, centerId (Admin and Super Coach). */
 export const attendanceSummary = ({ from, to, centerId }) => request('GET', '/attendance/summary?from=' + from + '&to=' + to + (centerId ? '&centerId=' + centerId : ''));
+/** Admin. Body: { attendanceIds, decision: 'APPROVE' | 'REJECT', note?, confirm: true } */
+export const reviewAttendance = (body) => request('POST', '/attendance/review', body);

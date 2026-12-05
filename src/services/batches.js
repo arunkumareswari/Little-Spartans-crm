@@ -24,3 +24,8 @@ export const updateBatch = (id, body) => request('PATCH', `/batches/${id}`, body
 export const closeBatch = (id, body) => request('POST', `/batches/${id}/close`, body);
 /** Kids holding a seat now or later. */
 export const getBatchRoster = async (id) => (await request('GET', `/batches/${id}/roster`)).items;
+
+/** Kids waiting for a seat. */
+export const getBatchWaitlist = async (id) => (await request('GET', `/batches/${id}/waitlist`)).items;
+export const addToWaitlist = (id, childId) => request('POST', `/batches/${id}/waitlist`, { childId });
+export const removeFromWaitlist = (id, childId) => request('DELETE', `/batches/${id}/waitlist/${childId}`);

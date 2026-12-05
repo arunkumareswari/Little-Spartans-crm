@@ -14,11 +14,15 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import Modal from '../../components/common/Modal';
 
 export default function AdminLeaveManagementTab() {
-  const { data, reviewStudentLeave, addToast } = useCrm();
+  const { reviewStudentLeave, addToast } = useCrm();
+  const coachLeave = useCoachLeaveApi();
+  // Student leave is on hold until the Parent portal can send requests.
+  const data = useMemo(() => ({ studentLeaveRequests: [] }), []);
 
   const [activeLeaveSubTab, setActiveLeaveSubTab] = useState('student_leaves'); // 'student_leaves' | 'coach_leaves'
   const [filterLocation, setFilterLocation] = useState('All');
@@ -49,7 +53,7 @@ export default function AdminLeaveManagementTab() {
   }, [data.studentLeaveRequests, filterLocation, filterStatus, searchQuery]);
 
   const pendingCount = (data.studentLeaveRequests || []).filter(l => l.status === 'Pending').length;
-  const coachPendingCount = (data.coachLeaveRequests || []).filter(r => r.status === 'Pending' || r.status === 'Pending Admin Final Approval').length;
+  const coachPendingCount = coachLeave.requests.filter(r => r.status === 'Pending Admin Final Approval').length;
 
   const handleOpenReview = (leave, initialDecision) => {
     setSelectedStudentLeave(leave);

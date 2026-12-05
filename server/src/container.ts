@@ -1,4 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
+import { CompensationSlotService } from './modules/compensation/compensation-slot.service.js';
+import { SettingsService } from './modules/settings/settings.service.js';
+import { ClassPlanService } from './modules/scheduling/class-plan.service.js';
 import type { AppConfig } from './config/env.js';
 import { systemClock, type Clock } from './core/context.js';
 import { PrismaUnitOfWork } from './db/unit-of-work.js';
@@ -62,6 +65,9 @@ export interface Container {
   batchService: BatchService;
   holidayService: HolidayService;
   sessionService: SessionService;
+  classPlanService: ClassPlanService;
+  compensationSlotService: CompensationSlotService;
+  settingsService: SettingsService;
   kidQueryService: KidQueryService;
   kidService: KidService;
   enrolmentService: EnrolmentService;
@@ -125,6 +131,9 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     programService: new ProgramService(uow, clock),
     batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),
+    classPlanService: new ClassPlanService({ uow, clock }),
+    compensationSlotService: new CompensationSlotService({ uow, clock }),
+    settingsService: new SettingsService(uow),
     sessionService: new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService }),
     kidQueryService: new KidQueryService({ uow, clock }),
     kidService: new KidService({ uow, cipher, clock, accounts: accountService }),

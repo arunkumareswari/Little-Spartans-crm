@@ -36,9 +36,19 @@ export interface CreateBatchInput {
   capacity: number;
   validFrom: string;
   validTo: string | null;
+  description?: string | null | undefined;
+  ageLabel?: string | null | undefined;
+  level?: string | null | undefined;
 }
 
-export type UpdateBatchInput = Partial<CreateBatchInput>;
+export type UpdateBatchInput = Partial<CreateBatchInput> & { status?: 'ACTIVE' | 'PAUSED' | undefined };
+
+/** The optional descriptive fields that were sent. */
+const details = (input: Pick<CreateBatchInput, 'description' | 'ageLabel' | 'level'>) => ({
+  ...(input.description !== undefined ? { description: input.description } : {}),
+  ...(input.ageLabel !== undefined ? { ageLabel: input.ageLabel } : {}),
+  ...(input.level !== undefined ? { level: input.level } : {}),
+});
 
 const NO_LISTENER = new NoEnrolmentListener();
 const SCHEDULE_CHANGED_REASON = 'Batch schedule changed';
@@ -76,6 +86,31 @@ export class BatchService {
     return batches.roster(id, todayIst(this.deps.clock.now()));
   }
 
+  async waitlist(id: string) {
+    const { batches } = this.deps.uow.repos;
+    if (!(await batches.findById(id))) throw new NotFoundError('Batch', id);
+    return batches.waitlist(id);
+  }
+
+  /** A kid waits only for a seat that does not exist yet: not while already holding one in this batch. */
+  addToWaitlist(actor: ActorContext, id: string, childId: string): Promise<void> {
+    return this.deps.uow.run(async (repos) => {
+      await this.requireOpenBatch(repos.batches, id);
+      const roster = await repos.batches.roster(id, todayIst(this.deps.clock.now()));
+      if (roster.some((r) => r.kidId === childId)) throw new ConflictError('This kid is already enrolled in the batch.');
+      if (!(await repos.batches.kidExists(childId))) throw new NotFoundError('Kid', childId);
+      await repos.batches.addToWaitlist(id, childId, actor.userId);
+      await repos.audit.append(auditFrom(actor, { action: 'batch.waitlist_add', entityType: 'batch', entityId: id, after: { childId } }));
+    });
+  }
+
+  removeFromWaitlist(actor: ActorContext, id: string, childId: string): Promise<void> {
+    return this.deps.uow.run(async (repos) => {
+      if (!(await repos.batches.removeFromWaitlist(id, childId))) throw new NotFoundError('Waiting list entry', childId);
+      await repos.audit.append(auditFrom(actor, { action: 'batch.waitlist_remove', entityType: 'batch', entityId: id, before: { childId } }));
+    });
+  }
+
   async create(actor: ActorContext, input: CreateBatchInput): Promise<{ batch: BatchView; generatedSessions: number }> {
     const shape = normaliseBatchShape(input); // S-01..S-04: always rejects through the promise, never throws synchronously
     return this.deps.uow.run(async (repos) => {
@@ -85,7 +120,7 @@ export class BatchService {
       const name = input.name?.trim() || defaultBatchName(program.name, shape.daysOfWeek, shape.startTime); // S-06
       if (await batches.nameTaken(input.centerId, name)) throw new ConflictError(`A batch named “${name}” already exists at ${center.name}. Choose a different name.`);
 
-      const created = await batches.create({ ...shape, programId: input.programId, centerId: input.centerId, name }, actor.userId);
+      const created = await batches.create({ ...shape, ...details(input), programId: input.programId, centerId: input.centerId, name }, actor.userId);
       const generatedSessions = await this.deps.generator.generate(repos, created, { skipPast: true });
       const batch = (await batches.findViewById(created.id, todayIst(this.deps.clock.now())))!;
       await audit.append(auditFrom(actor, { action: 'batch.create', entityType: 'batch', entityId: created.id, after: { ...created, generatedSessions } }));
@@ -125,7 +160,7 @@ export class BatchService {
         throw new ConflictError(`A batch named “${name}” already exists at this centre. Choose a different name.`);
       }
 
-      const after = await batches.update(id, { ...shape, name });
+      const after = await batches.update(id, { ...shape, ...details(input), name, ...(input.status ? { status: input.status } : {}) });
       let removedSessions = 0;
       let addedSessions = 0;
 

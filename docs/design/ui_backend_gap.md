@@ -1,34 +1,64 @@
-# UI to backend: what is wired, what is left
+# Admin portal: backend and wiring plan
 
-The frontend is the base (co-developer repo, `upstream/main`). The backend adapts to it: wiring changes where a screen gets its data, not how it looks. A missing field or action is added to the backend, not removed from the UI.
+The frontend is the base (co-developer repo, `upstream/main`). The backend adapts to it: wiring changes where a screen gets its data, not how it looks. Rules: `CLAUDE.md` and `docs/engineering/`.
 
-After the `upstream/main` merge only sign-in, session restore, sign-out and the public `/enquiry` form call the API. Every other screen reads `CrmContext` again.
+**Fees & Payments (Class Packages, Payment Features) is on hold**: payments are out of scope (`requirements/04_scope_change_v1.1.md`).
+
+The admin sidebar has 39 pages: 2 on hold, Parents dropped, 36 in scope.
+
+## Phases
+
+| Phase | Pages | Count | Backend today | Waiting on |
+|---|---|---|---|---|
+| Done | Programs (with Academy Locations), Training Batches | 2 | done | |
+| 1 | Class Schedule, Center Management, Academic Calendar | 3 | sessions, holidays, centres exist | |
+| 2 | Enquiries, Demo | 2 | leads, demos exist | |
+| 3 | Kids, Coaches (Parents not needed: owner decision) | 2 | exist; earlier wiring to be merged into the new pages | |
+| 4 | Kids Attendance, Coach Attendance, Leave Requests, Compensation Classes | 4 | exist | |
+| 5 | Location Inventory, Condition Reports | 2 | equipment exists | |
+| 6 | Dashboard | 1 | none (reads phases 1 to 5) | |
+| 7 | Access Management (5), Terms & Conditions, Settings Audit Log | 7 | tables only | |
+| 8 | Communication (7) | 7 | none | WhatsApp provider account and approved templates |
+| 9 | Academy Analytics, Raw Data Export, Backup & Recovery, Academy Settings, Brand & Identity | 5 | none | owner: which are really needed (backup is a server job in the design) |
+| 10 | Enrollment Requests | 1 | none | owner: requests come from the Parent portal, not yet built |
+
+## Every phase, per page (Definition of Done)
+
+1. List the page's fields and actions; map each to a requirement ID. Anything not in the requirements is flagged to the owner.
+2. Migration, repository, service with a test per rule, route with Zod in and out and `requirePermission`.
+3. Integration test: allowed role, each denied role, anonymous, main errors, audit row.
+4. Wire the unchanged page; loading, empty and error states in the existing style.
+5. Admin changes to attendance, enrolment, comp or breaks: confirmation dialog and audit entry.
+6. `tsc`, tests and `vite build` pass. Owner checks the page in the browser, including phone width.
+
+## Open points from the finished pages
+
+- Not checked in a browser or at 390 px width.
+- The batch waiting list is not in the requirements (owner approved it on the Training Batches step).
+- Changes from these two pages record a fixed reason text; the screens have no field to type one.
+- Coaches are assigned by the Super Coach only (CLS-04), so the batch form cannot change the lead coach.
+- Cover images are stored in the database until file storage exists.
+
+## Phase 1: Class Schedule (wired; owner chose coach assignment by Super Coach only, extra classes built, attachment held)
+
+Rules (`server/src/modules/scheduling/class-plan.service.ts`): CS-01 extra classes only from today on; CS-02 only for an active batch; CS-03 never on a holiday or over another class of the batch; CS-04 only a started class can be completed.
+
+Not available yet: file attachment; replacement history list and revoke (assign the original coach again); coach leave is not marked in the replacement drawer (the server refuses it on save). A Super Coach can set coaches but cannot change classes.
+
+## Phase 1: Center Management and Academic Calendar (wired)
+
+Terms list is empty: the screen has no way to create terms and there is no backend for them. The form's "programs" of a centre are set on each program instead. An added holiday applies to all centres, and the Admin confirms how many classes it cancels. Rows of Academy Settings other than these two tabs are not wired.
+
+## Phase 2: Enquiries and Demo (wired)
+
+The earlier wiring was merged into the new pages. Stale and lost limits follow the server rule L-05 (14 and 30 days); the new screens said 5 days (owner to confirm). The "Demo Requests" card and tab count 0: a demo has no "requested" state in the backend. Fixed while wiring: two entries of the floating (+) menu referred to names that did not exist.
+
+## Phase 3: Kids and Coaches (wired)
+
+The earlier wiring was merged into the new pages, and the new student profile page reads enrolments, attendance and make-up bookings from the API. No backend: profile comments (shown until the page is left), performance evaluations, items, address, school name. Pending and Paid stay empty (payments on hold).
+
+## Phase 4: Attendance and Compensation (wired; owner decisions of 2026-12-04)
+
+Attendance approval and make-up slots were built because the new screens need them; student leave is on hold until the Parent portal sends requests (its tab is empty). Admin screens only: the Super Coach and coach views keep their earlier data. Slots have no coach (the form has none) and no attendance marking. A slot request is a kid with an unspent credit. The register and coach calendar show the last 46 days and the next two weeks. The Admin's own marks are approved at once.
 
 Earlier wired versions of the screens are on the `backend-wiring` branch, for reference.
-
-## Backend ready, screen to be wired
-
-Field-by-field differences are checked when each section is wired.
-
-| Order | Section | Backend module | API client |
-|---|---|---|---|
-| 1 | Programs, batches, class schedules | master data, scheduling | `catalogue.js`, `batches.js`, `sessions.js`, `masterData.js` |
-| 2 | Coaches, coach assignments | coaches, assignments | `coaches.js`, `assignments.js` |
-| 3 | Enquiries, demos | leads, demos | `leads.js`, `demos.js` |
-| 4 | Students | kids | `kids.js` |
-| 5 | Student attendance, compensation | attendance, compensation | `attendance.js`, `compensation.js` |
-| 6 | Coach attendance, coach leave | coach attendance, leave | `coachAttendance.js`, `coachLeaves.js` |
-| 7 | Equipment | equipment | `equipment.js` |
-
-Super Coach and Coach portal views of these sections are wired together with the section.
-
-## No backend yet
-
-- Parent portal (onboarding, kid linking, child selection)
-- Fees and payments
-- Sports events
-- Communication and notifications
-- Evaluations and student progression
-- Reports and analytics, including Super Coach multi-location analytics
-- Access management, terms management, academy settings
-- Support portal

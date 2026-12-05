@@ -21,6 +21,9 @@ export interface BatchRecord {
   generatedThrough: string | null;
   closedAt: Date | null;
   createdAt: Date;
+  description: string | null;
+  ageLabel: string | null;
+  level: string | null;
 }
 
 export interface BatchView extends BatchRecord {
@@ -29,6 +32,17 @@ export interface BatchView extends BatchRecord {
   upcomingSessions: number;
   /** Kids holding a seat now or later: active enrolments that have not ended yet. */
   enrolled: number;
+  /** Kids waiting for a seat. */
+  waitlisted: number;
+}
+
+/** A kid waiting for a seat in a batch. */
+export interface WaitlistItem {
+  kidId: string;
+  code: string;
+  name: string;
+  dob: string;
+  addedAt: Date;
 }
 
 /** One kid on a batch's roster. */
@@ -41,6 +55,8 @@ export interface BatchRosterItem {
   startDate: string;
   endDate: string;
   phase: 'UPCOMING' | 'RUNNING';
+  /** The enrolment's version, needed to withdraw it. */
+  version: number;
 }
 
 export interface SessionRecord {
@@ -91,6 +107,7 @@ export interface HolidayRecord {
   dateTo: string;
   reason: HolidayReason;
   note: string | null;
+  category?: string | null;
   createdAt: Date;
   center: { id: string; name: string } | null;
   batch: { id: string; name: string } | null;
@@ -104,9 +121,11 @@ export interface NewHoliday {
   dateTo: string;
   reason: HolidayReason;
   note: string | null;
+  category?: string | null;
 }
 
 export type DomainEventType =
+  | 'SESSION_ADDED'
   | 'SESSION_CANCELLED'
   | 'COACH_ASSIGNED'
   | 'COACH_ASSIGNMENT_CHANGED'

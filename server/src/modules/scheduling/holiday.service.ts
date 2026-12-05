@@ -23,6 +23,7 @@ export type HolidayRepos = {
 };
 
 export interface DeclareHolidayInput {
+  category?: string | null | undefined;
   scope: HolidayScope;
   centerId?: string | null | undefined;
   batchId?: string | null | undefined;
@@ -75,7 +76,7 @@ export class HolidayService {
       const holiday = await holidays.create(
         {
           scope: input.scope, centerId: scope.centerId ?? null, batchId: scope.batchId ?? null,
-          dateFrom: input.dateFrom, dateTo: input.dateTo, reason: input.reason, note: input.note?.trim() || null,
+          dateFrom: input.dateFrom, dateTo: input.dateTo, reason: input.reason, note: input.note?.trim() || null, category: input.category?.trim() || null,
         },
         actor.userId,
       );

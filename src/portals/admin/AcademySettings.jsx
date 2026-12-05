@@ -33,6 +33,7 @@ import {
   FileText
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useCenterCalendarApi } from '../../features/settings/useCenterCalendarApi';
 import BrandIdentityPaletteSection from './BrandIdentityPaletteSection';
 import TermsManagementModule from './TermsManagementModule';
 
@@ -54,14 +55,7 @@ export default function AcademySettings() {
     setCurrentPortal,
     currentView,
     setCurrentView,
-    addLocation,
-    updateLocation,
-    toggleLocationStatus,
     updateAcademyGeneralInfo,
-    updateAcademicYear,
-    addAcademicTerm,
-    addAcademicHoliday,
-    deleteAcademicHoliday,
     addToast
   } = useCrm();
 
@@ -87,6 +81,9 @@ export default function AcademySettings() {
       setActiveTab('centers');
     }
   }, [activeSubTab, currentView]);
+
+  const calendar = useCenterCalendarApi();
+  const { addLocation, updateLocation, toggleLocationStatus, updateAcademicYear, addAcademicHoliday, deleteAcademicHoliday } = calendar;
 
   const handleTabChange = (tabId) => {
     setActiveTab(tabId);
@@ -127,7 +124,7 @@ export default function AcademySettings() {
   });
 
   // Calendar State
-  const [academicYearInput, setAcademicYearInput] = useState(data.academicCalendar?.academicYear || data.academy?.academicYear || '2026-2027');
+  const [academicYearInput, setAcademicYearInput] = useState('');
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
   const [newHolidayForm, setNewHolidayForm] = useState({
     name: '',
@@ -135,11 +132,15 @@ export default function AcademySettings() {
     type: 'Academy Holiday'
   });
 
+  useEffect(() => {
+    setAcademicYearInput(calendar.academicYear);
+  }, [calendar.academicYear]);
+
   // Audit Search
   const [auditSearch, setAuditSearch] = useState('');
 
   // Centers list from CRM data
-  const centersList = data.locations || [];
+  const centersList = calendar.locations;
 
   // Open Add Center modal
   const handleOpenAddCenter = () => {
@@ -151,14 +152,14 @@ export default function AcademySettings() {
       address: '',
       city: 'Chennai',
       state: 'Tamil Nadu',
-      pinCode: '600001',
-      contactPerson: 'Operations Lead',
-      contactPhone: '+91 98765 43210',
-      operatingDays: 'Mon - Sat',
-      operatingHours: '06:00 AM - 08:30 PM',
-      capacity: 150,
-      facilities: 'Main Turf Ground, Training Court A, Practice Arena B, Warm-up Studio',
-      programs: ['Spartan Gymnastics & Agility', 'Junior Football Champions', 'Spartan Athletics & Sprinting'],
+      pinCode: '',
+      contactPerson: '',
+      contactPhone: '',
+      operatingDays: '',
+      operatingHours: '',
+      capacity: '',
+      facilities: '',
+      programs: [],
       status: 'Active'
     });
     setIsCenterModalOpen(true);
@@ -172,14 +173,14 @@ export default function AcademySettings() {
       name: center.name || '',
       code: center.code || `LS-${(center.name || '').substring(0, 3).toUpperCase()}`,
       address: center.address || '',
-      city: center.city || 'Chennai',
-      state: center.state || 'Tamil Nadu',
-      pinCode: center.pinCode || '600001',
-      contactPerson: center.contactPerson || 'Operations Lead',
-      contactPhone: center.contactPhone || '+91 98765 43210',
-      operatingDays: center.operatingDays || 'Mon - Sat',
-      operatingHours: center.operatingHours || '06:00 AM - 08:30 PM',
-      capacity: center.capacity || 150,
+      city: center.city,
+      state: center.state,
+      pinCode: center.pinCode,
+      contactPerson: center.contactPerson,
+      contactPhone: center.contactPhone,
+      operatingDays: center.operatingDays,
+      operatingHours: center.operatingHours,
+      capacity: center.capacity || '',
       facilities: Array.isArray(center.facilities || center.courts)
         ? (center.facilities || center.courts).join(', ')
         : (center.facilities || center.courts || ''),
@@ -190,7 +191,7 @@ export default function AcademySettings() {
   };
 
   // Save Center handler
-  const handleSaveCenter = (e) => {
+  const handleSaveCenter = async (e) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault();
     }
@@ -251,24 +252,16 @@ export default function AcademySettings() {
         name: trimmedName,
         code: trimmedCode,
         address: trimmedAddress,
-        city: (centerForm.city || 'Chennai').trim(),
-        state: (centerForm.state || 'Tamil Nadu').trim(),
-        pinCode: (centerForm.pinCode || '600001').trim(),
-        contactPerson: (centerForm.contactPerson || 'Operations Lead').trim(),
-        contactPhone: (centerForm.contactPhone || '+91 98765 43210').trim(),
-        operatingDays: (centerForm.operatingDays || 'Mon - Sat').trim(),
-        operatingHours: (centerForm.operatingHours || '06:00 AM - 08:30 PM').trim(),
-        capacity: parseInt(centerForm.capacity, 10) || 150,
-        facilities: facilitiesList.length > 0 ? facilitiesList : ['Main Turf Ground', 'Training Court A'],
-        courts: facilitiesList.length > 0 ? facilitiesList : ['Main Turf Ground', 'Training Court A'],
+        facilities: facilitiesList,
+        courts: facilitiesList,
         status: centerForm.status === 'Inactive' ? 'Inactive' : 'Active'
       };
 
       let result;
       if (editingCenter) {
-        result = updateLocation(editingCenter.id, payload);
+        result = await updateLocation(editingCenter.id, payload);
       } else {
-        result = addLocation(payload);
+        result = await addLocation(payload);
       }
 
       if (result && result.success === false) {
@@ -729,7 +722,7 @@ export default function AcademySettings() {
                     </span>
                   </div>
                   <span className="text-sm font-black text-[#7C3AED]">
-                    {data.academicCalendar?.academicYear || data.academy?.academicYear || '2026 – 2027'}
+                    {calendar.academicYear || '—'}
                   </span>
                 </div>
 
@@ -824,6 +817,12 @@ export default function AcademySettings() {
       {/* ============================================================ */}
       {/* 5. TAB 3: CENTER MANAGEMENT VIEW                             */}
       {/* ============================================================ */}
+      {calendar.loadError && (activeTab === 'centers' || activeTab === 'calendar') && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {calendar.loadError.message}
+        </div>
+      )}
+
       {activeTab === 'centers' && (
         <div className="space-y-6">
           <div className="bg-white rounded-[26px] p-6 border border-[#172B5014] shadow-xs space-y-5">
@@ -918,20 +917,20 @@ export default function AcademySettings() {
                         {center.name}
                       </td>
                       <td className="py-3 px-3 font-mono font-bold text-[#F4510B]">
-                        {center.code || 'LS-CEN'}
+                        {center.code || '—'}
                       </td>
                       <td className="py-3 px-3 text-[#172B50]/80">
-                        {center.address || center.name}, {center.city || 'Chennai'}
+                        {center.address || center.name}, {center.city}
                       </td>
                       <td className="py-3 px-3">
-                        <p className="font-bold text-[#172B50]">{center.contactPerson || 'Operations Lead'}</p>
-                        <p className="text-[11px] text-[#172B50]/60">{center.contactPhone || '+91 98765 43210'}</p>
+                        <p className="font-bold text-[#172B50]">{center.contactPerson || '—'}</p>
+                        <p className="text-[11px] text-[#172B50]/60">{center.contactPhone || '—'}</p>
                       </td>
                       <td className="py-3 px-3 text-[#172B50]/80">
-                        {center.operatingDays || 'Mon-Sat'}, {center.operatingHours || '06:00-20:30'}
+                        {center.operatingDays || '—'}, {center.operatingHours || '—'}
                       </td>
                       <td className="py-3 px-3 font-semibold text-[#172B50]">
-                        {center.capacity || 150} Athletes
+                        {center.capacity || '—'} Athletes
                       </td>
                       <td className="py-3 px-3">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1018,7 +1017,7 @@ export default function AcademySettings() {
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {(data.academicCalendar?.terms || []).map((term) => (
+                {calendar.terms.map((term) => (
                   <div key={term.id} className="p-4 rounded-2xl bg-[#FFF9F5] border border-[#F4510B18] space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black text-[#172B50]">{term.name}</span>
@@ -1053,7 +1052,7 @@ export default function AcademySettings() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {(data.academicCalendar?.holidays || []).map((h) => (
+                {calendar.holidays.map((h) => (
                   <div key={h.id} className="p-3.5 rounded-xl bg-white border border-[#172B5014] flex items-center justify-between shadow-2xs">
                     <div>
                       <p className="text-xs font-bold text-[#172B50]">{h.name}</p>

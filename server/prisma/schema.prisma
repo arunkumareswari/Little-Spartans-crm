@@ -193,6 +193,7 @@ enum RecordStatus {
 }
 
 model Center {
+  compensationSlots CompensationSlot[]
   id                String       @id @default(uuid(7)) @db.Uuid
   name              String       @unique
   address           String
@@ -202,6 +203,14 @@ model Center {
   spaceDetails      String?      @map("space_details")
   venueManagerName  String?      @map("venue_manager_name")
   venueManagerPhone String?      @map("venue_manager_phone")
+  city              String?
+  courts            String[]     @default([])
+  code              String?      @unique
+  state             String?
+  pinCode           String?      @map("pin_code")
+  operatingDays     String?      @map("operating_days")
+  operatingHours    String?      @map("operating_hours")
+  capacity          Int?
   status            RecordStatus @default(ACTIVE)
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -226,6 +235,7 @@ enum ProgramFamily {
 }
 
 model Program {
+  compensationSlots CompensationSlot[]
   id                   String        @id @default(uuid(7)) @db.Uuid
   name                 String        @unique
   family               ProgramFamily
@@ -236,6 +246,17 @@ model Program {
   descriptionMd        String?       @map("description_md")
   philosophyMd         String?       @map("philosophy_md")
   structureMd          String?       @map("structure_md")
+  category             String?
+  skillLevel           String?       @map("skill_level")
+  programType          String?       @map("program_type")
+  durationLabel        String?       @map("duration_label")
+  ageLabel             String?       @map("age_label")
+  highlights           String[]      @default([])
+  objectives           String[]      @default([])
+  /// data: URL of a PNG, JPEG or WEBP (there is no file storage yet).
+  coverImage           String?       @map("cover_image")
+  /// Centres that offer the program.
+  centerIds            String[]      @default([]) @map("center_ids") @db.Uuid
   status               RecordStatus  @default(ACTIVE)
   createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -272,6 +293,7 @@ enum SessionStatus {
 enum SessionOrigin {
   REGULAR
   RESCHEDULE
+  EXTRA
 }
 
 enum HolidayScope {
@@ -304,6 +326,10 @@ model Batch {
   /// Last date the session generator has covered.
   generatedThrough DateTime?   @map("generated_through") @db.Date
   closedAt         DateTime?   @map("closed_at") @db.Timestamptz(3)
+  description      String?
+  ageLabel         String?     @map("age_label")
+  level            String?
+  waitlist         BatchWaitlist[]
   createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy        String?     @map("created_by") @db.Uuid
@@ -348,6 +374,7 @@ model Session {
   attendance      Attendance[]
   coachAttendance CoachAttendance[]
   compBookings    CompensationBooking[]
+  detail          SessionDetail?
 
   @@unique([batchId, occurrenceDate])
   @@index([sessionDate])
@@ -390,6 +417,73 @@ model CoachAssignment {
   @@map("coach_assignments")
 }
 
+model SessionDetail {
+  sessionId String  @id @map("session_id") @db.Uuid
+  title     String?
+  venue     String?
+  notes     String?
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("session_details")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@map("app_settings")
+}
+
+model CompensationSlot {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  centerId    String    @map("center_id") @db.Uuid
+  programId   String    @map("program_id") @db.Uuid
+  batchLabel  String    @map("batch_label")
+  slotDate    DateTime  @map("slot_date") @db.Date
+  startTime   String    @map("start_time")
+  endTime     String    @map("end_time")
+  capacity    Int
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  center   Center                    @relation(fields: [centerId], references: [id])
+  program  Program                   @relation(fields: [programId], references: [id])
+  bookings CompensationSlotBooking[]
+
+  @@index([slotDate])
+  @@map("compensation_slots")
+}
+
+model CompensationSlotBooking {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  slotId     String    @map("slot_id") @db.Uuid
+  creditId   String    @map("credit_id") @db.Uuid
+  childId    String    @map("child_id") @db.Uuid
+  note       String?
+  releasedAt DateTime? @map("released_at") @db.Timestamptz(3)
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  slot   CompensationSlot   @relation(fields: [slotId], references: [id])
+  credit CompensationCredit @relation(fields: [creditId], references: [id])
+  child  Child              @relation(fields: [childId], references: [id])
+
+  @@map("compensation_slot_bookings")
+}
+
+model DayNote {
+  date      DateTime @id @db.Date
+  note      String
+  updatedBy String   @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@map("day_notes")
+}
+
 model Holiday {
   id        String        @id @default(uuid(7)) @db.Uuid
   scope     HolidayScope
@@ -402,6 +496,7 @@ model Holiday {
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   createdBy String?       @map("created_by") @db.Uuid
   /// Soft delete: history matters (sessions reference holidays).
+  category  String?
   deletedAt DateTime?     @map("deleted_at") @db.Timestamptz(3)
 
   center   Center?   @relation(fields: [centerId], references: [id])
@@ -489,7 +584,23 @@ model Parent {
   @@map("parents")
 }
 
+model BatchWaitlist {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  batchId   String   @map("batch_id") @db.Uuid
+  childId   String   @map("child_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdBy String   @map("created_by") @db.Uuid
+
+  batch Batch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, childId])
+  @@map("batch_waitlist")
+}
+
 model Child {
+  compensationSlotBookings CompensationSlotBooking[]
+  waitlist BatchWaitlist[]
   id                   String      @id @default(uuid(7)) @db.Uuid
   /// "LS-2026-0001" (rule K-01).
   code                 String      @unique
@@ -903,6 +1014,12 @@ model EquipmentRequest {
 
 // ─── Attendance (module 5): one row per kid per session, created when first marked ───
 
+enum AttendanceApproval {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum AttendanceStatus {
   PRESENT
   ABSENT
@@ -919,6 +1036,11 @@ model Attendance {
   markedAt       DateTime         @map("marked_at") @db.Timestamptz(3)
   /// Set when an Admin changed the mark after the fact (BR-14).
   overrideReason String?          @map("override_reason")
+  /// A coach's mark is PENDING until the Admin approves it (AT-06).
+  approvalStatus AttendanceApproval @default(APPROVED) @map("approval_status")
+  reviewedBy     String?          @map("reviewed_by") @db.Uuid
+  reviewedAt     DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote     String?          @map("review_note")
   version        Int              @default(1)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -930,6 +1052,7 @@ model Attendance {
 
   @@unique([sessionId, childId])
   @@index([childId, sessionId])
+  @@index([approvalStatus])
   @@map("attendance")
 }
 
@@ -1025,6 +1148,7 @@ enum CompBookingStatus {
 
 /// Earned when a regular attendance row is marked ABSENT (BR-15). Expires at the enrolment end date (BR-17).
 model CompensationCredit {
+  slotBookings CompensationSlotBooking[]
   id                 String           @id @default(uuid(7)) @db.Uuid
   childId            String           @map("child_id") @db.Uuid
   enrolmentId        String           @map("enrolment_id") @db.Uuid

@@ -1,7 +1,7 @@
 import type { DbClient } from '../../lib/prisma.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { SessionDependencies } from '../scheduling/session-dependencies.js';
-import type { AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, SummaryData } from './attendance.types.js';
+import type { Approval, AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, SummaryData } from './attendance.types.js';
 
 /** Persistence of attendance marks. Services depend on this interface, not on Prisma. */
 export interface AttendanceRepository extends SessionDependencies {
@@ -11,6 +11,8 @@ export interface AttendanceRepository extends SessionDependencies {
   /** Creates the mark or changes it (version + 1); returns the stored row. */
   upsert(mark: NewMark): Promise<AttendanceRecord>;
   list(filter: AttendanceFilter): Promise<AttendanceView[]>;
+  byIds(ids: string[]): Promise<AttendanceRecord[]>;
+  setReview(id: string, review: { status: Approval; by: string; at: Date; note: string | null }): Promise<void>;
   /** Sessions of the range with enrolments, marks and make-up bookings, for the overview. */
   summaryData(range: { from: string; to: string; centerId?: string | undefined }): Promise<SummaryData>;
   /** Kids by id, even when no longer on a roster (old marks shown in a roster). */
@@ -19,9 +21,9 @@ export interface AttendanceRepository extends SessionDependencies {
 
 const fullName = (c: { firstName: string; lastName: string | null }) => [c.firstName, c.lastName].filter(Boolean).join(' ');
 
-type Row = { id: string; sessionId: string; childId: string; enrolmentId: string; status: 'PRESENT' | 'ABSENT'; markedBy: string; markedAt: Date; overrideReason: string | null; version: number };
+type Row = { id: string; sessionId: string; childId: string; enrolmentId: string; status: 'PRESENT' | 'ABSENT'; markedBy: string; markedAt: Date; overrideReason: string | null; approvalStatus: Approval; version: number };
 const toRecord = (r: Row): AttendanceRecord => ({
-  id: r.id, sessionId: r.sessionId, childId: r.childId, enrolmentId: r.enrolmentId, status: r.status, markedBy: r.markedBy, markedAt: r.markedAt, overrideReason: r.overrideReason, version: r.version,
+  id: r.id, sessionId: r.sessionId, childId: r.childId, enrolmentId: r.enrolmentId, status: r.status, markedBy: r.markedBy, markedAt: r.markedAt, overrideReason: r.overrideReason, approvalStatus: r.approvalStatus, version: r.version,
 });
 
 export class PrismaAttendanceRepository implements AttendanceRepository {
@@ -50,10 +52,18 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
   async upsert(m: NewMark): Promise<AttendanceRecord> {
     const row = await this.db.attendance.upsert({
       where: { sessionId_childId: { sessionId: m.sessionId, childId: m.childId } },
-      create: { sessionId: m.sessionId, childId: m.childId, enrolmentId: m.enrolmentId, status: m.status, markedBy: m.by, markedAt: m.at, overrideReason: m.overrideReason ?? null },
-      update: { status: m.status, markedBy: m.by, markedAt: m.at, overrideReason: m.overrideReason ?? null, version: { increment: 1 } },
+      create: { sessionId: m.sessionId, childId: m.childId, enrolmentId: m.enrolmentId, status: m.status, markedBy: m.by, markedAt: m.at, overrideReason: m.overrideReason ?? null, approvalStatus: m.approvalStatus },
+      update: { status: m.status, markedBy: m.by, markedAt: m.at, overrideReason: m.overrideReason ?? null, approvalStatus: m.approvalStatus, reviewedBy: null, reviewedAt: null, reviewNote: null, version: { increment: 1 } },
     });
     return toRecord(row);
+  }
+
+  async byIds(ids: string[]): Promise<AttendanceRecord[]> {
+    return (await this.db.attendance.findMany({ where: { id: { in: ids } } })).map(toRecord);
+  }
+
+  async setReview(id: string, r: { status: Approval; by: string; at: Date; note: string | null }): Promise<void> {
+    await this.db.attendance.update({ where: { id }, data: { approvalStatus: r.status, reviewedBy: r.by, reviewedAt: r.at, reviewNote: r.note, version: { increment: 1 } } });
   }
 
   async list(f: AttendanceFilter): Promise<AttendanceView[]> {
@@ -69,15 +79,17 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
         },
       },
       select: {
-        id: true, status: true, markedAt: true, overrideReason: true,
+        id: true, status: true, markedAt: true, overrideReason: true, approvalStatus: true, reviewNote: true,
         child: { select: { id: true, code: true, firstName: true, lastName: true } },
-        session: { select: { id: true, sessionDate: true, startAt: true, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
+        session: { select: { id: true, sessionDate: true, startAt: true, assignments: { where: { status: 'ACTIVE' }, select: { coach: { select: { user: { select: { fullName: true } } } } } }, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
       },
       orderBy: [{ session: { sessionDate: 'desc' } }, { child: { firstName: 'asc' } }],
       take: 1000,
     });
     return rows.map((r) => ({
       id: r.id, status: r.status, markedAt: r.markedAt, overridden: r.overrideReason !== null,
+      approvalStatus: r.approvalStatus, reviewNote: r.reviewNote,
+      coachName: r.session.assignments.map((a) => a.coach.user.fullName).join(', ') || null,
       child: { id: r.child.id, code: r.child.code, name: fullName(r.child) },
       session: { id: r.session.id, sessionDate: dateToIso(r.session.sessionDate), startAt: r.session.startAt, batch: { id: r.session.batch.id, name: r.session.batch.name }, center: r.session.batch.center, program: r.session.batch.program },
     }));

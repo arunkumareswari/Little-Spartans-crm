@@ -21,3 +21,6 @@ Built: credits from absences, Admin booking of make-up sessions, comp rows in th
 
 ## Screen
 Admin > Attendance and Compensation > Compensation Management: Credits and Bookings tabs, "Book Make-up Class" dialog with the eligible sessions. The old `AdminCompensationSlotManager` mock is no longer mounted.
+
+## Make-up slots (added 2026-12-04, owner decision)
+`/compensation-slots` (`comp:decide`): list, create, `/:id/allocate {childId, note}`, `/:id/cancel`. Rules CP-08..CP-10 in `compensation-slot.service.ts`. The `AdminCompensationSlotManager` screen is mounted again and uses these.

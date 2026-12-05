@@ -19,14 +19,13 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
-import { useCrm } from '../../../context/CrmContext';
+import { useProgramsPageApi } from '../../../features/programs/useProgramsPageApi';
 import Modal from '../../../components/common/Modal';
 import {
   PROGRAM_CATEGORIES,
   PROGRAM_TYPES,
   SKILL_LEVELS,
   ENROLLMENT_REQUEST_STATUSES,
-  normalizeProgramRecord,
   isProgramAvailableAtLocation,
   normalizeLoc,
 } from '../../../services/programCatalogService';
@@ -58,14 +57,16 @@ const parseLinesToArray = (value) => {
 
 export default function SportsProgramsPage({ onNavigateModule }) {
   const {
+    programs,
     data,
+    loadError,
     addProgram,
     updateProgram,
     toggleProgramStatus,
     addLocation,
     updateLocation,
     toggleLocationStatus,
-  } = useCrm();
+  } = useProgramsPageApi();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -96,26 +97,12 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     [allLocations]
   );
 
-  const programs = useMemo(() => {
-    const rawPrograms = data.programs || [];
-    return rawPrograms.map((p) =>
-      normalizeProgramRecord(p, {
-        classes: data.classes || [],
-        locations: allLocations,
-        confirmedEnrollments: data.programEnrollments || [],
-        students: data.students || [],
-      })
-    );
-  }, [data.programs, data.classes, allLocations, data.programEnrollments, data.students]);
-
   const dashboardMetrics = useMemo(() => {
     const totalPrograms = programs.length;
     const activePrograms = programs.filter((p) => p.status === 'Active').length;
     const inactivePrograms = totalPrograms - activePrograms;
     const totalBatches = (data.classes || []).length;
-    const confirmedEnrollments = (data.programEnrollments || []).filter((e) => e.status === 'Enrolled').length;
-    const studentEnrollments = (data.students || []).filter((s) => (s.status || 'Active') !== 'Inactive').length;
-    const totalEnrollments = Math.max(confirmedEnrollments, studentEnrollments);
+    const totalEnrollments = data.totalEnrolled;
     const pendingRequests = (data.programEnrollmentRequests || []).filter(
       (r) => r.status === ENROLLMENT_REQUEST_STATUSES.PENDING || r.status === 'Pending'
     ).length;
@@ -127,7 +114,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
       totalEnrollments,
       pendingRequests,
     };
-  }, [programs, data.classes, data.programEnrollments, data.students, data.programEnrollmentRequests]);
+  }, [programs, data.classes, data.totalEnrolled, data.programEnrollmentRequests]);
 
   const filteredPrograms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -233,7 +220,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     });
   };
 
-  const handleSaveProgram = (e) => {
+  const handleSaveProgram = async (e) => {
     e.preventDefault();
     setProgramFormError('');
 
@@ -276,14 +263,14 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     };
 
     if (editingProgram) {
-      const res = updateProgram(editingProgram.id, payload);
+      const res = await updateProgram(editingProgram.id, payload);
       if (!res?.success) {
         setProgramFormError(res?.error || 'Failed to update program.');
         return;
       }
       showToast('success', `Program "${payload.name}" updated successfully.`);
     } else {
-      const res = addProgram(payload);
+      const res = await addProgram(payload);
       if (!res?.success) {
         setProgramFormError(res?.error || 'Failed to create program.');
         return;
@@ -293,8 +280,8 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     setIsProgramModalOpen(false);
   };
 
-  const handleToggleProgramStatus = (prog) => {
-    const res = toggleProgramStatus(prog.id);
+  const handleToggleProgramStatus = async (prog) => {
+    const res = await toggleProgramStatus(prog.id);
     if (res?.success) {
       const nextStatus = prog.status === 'Active' ? 'Inactive' : 'Active';
       showToast(
@@ -323,14 +310,14 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     }
   };
 
-  const handleSaveLocation = (e) => {
+  const handleSaveLocation = async (e) => {
     e.preventDefault();
     if (!locationForm.name.trim()) return;
     if (editingLocation) {
-      const res = updateLocation(editingLocation.id, locationForm);
+      const res = await updateLocation(editingLocation.id, locationForm);
       if (res?.success) openLocationEditor(null);
     } else {
-      const res = addLocation(locationForm);
+      const res = await addLocation(locationForm);
       if (res?.success) openLocationEditor(null);
     }
   };
@@ -422,6 +409,12 @@ export default function SportsProgramsPage({ onNavigateModule }) {
           </div>
         </div>
       </div>
+
+      {loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load programs: {loadError.message}
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {feedback && (
@@ -548,7 +541,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                   <div className="p-5 space-y-3">
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold text-slate-400">{prog.id}</span>
+                        <span className="text-[11px] font-mono font-bold text-slate-400">{prog.code}</span>
                         <span className="text-[11px] font-bold text-[#F4510B]">{prog.skillLevel}</span>
                       </div>
                       <h3 className="text-lg font-extrabold text-[#172B50] mt-0.5 leading-snug">

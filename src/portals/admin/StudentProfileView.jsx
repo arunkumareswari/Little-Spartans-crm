@@ -18,6 +18,7 @@ import {
   User,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useKidProfileApi } from '../../features/people/useKidProfileApi';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 
 const PROFILE_TABS = [
@@ -32,18 +33,13 @@ const PROFILE_TABS = [
 ];
 
 export default function StudentProfileView({ student, onBack }) {
-  const { data, addToast } = useCrm();
+  const { addToast } = useCrm();
+  const profile = useKidProfileApi(student.uuid);
   const [activeTab, setActiveTab] = useState('overview');
   const [commentText, setCommentText] = useState('');
   const [comments, setComments] = useState(() => student?.comments || []);
 
-  const studentAttendance = useMemo(() => {
-    return (data.attendanceRecords || []).filter(
-      (r) =>
-        r.studentId === student.id ||
-        (r.studentName && student.name && r.studentName.toLowerCase() === student.name.toLowerCase())
-    );
-  }, [data.attendanceRecords, student]);
+  const studentAttendance = profile.attendance;
 
   const approvedAttendance = useMemo(
     () => studentAttendance.filter((r) => r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED),
@@ -55,53 +51,18 @@ export default function StudentProfileView({ student, onBack }) {
   const totalMarked = presentCount + absentCount;
   const attendancePct = totalMarked > 0 ? Math.round((presentCount / totalMarked) * 100) : 0;
 
-  const studentCompensations = useMemo(() => {
-    return (data.compensationRequests || []).filter(
-      (c) =>
-        c.studentId === student.id ||
-        (c.studentName && student.name && c.studentName.toLowerCase() === student.name.toLowerCase())
-    );
-  }, [data.compensationRequests, student]);
+  const studentCompensations = profile.compensations;
 
-  const studentPayments = useMemo(() => {
-    return (data.payments || []).filter(
-      (p) =>
-        p.studentId === student.id ||
-        (p.studentName && student.name && p.studentName.toLowerCase() === student.name.toLowerCase())
-    );
-  }, [data.payments, student]);
+  // Payments are out of scope, so these two tabs stay empty.
+  const studentPayments = useMemo(() => [], []);
 
   const paidPayments = studentPayments.filter((p) => p.status === 'Paid' || p.status === 'Completed');
   const pendingPayments = studentPayments.filter((p) => p.status === 'Pending' || p.status === 'Unpaid' || p.status === 'Overdue');
 
-  const studentEnrollments = useMemo(() => {
-    const list = (data.programEnrollments || []).filter(
-      (e) =>
-        e.studentId === student.id ||
-        (e.studentName && student.name && e.studentName.toLowerCase() === student.name.toLowerCase())
-    );
-    if (list.length > 0) return list;
-    return [
-      {
-        id: `ENR-${student.id}`,
-        program: student.program || 'Athletics',
-        batch: student.batch || student.batchName || 'Batch A',
-        center: student.center || 'KK NAGAR',
-        startDate: student.enrollmentDate || student.createdAt || '—',
-        status: student.status || 'Active',
-        totalSessions: 24,
-        completedSessions: presentCount,
-      },
-    ];
-  }, [data.programEnrollments, student, presentCount]);
+  const studentEnrollments = profile.enrollments;
 
-  const studentEvaluations = useMemo(() => {
-    return (data.evaluations || []).filter(
-      (ev) =>
-        ev.studentId === student.id ||
-        (ev.studentName && student.name && ev.studentName.toLowerCase() === student.name.toLowerCase())
-    );
-  }, [data.evaluations, student]);
+  // Performance evaluations have no backend.
+  const studentEvaluations = [];
 
   const handleAddComment = (e) => {
     e.preventDefault();
@@ -116,11 +77,17 @@ export default function StudentProfileView({ student, onBack }) {
       ...prev,
     ]);
     setCommentText('');
-    addToast('Comment added to student profile.', 'success');
+    addToast('Comment shown here only: comments are not saved yet.', 'warning');
   };
 
   return (
     <div className="space-y-5">
+      {profile.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {profile.loadError.message}
+        </div>
+      )}
+
       {/* Profile Header */}
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">

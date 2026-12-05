@@ -19,6 +19,8 @@ import {
   Users
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useCompensationSlotApi } from '../../features/attendance/useCompensationSlotApi';
+import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import { getCommonLocations } from '../../services/locationService';
 import {
   COMPENSATION_REASONS,
@@ -59,6 +61,8 @@ export default function AttendanceCompensationModule() {
     addToast 
   } = useCrm();
 
+  const coachLeave = useCoachLeaveApi();
+  const compensation = useCompensationSlotApi();
   const activeLocations = getCommonLocations(data);
   const todayYmd = new Date().toISOString().split('T')[0];
 
@@ -80,10 +84,9 @@ export default function AttendanceCompensationModule() {
     }
   }, [activeSubTab, currentTab, setActiveSubTab]);
 
-  const pendingLeavesCount = (data.studentLeaveRequests || []).filter(r => r.status === 'Pending').length + 
-    (data.coachLeaveRequests || []).filter(r => r.status === 'Pending' || r.status === 'Pending Admin Review' || r.status === 'Pending Admin Final Approval').length;
+  const pendingLeavesCount = coachLeave.requests.filter(r => r.status === 'Pending Admin Final Approval').length;
   
-  const pendingCompCount = (data.compensationRequests || []).filter(r => r.status === 'Pending').length;
+  const pendingCompCount = compensation.data.compensationRequests.filter(r => r.status === 'Pending Allocation').length;
 
   // Student Compensation Filters
   const [compSearch, setCompSearch] = useState('');

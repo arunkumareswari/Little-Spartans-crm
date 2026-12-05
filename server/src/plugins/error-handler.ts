@@ -40,6 +40,14 @@ export function registerErrorHandler(app: FastifyInstance): void {
       });
     }
 
+    // A unique constraint caught by the database (two records with the same name or code).
+    if ((error as { code?: string }).code === 'P2002') {
+      return send(reply, {
+        type: 'about:blank', title: 'Already exists', status: 409, code: 'DUPLICATE',
+        detail: 'A record with the same name or code already exists.', requestId,
+      });
+    }
+
     if (error.statusCode === 429) {
       return send(reply, {
         type: 'about:blank', title: 'Too many requests', status: 429, code: 'RATE_LIMITED',

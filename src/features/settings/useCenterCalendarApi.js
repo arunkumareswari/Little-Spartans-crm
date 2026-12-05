@@ -1,0 +1,131 @@
+// API data for the Center Management and Academic Calendar tabs of Academy Settings.
+import { useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCrm } from '../../context/CrmContext';
+import { declareHoliday, getAcademicYear, listHolidays, removeHoliday, saveAcademicYear } from '../../services/academyCalendar';
+import { activateCenter, createCenter, deactivateCenter, listAllCenters, updateCenter } from '../../services/masterData';
+
+const REASON = 'Changed from Academy Settings';
+const text = (v) => String(v ?? '').trim() || null;
+
+const toUiCenter = (c) => ({
+  id: c.id,
+  name: c.name,
+  code: c.code || '',
+  address: c.address,
+  city: c.city || '',
+  state: c.state || '',
+  pinCode: c.pinCode || '',
+  contactPerson: c.venueManagerName || '',
+  contactPhone: c.venueManagerPhone || '',
+  operatingDays: c.operatingDays || '',
+  operatingHours: c.operatingHours || '',
+  capacity: c.capacity || 0,
+  courts: c.courts,
+  facilities: c.courts,
+  status: c.status === 'ACTIVE' ? 'Active' : 'Inactive',
+});
+
+const toBody = (form) => ({
+  name: form.name,
+  code: text(form.code),
+  address: form.address,
+  city: text(form.city),
+  state: text(form.state),
+  pinCode: text(form.pinCode),
+  venueManagerName: text(form.contactPerson),
+  venueManagerPhone: text(form.contactPhone),
+  operatingDays: text(form.operatingDays),
+  operatingHours: text(form.operatingHours),
+  capacity: Number(form.capacity) || null,
+  courts: form.courts,
+});
+
+const reasonFor = (category) => (category === 'National Holiday' ? 'PUBLIC' : category.startsWith('Weather') ? 'RAIN' : 'OTHER');
+
+export function useCenterCalendarApi() {
+  const qc = useQueryClient();
+  const { addToast } = useCrm();
+
+  const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
+  const holidaysQuery = useQuery({ queryKey: ['holidays'], queryFn: listHolidays });
+  const yearQuery = useQuery({ queryKey: ['settings', 'academic-year'], queryFn: getAcademicYear });
+
+  const locations = useMemo(() => (centersQuery.data || []).map(toUiCenter), [centersQuery.data]);
+  const holidays = (holidaysQuery.data || [])
+    .map((h) => ({
+      id: h.id,
+      name: h.note || 'Holiday',
+      date: h.dateFrom === h.dateTo ? h.dateFrom : `${h.dateFrom} to ${h.dateTo}`,
+      type: h.category || (h.reason === 'PUBLIC' ? 'National Holiday' : h.reason === 'RAIN' ? 'Weather / Emergency Break' : 'Academy Holiday'),
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const refresh = () => Promise.all(['centers', 'holidays', 'settings', 'sessions'].map((key) => qc.invalidateQueries({ queryKey: [key] })));
+  const run = async (call, message) => {
+    try {
+      await call();
+      addToast(message, 'success');
+      return { success: true };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false };
+    } finally {
+      await refresh();
+    }
+  };
+
+  return {
+    locations,
+    holidays,
+    // Terms have no screen to create them and no backend yet.
+    terms: [],
+    academicYear: yearQuery.data?.academicYear || '',
+    loadError: centersQuery.error || holidaysQuery.error || null,
+    // A save error is shown by the form itself, so these two return it instead of raising a toast.
+    addLocation: async (form) => {
+      try {
+        await createCenter(toBody(form));
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+      await refresh();
+      addToast(`${form.name} added.`, 'success');
+      return { success: true };
+    },
+    updateLocation: async (id, form) => {
+      try {
+        await updateCenter(id, toBody(form));
+      } catch (error) {
+        return { success: false, error: error.message };
+      }
+      await refresh();
+      addToast(`${form.name} saved.`, 'success');
+      return { success: true };
+    },
+    toggleLocationStatus: (id) => {
+      const center = locations.find((c) => c.id === id);
+      const active = center.status === 'Active';
+      if (!window.confirm(`${active ? 'Deactivate' : 'Activate'} ${center.name}?`)) return undefined;
+      const change = { confirm: true, reason: REASON };
+      return run(() => (active ? deactivateCenter(id, change) : activateCenter(id, change)), `${center.name} ${active ? 'deactivated' : 'activated'}.`);
+    },
+    updateAcademicYear: (year) => run(() => saveAcademicYear(year.trim()), 'Academic year saved.'),
+    /** A holiday cancels that day's classes, so the Admin sees how many before confirming. */
+    addAcademicHoliday: async (form) => {
+      const body = { scope: 'GLOBAL', dateFrom: form.date, dateTo: form.date, reason: reasonFor(form.type), note: form.name.trim(), category: form.type };
+      try {
+        const preview = await declareHoliday({ ...body, dryRun: true });
+        if (!window.confirm(`Add "${body.note}" on ${form.date}? ${preview.affectedSessions} class(es) will be marked as holiday.`)) return undefined;
+      } catch (error) {
+        addToast(error.message, 'error');
+        return { success: false };
+      }
+      return run(() => declareHoliday(body), 'Holiday added.');
+    },
+    deleteAcademicHoliday: (id) => {
+      if (!window.confirm('Remove this holiday? Upcoming classes it covered are restored.')) return undefined;
+      return run(() => removeHoliday(id, { confirm: true, reason: REASON }), 'Holiday removed.');
+    },
+  };
+}

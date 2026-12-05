@@ -13,6 +13,15 @@ export interface Program {
   descriptionMd: string | null;
   philosophyMd: string | null;
   structureMd: string | null;
+  category: string | null;
+  skillLevel: string | null;
+  programType: string | null;
+  durationLabel: string | null;
+  ageLabel: string | null;
+  highlights: string[];
+  objectives: string[];
+  coverImage: string | null;
+  centerIds: string[];
   status: RecordStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +37,15 @@ export interface ProgramInput {
   descriptionMd?: string | null | undefined;
   philosophyMd?: string | null | undefined;
   structureMd?: string | null | undefined;
+  category?: string | null | undefined;
+  skillLevel?: string | null | undefined;
+  programType?: string | null | undefined;
+  durationLabel?: string | null | undefined;
+  ageLabel?: string | null | undefined;
+  highlights?: string[] | undefined;
+  objectives?: string[] | undefined;
+  coverImage?: string | null | undefined;
+  centerIds?: string[] | undefined;
   status?: RecordStatus | undefined;
 }
 
@@ -50,7 +68,8 @@ export interface ProgramRepository {
 const select = {
   id: true, name: true, family: true, minAgeMonths: true, maxAgeMonths: true,
   defaultSessionsTotal: true, termWeeks: true, descriptionMd: true, philosophyMd: true,
-  structureMd: true, status: true, createdAt: true, updatedAt: true,
+  structureMd: true, category: true, skillLevel: true, programType: true, durationLabel: true, ageLabel: true,
+  highlights: true, objectives: true, coverImage: true, centerIds: true, status: true, createdAt: true, updatedAt: true,
 } as const;
 
 export class PrismaProgramRepository implements ProgramRepository {

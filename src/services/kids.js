@@ -26,3 +26,5 @@ export const getKidSensitive = (id) => request('GET', `/kids/${id}/sensitive`);
 export const putKidSensitive = (id, body) => request('PUT', `/kids/${id}/sensitive`, body);
 /** Body: { confirm: true, reason, effectiveDate, version } (version = the enrolment's version). */
 export const withdrawEnrolment = (enrolmentId, body) => request('POST', `/enrolments/${enrolmentId}/withdraw`, body);
+/** Body: { batchId, startDate?, sessionsTotal? } */
+export const addEnrolment = (kidId, body) => request('POST', `/kids/${kidId}/enrolments`, body);

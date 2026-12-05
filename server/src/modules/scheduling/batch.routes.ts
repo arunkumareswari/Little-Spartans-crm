@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { confirmedChangeSchema, pageSchema, paginationQuerySchema } from '../../core/pagination.js';
 import { getAuth, requirePermission } from '../../plugins/auth.js';
 import type { BatchService } from './batch.service.js';
-import { BATCH_STATUSES, batchRosterSchema, batchSchema, clockTime, idParams, isoDate, uuid } from './scheduling.schemas.js';
+import { BATCH_STATUSES, batchRosterSchema, batchSchema, waitlistSchema, clockTime, idParams, isoDate, uuid } from './scheduling.schemas.js';
 
 const batchFields = {
   programId: uuid,
@@ -15,6 +15,9 @@ const batchFields = {
   capacity: z.number().int(),
   validFrom: isoDate,
   validTo: isoDate.nullable().optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  ageLabel: z.string().trim().max(60).nullable().optional(),
+  level: z.string().trim().max(40).nullable().optional(),
 };
 
 /** /api/v1/batches (LLD 2.5). Reads: `schedule:read`. Writes: `master:write` (admin). */
@@ -40,6 +43,30 @@ export const batchRoutes: FastifyPluginAsyncZod<{ batchService: BatchService }> 
     async (request) => ({ items: await batchService.roster(request.params.id) }),
   );
 
+  app.get(
+    '/:id/waitlist',
+    { preHandler: requirePermission('schedule:read', 'customer:list'), schema: { params: idParams, response: { 200: waitlistSchema } } },
+    async (request) => ({ items: await batchService.waitlist(request.params.id) }),
+  );
+
+  app.post(
+    '/:id/waitlist',
+    { preHandler: requirePermission('customer:list', 'enrolment:write'), schema: { params: idParams, body: z.object({ childId: uuid }), response: { 204: z.null() } } },
+    async (request, reply) => {
+      await batchService.addToWaitlist(getAuth(request), request.params.id, request.body.childId);
+      return reply.status(204).send(null);
+    },
+  );
+
+  app.delete(
+    '/:id/waitlist/:childId',
+    { preHandler: requirePermission('customer:list', 'enrolment:write'), schema: { params: idParams.extend({ childId: uuid }), response: { 204: z.null() } } },
+    async (request, reply) => {
+      await batchService.removeFromWaitlist(getAuth(request), request.params.id, request.params.childId);
+      return reply.status(204).send(null);
+    },
+  );
+
   app.post(
     '/',
     {
@@ -61,7 +88,7 @@ export const batchRoutes: FastifyPluginAsyncZod<{ batchService: BatchService }> 
       preHandler: requirePermission('master:write'),
       schema: {
         params: idParams,
-        body: confirmedChangeSchema.extend(z.object(batchFields).partial().shape).refine(
+        body: confirmedChangeSchema.extend({ ...z.object(batchFields).partial().shape, status: z.enum(['ACTIVE', 'PAUSED']).optional() }).refine(
           (b) => Object.keys(b).some((k) => k !== 'confirm' && k !== 'reason'),
           'Nothing to update',
         ),

@@ -17,17 +17,20 @@ import {
   Check
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useCompensationSlotApi } from '../../features/attendance/useCompensationSlotApi';
 import Modal from '../../components/common/Modal';
 
 export default function AdminCompensationSlotManager() {
   const {
     data,
+    locationNames,
+    programNames,
+    loadError,
     createCompensationSlot,
-    updateCompensationSlot,
-    deleteCompensationSlot,
     allocateCompensationSlot,
-    addToast
-  } = useCrm();
+    deleteCompensationSlot
+  } = useCompensationSlotApi();
+  const { addToast } = useCrm();
 
   const [activeSubTab, setActiveSubTab] = useState('slots'); // 'slots' | 'requests'
 
@@ -39,10 +42,10 @@ export default function AdminCompensationSlotManager() {
 
   // Modal State: Create New Slot
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [newLocation, setNewLocation] = useState('KK NAGAR');
-  const [newProgram, setNewProgram] = useState('Athletics');
-  const [newBatch, setNewBatch] = useState('LE - B1');
-  const [newDate, setNewDate] = useState('2026-11-29');
+  const [newLocation, setNewLocation] = useState('');
+  const [newProgram, setNewProgram] = useState('');
+  const [newBatch, setNewBatch] = useState('');
+  const [newDate, setNewDate] = useState(() => new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
   const [newStartTime, setNewStartTime] = useState('08:00 AM');
   const [newEndTime, setNewEndTime] = useState('09:00 AM');
   const [newCoachId, setNewCoachId] = useState('COACH-SAM');
@@ -53,7 +56,7 @@ export default function AdminCompensationSlotManager() {
   const [targetSlotId, setTargetSlotId] = useState('');
   const [allocationNotes, setAllocationNotes] = useState('');
 
-  const academyLocations = ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'];
+  const academyLocations = locationNames;
 
   // All Compensation Slots
   const slots = useMemo(() => {
@@ -83,12 +86,12 @@ export default function AdminCompensationSlotManager() {
     return (data.compensationRequests || []).filter(r => r.status === 'Scheduled');
   }, [data.compensationRequests]);
 
-  const handleCreateSlot = (e) => {
+  const handleCreateSlot = async (e) => {
     e.preventDefault();
     const coach = (data.coaches || []).find(c => c.id === newCoachId) || data.coaches?.[0];
-    const res = createCompensationSlot({
-      location: newLocation,
-      program: newProgram,
+    const res = await createCompensationSlot({
+      location: newLocation || locationNames[0],
+      program: newProgram || programNames[0],
       batch: newBatch,
       date: newDate,
       startTime: newStartTime,
@@ -116,13 +119,13 @@ export default function AdminCompensationSlotManager() {
     setAllocationNotes(`Allocated based on parent preference: ${req.preferredDate || 'any slot'}`);
   };
 
-  const handleConfirmAllocation = () => {
+  const handleConfirmAllocation = async () => {
     if (!selectedReqForAllocation || !targetSlotId) {
       addToast('Please select a target compensation slot.', 'error');
       return;
     }
 
-    const res = allocateCompensationSlot({
+    const res = await allocateCompensationSlot({
       requestId: selectedReqForAllocation.id,
       slotId: targetSlotId,
       adminNotes: allocationNotes
@@ -135,6 +138,11 @@ export default function AdminCompensationSlotManager() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {loadError.message}
+        </div>
+      )}
       
       {/* =================================================================== */}
       {/* 1. TOP HEADER & ACTION BUTTON                                       */}
@@ -232,10 +240,9 @@ export default function AdminCompensationSlotManager() {
             className="bg-transparent border-0 font-bold text-[#172B50] outline-none cursor-pointer"
           >
             <option value="All">All Programs</option>
-            <option value="Foundational Movement">Foundational Movement</option>
-            <option value="Athletics">Athletics</option>
-            <option value="Football">Football</option>
-            <option value="Basketball">Basketball</option>
+            {programNames.map(name => (
+              <option key={name} value={name}>{name}</option>
+            ))}
           </select>
         </div>
 
@@ -510,10 +517,9 @@ export default function AdminCompensationSlotManager() {
                   onChange={(e) => setNewProgram(e.target.value)}
                   className="w-full bg-[#FFF4E8]/60 border border-[#172B5018] rounded-xl px-3 py-2 text-xs font-bold text-[#172B50] outline-none"
                 >
-                  <option value="Athletics">Athletics</option>
-                  <option value="Foundational Movement">Foundational Movement</option>
-                  <option value="Football">Football</option>
-                  <option value="Basketball">Basketball</option>
+                  {programNames.map(name => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
                 </select>
               </div>
             </div>

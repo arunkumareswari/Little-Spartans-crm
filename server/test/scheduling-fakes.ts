@@ -27,6 +27,7 @@ export class InMemoryBatches implements BatchRepository, ActiveBatchCounter {
       program: { id: b.programId, ...program },
       upcomingSessions: sessions.sessions.filter((s) => s.batchId === b.id && s.status === 'SCHEDULED' && s.sessionDate >= today).length,
       enrolled: 0,
+      waitlisted: 0,
     };
   }
   sessionsRef!: InMemorySessions;
@@ -40,6 +41,16 @@ export class InMemoryBatches implements BatchRepository, ActiveBatchCounter {
   async roster() {
     return [];
   }
+  async waitlist() {
+    return [];
+  }
+  async kidExists() {
+    return true;
+  }
+  async addToWaitlist() {}
+  async removeFromWaitlist() {
+    return false;
+  }
   async findById(batchId: string) {
     return this.batches.find((b) => b.id === batchId) ?? null;
   }
@@ -51,7 +62,7 @@ export class InMemoryBatches implements BatchRepository, ActiveBatchCounter {
     return this.batches.some((b) => b.centerId === centerId && b.status !== 'CLOSED' && b.name.toLowerCase() === name.toLowerCase() && b.id !== excludeId);
   }
   async create(input: NewBatch, _createdBy?: string) {
-    const record: BatchRecord = { id: id('batch'), ...input, status: 'ACTIVE', generatedThrough: null, closedAt: null, createdAt: new Date() };
+    const record: BatchRecord = { id: id('batch'), ...input, description: input.description ?? null, ageLabel: input.ageLabel ?? null, level: input.level ?? null, status: 'ACTIVE', generatedThrough: null, closedAt: null, createdAt: new Date() };
     this.batches.push(record);
     return record;
   }

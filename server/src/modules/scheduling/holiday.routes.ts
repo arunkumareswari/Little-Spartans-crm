@@ -26,6 +26,7 @@ export const holidayRoutes: FastifyPluginAsyncZod<{ holidayService: HolidayServi
           dateTo: isoDate,
           reason: z.enum(HOLIDAY_REASONS),
           note: z.string().trim().max(200).nullish(),
+          category: z.string().trim().max(60).nullish(),
           dryRun: z.boolean().optional(),
         }),
         response: {

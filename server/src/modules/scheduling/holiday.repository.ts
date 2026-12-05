@@ -12,7 +12,7 @@ export interface HolidayRepository {
 }
 
 const select = {
-  id: true, scope: true, centerId: true, batchId: true, dateFrom: true, dateTo: true, reason: true, note: true, createdAt: true,
+  id: true, scope: true, centerId: true, batchId: true, dateFrom: true, dateTo: true, reason: true, note: true, category: true, createdAt: true,
   center: { select: { id: true, name: true } },
   batch: { select: { id: true, name: true } },
 } as const satisfies Prisma.HolidaySelect;

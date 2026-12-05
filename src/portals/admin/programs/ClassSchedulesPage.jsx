@@ -33,8 +33,7 @@ import {
   Sparkles,
   Building,
 } from 'lucide-react';
-import { useCrm } from '../../../context/CrmContext';
-import { getCommonLocations } from '../../../services/locationService';
+import { useSchedulePageApi } from '../../../features/programs/useSchedulePageApi';
 import { getCoachApprovedLeaveForDate } from '../../../services/coachLeaveService';
 import { checkScheduleConflict } from '../../../services/scheduleService';
 import Modal from '../../../components/common/Modal';
@@ -76,7 +75,14 @@ function getMondayOfWeek(ymd) {
 }
 
 export default function ClassSchedulesPage() {
+  const todayYmd = toYmd(new Date());
+
+  // View Modes strictly: 'daily' | 'weekly' | 'calendar' | 'history' (Default: 'daily', 'all_schedules' completely removed)
+  const [viewMode, setViewMode] = useState('daily');
+  const [focusDate, setFocusDate] = useState(todayYmd);
+
   const {
+    loadError,
     data,
     createClassSchedule,
     createRecurringClassSchedules,
@@ -89,14 +95,8 @@ export default function ClassSchedulesPage() {
     assignEmergencyCoachReplacement,
     revokeEmergencyCoachReplacement,
     addToast,
-  } = useCrm();
-
-  const activeLocations = getCommonLocations(data);
-  const todayYmd = toYmd(new Date());
-
-  // View Modes strictly: 'daily' | 'weekly' | 'calendar' | 'history' (Default: 'daily', 'all_schedules' completely removed)
-  const [viewMode, setViewMode] = useState('daily');
-  const [focusDate, setFocusDate] = useState(todayYmd);
+  } = useSchedulePageApi(focusDate);
+  const activeLocations = data.locations.filter((l) => l.status === 'Active');
 
   // Reschedule Mode state for unified reschedule flow
   const [isRescheduleMode, setIsRescheduleMode] = useState(false);
@@ -170,28 +170,12 @@ export default function ClassSchedulesPage() {
 
   // All Locations dynamically from Academy Centers and Locations
   const allFilterLocations = useMemo(() => {
-    const locSet = new Set();
-    (data.locations || []).forEach((l) => locSet.add(l.name));
-    (data.academy?.centers || []).forEach((c) => locSet.add(c));
-    (data.classSchedules || []).forEach((s) => {
-      if (s.location) locSet.add(s.location);
-    });
-    const arr = Array.from(locSet);
-    return arr.length > 0 ? arr : ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'];
-  }, [data.locations, data.academy, data.classSchedules]);
+    return data.locations.map((l) => l.name);
+  }, [data.locations]);
 
   // Available Programs
   const availableProgramsList = useMemo(() => {
-    const progs = (data.programs || []).map((p) => p.name);
-    if (!progs.includes('Spartan Gymnastics & Agility')) progs.unshift('Spartan Gymnastics & Agility');
-    if (!progs.includes('Junior Football Champions')) progs.push('Junior Football Champions');
-    if (!progs.includes('Spartan Athletics & Sprinting')) progs.push('Spartan Athletics & Sprinting');
-    if (!progs.includes('Basketball Rising Stars')) progs.push('Basketball Rising Stars');
-    if (!progs.includes('Spartan Martial Arts & Karate')) progs.push('Spartan Martial Arts & Karate');
-    if (!progs.includes('Little Cubs Multi-Sport')) progs.push('Little Cubs Multi-Sport');
-    if (!progs.includes('After School Program')) progs.push('After School Program');
-    if (!progs.includes('School Program')) progs.push('School Program');
-    return Array.from(new Set(progs));
+    return data.programs.map((p) => p.name);
   }, [data.programs]);
 
   // Create / Edit Modal State
@@ -199,14 +183,14 @@ export default function ClassSchedulesPage() {
   const [editingSchedule, setEditingSchedule] = useState(null);
   const [scheduleForm, setScheduleForm] = useState({
     className: '',
-    location: 'KK NAGAR',
-    program: 'Spartan Gymnastics & Agility',
-    batch: 'Batch Alpha (Evening)',
+    location: '',
+    program: '',
+    batch: '',
     batchId: '',
     startTime: '17:00',
     endTime: '18:00',
     timingDisplay: '5:00 PM – 6:00 PM',
-    venue: 'Training Court A',
+    venue: '',
     weekdays: ['Sunday'],
     date: todayYmd,
     weekday: WEEKDAYS[new Date(`${todayYmd}T00:00:00`).getDay()] || 'Sunday',
@@ -231,7 +215,7 @@ export default function ClassSchedulesPage() {
     if (locObj?.courts && Array.isArray(locObj.courts) && locObj.courts.length > 0) {
       return locObj.courts;
     }
-    return ['Main Turf Ground', 'Training Court A', 'Practice Arena B', 'Warm-up Studio', 'Indoor Gymnasium'];
+    return [];
   }, [scheduleForm.location, data.locations]);
 
   // Dependent Batches for the selected Location
@@ -240,16 +224,7 @@ export default function ClassSchedulesPage() {
     const fromClasses = (data.classes || [])
       .filter((c) => (c.center || c.location || '').toLowerCase().trim() === locLower)
       .map((c) => c.name);
-    const defaults = [
-      'Batch Alpha (Evening)',
-      'Batch Beta (Morning)',
-      'Weekend Morning League',
-      'Mixed Age Group',
-      'Junior Speedsters',
-      'Evening Hoops',
-      'Little Cubs Agility',
-    ];
-    return Array.from(new Set([...fromClasses, ...defaults]));
+    return fromClasses;
   }, [scheduleForm.location, data.classes]);
 
   // Available Coaches for the selected Location
@@ -320,19 +295,10 @@ export default function ClassSchedulesPage() {
 
   const enrolledStudentsForViewingSchedule = useMemo(() => {
     if (!viewingClassSchedule) return [];
-    const loc = (viewingClassSchedule.location || '').toLowerCase();
-    const batch = (viewingClassSchedule.batch || '').toLowerCase();
-    return (data.students || []).filter((s) => {
-      const sLoc = (s.location || s.center || '').toLowerCase();
-      const sBatch = (s.batch || s.timing || '').toLowerCase();
-      return (
-        (sLoc === loc && (sBatch.includes(batch) || batch.includes(sBatch))) ||
-        (sLoc === loc && s.status === 'Active')
-      );
-    });
+    return data.students.filter((st) => st.batchId === viewingClassSchedule.batchId);
   }, [viewingClassSchedule, data.students]);
 
-  const handleConfirmReplacement = (e) => {
+  const handleConfirmReplacement = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!replacementDrawerSchedule) return;
     if (!replacementCoachId) {
@@ -354,7 +320,7 @@ export default function ClassSchedulesPage() {
       return;
     }
 
-    const res = assignEmergencyCoachReplacement(replacementDrawerSchedule.id, {
+    const res = await assignEmergencyCoachReplacement(replacementDrawerSchedule.id, {
       replacementCoachId,
       replacementCoachName: selectedOption.coach.name,
       replacementCoachAvatar: selectedOption.coach.avatar || null,
@@ -427,13 +393,14 @@ export default function ClassSchedulesPage() {
   const openCreateModal = (presetDate = focusDate) => {
     setIsRescheduleMode(false);
     const weekday = WEEKDAYS[new Date(`${presetDate}T00:00:00`).getDay()];
-    const defaultLoc = allFilterLocations[0] || 'KK NAGAR';
-    const defaultProg = availableProgramsList[0] || 'Spartan Gymnastics & Agility';
-    const defaultBatch = 'Batch Alpha (Evening)';
+    const first = data.classes[0];
+    const defaultLoc = first?.center || allFilterLocations[0] || '';
+    const defaultProg = first?.program || availableProgramsList[0] || '';
+    const defaultBatch = first?.name || '';
     const locCoaches = (data.coaches || []).filter(
       (c) => (c.center || '').toLowerCase().trim() === defaultLoc.toLowerCase().trim()
     );
-    const defaultCoachId = locCoaches[0]?.id || data.coaches?.[0]?.id || '';
+    const defaultCoachId = locCoaches[0]?.id || '';
 
     setEditingSchedule(null);
     setScheduleForm({
@@ -445,7 +412,7 @@ export default function ClassSchedulesPage() {
       startTime: '17:00',
       endTime: '18:00',
       timingDisplay: '5:00 PM – 6:00 PM',
-      venue: 'Training Court A',
+      venue: '',
       weekdays: [weekday || 'Sunday'],
       date: presetDate,
       weekday: weekday || 'Sunday',
@@ -464,14 +431,14 @@ export default function ClassSchedulesPage() {
     setEditingSchedule(sch);
     setScheduleForm({
       className: sch.className || sch.batch || '',
-      location: sch.location || allFilterLocations[0] || 'KK NAGAR',
-      program: sch.program || availableProgramsList[0] || 'Spartan Gymnastics & Agility',
-      batch: sch.batch || 'Batch Alpha (Evening)',
+      location: sch.location || allFilterLocations[0] || '',
+      program: sch.program || availableProgramsList[0] || '',
+      batch: sch.batch || '',
       batchId: sch.batchId || '',
       startTime: sch.startTime || '17:00',
       endTime: sch.endTime || '18:00',
       timingDisplay: sch.timingDisplay || `${sch.startTime} – ${sch.endTime}`,
-      venue: sch.venue || 'Training Court A',
+      venue: sch.venue || '',
       weekdays: [sch.weekday || 'Sunday'],
       date: sch.date || focusDate,
       weekday: sch.weekday || 'Sunday',
@@ -490,14 +457,14 @@ export default function ClassSchedulesPage() {
     setEditingSchedule(sch);
     setScheduleForm({
       className: sch.className || sch.batch || '',
-      location: sch.location || allFilterLocations[0] || 'KK NAGAR',
-      program: sch.program || availableProgramsList[0] || 'Spartan Gymnastics & Agility',
-      batch: sch.batch || 'Batch Alpha (Evening)',
+      location: sch.location || allFilterLocations[0] || '',
+      program: sch.program || availableProgramsList[0] || '',
+      batch: sch.batch || '',
       batchId: sch.batchId || '',
       startTime: sch.startTime || '17:00',
       endTime: sch.endTime || '18:00',
       timingDisplay: sch.timingDisplay || `${sch.startTime} – ${sch.endTime}`,
-      venue: sch.venue || 'Training Court A',
+      venue: sch.venue || '',
       weekdays: [sch.weekday || 'Sunday'],
       date: sch.date || focusDate,
       weekday: sch.weekday || 'Sunday',
@@ -519,7 +486,7 @@ export default function ClassSchedulesPage() {
     const fromClasses = (data.classes || [])
       .filter((c) => (c.center || c.location || '').toLowerCase().trim() === locLower)
       .map((c) => c.name);
-    const newBatch = fromClasses[0] || 'Batch Alpha (Evening)';
+    const newBatch = fromClasses[0] || '';
     setScheduleForm((prev) => ({
       ...prev,
       location: newLoc,
@@ -562,7 +529,7 @@ export default function ClassSchedulesPage() {
     });
   };
 
-  const handleSaveSchedule = (e) => {
+  const handleSaveSchedule = async (e) => {
     e.preventDefault();
 
     if (formConflict.hasConflict) {
@@ -597,7 +564,7 @@ export default function ClassSchedulesPage() {
       startTime: scheduleForm.startTime,
       endTime: scheduleForm.endTime,
       timingDisplay,
-      venue: scheduleForm.venue || 'Training Court A',
+      venue: scheduleForm.venue || '',
       capacity: parseInt(scheduleForm.capacity, 10) || 15,
       coachId: scheduleForm.coachId,
       coachName: coachObj?.name || 'Unassigned Coach',
@@ -610,18 +577,18 @@ export default function ClassSchedulesPage() {
     };
 
     if (editingSchedule) {
-      const res = updateClassSchedule(editingSchedule.id, payload);
+      const res = await updateClassSchedule(editingSchedule.id, payload);
       if (res.success) {
         setIsScheduleModalOpen(false);
         setEditingSchedule(null);
       }
     } else if (payload.weeks > 1 || (payload.recurringDays && payload.recurringDays.length > 1)) {
-      const res = createRecurringClassSchedules(payload);
+      const res = await createRecurringClassSchedules(payload);
       if (res.success) {
         setIsScheduleModalOpen(false);
       }
     } else {
-      const res = createClassSchedule(payload);
+      const res = await createClassSchedule(payload);
       if (res.success) {
         setIsScheduleModalOpen(false);
       }
@@ -728,13 +695,13 @@ export default function ClassSchedulesPage() {
   };
 
   // Duplicate Day handler
-  const handleConfirmDuplicateDay = () => {
+  const handleConfirmDuplicateDay = async () => {
     if (!duplicateTargetDate) {
       addToast('Please select a target date.', 'error');
       return;
     }
     if (duplicateDaySchedules) {
-      const res = duplicateDaySchedules(focusDate, duplicateTargetDate);
+      const res = await duplicateDaySchedules(focusDate, duplicateTargetDate);
       if (res.success) {
         setIsDuplicateDayModalOpen(false);
         setDuplicateTargetDate('');
@@ -743,13 +710,13 @@ export default function ClassSchedulesPage() {
   };
 
   // Copy From Another Day handler
-  const handleConfirmCopyFromDay = () => {
+  const handleConfirmCopyFromDay = async () => {
     if (!copySourceDate) {
       addToast('Please select a source date.', 'error');
       return;
     }
     if (duplicateDaySchedules) {
-      const res = duplicateDaySchedules(copySourceDate, focusDate);
+      const res = await duplicateDaySchedules(copySourceDate, focusDate);
       if (res.success) {
         setIsCopyFromDayModalOpen(false);
         setCopySourceDate('');
@@ -759,6 +726,12 @@ export default function ClassSchedulesPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
+      {loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load the class schedule: {loadError.message}
+        </div>
+      )}
+
       {/* 1. Header Banner */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#172B5012] shadow-card">
         <div>

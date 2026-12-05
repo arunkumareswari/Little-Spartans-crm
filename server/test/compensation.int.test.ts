@@ -177,3 +177,42 @@ describe('make-up booking (CP-02..CP-06)', () => {
     expect((await api('POST', '/compensations', await as('COACH'), { childId: aarav, sessionId: sessionOn(sessionsB, '2026-12-02') })).statusCode).toBe(403);
   });
 });
+
+describe('make-up slots (CP-08..CP-10)', () => {
+  const centre = async () => (await ctx.prisma.center.findFirstOrThrow({ where: { name: 'KK Nagar' } })).id;
+  const slotBody = async (over: object = {}) => ({ centerId: await centre(), programId, batchLabel: 'Make-up A', date: '2026-12-12', startTime: '08:00', endTime: '09:00', capacity: 1, ...over });
+  const create = async (over: object = {}) => api('POST', '/compensation-slots', await as('ADMIN'), await slotBody(over));
+  const place = async (slotId: string, childId: string) => api('POST', `/compensation-slots/${slotId}/allocate`, await as('ADMIN'), { childId });
+
+  it('CP-08 a slot must be in the future and end after it starts', async () => {
+    expect((await create({ date: '2026-11-01' })).json().code).toBe('SLOT_IN_PAST');
+    expect((await create({ endTime: '07:00' })).json().code).toBe('INVALID_TIME');
+    expect((await create()).statusCode).toBe(201);
+  });
+
+  it('CP-09 placing a kid spends the credit; CP-10 cancelling the slot returns it', async () => {
+    const slotId = (await create()).json().id as string;
+    expect((await place(slotId, aarav)).json().code).toBe('NO_CREDIT');
+    await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
+    const placed = await place(slotId, aarav);
+    expect(placed.statusCode, placed.body).toBe(201);
+    expect((await credits())[0]).toMatchObject({ status: 'USED' });
+    expect((await place(slotId, aarav)).json().code).toBe('ALREADY_BOOKED');
+    const diya = await kid('LS-2026-0009', 'Diya', batchA);
+    expect((await place(slotId, diya)).json().code).toBe('SESSION_FULL');
+    const list = (await api('GET', '/compensation-slots', await as('ADMIN'))).json().items;
+    expect(list[0].children).toMatchObject([{ name: 'Aarav', missedDate: '2026-12-01' }]);
+    const cancelled = await api('POST', `/compensation-slots/${slotId}/cancel`, await as('ADMIN'), { confirm: true, reason: 'Ground closed' });
+    expect(cancelled.json(), cancelled.body).toEqual({ released: 1 });
+    expect((await credits())[0]).toMatchObject({ status: 'AVAILABLE' });
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'compensation.slot_cancel' } })).toBe(1);
+  });
+
+  it('only the Admin works with slots', async () => {
+    for (const role of ['COACH', 'SUPER_COACH', 'PARENT'] as const) {
+      expect((await api('GET', '/compensation-slots', await as(role))).statusCode, role).toBe(403);
+      expect((await api('POST', '/compensation-slots', await as(role), await slotBody())).statusCode, role).toBe(403);
+    }
+    expect((await api('GET', '/compensation-slots', {})).statusCode).toBe(401);
+  });
+});

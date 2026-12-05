@@ -199,3 +199,48 @@ describe('attendance overview', () => {
     expect((await api('GET', '/attendance/summary?from=2026-01-01&to=2026-12-31', await as('ADMIN'))).statusCode).toBe(400);
   });
 });
+
+describe('approval (AT-06, AT-07)', () => {
+  const review = async (role: RoleName, attendanceIds: string[], decision: string, note?: string) =>
+    api('POST', '/attendance/review', await as(role), { attendanceIds, decision, confirm: true, ...(note ? { note } : {}) });
+  const idOf = async (sessionId: string) => (await ctx.prisma.attendance.findFirstOrThrow({ where: { sessionId, childId: aarav } })).id;
+  const credits = () => ctx.prisma.compensationCredit.count();
+
+  beforeEach(() => {
+    clock.current = new Date('2026-12-01T12:00:00Z');
+  });
+
+  it("AT-06 a coach's mark waits; the make-up credit comes with the approval", async () => {
+    expect((await mark('COACH', tue, [{ childId: aarav, status: 'ABSENT' }])).statusCode).toBe(200);
+    const id = await idOf(tue);
+    const list = (await api('GET', `/attendance?sessionId=${tue}`, await as('ADMIN'))).json().items;
+    expect(list[0]).toMatchObject({ approvalStatus: 'PENDING' });
+    expect(await credits()).toBe(0);
+    const res = await review('ADMIN', [id], 'APPROVE');
+    expect(res.json(), res.body).toEqual({ reviewed: 1 });
+    expect(await credits()).toBe(1);
+    const again = await mark('COACH', tue, [{ childId: aarav, status: 'PRESENT' }]);
+    expect(again.json().code).toBe('ALREADY_APPROVED');
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'attendance.approve' } })).toBe(1);
+  });
+
+  it('AT-07 rejecting needs a reason; the coach sends it again; an approved mark cannot be rejected', async () => {
+    await mark('COACH', tue, [{ childId: aarav, status: 'ABSENT' }]);
+    const id = await idOf(tue);
+    expect((await review('ADMIN', [id], 'REJECT')).json().code).toBe('REASON_REQUIRED');
+    expect((await review('ADMIN', [id], 'REJECT', 'Check again')).statusCode).toBe(200);
+    expect(await credits()).toBe(0);
+    expect((await mark('COACH', tue, [{ childId: aarav, status: 'ABSENT' }])).json()).toEqual({ saved: 1 });
+    expect(await ctx.prisma.attendance.findUniqueOrThrow({ where: { id } })).toMatchObject({ approvalStatus: 'PENDING', reviewNote: null });
+    await review('ADMIN', [id], 'APPROVE');
+    expect((await review('ADMIN', [id], 'REJECT', 'Late change')).json().code).toBe('ALREADY_APPROVED');
+  });
+
+  it('only the Admin reviews', async () => {
+    for (const role of ['COACH', 'SUPER_COACH', 'PARENT'] as const) {
+      expect((await review(role, ['00000000-0000-7000-8000-000000000000'], 'APPROVE')).statusCode, role).toBe(403);
+    }
+    const anonymous = await api('POST', '/attendance/review', { origin: WEB_ORIGIN }, { attendanceIds: ['00000000-0000-7000-8000-000000000000'], decision: 'APPROVE', confirm: true });
+    expect(anonymous.statusCode).toBe(401);
+  });
+});

@@ -1,6 +1,9 @@
 export const MARKS = ['PRESENT', 'ABSENT'] as const;
 export type Mark = (typeof MARKS)[number];
 
+export const APPROVALS = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type Approval = (typeof APPROVALS)[number];
+
 /** A kid expected at a session: has a live enrolment covering the session date. */
 export interface RosterKid {
   enrolmentId: string;
@@ -24,6 +27,7 @@ export interface AttendanceRecord {
   markedBy: string;
   markedAt: Date;
   overrideReason: string | null;
+  approvalStatus: Approval;
   version: number;
 }
 
@@ -31,6 +35,7 @@ export interface RosterRow extends RosterKid {
   /** UNMARKED until a coach or the Admin marks the kid. */
   status: Mark | 'UNMARKED';
   attendanceId: string | null;
+  approvalStatus: Approval | null;
   markedAt: Date | null;
   overridden: boolean;
 }
@@ -62,6 +67,7 @@ export interface NewMark {
   by: string;
   at: Date;
   overrideReason?: string | null;
+  approvalStatus: Approval;
 }
 
 export interface AttendanceFilter {
@@ -80,6 +86,10 @@ export interface AttendanceView {
   status: Mark;
   markedAt: Date;
   overridden: boolean;
+  approvalStatus: Approval;
+  reviewNote: string | null;
+  /** Coaches assigned to the session. */
+  coachName: string | null;
   child: { id: string; code: string; name: string };
   session: { id: string; sessionDate: string; startAt: Date; batch: { id: string; name: string }; center: { id: string; name: string }; program: { id: string; name: string } };
 }
