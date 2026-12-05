@@ -186,3 +186,18 @@ describe('Center Management and Academic Calendar fields', () => {
     expect(holiday.json().holiday).toMatchObject({ note: 'Republic Day', category: 'National Holiday' });
   });
 });
+
+describe('recent activity for the dashboard', () => {
+  it('lists the newest changes for the Admin and Super Coach, never the changed values', async () => {
+    const url = '/api/v1/settings/recent-activity';
+    const admin = await as('ADMIN');
+    await ctx.app.inject({ method: 'PUT', url: '/api/v1/settings/academic-year', headers: admin, payload: { academicYear: '2027-2028' } });
+    const items = (await ctx.app.inject({ method: 'GET', url, headers: admin })).json().items;
+    expect(items[0]).toMatchObject({ action: 'settings.academic_year' });
+    expect(Object.keys(items[0]).sort()).toEqual(['action', 'actorName', 'createdAt', 'id']);
+    for (const role of ['COACH', 'PARENT'] as const) {
+      expect((await ctx.app.inject({ method: 'GET', url, headers: await as(role) })).statusCode, role).toBe(403);
+    }
+    expect((await ctx.app.inject({ method: 'GET', url })).statusCode).toBe(401);
+  });
+});

@@ -18,3 +18,6 @@ export const raiseEquipmentRequest = (body) => request('POST', '/equipment-reque
 export const reviewEquipmentRequest = (id, body) => request('POST', `/equipment-requests/${id}/review`, body);
 export const fulfilEquipmentRequest = (id) => request('POST', `/equipment-requests/${id}/fulfil`);
 export const cancelEquipmentRequest = (id) => request('POST', `/equipment-requests/${id}/cancel`);
+/** Body: { confirm: true, reason } (Admin, Super Coach) */
+export const removeEquipmentStock = (centerId, itemId, body) => request('DELETE', `/centers/${centerId}/equipment/${itemId}`, body);
+export const listEquipmentHistory = async () => (await request('GET', '/equipment-stock/history')).items;

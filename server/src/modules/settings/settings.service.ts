@@ -1,10 +1,10 @@
 import type { ActorContext } from '../../core/context.js';
 import { BusinessRuleError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
-import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import { auditFrom, type AuditReadRepository, type AuditRepository } from '../audit/audit.repository.js';
 import type { SettingsRepository } from './settings.repository.js';
 
-type Repos = { settings: SettingsRepository; audit: AuditRepository };
+type Repos = { settings: SettingsRepository; audit: AuditRepository; auditLog: AuditReadRepository };
 const ACADEMIC_YEAR = 'academic_year';
 
 export class SettingsService {
@@ -12,6 +12,10 @@ export class SettingsService {
 
   async academicYear(): Promise<{ academicYear: string | null }> {
     return { academicYear: await this.uow.repos.settings.get(ACADEMIC_YEAR) };
+  }
+
+  recentActivity() {
+    return this.uow.repos.auditLog.listRecent(10);
   }
 
   setAcademicYear(actor: ActorContext, academicYear: string): Promise<{ academicYear: string }> {

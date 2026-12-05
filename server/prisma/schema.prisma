@@ -976,6 +976,9 @@ model CenterEquipment {
   lastVerifiedAt      DateTime? @map("last_verified_at") @db.Timestamptz(3)
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   updatedBy           String?   @map("updated_by") @db.Uuid
+  purchaseDate        DateTime? @map("purchase_date") @db.Date
+  remarks             String?
+  imageUrl            String?   @map("image_url")
 
   center Center        @relation(fields: [centerId], references: [id])
   item   EquipmentItem @relation(fields: [itemId], references: [id])

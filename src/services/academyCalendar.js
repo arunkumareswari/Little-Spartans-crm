@@ -8,3 +8,4 @@ export const declareHoliday = (body) => request('POST', '/holidays', body);
 export const removeHoliday = (id, body) => request('DELETE', `/holidays/${id}`, body);
 export const getAcademicYear = () => request('GET', '/settings/academic-year');
 export const saveAcademicYear = (academicYear) => request('PUT', '/settings/academic-year', { academicYear });
+export const recentActivity = async () => (await request('GET', '/settings/recent-activity')).items;

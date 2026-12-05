@@ -23,10 +23,11 @@ import {
   Building2,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useDashboardApi } from '../../features/dashboard/useDashboardApi';
 import Modal from '../../components/common/Modal';
 import { AnimatedCounter } from '../../components/common/KpiCard';
 import { getCommonLocations } from '../../services/locationService';
-import { calculateDemoMetrics } from '../../services/demoService';
+import { ENQUIRY_SOURCES, calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
 import { getTimeBasedGreeting } from '../../utils/greeting';
 
@@ -44,17 +45,9 @@ function formatRelativeTime(isoStr) {
 }
 
 export default function AdminDashboard() {
-  const {
-    data,
-    currentUser,
-    currentPortal,
-    setCurrentView,
-    setActiveSubTab,
-    addStudent,
-    addEnquiry,
-    addPayment,
-    addToast,
-  } = useCrm();
+  const { currentUser, currentPortal, setCurrentView, setActiveSubTab, addToast } = useCrm();
+  const api = useDashboardApi();
+  const { data } = api;
 
   const [nowTime, setNowTime] = useState(() => new Date());
   useEffect(() => {
@@ -94,13 +87,13 @@ export default function AdminDashboard() {
   const [enqParent, setEnqParent] = useState('');
   const [enqPhone, setEnqPhone] = useState('');
   const [enqEmail, setEnqEmail] = useState('');
-  const [enqLocation, setEnqLocation] = useState(commonLocations[0]?.name || 'KK NAGAR');
+  const [enqLocation, setEnqLocation] = useState('');
   const [enqProgram, setEnqProgram] = useState(data.programs?.[0]?.name || '');
 
   const [payStudent, setPayStudent] = useState(data.students?.[0]?.name || '');
   const [payAmount, setPayAmount] = useState('4500');
 
-  const todayYmd = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
   const todayWeekday = useMemo(
     () => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()],
     []
@@ -181,7 +174,7 @@ export default function AdminDashboard() {
     return st + ch;
   }, [data.studentLeaveRequests, data.coachLeaveRequests]);
   const pendingCompCount = useMemo(
-    () => (data.compensationRequests || []).filter((c) => c.status === 'Pending').length,
+    () => (data.compensationRequests || []).filter((c) => c.status === 'Pending Allocation').length,
     [data.compensationRequests]
   );
   const totalPendingApprovals = pendingAttendanceCount + pendingLeaveCount + pendingCompCount;
@@ -216,7 +209,7 @@ export default function AdminDashboard() {
     const schedules = (data.classSchedules || []).filter(
       (sch) =>
         sch.status !== 'Cancelled' &&
-        (sch.date === todayYmd || sch.weekday === todayWeekday || sch.dayOfWeek === todayWeekday)
+        sch.date === todayYmd
     );
     const todayRecords = (data.coachAttendanceRecords || []).filter(
       (r) => r.date === todayYmd
@@ -235,12 +228,7 @@ export default function AdminDashboard() {
       .sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || '')))
       .slice(0, 5)
       .map((cls) => {
-        const rec = todayRecords.find(
-          (r) =>
-            (cls.coachId && r.coachId === cls.coachId) ||
-            (cls.coachName && r.coachName && r.coachName.toLowerCase() === cls.coachName.toLowerCase()) ||
-            (cls.location && (r.locationName === cls.location || r.location === cls.location))
-        );
+        const rec = todayRecords.find((r) => r.sessionId === cls.id && (!cls.coachId || r.coachId === cls.coachId));
         const recStatus = String(rec?.status || '').toLowerCase();
         let liveStatus = 'Not Started';
         if (recStatus === 'completed') {
@@ -261,40 +249,30 @@ export default function AdminDashboard() {
           resolvedCoachName: cls.coachName || rec?.coachName || 'Unassigned',
         };
       });
-  }, [data.classSchedules, data.coachAttendanceRecords, todayYmd, todayWeekday]);
+  }, [data.classSchedules, data.coachAttendanceRecords, todayYmd]);
 
   // Quick Modal Handlers
+  // Enrolling needs date of birth, batch and consent, which this short form does not ask for: use the Kids page.
   const handleCreateStudent = (e) => {
     e.preventDefault();
-    if (!newStudentName.trim()) return;
-    addStudent({
-      name: newStudentName.trim(),
-      age: Number(newStudentAge) || 7,
-      program: newStudentProgram || data.programs?.[0]?.name || 'Athletics',
-      center: commonLocations[0]?.name || 'KK NAGAR',
-      parentName: newStudentParent.trim() || 'Parent',
-      parentPhone: newStudentPhone.trim() || '—',
-      status: 'Active',
-    });
-    setNewStudentName('');
-    setNewStudentParent('');
-    setNewStudentPhone('');
     setModalType(null);
+    setCurrentView('students');
   };
 
-  const handleCreateEnquiry = (e) => {
+  const handleCreateEnquiry = async (e) => {
     e.preventDefault();
     if (!enqChild.trim() || !enqPhone.trim()) return;
-    addEnquiry({
+    const saved = await api.saveEnquiry(null, {
       childName: enqChild.trim(),
       parentName: enqParent.trim() || 'Parent',
       phone: enqPhone.trim(),
       email: enqEmail.trim(),
-      location: enqLocation,
-      program: enqProgram,
-      source: 'Manual Walk-in',
-      status: 'New Enquiry',
+      center: enqLocation || commonLocations[0]?.name || '',
+      interestedProgram: enqProgram || data.programs[0]?.name || '',
+      source: ENQUIRY_SOURCES.MANUAL,
     });
+    if (!saved) return;
+    addToast('Enquiry added.', 'success');
     setEnqChild('');
     setEnqParent('');
     setEnqPhone('');
@@ -304,14 +282,7 @@ export default function AdminDashboard() {
 
   const handleQuickPayment = (e) => {
     e.preventDefault();
-    if (!payStudent) return;
-    addPayment({
-      studentName: payStudent,
-      amount: Number(payAmount) || 0,
-      status: 'Paid',
-      method: 'Cash / UPI',
-    });
-    addToast('Payment recorded successfully.', 'success');
+    addToast('Payments are not available yet.', 'warning');
     setModalType(null);
   };
 
@@ -331,7 +302,7 @@ export default function AdminDashboard() {
     {
       title: 'Enrollments',
       value: enrollmentsCount,
-      pctLabel: '+15.0%',
+      pctLabel: `${allStudents.length} enrolled`,
       icon: GraduationCap,
       cardBg: 'bg-[#F3EAFE]',
       iconBg: 'bg-[#E5D3FD]',
@@ -368,6 +339,11 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-4">
+      {api.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {api.loadError.message}
+        </div>
+      )}
       {/* COMPACT GREETING HEADER & TOP-RIGHT DATE, LIVE CLOCK & ACTION ICONS */}
       <div className="bg-white rounded-2xl border border-[#172B5012] shadow-xs relative overflow-hidden">
         <div
@@ -664,7 +640,7 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              onClick={() => setModalType('student')}
+              onClick={() => setCurrentView('students')}
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <GraduationCap className="w-5 h-5 text-[#F4510B]" />

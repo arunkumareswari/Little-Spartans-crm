@@ -3,6 +3,9 @@ import type { DbClient } from '../../lib/prisma.js';
 import type { EquipmentItem, EquipmentRequestStatus, NewRequest, Quantities, RequestFilter, RequestRecord, RequestView, StockView } from './equipment.types.js';
 
 /** Persistence of equipment (items, stock per centre, requests). Services depend on this interface, not on Prisma. */
+import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+import type { StockDetails, StockHistoryEntry } from './equipment.types.js';
+
 export interface EquipmentRepository {
   listItems(status?: 'ACTIVE' | 'INACTIVE'): Promise<EquipmentItem[]>;
   findItem(id: string): Promise<EquipmentItem | null>;
@@ -12,7 +15,10 @@ export interface EquipmentRepository {
 
   listStock(filter: { centerId?: string | undefined; centerIds?: string[] | undefined }): Promise<StockView[]>;
   getStock(centerId: string, itemId: string): Promise<Quantities | null>;
-  setStock(centerId: string, itemId: string, quantities: Quantities, by: string, at: Date, verified: boolean): Promise<void>;
+  setStock(centerId: string, itemId: string, quantities: Quantities, by: string, at: Date, verified: boolean, details?: StockDetails): Promise<void>;
+  removeStock(centerId: string, itemId: string): Promise<void>;
+  /** Stock changes, newest first, from the audit log. */
+  history(): Promise<StockHistoryEntry[]>;
 
   /** Centres where the coach has (or had) a live assignment: the places they may request equipment for. */
   centersOfCoach(coachId: string): Promise<string[]>;
@@ -56,13 +62,43 @@ export class PrismaEquipmentRepository implements EquipmentRepository {
     const rows = await this.db.centerEquipment.findMany({
       where: { ...(centerId ? { centerId } : {}), ...(centerIds ? { centerId: { in: centerIds } } : {}) },
       select: {
-        qtyGood: true, qtyNeedsMaintenance: true, qtyDamaged: true, qtyMissing: true, lastVerifiedAt: true, updatedAt: true,
+        qtyGood: true, qtyNeedsMaintenance: true, qtyDamaged: true, qtyMissing: true, lastVerifiedAt: true, updatedAt: true, updatedBy: true, purchaseDate: true, remarks: true, imageUrl: true,
         center: { select: { id: true, name: true } },
         item: { select: { id: true, name: true, category: true, unit: true } },
       },
       orderBy: [{ center: { name: 'asc' } }, { item: { name: 'asc' } }],
     });
-    return rows;
+    const names = await this.userNames(rows.map((r) => r.updatedBy));
+    return rows.map(({ updatedBy, purchaseDate, ...r }) => ({ ...r, purchaseDate: purchaseDate ? dateToIso(purchaseDate) : null, updatedByName: updatedBy ? names.get(updatedBy) ?? null : null }));
+  }
+
+  private async userNames(ids: Array<string | null>): Promise<Map<string, string>> {
+    const users = await this.db.user.findMany({ where: { id: { in: [...new Set(ids.filter((id): id is string => Boolean(id)))] } }, select: { id: true, fullName: true } });
+    return new Map(users.map((u) => [u.id, u.fullName]));
+  }
+
+  async removeStock(centerId: string, itemId: string): Promise<void> {
+    await this.db.centerEquipment.delete({ where: { centerId_itemId: { centerId, itemId } } });
+  }
+
+  async history(): Promise<StockHistoryEntry[]> {
+    const rows = await this.db.auditLog.findMany({
+      where: { action: { in: ['equipment_stock.update', 'equipment_stock.remove'] }, entityType: 'center' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const itemOf = (r: (typeof rows)[number]) => ((r.after ?? r.before) as { itemId?: string } | null)?.itemId ?? '';
+    const [centers, items, users] = await Promise.all([
+      this.db.center.findMany({ select: { id: true, name: true } }),
+      this.db.equipmentItem.findMany({ select: { id: true, name: true } }),
+      this.userNames(rows.map((r) => r.actorUserId)),
+    ]);
+    return rows.flatMap((r) => {
+      const center = centers.find((c) => c.id === r.entityId);
+      const item = items.find((i) => i.id === itemOf(r));
+      if (!center || !item) return [];
+      return [{ id: r.id, at: r.createdAt, action: r.action, userName: r.actorUserId ? users.get(r.actorUserId) ?? null : null, userRole: r.actorRole, reason: r.reason, center, item }];
+    });
   }
 
   async getStock(centerId: string, itemId: string): Promise<Quantities | null> {
@@ -72,11 +108,17 @@ export class PrismaEquipmentRepository implements EquipmentRepository {
     });
   }
 
-  async setStock(centerId: string, itemId: string, q: Quantities, by: string, at: Date, verified: boolean): Promise<void> {
+  async setStock(centerId: string, itemId: string, q: Quantities, by: string, at: Date, verified: boolean, d: StockDetails = {}): Promise<void> {
+    // Details left out are kept as they are.
+    const details = {
+      ...(d.purchaseDate !== undefined ? { purchaseDate: d.purchaseDate ? isoToDate(d.purchaseDate) : null } : {}),
+      ...(d.remarks !== undefined ? { remarks: d.remarks } : {}),
+      ...(d.imageUrl !== undefined ? { imageUrl: d.imageUrl } : {}),
+    };
     await this.db.centerEquipment.upsert({
       where: { centerId_itemId: { centerId, itemId } },
-      create: { centerId, itemId, ...q, updatedBy: by, ...(verified ? { lastVerifiedAt: at } : {}) },
-      update: { ...q, updatedBy: by, ...(verified ? { lastVerifiedAt: at } : {}) },
+      create: { centerId, itemId, ...q, ...details, updatedBy: by, ...(verified ? { lastVerifiedAt: at } : {}) },
+      update: { ...q, ...details, updatedBy: by, ...(verified ? { lastVerifiedAt: at } : {}) },
     });
   }
 

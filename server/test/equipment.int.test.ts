@@ -168,3 +168,29 @@ describe('equipment requests', () => {
     expect((await api('GET', '/equipment-requests', await as('PARENT'))).statusCode).toBe(403);
   });
 });
+
+describe('inventory details, removal and history (E-07)', () => {
+  const url = () => `/centers/${kkNagar}/equipment/${cones}`;
+
+  it('keeps purchase date and remarks, removes the row and records both in the history', async () => {
+    const admin = await as('ADMIN');
+    const put = await api('PUT', url(), admin, { ...confirm, ...stock, purchaseDate: '2026-11-01', remarks: 'Rack 2' });
+    expect(put.statusCode, put.body).toBe(200);
+    await api('PUT', url(), admin, { ...confirm, ...stock });
+    const row = (await api('GET', '/equipment-stock', admin)).json().items[0];
+    expect(row).toMatchObject({ purchaseDate: '2026-11-01', remarks: 'Rack 2' });
+    expect(row.updatedByName).toBeTruthy();
+    expect((await api('DELETE', url(), admin, confirm)).statusCode).toBe(200);
+    expect((await api('GET', '/equipment-stock', admin)).json().items).toHaveLength(0);
+    const history = (await api('GET', '/equipment-stock/history', admin)).json().items;
+    expect(history.map((h: { action: string }) => h.action)).toEqual(['equipment_stock.remove', 'equipment_stock.update', 'equipment_stock.update']);
+  });
+
+  it('coaches and parents cannot remove stock or read the history', async () => {
+    for (const role of ['COACH', 'PARENT'] as const) {
+      expect((await api('DELETE', url(), await as(role), confirm)).statusCode, role).toBe(403);
+      expect((await api('GET', '/equipment-stock/history', await as(role))).statusCode, role).toBe(403);
+    }
+    expect((await api('GET', '/equipment-stock/history', {})).statusCode).toBe(401);
+  });
+});

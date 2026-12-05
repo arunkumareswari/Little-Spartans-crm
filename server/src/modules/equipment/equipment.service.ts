@@ -1,4 +1,5 @@
 import type { ActorContext, Clock } from '../../core/context.js';
+import type { StockDetails, StockHistoryEntry } from './equipment.types.js';
 import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError } from '../../core/errors.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
@@ -68,18 +69,32 @@ export class EquipmentService {
   }
 
   /** E-05: sets the counts of one item at one centre. A reason is required and the old and new counts are audited. */
-  adjustStock(actor: ActorContext, centerId: string, itemId: string, quantities: Quantities, change: ConfirmedChange & { verified?: boolean | undefined }): Promise<void> {
+  adjustStock(actor: ActorContext, centerId: string, itemId: string, quantities: Quantities, change: ConfirmedChange & { verified?: boolean | undefined }, details?: StockDetails): Promise<void> {
     return this.deps.uow.run(async ({ equipment, centers, audit }) => {
       const center = await centers.findById(centerId);
       if (!center) throw new NotFoundError('Centre', centerId);
       const item = await equipment.findItem(itemId);
       if (!item) throw new NotFoundError('Equipment item', itemId);
       const before = (await equipment.getStock(centerId, itemId)) ?? ZERO;
-      await equipment.setStock(centerId, itemId, quantities, actor.userId, this.deps.clock.now(), change.verified ?? false);
+      await equipment.setStock(centerId, itemId, quantities, actor.userId, this.deps.clock.now(), change.verified ?? false, details);
       await audit.append(auditFrom(actor, {
         action: 'equipment_stock.update', entityType: 'center', entityId: centerId,
         before: { itemId, ...before }, after: { itemId, ...quantities }, reason: change.reason,
       }));
+    });
+  }
+
+  history(): Promise<StockHistoryEntry[]> {
+    return this.repos.equipment.history();
+  }
+
+  /** E-07: takes an item off one centre's inventory; the old counts stay in the audit log. */
+  removeStock(actor: ActorContext, centerId: string, itemId: string, change: ConfirmedChange): Promise<void> {
+    return this.deps.uow.run(async ({ equipment, audit }) => {
+      const before = await equipment.getStock(centerId, itemId);
+      if (!before) throw new NotFoundError('Equipment stock', itemId);
+      await equipment.removeStock(centerId, itemId);
+      await audit.append(auditFrom(actor, { action: 'equipment_stock.remove', entityType: 'center', entityId: centerId, before: { itemId, ...before }, reason: change.reason }));
     });
   }
 

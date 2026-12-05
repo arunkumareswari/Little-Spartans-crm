@@ -54,10 +54,19 @@ export interface AuditItem {
 /** Read side of the audit log (the log itself is append-only). */
 export interface AuditReadRepository {
   listForEntity(entityType: string, entityId: string, limit: number): Promise<AuditItem[]>;
+  /** The newest changes across the academy: what was done and by whom, without the changed values. */
+  listRecent(limit: number): Promise<Array<{ id: string; action: string; actorName: string | null; createdAt: Date }>>;
 }
 
 export class PrismaAuditReadRepository implements AuditReadRepository {
   constructor(private readonly db: DbClient) {}
+
+  async listRecent(limit: number) {
+    const rows = await this.db.auditLog.findMany({ where: { NOT: { action: { startsWith: 'auth.' } } }, orderBy: { createdAt: 'desc' }, take: limit, select: { id: true, action: true, actorUserId: true, createdAt: true } });
+    const users = await this.db.user.findMany({ where: { id: { in: rows.map((r) => r.actorUserId).filter((id): id is string => id !== null) } }, select: { id: true, fullName: true } });
+    const names = new Map(users.map((u) => [u.id, u.fullName]));
+    return rows.map((r) => ({ id: r.id, action: r.action, actorName: r.actorUserId ? names.get(r.actorUserId) ?? null : null, createdAt: r.createdAt }));
+  }
 
   async listForEntity(entityType: string, entityId: string, limit: number): Promise<AuditItem[]> {
     const rows = await this.db.auditLog.findMany({ where: { entityType, entityId }, orderBy: { createdAt: 'desc' }, take: limit });

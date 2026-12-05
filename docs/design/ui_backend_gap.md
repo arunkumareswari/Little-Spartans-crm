@@ -61,4 +61,12 @@ The earlier wiring was merged into the new pages, and the new student profile pa
 
 Attendance approval and make-up slots were built because the new screens need them; student leave is on hold until the Parent portal sends requests (its tab is empty). Admin screens only: the Super Coach and coach views keep their earlier data. Slots have no coach (the form has none) and no attendance marking. A slot request is a kid with an unspent credit. The register and coach calendar show the last 46 days and the next two weeks. The Admin's own marks are approved at once.
 
+## Phase 5: Location Inventory and Condition Reports (wired)
+
+The Admin uses `common/EquipmentManagementModule`; coach and Super Coach views keep their earlier data until their portals are wired. Requests are approved by the Super Coach only (EQP-03), so the Admin can only mark them fulfilled. The history tab lists stock changes of items still in the inventory. The image is a web link, not an upload.
+
+## Phase 6: Dashboard (wired)
+
+Counts and lists come from the phase 1 to 5 data. Recent Activities uses `GET /settings/recent-activity` (`audit:read`; not in the requirements, owner to confirm). "Enroll Student" opens the Kids page, because the short form lacks date of birth, batch and consent. No notifications or payments yet, so the bell shows no count. Attendance and coach register cover the last 46 days.
+
 Earlier wired versions of the screens are on the `backend-wiring` branch, for reference.

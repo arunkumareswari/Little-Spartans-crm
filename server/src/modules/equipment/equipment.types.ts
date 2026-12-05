@@ -18,7 +18,28 @@ export interface Quantities {
   qtyMissing: number;
 }
 
+export interface StockDetails {
+  purchaseDate?: string | null | undefined;
+  remarks?: string | null | undefined;
+  imageUrl?: string | null | undefined;
+}
+
+export interface StockHistoryEntry {
+  id: string;
+  at: Date;
+  action: string;
+  userName: string | null;
+  userRole: string | null;
+  reason: string | null;
+  center: { id: string; name: string };
+  item: { id: string; name: string };
+}
+
 export interface StockView extends Quantities {
+  purchaseDate: string | null;
+  remarks: string | null;
+  imageUrl: string | null;
+  updatedByName: string | null;
   center: { id: string; name: string };
   item: { id: string; name: string; category: string; unit: string };
   lastVerifiedAt: Date | null;

@@ -5,7 +5,7 @@ import { ForbiddenError } from '../../core/errors.js';
 import { confirmedChangeSchema } from '../../core/pagination.js';
 import type { Permission } from '../../core/permissions.js';
 import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.js';
-import { idParams, uuid } from '../scheduling/scheduling.schemas.js';
+import { idParams, isoDate, uuid } from '../scheduling/scheduling.schemas.js';
 import type { EquipmentService } from './equipment.service.js';
 import { REQUEST_STATUSES, REQUEST_TYPES } from './equipment.types.js';
 
@@ -28,6 +28,10 @@ const stockSchema = quantities.extend({
   item: z.object({ id: uuid, name: z.string(), category: z.string(), unit: z.string() }),
   lastVerifiedAt: z.date().nullable(),
   updatedAt: z.date(),
+  purchaseDate: z.string().nullable(),
+  remarks: z.string().nullable(),
+  imageUrl: z.string().nullable(),
+  updatedByName: z.string().nullable(),
 });
 
 const requestSchema = z.object({
@@ -80,15 +84,48 @@ export const equipmentRoutes: FastifyPluginAsyncZod<{ equipmentService: Equipmen
       preHandler: requirePermission('equipment:master'),
       schema: {
         params: z.object({ id: uuid, itemId: uuid }),
-        body: confirmedChangeSchema.extend({ ...quantities.shape, verified: z.boolean().optional() }),
+        body: confirmedChangeSchema.extend({
+          ...quantities.shape,
+          verified: z.boolean().optional(),
+          purchaseDate: isoDate.nullish(),
+          remarks: z.string().trim().max(500).nullish(),
+          imageUrl: z.string().trim().url().max(500).nullish(),
+        }),
         response: { 200: ok },
       },
     },
     async (request) => {
-      const { confirm, reason, verified, ...q } = request.body;
-      await equipmentService.adjustStock(getAuth(request), request.params.id, request.params.itemId, q, { confirm, reason, verified });
+      const { confirm, reason, verified, purchaseDate, remarks, imageUrl, ...q } = request.body;
+      await equipmentService.adjustStock(getAuth(request), request.params.id, request.params.itemId, q, { confirm, reason, verified }, { purchaseDate, remarks, imageUrl });
       return { ok: true as const };
     },
+  );
+
+  app.delete(
+    '/centers/:id/equipment/:itemId',
+    { preHandler: requirePermission('equipment:master'), schema: { params: z.object({ id: uuid, itemId: uuid }), body: confirmedChangeSchema, response: { 200: ok } } },
+    async (request) => {
+      await equipmentService.removeStock(getAuth(request), request.params.id, request.params.itemId, request.body);
+      return { ok: true as const };
+    },
+  );
+
+  app.get(
+    '/equipment-stock/history',
+    {
+      preHandler: requirePermission('equipment:master'),
+      schema: {
+        response: {
+          200: z.object({
+            items: z.array(z.object({
+              id: uuid, at: z.date(), action: z.string(), userName: z.string().nullable(), userRole: z.string().nullable(), reason: z.string().nullable(),
+              center: z.object({ id: uuid, name: z.string() }), item: z.object({ id: uuid, name: z.string() }),
+            })),
+          }),
+        },
+      },
+    },
+    async () => ({ items: await equipmentService.history() }),
   );
 
   // ── requests ──

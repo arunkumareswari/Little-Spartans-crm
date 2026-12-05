@@ -27,3 +27,6 @@ Deviation from the LLD: the stock list is `/equipment-stock` (one call for all c
 - **Admin > Equipment**: Requests (fulfil approved), Inventory (set counts), Equipment List (add, edit, deactivate types).
 - **Coach > Equipment**: centre stock (read only, with a quick "Request"), My Requests (cancel while pending), Request Equipment form.
 - The old mock module `portals/common/EquipmentManagementModule.jsx` is no longer used by any portal.
+
+## Added 2026-12-05 for the new screen
+Stock rows keep `purchaseDate`, `remarks`, `imageUrl`. E-07: `DELETE /centers/:id/equipment/:itemId {confirm, reason}` takes an item off a centre (audited). `GET /equipment-stock/history` lists stock changes from the audit log (`equipment:master`). `common/EquipmentManagementModule` is mounted again for the Admin and uses the API.

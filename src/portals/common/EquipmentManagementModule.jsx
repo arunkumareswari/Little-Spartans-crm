@@ -33,6 +33,7 @@ import {
   CheckSquare
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useEquipmentModuleApi } from '../../features/equipment/useEquipmentModuleApi';
 import {
   EQUIPMENT_CATEGORIES,
   EQUIPMENT_CONDITIONS,
@@ -52,6 +53,9 @@ export default function EquipmentManagementModule({
   role = 'super_coach', // 'super_coach' | 'admin' | 'coach'
   allowedLocations = null // null means all locations
 }) {
+  const crm = useCrm();
+  // The Admin works on the server; the coach and Super Coach views keep what they had until they are wired.
+  const api = useEquipmentModuleApi(role === 'admin');
   const {
     data,
     addEquipmentItem,
@@ -68,7 +72,7 @@ export default function EquipmentManagementModule({
     addToast,
     activeSubTab,
     setActiveSubTab
-  } = useCrm();
+  } = role === 'admin' ? { ...crm, submitEquipmentRequest: null, verifyEquipmentReport: null, ...api } : crm;
 
   const isCoach = role === 'coach';
   const isSuperCoach = role === 'super_coach';
@@ -498,6 +502,11 @@ export default function EquipmentManagementModule({
       {/* ============================================================ */}
       {/* 1. TOP HEADER & WORKFLOW CONTEXT                             */}
       {/* ============================================================ */}
+      {role === 'admin' && api.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {api.loadError.message}
+        </div>
+      )}
       <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
         <div className="flex items-center gap-4 relative z-10">
           <div className="w-13 h-13 rounded-2xl bg-[#FFF5ED] border border-[#F4510B30] flex items-center justify-center shrink-0 shadow-sm text-[#F4510B]">

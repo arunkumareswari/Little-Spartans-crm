@@ -89,6 +89,8 @@ export function useCoachCalendarApi(enabled = true) {
         .filter((r) => r.checkInAt)
         .map((r) => ({
           id: `${r.session.id}-${r.coach.id}`,
+          sessionId: r.session.id,
+          status: r.checkOutAt ? 'completed' : 'checked_in',
           coachId: r.coach.id,
           coachName: r.coach.name,
           date: r.session.sessionDate,
