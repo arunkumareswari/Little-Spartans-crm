@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { useCrm } from '../../context/CrmContext';
 
 // Monthly Revenue & Enrollments Area/Bar Chart (Dynamically computed from actual CRM payments and admissions)
-export function RevenueTrendChart() {
+export function RevenueTrendChart(props) {
   const { data } = useCrm();
-  const payments = data.payments || [];
-  const students = data.students || [];
+  const payments = props.payments || data.payments || [];
+  const students = props.students || data.students || [];
 
   const totalPayments = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   const hasData = payments.length > 0 || students.length > 0;
@@ -219,9 +219,9 @@ export function AttendanceDonutChart({
 }
 
 // Sports Distribution Progress Chart (Computed dynamically from real student enrollments)
-export function ProgramDistributionChart() {
+export function ProgramDistributionChart({ counts, total } = {}) {
   const { data } = useCrm();
-  const students = data.students || [];
+  const students = counts ? { length: total } : data.students || [];
   const programsList = data.programs || [
     { name: 'Junior Athletics' },
     { name: 'Gymnastics & Agility' },
@@ -231,7 +231,7 @@ export function ProgramDistributionChart() {
     { name: 'Little Cubs Multi-Sport' }
   ];
 
-  const sports = programsList.map(prog => {
+  const sports = counts ? counts.map((p) => ({ name: p.name, students: p.students, pct: total > 0 ? Math.round((p.students / total) * 100) : 0 })) : programsList.map(prog => {
     const count = students.filter(s => (s.program || '').toLowerCase() === prog.name.toLowerCase()).length;
     const pct = students.length > 0 ? Math.round((count / students.length) * 100) : 0;
     return { name: prog.name, students: count, pct };

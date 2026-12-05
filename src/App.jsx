@@ -11,6 +11,7 @@ import FirstTimeTermsModal from './components/auth/FirstTimeTermsModal';
 import ErrorBoundary from './components/common/ErrorBoundary';
 
 // Admin Portal Master Modules
+import { BrandSync } from './features/reports/useBrandApi';
 import AdminDashboard from './portals/admin/AdminDashboard';
 import EnquiryManagement from './portals/admin/EnquiryManagement';
 import DemoManagementModule from './portals/admin/DemoManagementModule';
@@ -257,6 +258,7 @@ export default function App() {
             
             {/* Active Portal Content guarded by ErrorBoundary to prevent white screens */}
             <ErrorBoundary key={`${currentPortal}_${currentView}`}>
+              {currentPortal === 'admin' && <BrandSync />}
               {currentPortal === 'admin' && (
                 <div className="admin-portal-flyin">
                   {renderAdminView()}

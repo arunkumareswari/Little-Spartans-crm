@@ -3,6 +3,7 @@ import { PrismaCompensationSlotRepository, type CompensationSlotRepository } fro
 import { PrismaSettingsRepository, type SettingsRepository } from '../modules/settings/settings.repository.js';
 import { PrismaClassPlanRepository, type ClassPlanRepository } from '../modules/scheduling/class-plan.repository.js';
 import type { DbClient } from '../lib/prisma.js';
+import { PrismaReportsRepository, type ReportsRepository } from '../modules/reports/reports.repository.js';
 import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
 import { PrismaCenterRepository, type CenterRepository } from '../modules/centers/center.repository.js';
 import {
@@ -41,6 +42,7 @@ export interface Repositories {
   classPlan: ClassPlanRepository;
   compensationSlots: CompensationSlotRepository;
   settings: SettingsRepository;
+  reports: ReportsRepository;
   holidays: HolidayRepository;
   events: DomainEventRepository;
   kids: KidRepository;
@@ -80,6 +82,7 @@ export function createRepositories(db: DbClient): Repositories {
     classPlan: new PrismaClassPlanRepository(db),
     compensationSlots: new PrismaCompensationSlotRepository(db),
     settings: new PrismaSettingsRepository(db),
+    reports: new PrismaReportsRepository(db),
     holidays: new PrismaHolidayRepository(db),
     events: new PrismaDomainEventRepository(db),
     kids: new PrismaKidRepository(db),

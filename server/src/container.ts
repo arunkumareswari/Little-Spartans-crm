@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { CompensationSlotService } from './modules/compensation/compensation-slot.service.js';
 import { SettingsService } from './modules/settings/settings.service.js';
+import { ReportsService } from './modules/reports/reports.service.js';
 import { ClassPlanService } from './modules/scheduling/class-plan.service.js';
 import type { AppConfig } from './config/env.js';
 import { systemClock, type Clock } from './core/context.js';
@@ -68,6 +69,7 @@ export interface Container {
   classPlanService: ClassPlanService;
   compensationSlotService: CompensationSlotService;
   settingsService: SettingsService;
+  reportsService: ReportsService;
   kidQueryService: KidQueryService;
   kidService: KidService;
   enrolmentService: EnrolmentService;
@@ -134,6 +136,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),
     settingsService: new SettingsService(uow),
+    reportsService: new ReportsService(uow, clock),
     sessionService: new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService }),
     kidQueryService: new KidQueryService({ uow, clock }),
     kidService: new KidService({ uow, cipher, clock, accounts: accountService }),

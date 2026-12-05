@@ -12,7 +12,7 @@ export class PrismaSettingsRepository implements SettingsRepository {
   constructor(private readonly db: DbClient) {}
 
   async get(key: string): Promise<string | null> {
-    return (await this.db.appSetting.findUnique({ where: { key } }))?.value ?? null;
+    return (await this.db.appSetting.findUnique({ where: { key } }))?.value || null;
   }
 
   rolePermissions() {

@@ -77,4 +77,12 @@ Counts and lists come from the phase 1 to 5 data. Recent Activities uses `GET /s
 - Terms: draft on the server, publishing creates TERMS and PARENT_DOS_DONTS versions. **Acceptance is not enforced** (`requiresAcceptance=false`): no screen can collect it yet, so BR-10 / CUST-06 is open until the Parent portal shows it.
 - Audit log lists who did what and why; old and new values are not sent.
 
+## Phase 9: Analytics, Data Export, Backup, Academy Settings, Brand (wired; owner decisions of 2026-12-05)
+
+- Phase 8 (Communication) is on hold.
+- Analytics: BI-01/BI-02 counts only partly (no split by location or age, no enrolments-ending list: the screen has no place for them). "Student Retention" is enrolled children over all children. NPS stays empty (no feedback yet); revenue stays zero (payments on hold).
+- Export (not in the requirements): students, parents, coaches, enquiries, demos, attendance; fees and payments on hold. Admin only, audited, formula-safe. "This year" means the calendar year.
+- Backup: not built. The screen says so; backup stays a server job.
+- Academy profile and brand colours (not in the requirements) are saved on the server. Other portals do not read the profile yet.
+
 Earlier wired versions of the screens are on the `backend-wiring` branch, for reference.

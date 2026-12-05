@@ -36,6 +36,7 @@ import { useCrm } from '../../context/CrmContext';
 import { useCenterCalendarApi } from '../../features/settings/useCenterCalendarApi';
 import BrandIdentityPaletteSection from './BrandIdentityPaletteSection';
 import TermsManagementModule from './TermsManagementModule';
+import { useAcademyProfileApi } from '../../features/reports/useAcademyProfileApi';
 import { useSettingsAuditApi } from '../../features/access/useSettingsAuditApi';
 
 const SETTINGS_TABS = [
@@ -56,7 +57,6 @@ export default function AcademySettings() {
     setCurrentPortal,
     currentView,
     setCurrentView,
-    updateAcademyGeneralInfo,
     addToast
   } = useCrm();
 
@@ -94,6 +94,8 @@ export default function AcademySettings() {
   };
 
   // General Information State
+  const profileApi = useAcademyProfileApi();
+  const { updateAcademyGeneralInfo } = profileApi;
   const [isEditingInfo, setIsEditingInfo] = useState(false);
   const [academyName, setAcademyName] = useState(data.academy?.name || 'Little Spartans Sports Academy');
   const [tagline, setTagline] = useState(data.academy?.tagline || 'Empowering Young Champions Through Sports & Discipline');
@@ -101,6 +103,17 @@ export default function AcademySettings() {
   const [email, setEmail] = useState(data.academy?.email || 'contact@littlespartans.co.in');
   const [website, setWebsite] = useState(data.academy?.website || 'https://www.littlespartans.co.in');
   const [isConfirmSaveOpen, setIsConfirmSaveOpen] = useState(false);
+
+  const showProfile = (saved) => {
+    setAcademyName(saved?.name || data.academy?.name || 'Little Spartans Sports Academy');
+    setTagline(saved?.tagline ?? data.academy?.tagline ?? '');
+    setPhone(saved?.phone ?? '');
+    setEmail(saved?.email ?? '');
+    setWebsite(saved?.website ?? '');
+  };
+  useEffect(() => {
+    if (profileApi.profile !== undefined) showProfile(profileApi.profile);
+  }, [profileApi.profile]);
 
   // Center Modal States (Add & Edit)
   const [isCenterModalOpen, setIsCenterModalOpen] = useState(false);
@@ -314,11 +327,7 @@ export default function AcademySettings() {
   };
 
   const handleCancelEditInfo = () => {
-    setAcademyName(data.academy?.name || 'Little Spartans Sports Academy');
-    setTagline(data.academy?.tagline || 'Empowering Young Champions Through Sports & Discipline');
-    setPhone(data.academy?.phone || '+91 98765 43210');
-    setEmail(data.academy?.email || 'contact@littlespartans.co.in');
-    setWebsite(data.academy?.website || 'https://www.littlespartans.co.in');
+    showProfile(profileApi.profile);
     setIsEditingInfo(false);
   };
 
@@ -399,6 +408,11 @@ export default function AcademySettings() {
       </div>
 
       {/* ============================================================ */}
+      {profileApi.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {profileApi.loadError.message}
+        </div>
+      )}
       {/* 2. SIX HORIZONTAL NAVIGATION TABS (Settings & Configuration) */}
       {/* ============================================================ */}
       <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-1 no-scrollbar">

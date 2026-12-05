@@ -1658,3 +1658,13 @@ infra/
 | GET, PUT | `/legal-documents/draft` | `legal:publish` | Working copy of the parent terms |
 | POST | `/legal-documents/draft/publish` | `legal:publish` | Publishes TERMS and PARENT_DOS_DONTS, acceptance not yet required |
 | GET | `/legal-documents/acceptances` | `legal:publish` | Who accepted which version |
+
+
+### Added 2026-12-05 (reports and academy settings)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/analytics/summary` | `bi:read` | Counts for the analytics screen (BI-01, BI-02) |
+| GET | `/exports/:entity?from&to&programId` | `customer:list` | EX-01 every export audited; EX-02 formula-safe cells |
+| GET, PUT | `/settings/academy-profile` | signed in / `master:write` | Name, tagline, contacts |
+| GET, PUT | `/settings/brand-palette` | signed in / `master:write` | Four colours; `null` resets |

@@ -5,6 +5,16 @@ import type { SettingsService } from './settings.service.js';
 
 const year = z.object({ academicYear: z.string().regex(/^\d{4}-\d{4}$/, 'Use the form 2026-2027').nullable() });
 
+const profile = z.object({
+  name: z.string().trim().min(2).max(120),
+  tagline: z.string().trim().max(200),
+  phone: z.string().trim().max(30),
+  email: z.string().trim().email().max(254),
+  website: z.string().trim().max(200).regex(/^(https?:\/\/\S+)?$/, 'Use a full address starting with http'),
+});
+const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Use the form #RRGGBB');
+const colors = z.object({ warmCream: hex, spartanOrange: hex, navyBlue: hex, pureWhite: hex });
+
 /** /api/v1/settings. Anyone signed in reads; `master:write` (admin) changes. */
 export const settingsRoutes: FastifyPluginAsyncZod<{ settingsService: SettingsService }> = async (app, { settingsService }) => {
   app.get(
@@ -36,6 +46,26 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ settingsService: SettingsSe
     '/role-permissions',
     { preHandler: requirePermission('user:manage'), schema: { response: { 200: z.object({ items: z.array(z.object({ role: z.string(), permission: z.string() })) }) } } },
     async () => ({ items: await settingsService.rolePermissions() }),
+  );
+
+  app.get('/academy-profile', { preHandler: requireAuth, schema: { response: { 200: z.object({ profile: profile.nullable() }) } } },
+    async () => ({ profile: await settingsService.academyProfile() }));
+
+  app.put('/academy-profile', { preHandler: requirePermission('master:write'), schema: { body: profile, response: { 204: z.null() } } }, async (request, reply) => {
+    await settingsService.setAcademyProfile(getAuth(request), request.body);
+    return reply.status(204).send(null);
+  });
+
+  app.get('/brand-palette', { preHandler: requireAuth, schema: { response: { 200: z.object({ colors: colors.nullable() }) } } },
+    async () => ({ colors: await settingsService.brandPalette() }));
+
+  app.put(
+    '/brand-palette',
+    { preHandler: requirePermission('master:write'), schema: { body: z.object({ colors: colors.nullable(), note: z.string().trim().max(300).optional() }), response: { 204: z.null() } } },
+    async (request, reply) => {
+      await settingsService.setBrandPalette(getAuth(request), request.body.colors, request.body.note);
+      return reply.status(204).send(null);
+    },
   );
 
   app.get('/academic-year', { preHandler: requireAuth, schema: { response: { 200: year } } }, async () => settingsService.academicYear());

@@ -2,55 +2,64 @@ import React from 'react';
 import { BarChart3, TrendingUp, Download, PieChart, Users, Award, ShieldCheck } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { RevenueTrendChart, AttendanceDonutChart, ProgramDistributionChart } from '../../components/common/Charts';
-import { calculateLeadKPIs } from '../../services/enquiryFunnelService';
+import { useQuery } from '@tanstack/react-query';
+import { analyticsSummary } from '../../services/reports';
+import { auditSentence } from '../../features/access/auditText';
+import { csvLine, downloadFile } from '../../features/reports/exportOptions';
 
 export default function ReportsAnalytics() {
-  const { data, addToast } = useCrm();
+  const { addToast } = useCrm();
+  const query = useQuery({ queryKey: ['analytics', 'summary'], queryFn: analyticsSummary });
+  const summary = query.data;
 
-  const students = data.students || [];
-  const coaches = data.coaches || [];
-  const enquiries = data.enquiries || [];
-  const demos = data.demos || [];
-  const feedback = data.feedback || [];
-
-  // Dynamic calculations from actual data
-  const activeStudents = students.filter(s => s.status === 'Active').length;
-  const retentionRate = students.length > 0 ? ((activeStudents / students.length) * 100).toFixed(1) : null;
-
-  const leadKpis = calculateLeadKPIs(enquiries, demos, students, data.locations);
+  const totalStudents = summary?.children.total || 0;
+  const activeStudents = summary?.children.enrolled || 0;
+  const retentionRate = totalStudents > 0 ? ((activeStudents / totalStudents) * 100).toFixed(1) : null;
+  const enquiries = { length: summary?.leads.total || 0 };
+  const students = { length: totalStudents };
+  const leadKpis = { converted: summary?.leads.converted || 0 };
   const conversionRate = enquiries.length > 0 ? ((leadKpis.converted / enquiries.length) * 100).toFixed(1) : null;
-
+  const coaches = { length: summary?.coaches || 0 };
   const coachRatio = coaches.length > 0 && students.length > 0
     ? `1 : ${(students.length / coaches.length).toFixed(1)}`
-    : (coaches.length > 0 ? `1 : 0` : '--');
+    : (coaches.length > 0 ? '1 : 0' : '--');
+  // There is no parent feedback on the server yet.
+  const feedback = [];
+  const npsScore = null;
 
-  // NPS from feedback ratings
-  const npsScore = feedback.length > 0
-    ? Math.round(
-        ((feedback.filter(f => (f.rating || 0) >= 4).length - feedback.filter(f => (f.rating || 0) <= 2).length) / feedback.length) * 100
-      )
-    : null;
-
-  // Real enquiry source breakdown
-  const sourceCounts = {};
-  enquiries.forEach(e => {
-    const src = e.source || 'Admissions Desk';
-    sourceCounts[src] = (sourceCounts[src] || 0) + 1;
-  });
-
-  const sourceEntries = Object.entries(sourceCounts).map(([source, count]) => ({
-    source,
+  const sourceEntries = (summary?.leads.bySource || []).map(({ source, count }) => ({
+    source: auditSentence(source.toLowerCase()),
     count,
     pct: enquiries.length > 0 ? Math.round((count / enquiries.length) * 100) : 0,
   }));
 
   const handleExport = () => {
-    addToast('Academy performance metrics exported to CSV/Excel report.');
+    if (!summary) {
+      addToast('The figures have not loaded yet.', 'warning');
+      return;
+    }
+    const rows = [
+      ['Metric', 'Value'],
+      ['Children', totalStudents],
+      ['Children with an active enrolment', activeStudents],
+      ['Coaches', coaches.length],
+      ['Enquiries', enquiries.length],
+      ['Enquiries converted', leadKpis.converted],
+      ['Attendance present', summary.attendance.present],
+      ['Attendance absent', summary.attendance.absent],
+      ...sourceEntries.map((s) => [`Enquiries from ${s.source}`, s.count]),
+      ...summary.programs.map((p) => [`Enrolled in ${p.name}`, p.students]),
+    ];
+    downloadFile(`spartans_analytics_${new Date().toISOString().slice(0, 10)}.csv`, rows.map(csvLine).join('\n'), 'text/csv;charset=utf-8');
   };
 
   return (
     <div className="space-y-6">
-      
+      {query.error && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {query.error.message}
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-end pb-2">
         <button
@@ -114,15 +123,20 @@ export default function ReportsAnalytics() {
       {/* Main Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
-          <RevenueTrendChart />
+          <RevenueTrendChart payments={[]} students={(summary?.joined || []).map((createdAt) => ({ createdAt }))} />
         </div>
         <div>
-          <AttendanceDonutChart />
+          <AttendanceDonutChart
+            totalRecords={(summary?.attendance.present || 0) + (summary?.attendance.absent || 0)}
+            attendedCount={summary?.attendance.present || 0}
+            absentCount={summary?.attendance.absent || 0}
+            presentRate={summary && summary.attendance.present + summary.attendance.absent > 0 ? Math.round((summary.attendance.present / (summary.attendance.present + summary.attendance.absent)) * 100) : 0}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ProgramDistributionChart />
+        <ProgramDistributionChart counts={summary?.programs || []} total={summary?.children.enrolled || 0} />
 
         {/* Lead Source Breakdown */}
         <div className="bg-white rounded-2xl p-5 border border-[#172B501A] shadow-card">

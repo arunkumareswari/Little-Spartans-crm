@@ -24,9 +24,19 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import ReportsAnalytics from './ReportsAnalytics';
+import { useQuery } from '@tanstack/react-query';
+import { analyticsSummary, exportRows } from '../../services/reports';
+import { listAllPrograms } from '../../services/masterData';
+import { csvLine, dateRange, downloadFile } from '../../features/reports/exportOptions';
 
 export default function ReportsSettingsModule() {
-  const { data, activeSubTab, setActiveSubTab, setCurrentView, addToast, createBackup, restoreBackup } = useCrm();
+  const { activeSubTab, setActiveSubTab, addToast } = useCrm();
+  const summaryQuery = useQuery({ queryKey: ['analytics', 'summary'], queryFn: analyticsSummary });
+  const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
+  const programs = programsQuery.data || [];
+  const counts = summaryQuery.data;
+  // Backups are a server job that is not set up: nothing to list.
+  const backups = [];
 
   // Active sub-tab defaults to 'analytics' if not specified
   const currentTab = ['analytics', 'export', 'backup'].includes(activeSubTab) 
@@ -45,189 +55,51 @@ export default function ReportsSettingsModule() {
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const [selectedBackupToRestore, setSelectedBackupToRestore] = useState(null);
 
-  // Trigger real data export
-  const handleExportData = () => {
-    setIsExporting(true);
-    setTimeout(() => {
-      let exportData = [];
-      let filename = `spartans_${exportEntity}_export_${new Date().toISOString().slice(0, 10)}`;
-
-      if (exportEntity === 'students') {
-        exportData = data.students.map(s => ({
-          ID: s.id,
-          Name: s.name,
-          Age: s.age,
-          Gender: s.gender,
-          Program: s.program,
-          Batch: s.batch,
-          Status: s.status,
-          ParentName: s.parentName,
-          ParentPhone: s.parentPhone,
-          JoinDate: s.joinDate,
-          AttendanceRate: s.attendanceRate ? `${s.attendanceRate}%` : '0%'
-        }));
-      } else if (exportEntity === 'parents') {
-        exportData = data.parents.map(p => ({
-          ID: p.id,
-          Name: p.name,
-          Email: p.email,
-          Phone: p.phone,
-          Children: (p.children || []).join(', '),
-          EmergencyContact: p.emergencyContact,
-          Status: p.status
-        }));
-      } else if (exportEntity === 'coaches') {
-        exportData = data.coaches.map(c => ({
-          ID: c.id,
-          Name: c.name,
-          Specialization: c.specialization,
-          Experience: c.experience,
-          Batches: (c.batches || []).join(', '),
-          Phone: c.phone,
-          Status: c.status
-        }));
-      } else if (exportEntity === 'enquiries') {
-        exportData = data.enquiries.map(e => ({
-          ID: e.id,
-          Source: e.source || 'Manual / Walk-in',
-          ChildName: e.childName || e.studentName,
-          Age: e.childAge || '',
-          Gender: e.gender || '',
-          ParentName: e.parentName,
-          Phone: e.phone,
-          Email: e.email || '',
-          Location: e.center || '',
-          Program: e.interestedProgram || e.program,
-          Stage: e.stage || e.status,
-          DemoID: e.demoId || 'N/A',
-          EnquiryDate: e.enquiryDate || e.date,
-          Notes: e.notes || ''
-        }));
-      } else if (exportEntity === 'demos') {
-        exportData = (data.demos || []).map(d => ({
-          DemoID: d.id,
-          EnquiryRef: d.enquiryId || 'N/A',
-          ChildName: d.childName,
-          Age: d.childAge || '',
-          Gender: d.gender || '',
-          ParentName: d.parentName,
-          Phone: d.phone,
-          Email: d.email || '',
-          Location: d.location,
-          Program: d.program,
-          DemoDate: d.demoDate,
-          DemoTime: d.demoTime,
-          Coach: d.coachName || '',
-          Status: d.status,
-          ConvertedToStudent: d.convertedToStudent ? 'Yes' : 'No',
-          StudentID: d.studentId || 'N/A',
-          Notes: d.notes || ''
-        }));
-      } else if (exportEntity === 'fees') {
-        exportData = (data.studentFeeAssignments || []).map(f => ({
-          ID: f.id,
-          StudentName: f.studentName,
-          Program: f.program,
-          FeePlan: f.feePlan,
-          Amount: f.amount,
-          Discount: f.discount,
-          FinalPayable: f.finalPayable,
-          TotalPaid: f.totalPaid,
-          Outstanding: f.outstanding,
-          DueDate: f.dueDate,
-          Status: f.status
-        }));
-      } else if (exportEntity === 'payments') {
-        exportData = (data.payments || []).map(p => ({
-          ID: p.id,
-          InvoiceNumber: p.invoiceNumber,
-          StudentName: p.studentName,
-          Program: p.program,
-          Amount: p.amount,
-          PaymentMethod: p.paymentMethod,
-          Date: p.date,
-          Status: p.status
-        }));
-      } else if (exportEntity === 'attendance') {
-        const liveRecords = data.attendanceRecords && data.attendanceRecords.length > 0
-          ? data.attendanceRecords
-          : (data.attendanceHistory || []);
-        exportData = liveRecords.map(a => ({
-          RecordID: a.id || a.recordId || 'ATT-REC',
-          Date: a.date || a.sessionDate || '—',
-          Location: a.location || a.center || '—',
-          Program: a.program || a.discipline || '—',
-          Batch: a.batchName || a.batch || a.sessionName || '—',
-          CoachName: a.coachName || a.markedBy || a.coach || '—',
-          ChildName: a.studentName || a.childName || 'All Registered',
-          Status: a.status || (a.present ? `${a.present}/${a.total} Present` : 'Present'),
-          Remarks: a.remarks || a.notes || '—',
-          RecordedAt: a.markedAt || a.timestamp || '—',
-        }));
-      }
-
-      if (exportFormat === 'csv') {
-        if (exportData.length === 0) {
-          addToast('No records found for the selected entity.', 'warning');
-          setIsExporting(false);
-          return;
-        }
-        const headers = Object.keys(exportData[0]).join(',');
-        const rows = exportData.map(row => 
-          Object.values(row).map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(',')
-        ).join('\n');
-        const csvContent = "data:text/csv;charset=utf-8," + encodeURIComponent(headers + '\n' + rows);
-        const link = document.createElement("a");
-        link.setAttribute("href", csvContent);
-        link.setAttribute("download", `${filename}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        addToast(`Exported ${exportData.length} ${exportEntity} records to CSV!`, 'success');
-      } else if (exportFormat === 'excel') {
-        // Generate XML-based spreadsheet or CSV download
-        const headers = Object.keys(exportData[0] || {}).join('\t');
-        const rows = exportData.map(row => Object.values(row).join('\t')).join('\n');
-        const blob = new Blob([headers + '\n' + rows], { type: 'application/vnd.ms-excel' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${filename}.xls`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        addToast(`Exported ${exportData.length} records as Excel file!`, 'success');
-      } else {
-        // PDF / Print format
-        window.print();
-        addToast(`Prepared printable report for ${exportEntity}.`, 'info');
-      }
-
-      setIsExporting(false);
-    }, 600);
-  };
-
-  // Trigger manual backup
-  const handleTriggerBackup = () => {
-    setIsBackingUp(true);
-    setTimeout(() => {
-      createBackup('Manual On-Demand Snapshot');
-      setIsBackingUp(false);
-    }, 800);
-  };
-
-  // Confirm restore
-  const handleConfirmRestore = () => {
-    if (selectedBackupToRestore) {
-      restoreBackup(selectedBackupToRestore.id);
-      setRestoreModalOpen(false);
-      setSelectedBackupToRestore(null);
+  const handleExportData = async (entity = exportEntity, format = exportFormat) => {
+    if (entity === 'fees' || entity === 'payments') {
+      addToast('Fees and payments are not available yet.', 'warning');
+      return;
     }
+    setIsExporting(true);
+    try {
+      const rows = await exportRows(entity, { ...dateRange(exportDateRange), programId: exportProgram === 'all' ? '' : exportProgram });
+      if (!rows.length) {
+        addToast('No records found for this selection.', 'warning');
+        return;
+      }
+      const filename = `spartans_${entity}_export_${new Date().toISOString().slice(0, 10)}`;
+      const headers = Object.keys(rows[0]);
+      if (format === 'csv') {
+        downloadFile(`${filename}.csv`, [csvLine(headers), ...rows.map((r) => csvLine(Object.values(r)))].join('\n'), 'text/csv;charset=utf-8');
+      } else if (format === 'excel') {
+        const clean = (v) => String(v).replace(/[\t\r\n]+/g, ' ');
+        downloadFile(`${filename}.xls`, [headers.join('\t'), ...rows.map((r) => Object.values(r).map(clean).join('\t'))].join('\n'), 'application/vnd.ms-excel');
+      } else {
+        window.print();
+        return;
+      }
+      addToast(`Exported ${rows.length} ${entity} records.`, 'success');
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const noBackups = () => addToast('Backups run on the server and are not set up yet. Nothing was backed up or restored.', 'warning');
+  const handleTriggerBackup = noBackups;
+  const handleConfirmRestore = () => {
+    setRestoreModalOpen(false);
+    noBackups();
   };
 
   return (
     <div className="space-y-6">
+      {summaryQuery.error && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {summaryQuery.error.message}
+        </div>
+      )}
       
       {/* Top Banner / Navigation Tabs */}
       <div className="bg-white rounded-2xl p-4 border border-[#172B501A] shadow-card">
@@ -314,16 +186,14 @@ export default function ReportsSettingsModule() {
                   onChange={(e) => setExportEntity(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
                 >
-                  <option value="students">Students Roster ({data.students.length})</option>
-                  <option value="parents">Parents Directory ({data.parents.length})</option>
-                  <option value="coaches">Coaching Staff ({data.coaches.length})</option>
-                  <option value="enquiries">Lead Enquiries ({data.enquiries.length})</option>
-                  <option value="demos">Demo Class Bookings ({(data.demos || []).length})</option>
-                  <option value="fees">Fee Assignments & Dues ({(data.studentFeeAssignments || []).length})</option>
-                  <option value="payments">Payment Receipts ({(data.payments || []).length})</option>
-                  <option value="attendance">
-                    Attendance Records ({(data.attendanceRecords && data.attendanceRecords.length > 0 ? data.attendanceRecords : (data.attendanceHistory || [])).length})
-                  </option>
+                  <option value="students">Students Roster ({counts?.children.total ?? '…'})</option>
+                  <option value="parents">Parents Directory</option>
+                  <option value="coaches">Coaching Staff ({counts?.coaches ?? '…'})</option>
+                  <option value="enquiries">Lead Enquiries ({counts?.leads.total ?? '…'})</option>
+                  <option value="demos">Demo Class Bookings</option>
+                  <option value="fees">Fee Assignments & Dues (on hold)</option>
+                  <option value="payments">Payment Receipts (on hold)</option>
+                  <option value="attendance">Attendance Records</option>
                 </select>
               </div>
 
@@ -371,10 +241,9 @@ export default function ReportsSettingsModule() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
                 >
                   <option value="all">All Disciplines</option>
-                  <option value="Gymnastics">Gymnastics</option>
-                  <option value="Athletics">Athletics</option>
-                  <option value="Martial Arts">Martial Arts</option>
-                  <option value="Badminton">Badminton</option>
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -386,7 +255,7 @@ export default function ReportsSettingsModule() {
               </div>
 
               <button
-                onClick={handleExportData}
+                onClick={() => handleExportData()}
                 disabled={isExporting}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-md hover:brightness-110 active:scale-95 disabled:opacity-60 transition-all"
               >
@@ -418,7 +287,7 @@ export default function ReportsSettingsModule() {
                 </div>
               </div>
               <button
-                onClick={() => { setExportEntity('fees'); setExportFormat('csv'); handleExportData(); }}
+                onClick={() => { setExportEntity('fees'); setExportFormat('csv'); handleExportData('fees', 'csv'); }}
                 className="w-full mt-4 py-2 px-3 rounded-lg border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] flex items-center justify-between transition-colors"
               >
                 <span>Export Ledger CSV</span>
@@ -437,7 +306,7 @@ export default function ReportsSettingsModule() {
                 </div>
               </div>
               <button
-                onClick={() => { setExportEntity('students'); setExportFormat('csv'); handleExportData(); }}
+                onClick={() => { setExportEntity('students'); setExportFormat('csv'); handleExportData('students', 'csv'); }}
                 className="w-full mt-4 py-2 px-3 rounded-lg border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] flex items-center justify-between transition-colors"
               >
                 <span>Export Student Roster</span>
@@ -456,7 +325,7 @@ export default function ReportsSettingsModule() {
                 </div>
               </div>
               <button
-                onClick={() => { setExportEntity('attendance'); setExportFormat('csv'); handleExportData(); }}
+                onClick={() => { setExportEntity('attendance'); setExportFormat('csv'); handleExportData('attendance', 'csv'); }}
                 className="w-full mt-4 py-2 px-3 rounded-lg border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] flex items-center justify-between transition-colors"
               >
                 <span>Export Attendance CSV</span>
@@ -481,7 +350,7 @@ export default function ReportsSettingsModule() {
                     Automated Cloud Backup System: ACTIVE
                   </span>
                 </div>
-                <h2 className="text-xl font-black">Daily Automated Academy Snapshot</h2>
+                <h2 className="text-xl font-black">Academy Snapshots (not set up yet)</h2>
                 <p className="text-xs text-white/80 max-w-xl">
                   ZenConnect securely snapshots Little Spartans CRM database every 24 hours at 02:00 AM IST. Backups include student records, fee ledgers, attendance histories and credentials.
                 </p>
@@ -502,19 +371,19 @@ export default function ReportsSettingsModule() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-6 border-t border-white/10 text-xs">
               <div>
                 <p className="text-white/60 text-[10px] uppercase font-bold">Retention Policy</p>
-                <p className="font-extrabold text-white mt-0.5">30 Days Rolling</p>
+                <p className="font-extrabold text-white mt-0.5">Not set up</p>
               </div>
               <div>
                 <p className="text-white/60 text-[10px] uppercase font-bold">Encryption</p>
-                <p className="font-extrabold text-white mt-0.5">AES-256 GCM</p>
+                <p className="font-extrabold text-white mt-0.5">Not set up</p>
               </div>
               <div>
                 <p className="text-white/60 text-[10px] uppercase font-bold">Total Snapshots</p>
-                <p className="font-extrabold text-white mt-0.5">{(data.backups || []).length} Available</p>
+                <p className="font-extrabold text-white mt-0.5">{backups.length} Available</p>
               </div>
               <div>
                 <p className="text-white/60 text-[10px] uppercase font-bold">Next Automated Run</p>
-                <p className="font-extrabold text-white mt-0.5">Tonight at 02:00 AM</p>
+                <p className="font-extrabold text-white mt-0.5">Not scheduled</p>
               </div>
             </div>
           </div>
@@ -527,7 +396,7 @@ export default function ReportsSettingsModule() {
                 <p className="text-xs text-[#172B50] opacity-70">Download offline copy or restore state</p>
               </div>
               <span className="text-xs font-bold text-[#F4510B]">
-                {(data.backups || []).length} Snapshots
+                {backups.length} Snapshots
               </span>
             </div>
 
@@ -545,7 +414,7 @@ export default function ReportsSettingsModule() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#172B500C]">
-                  {(data.backups || []).map((backup) => (
+                  {backups.map((backup) => (
                     <tr key={backup.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
                       <td className="py-3.5 px-4 font-mono font-bold text-[#172B50]">
                         {backup.id}
@@ -578,7 +447,7 @@ export default function ReportsSettingsModule() {
                         <div className="flex items-center justify-end gap-2">
                           <button
                             onClick={() => {
-                              const jsonStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
+                              const jsonStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backup, null, 2));
                               const link = document.createElement("a");
                               link.href = jsonStr;
                               link.download = `${backup.id}.json`;

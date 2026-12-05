@@ -15,6 +15,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useBrandApi } from '../../features/reports/useBrandApi';
 import {
   DEFAULT_BRAND_PALETTE,
   isValidHex,
@@ -27,13 +28,8 @@ export default function BrandIdentityPaletteSection({
   title = "Official Brand Identity Palette (Strictly Enforced)",
   subtitle = "Only four official colors across all portals and responsive modules."
 }) {
-  const {
-    brandPalette = DEFAULT_BRAND_PALETTE,
-    updateBrandPalette,
-    resetBrandPalette,
-    currentPortal = 'admin',
-    addToast
-  } = useCrm();
+  const { currentPortal = 'admin', addToast } = useCrm();
+  const { brandPalette, updateBrandPalette, resetBrandPalette } = useBrandApi();
 
   const isAdmin = currentPortal === 'admin';
 
