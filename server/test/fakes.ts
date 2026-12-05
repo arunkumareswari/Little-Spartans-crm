@@ -219,6 +219,9 @@ export class InMemoryLegal implements LegalRepository {
   async latestOf(types: LegalDocument['type'][]) {
     return types.map((t) => this.docs.filter((d) => d.type === t).at(-1)).filter((d): d is LegalDocument => !!d);
   }
+  async listAcceptances() {
+    return [];
+  }
   async acceptedIds(userId: string, ids: string[]) {
     return new Set(this.acceptances.filter((a) => a.userId === userId && ids.includes(a.legalDocumentId)).map((a) => a.legalDocumentId));
   }

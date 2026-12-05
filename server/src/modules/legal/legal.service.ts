@@ -3,7 +3,23 @@ import type { ActorContext, AuthContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { AccessGatePolicy } from '../identity/access-gate.policy.js';
+import type { SettingsRepository } from '../settings/settings.repository.js';
 import { LEGAL_AUDIENCE, type LegalDocument, type LegalRepository } from './legal.repository.js';
+
+const DRAFT_KEY = 'terms_draft';
+
+export interface TermsContent {
+  version: string;
+  conductVersion: string;
+  sections: Array<{ number: number; title: string; points: string[] }>;
+  dos: string[];
+  donts: string[];
+  acknowledgement: string;
+}
+
+const bullets = (items: string[]) => items.map((p) => `- ${p}`).join('\n');
+const termsMarkdown = (c: TermsContent) => ['# Terms and Conditions', ...c.sections.map((s) => `## ${s.number}. ${s.title}\n${bullets(s.points)}`)].join('\n\n');
+const conductMarkdown = (c: TermsContent) => ["# Parent Do's and Don'ts", `## Do's\n${bullets(c.dos)}`, `## Don'ts\n${bullets(c.donts)}`, c.acknowledgement].join('\n\n');
 
 export interface PublishInput {
   type: LegalDocumentType;
@@ -18,8 +34,43 @@ export interface PublishInput {
  */
 export class LegalService {
   constructor(
-    private readonly deps: { legal: LegalRepository; audit: AuditRepository; gates: AccessGatePolicy; clock: Clock },
+    private readonly deps: { legal: LegalRepository; audit: AuditRepository; gates: AccessGatePolicy; clock: Clock; settings: SettingsRepository },
   ) {}
+
+  async draft(): Promise<TermsContent | null> {
+    const saved = await this.deps.settings.get(DRAFT_KEY);
+    return saved ? (JSON.parse(saved) as TermsContent) : null;
+  }
+
+  /** The Admin's working copy of the parent terms. Nothing is shown to parents until it is published. */
+  async saveDraft(actor: ActorContext, content: TermsContent): Promise<void> {
+    await this.deps.settings.set(DRAFT_KEY, JSON.stringify(content), actor.userId);
+    await this.deps.audit.append(auditFrom(actor, { action: 'legal.draft_saved', entityType: 'legal_document', entityId: null, after: { sections: content.sections.length } }));
+  }
+
+  /**
+   * Publishes the draft as a new TERMS and PARENT_DOS_DONTS version.
+   * Acceptance is not enforced yet: no screen can collect it, so requiring it would lock everyone out.
+   */
+  async publishTerms(actor: ActorContext, input: { termsVersion: string; conductVersion: string }): Promise<void> {
+    const content = await this.draft();
+    if (!content) throw new BusinessRuleError('NO_DRAFT', 'Save the terms before publishing them.');
+    const documents = [
+      { type: 'TERMS' as const, version: input.termsVersion, contentMd: termsMarkdown(content) },
+      { type: 'PARENT_DOS_DONTS' as const, version: input.conductVersion, contentMd: conductMarkdown(content) },
+    ];
+    for (const d of documents) {
+      if (await this.deps.legal.findVersion(d.type, d.version)) {
+        throw new ConflictError(`Version ${d.version} of this document already exists. Use a new version number.`);
+      }
+    }
+    for (const d of documents) await this.publish(actor, { ...d, requiresAcceptance: false });
+    await this.saveDraft(actor, { ...content, version: input.termsVersion, conductVersion: input.conductVersion });
+  }
+
+  acceptances() {
+    return this.deps.legal.listAcceptances();
+  }
 
   list(): Promise<LegalDocument[]> {
     return this.deps.legal.list();

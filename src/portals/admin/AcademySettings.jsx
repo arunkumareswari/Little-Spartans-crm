@@ -36,6 +36,7 @@ import { useCrm } from '../../context/CrmContext';
 import { useCenterCalendarApi } from '../../features/settings/useCenterCalendarApi';
 import BrandIdentityPaletteSection from './BrandIdentityPaletteSection';
 import TermsManagementModule from './TermsManagementModule';
+import { useSettingsAuditApi } from '../../features/access/useSettingsAuditApi';
 
 const SETTINGS_TABS = [
   { id: 'academy', label: 'Academy Settings', icon: Home },
@@ -138,6 +139,7 @@ export default function AcademySettings() {
 
   // Audit Search
   const [auditSearch, setAuditSearch] = useState('');
+  const auditApi = useSettingsAuditApi(activeTab === 'audit');
 
   // Centers list from CRM data
   const centersList = calendar.locations;
@@ -322,7 +324,7 @@ export default function AcademySettings() {
 
   // Export audit logs to CSV
   const handleExportAuditCSV = () => {
-    const logs = data.settingsAuditLogs || [];
+    const logs = auditApi.logs || [];
     if (logs.length === 0) {
       addToast('No audit entries recorded yet.', 'info');
       return;
@@ -1084,6 +1086,11 @@ export default function AcademySettings() {
       {/* ============================================================ */}
       {/* 8. TAB 6: SETTINGS AUDIT LOG VIEW                            */}
       {/* ============================================================ */}
+      {activeTab === 'audit' && auditApi.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {auditApi.loadError.message}
+        </div>
+      )}
       {activeTab === 'audit' && (
         <div className="space-y-6">
           <div className="bg-white rounded-[26px] p-6 border border-[#172B5014] shadow-xs space-y-5">
@@ -1132,7 +1139,7 @@ export default function AcademySettings() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#172B500C]">
-                  {(data.settingsAuditLogs || [])
+                  {(auditApi.logs || [])
                     .filter((l) => {
                       if (!auditSearch.trim()) return true;
                       const q = auditSearch.toLowerCase();

@@ -13,6 +13,31 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ settingsService: SettingsSe
     async () => ({ items: await settingsService.recentActivity() }),
   );
 
+  app.get(
+    '/audit-log',
+    {
+      preHandler: requirePermission('audit:read'),
+      schema: {
+        querystring: z.object({ includeSignIns: z.enum(['true', 'false']).default('false'), limit: z.coerce.number().int().min(1).max(500).default(200) }),
+        response: {
+          200: z.object({
+            items: z.array(z.object({
+              id: z.string(), action: z.string(), entityType: z.string(), actorName: z.string().nullable(), actorRole: z.string().nullable(),
+              reason: z.string().nullable(), ip: z.string().nullable(), createdAt: z.date(),
+            })),
+          }),
+        },
+      },
+    },
+    async (request) => ({ items: await settingsService.auditTrail({ includeSignIns: request.query.includeSignIns === 'true', limit: request.query.limit }) }),
+  );
+
+  app.get(
+    '/role-permissions',
+    { preHandler: requirePermission('user:manage'), schema: { response: { 200: z.object({ items: z.array(z.object({ role: z.string(), permission: z.string() })) }) } } },
+    async () => ({ items: await settingsService.rolePermissions() }),
+  );
+
   app.get('/academic-year', { preHandler: requireAuth, schema: { response: { 200: year } } }, async () => settingsService.academicYear());
 
   app.put(

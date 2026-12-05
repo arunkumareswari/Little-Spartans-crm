@@ -24,6 +24,16 @@ export interface LegalDocument {
   createdAt: Date;
 }
 
+export interface AcceptanceView {
+  id: string;
+  userName: string;
+  userEmail: string | null;
+  type: LegalDocumentType;
+  version: string;
+  acceptedAt: Date;
+  ip: string | null;
+}
+
 export interface LegalRepository {
   publish(input: { type: LegalDocumentType; version: string; contentMd: string; requiresAcceptance: boolean }, at: Date): Promise<LegalDocument>;
   findById(id: string): Promise<LegalDocument | null>;
@@ -31,6 +41,7 @@ export interface LegalRepository {
   list(): Promise<LegalDocument[]>;
   /** Latest published version of each given type. */
   latestOf(types: LegalDocumentType[]): Promise<LegalDocument[]>;
+  listAcceptances(): Promise<AcceptanceView[]>;
   acceptedIds(userId: string, documentIds: string[]): Promise<Set<string>>;
   accept(input: { userId: string; legalDocumentId: string; ip?: string | undefined; userAgent?: string | undefined }, at: Date): Promise<void>;
 }
@@ -64,6 +75,15 @@ export class PrismaLegalRepository implements LegalRepository {
       orderBy: [{ type: 'asc' }, { publishedAt: 'desc' }],
       select,
     });
+  }
+
+  async listAcceptances(): Promise<AcceptanceView[]> {
+    const rows = await this.db.documentAcceptance.findMany({
+      orderBy: { acceptedAt: 'desc' },
+      take: 500,
+      select: { id: true, acceptedAt: true, ip: true, user: { select: { fullName: true, email: true } }, legalDocument: { select: { type: true, version: true } } },
+    });
+    return rows.map((r) => ({ id: r.id, userName: r.user.fullName, userEmail: r.user.email, type: r.legalDocument.type, version: r.legalDocument.version, acceptedAt: r.acceptedAt, ip: r.ip }));
   }
 
   async acceptedIds(userId: string, documentIds: string[]): Promise<Set<string>> {

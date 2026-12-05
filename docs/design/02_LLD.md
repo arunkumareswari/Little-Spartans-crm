@@ -1647,3 +1647,14 @@ infra/
 ├─ Caddyfile
 └─ backup/                     # dump, encrypt, mirror, restore-verify scripts
 ```
+
+
+### Added 2026-12-05 (Admin governance screens)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/settings/audit-log?includeSignIns&limit` | `audit:read` | Trail without changed values |
+| GET | `/settings/role-permissions` | `user:manage` | Read only |
+| GET, PUT | `/legal-documents/draft` | `legal:publish` | Working copy of the parent terms |
+| POST | `/legal-documents/draft/publish` | `legal:publish` | Publishes TERMS and PARENT_DOS_DONTS, acceptance not yet required |
+| GET | `/legal-documents/acceptances` | `legal:publish` | Who accepted which version |

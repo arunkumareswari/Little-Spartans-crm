@@ -69,4 +69,12 @@ The Admin uses `common/EquipmentManagementModule`; coach and Super Coach views k
 
 Counts and lists come from the phase 1 to 5 data. Recent Activities uses `GET /settings/recent-activity` (`audit:read`; not in the requirements, owner to confirm). "Enroll Student" opens the Kids page, because the short form lacks date of birth, batch and consent. No notifications or payments yet, so the bell shows no count. Attendance and coach register cover the last 46 days.
 
+## Phase 7: Access Management, Terms & Conditions, Settings Audit Log (wired; owner decisions of 2026-12-05)
+
+- Accounts: invite link, no passwords set or seen by the Admin. New page `/accept-invite` and `/reset-password` (the new UI had none). Delete suspends. Only the role can be edited (not name, email, mobile). Parent accounts come from enrolment.
+- Location access is read-only (coach locations come from Super Coach assignments, next 30 days).
+- Roles & Permissions shows the server permissions, view only; Delete and Export columns have no server permission and stay empty; the Super Admin card became Super Coach.
+- Terms: draft on the server, publishing creates TERMS and PARENT_DOS_DONTS versions. **Acceptance is not enforced** (`requiresAcceptance=false`): no screen can collect it yet, so BR-10 / CUST-06 is open until the Parent portal shows it.
+- Audit log lists who did what and why; old and new values are not sent.
+
 Earlier wired versions of the screens are on the `backend-wiring` branch, for reference.

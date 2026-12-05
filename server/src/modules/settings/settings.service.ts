@@ -18,6 +18,14 @@ export class SettingsService {
     return this.uow.repos.auditLog.listRecent(10);
   }
 
+  auditTrail(filter: { includeSignIns: boolean; limit: number }) {
+    return this.uow.repos.auditLog.listTrail(filter);
+  }
+
+  async rolePermissions() {
+    return this.uow.repos.settings.rolePermissions();
+  }
+
   setAcademicYear(actor: ActorContext, academicYear: string): Promise<{ academicYear: string }> {
     const [from, to] = academicYear.split('-').map(Number);
     if (to !== from! + 1) throw new BusinessRuleError('INVALID_ACADEMIC_YEAR', 'The academic year must span two following years, like 2026-2027.');

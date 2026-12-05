@@ -126,7 +126,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     mfaService: new MfaService({ users, audit, cipher, clock }),
     accountService,
     userAdminService: new UserAdminService({ uow, accounts: accountService, clock }),
-    legalService: new LegalService({ legal, audit, gates, clock }),
+    legalService: new LegalService({ legal, audit, gates, clock, settings: uow.repos.settings }),
     centerService: new CenterService(uow, clock),
     programService: new ProgramService(uow, clock),
     batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),

@@ -28,14 +28,15 @@ import {
   Info
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useTermsApi } from '../../features/access/useTermsApi';
 
 export default function TermsManagementModule({ embedded = false }) {
+  const { activeSubTab, setActiveSubTab, addToast } = useCrm();
+  const termsApi = useTermsApi();
   const {
     termsDocument,
     dosDontsDocument,
     termsAcceptances,
-    activeSubTab,
-    setActiveSubTab,
     addTermsSection,
     updateTermsSection,
     deleteTermsSection,
@@ -46,8 +47,7 @@ export default function TermsManagementModule({ embedded = false }) {
     publishNewTermsVersion,
     resetTermsDataToDefault,
     resetTermsAcceptanceForTesting,
-    addToast
-  } = useCrm();
+  } = termsApi;
 
   // Active Tab: 'terms' | 'dos_donts' | 'acceptances'
   const [internalTab, setInternalTab] = useState('terms');
@@ -188,6 +188,11 @@ export default function TermsManagementModule({ embedded = false }) {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
+      {termsApi.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {termsApi.loadError.message}
+        </div>
+      )}
       
       {/* ======================================================== */}
       {/* 1. Module Header & Action Bar                            */}

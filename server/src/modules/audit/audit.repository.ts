@@ -56,10 +56,35 @@ export interface AuditReadRepository {
   listForEntity(entityType: string, entityId: string, limit: number): Promise<AuditItem[]>;
   /** The newest changes across the academy: what was done and by whom, without the changed values. */
   listRecent(limit: number): Promise<Array<{ id: string; action: string; actorName: string | null; createdAt: Date }>>;
+  /** The audit trail, newest first: who did what and why, without the changed values. */
+  listTrail(filter: { includeSignIns: boolean; limit: number }): Promise<TrailItem[]>;
+}
+
+export interface TrailItem {
+  id: string;
+  action: string;
+  entityType: string;
+  actorName: string | null;
+  actorRole: RoleName | null;
+  reason: string | null;
+  ip: string | null;
+  createdAt: Date;
 }
 
 export class PrismaAuditReadRepository implements AuditReadRepository {
   constructor(private readonly db: DbClient) {}
+
+  async listTrail({ includeSignIns, limit }: { includeSignIns: boolean; limit: number }): Promise<TrailItem[]> {
+    const rows = await this.db.auditLog.findMany({
+      where: includeSignIns ? {} : { NOT: { action: { startsWith: 'auth.' } } },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      select: { id: true, action: true, entityType: true, actorUserId: true, actorRole: true, reason: true, ip: true, createdAt: true },
+    });
+    const users = await this.db.user.findMany({ where: { id: { in: rows.map((r) => r.actorUserId).filter((id): id is string => id !== null) } }, select: { id: true, fullName: true } });
+    const names = new Map(users.map((u) => [u.id, u.fullName]));
+    return rows.map(({ actorUserId, ...r }) => ({ ...r, actorName: actorUserId ? names.get(actorUserId) ?? null : null }));
+  }
 
   async listRecent(limit: number) {
     const rows = await this.db.auditLog.findMany({ where: { NOT: { action: { startsWith: 'auth.' } } }, orderBy: { createdAt: 'desc' }, take: limit, select: { id: true, action: true, actorUserId: true, createdAt: true } });

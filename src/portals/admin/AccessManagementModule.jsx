@@ -45,98 +45,7 @@ import {
   generateSecureTemporaryPassword, 
   PASSWORD_REQUIREMENTS 
 } from '../../services/passwordService';
-import { getAllUserIdentities, normalizeIdentityInput } from '../../services/authIdentityService';
-
-// All Little Spartans Centers
-const ACADEMY_CENTERS = [
-  'KK NAGAR',
-  'KILPAUK',
-  'MAHALINGAPURAM',
-  'ANNA NAGAR',
-  'KOLATHUR'
-];
-
-// Master Academy Root Administrator (Single Official Account)
-const INITIAL_USERS = [
-  {
-    id: 'USR-001',
-    name: 'Balavivek S',
-    email: 'admin@littlespartans.co.in',
-    phone: '+91 98765 43210',
-    role: 'super_admin',
-    locations: ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'],
-    status: 'Active',
-    lastLogin: 'Today, 10:15 AM',
-    createdAt: '01 Aug 2026',
-    twoFactorEnabled: true,
-    avatarBg: 'bg-indigo-600',
-    notes: 'Master Academy Administrator & Franchise Director'
-  }
-];
-
-// Initial RBAC Permissions Matrix Configuration across 13 modules
-const INITIAL_PERMISSION_MATRIX = {
-  super_admin: {
-    dashboard: { view: true, create: true, edit: true, delete: true, export: true },
-    enquiries: { view: true, create: true, edit: true, delete: true, export: true },
-    demos: { view: true, create: true, edit: true, delete: true, export: true },
-    students: { view: true, create: true, edit: true, delete: true, export: true },
-    parents: { view: true, create: true, edit: true, delete: true, export: true },
-    coaches: { view: true, create: true, edit: true, delete: true, export: true },
-    programs: { view: true, create: true, edit: true, delete: true, export: true },
-    locations: { view: true, create: true, edit: true, delete: true, export: true },
-    attendance: { view: true, create: true, edit: true, delete: true, export: true },
-    payments: { view: true, create: true, edit: true, delete: true, export: true },
-    equipment: { view: true, create: true, edit: true, delete: true, export: true },
-    reports: { view: true, create: true, edit: true, delete: true, export: true },
-    settings: { view: true, create: true, edit: true, delete: true, export: true }
-  },
-  admin: {
-    dashboard: { view: true, create: false, edit: false, delete: false, export: true },
-    enquiries: { view: true, create: true, edit: true, delete: true, export: true },
-    demos: { view: true, create: true, edit: true, delete: true, export: true },
-    students: { view: true, create: true, edit: true, delete: false, export: true },
-    parents: { view: true, create: true, edit: true, delete: false, export: true },
-    coaches: { view: true, create: true, edit: true, delete: false, export: true },
-    programs: { view: true, create: true, edit: true, delete: false, export: true },
-    locations: { view: true, create: false, edit: true, delete: false, export: false },
-    attendance: { view: true, create: true, edit: true, delete: false, export: true },
-    payments: { view: true, create: true, edit: true, delete: false, export: true },
-    equipment: { view: true, create: true, edit: true, delete: false, export: true },
-    reports: { view: true, create: false, edit: false, delete: false, export: true },
-    settings: { view: true, create: false, edit: true, delete: false, export: false }
-  },
-  coach: {
-    dashboard: { view: true, create: false, edit: false, delete: false, export: false },
-    enquiries: { view: false, create: false, edit: false, delete: false, export: false },
-    demos: { view: true, create: false, edit: true, delete: false, export: false },
-    students: { view: true, create: false, edit: false, delete: false, export: false },
-    parents: { view: false, create: false, edit: false, delete: false, export: false },
-    coaches: { view: true, create: false, edit: false, delete: false, export: false },
-    programs: { view: true, create: false, edit: false, delete: false, export: false },
-    locations: { view: true, create: false, edit: false, delete: false, export: false },
-    attendance: { view: true, create: true, edit: true, delete: false, export: false },
-    payments: { view: false, create: false, edit: false, delete: false, export: false },
-    equipment: { view: true, create: true, edit: false, delete: false, export: false },
-    reports: { view: false, create: false, edit: false, delete: false, export: false },
-    settings: { view: false, create: false, edit: false, delete: false, export: false }
-  },
-  parent: {
-    dashboard: { view: true, create: false, edit: false, delete: false, export: false },
-    enquiries: { view: false, create: false, edit: false, delete: false, export: false },
-    demos: { view: true, create: true, edit: false, delete: false, export: false },
-    students: { view: true, create: false, edit: false, delete: false, export: false },
-    parents: { view: true, create: false, edit: true, delete: false, export: false },
-    coaches: { view: true, create: false, edit: false, delete: false, export: false },
-    programs: { view: true, create: false, edit: false, delete: false, export: false },
-    locations: { view: true, create: false, edit: false, delete: false, export: false },
-    attendance: { view: true, create: false, edit: false, delete: false, export: false },
-    payments: { view: true, create: true, edit: false, delete: false, export: true },
-    equipment: { view: false, create: false, edit: false, delete: false, export: false },
-    reports: { view: false, create: false, edit: false, delete: false, export: false },
-    settings: { view: false, create: false, edit: false, delete: false, export: false }
-  }
-};
+import { useAccessApi } from '../../features/access/useAccessApi';
 
 // 13 Specification Modules
 const PERMISSION_MODULES = [
@@ -155,31 +64,10 @@ const PERMISSION_MODULES = [
   { id: 'settings', label: 'Settings', desc: 'Little Spartans branding, academic year & credentials' }
 ];
 
-// Initial High-Fidelity Activity Audit Log (Root Administrator Only)
-const INITIAL_ACTIVITY_LOGS = [
-  {
-    id: 'ACT-101',
-    user: 'Balavivek S',
-    role: 'super_admin',
-    action: 'Master Academy system initialized with single Super Admin root credentials',
-    location: 'Global',
-    timestamp: 'Today, 09:00 AM',
-    status: 'Success'
-  }
-];
-
 export default function AccessManagementModule() {
-  const { 
-    activeSubTab, 
-    setActiveSubTab, 
-    addToast, 
-    deleteAccount, 
-    data, 
-    createAccount, 
-    updateAccount,
-    resetAccountPassword, 
-    toggleAccountStatus 
-  } = useCrm();
+  const { activeSubTab, setActiveSubTab, addToast } = useCrm();
+  const api = useAccessApi();
+  const ACADEMY_CENTERS = api.centerNames;
 
   // Active module tab: 'overview' | 'accounts' | 'locations' | 'permissions' | 'activity'
   const [activeTab, setActiveTab] = useState(() => {
@@ -196,178 +84,7 @@ export default function AccessManagementModule() {
     }
   }, [activeSubTab]);
 
-  // User list state: initialize with master Super Admin
-  const [users, setUsers] = useState(INITIAL_USERS);
-
-  // Synchronize live accounts (parents, coaches) from CRM Context and shared identity database
-  useEffect(() => {
-    setUsers((prevUsers) => {
-      const superAdmins = INITIAL_USERS;
-      const rawLive = (data?.userAccounts || []).filter(
-        (acc) => acc.role === 'parent' || acc.role === 'coach' || acc.role === 'super_coach' || acc.role === 'admin'
-      );
-
-      const liveAccounts = [...rawLive];
-
-      // Auto-sync shared database user identities (e.g. balav695@gmail.com) into live accounts
-      try {
-        const sharedIdentities = getAllUserIdentities();
-        (sharedIdentities || []).forEach((ident) => {
-          if (!ident || !ident.email) return;
-          const normEmail = normalizeIdentityInput(ident.email);
-          const hasAccount = liveAccounts.some(
-            (acc) => (acc.email && normalizeIdentityInput(acc.email) === normEmail) || acc.id === ident.id
-          );
-          if (!hasAccount) {
-            liveAccounts.push({
-              id: ident.id || `USR-${ident.email}`,
-              role: ident.role || 'coach',
-              name: ident.name || 'User',
-              email: ident.email,
-              phone: ident.phone || '+91 98765 00000',
-              center: ident.center || 'KK NAGAR',
-              locations: ident.locations || [ident.center || 'KK NAGAR'],
-              status: ident.status || 'Active',
-              passwordStatus: ident.passwordStatus || 'Set',
-              isTemporaryPassword: !!ident.isTemporaryPassword,
-              mustChangePassword: !!ident.mustChangePassword,
-              createdAt: ident.createdAt || 'Today',
-              lastLogin: ident.lastLogin || 'Never',
-              notes: ident.notes || `Assigned ${(ident.role || 'user').toUpperCase()} credentials`
-            });
-          }
-        });
-      } catch (e) {
-        console.warn('[AccessManagement] Error syncing shared identities:', e);
-      }
-
-      // Auto-sync coaches from data.coaches if not present
-      (data?.coaches || []).forEach((c) => {
-        const normEmail = (c.email || `${c.name.toLowerCase().replace(/\s+/g, '')}@littlespartans.co.in`).toLowerCase();
-        const hasAccount = liveAccounts.some(
-          (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === c.id
-        );
-        if (!hasAccount) {
-          liveAccounts.push({
-            id: c.id,
-            role: 'coach',
-            name: c.name,
-            email: normEmail,
-            phone: c.phone || '+91 98765 00000',
-            center: c.center || 'KK NAGAR',
-            locations: c.assignedLocations || [c.center || 'KK NAGAR'],
-            status: c.status || 'Active',
-            passwordStatus: 'Set',
-            isTemporaryPassword: false,
-            mustChangePassword: false,
-            createdAt: 'Today',
-            lastLogin: 'Never',
-            notes: c.specialization || 'Academy Coach'
-          });
-        }
-      });
-
-      // Auto-sync super coaches from data.superCoaches if not present
-      (data?.superCoaches || []).forEach((sc) => {
-        const normEmail = (sc.email || `${sc.name.toLowerCase().replace(/\s+/g, '')}@littlespartans.co.in`).toLowerCase();
-        const hasAccount = liveAccounts.some(
-          (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === sc.id
-        );
-        if (!hasAccount) {
-          liveAccounts.push({
-            id: sc.id,
-            role: 'super_coach',
-            name: sc.name,
-            email: normEmail,
-            phone: sc.phone || '+91 98765 00000',
-            center: sc.center || 'KK NAGAR',
-            locations: sc.assignedLocations || ['KK NAGAR', 'KILPAUK', 'ANNA NAGAR'],
-            status: 'Active',
-            passwordStatus: 'Set',
-            isTemporaryPassword: false,
-            mustChangePassword: false,
-            createdAt: 'Today',
-            lastLogin: 'Never',
-            notes: 'Master Super Coach'
-          });
-        }
-      });
-
-      // Auto-sync every enrolled parent from data.parents into live accounts
-      (data?.parents || []).forEach((p) => {
-        const normEmail = (p.email || `${p.name.toLowerCase().replace(/\s+/g, '')}@spartanparent.com`).toLowerCase();
-        const hasAccount = liveAccounts.some(
-          (acc) => (acc.email && acc.email.toLowerCase() === normEmail) || acc.id === `ACC-${p.id}` || acc.id === p.id
-        );
-        if (!hasAccount) {
-          liveAccounts.push({
-            id: `ACC-${p.id}`,
-            role: 'parent',
-            name: p.name,
-            email: normEmail,
-            phone: p.phone || '',
-            center: p.center || 'KK NAGAR',
-            locations: [p.center || 'KK NAGAR'],
-            linkedStudents: p.children || [],
-            status: 'Active',
-            passwordStatus: 'Set',
-            isTemporaryPassword: false,
-            mustChangePassword: false,
-            createdAt: p.createdAt || 'Today',
-            lastLogin: 'Never',
-          });
-        }
-      });
-
-      const mappedLiveUsers = liveAccounts.map((acc) => {
-        const matchingParent = (data?.parents || []).find(
-          (p) =>
-            (acc.email && p.email && p.email.toLowerCase() === acc.email.toLowerCase()) ||
-            p.id === acc.id?.replace('ACC-', '')
-        );
-
-        const targetLocation = acc.center || acc.locations?.[0] || matchingParent?.center || 'KK NAGAR';
-        const assignedLocations =
-          Array.isArray(acc.locations) && acc.locations.length > 0 ? acc.locations : [targetLocation];
-
-        const notes =
-          acc.role === 'parent'
-            ? matchingParent?.children?.length
-              ? `Parent of ${matchingParent.children.join(', ')}`
-              : 'Enrolled Parent'
-            : acc.notes || `Assigned ${acc.role.toUpperCase()} credentials`;
-
-        return {
-          id: acc.id || `USR-${acc.email}`,
-          name: acc.name,
-          email: acc.email,
-          phone: acc.phone || matchingParent?.phone || '+91 98765 00000',
-          role: acc.role,
-          locations: assignedLocations,
-          status: acc.status || 'Active',
-          lastLogin: acc.lastLogin || 'Never',
-          createdAt: acc.createdAt || 'Today',
-          twoFactorEnabled: !!acc.twoFactorEnabled,
-          avatarBg: acc.role === 'super_coach' ? 'bg-amber-600' : acc.role === 'coach' ? 'bg-[#F4510B]' : acc.role === 'parent' ? 'bg-emerald-600' : 'bg-sky-600',
-          notes,
-          passwordStatus: acc.passwordStatus || (acc.isTemporaryPassword || acc.mustChangePassword ? 'Reset Required' : 'Set'),
-          isTemporaryPassword: !!acc.isTemporaryPassword,
-          mustChangePassword: !!acc.mustChangePassword,
-          lastPasswordReset: acc.lastPasswordReset || null,
-        };
-      });
-
-      // Combine Super Admin + live accounts
-      const combined = [...superAdmins];
-      mappedLiveUsers.forEach((lu) => {
-        if (!combined.some((u) => u.email.toLowerCase() === lu.email.toLowerCase())) {
-          combined.push(lu);
-        }
-      });
-
-      return combined;
-    });
-  }, [data?.userAccounts, data?.coaches, data?.superCoaches, data?.parents]);
+  const users = api.users;
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [locationFilter, setLocationFilter] = useState('ALL');
@@ -379,38 +96,13 @@ export default function AccessManagementModule() {
     setVisibleAccountPasswords(prev => ({ ...prev, [userId]: !prev[userId] }));
   };
 
-  // RBAC Permission Matrix state
-  const [permissionMatrix, setPermissionMatrix] = useState(INITIAL_PERMISSION_MATRIX);
+  // The server's role permissions (view only).
+  const permissionMatrix = api.permissionMatrix;
   const [selectedRoleForMatrix, setSelectedRoleForMatrix] = useState('coach');
 
-  // Activity Log state with live CRM Audit Trail integration
-  const [activityLogs, setActivityLogs] = useState(INITIAL_ACTIVITY_LOGS);
   const [activitySearch, setActivitySearch] = useState('');
   const [activityStatusFilter, setActivityStatusFilter] = useState('ALL');
-
-  const allActivityLogs = useMemo(() => {
-    const liveFromAudit = (data?.settingsAuditLogs || []).map((audit) => {
-      let roleKey = 'super_admin';
-      const rLower = (audit.role || '').toLowerCase();
-      if (rLower.includes('coach')) roleKey = 'coach';
-      else if (rLower.includes('parent')) roleKey = 'parent';
-      else if (rLower.includes('admin')) roleKey = 'super_admin';
-
-      return {
-        id: audit.id || `LOG-${Math.random().toString(36).slice(2, 7)}`,
-        user: audit.user || 'Administrator',
-        role: roleKey,
-        action: `[${audit.category || 'Audit'}] ${audit.action}: ${audit.field} ${audit.newValue && audit.newValue !== '—' ? `→ ${audit.newValue}` : ''}`.trim(),
-        location: audit.location || 'Global',
-        timestamp: audit.timestamp
-          ? new Date(audit.timestamp).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
-          : 'Just now',
-        status: audit.status === 'Failed' ? 'Failed' : audit.status === 'Warning' ? 'Warning' : 'Success',
-      };
-    });
-
-    return [...liveFromAudit, ...activityLogs];
-  }, [data?.settingsAuditLogs, activityLogs]);
+  const allActivityLogs = api.activityLogs;
 
   // Modals
   const [modalType, setModalType] = useState(null); // 'add_user' | 'edit_user' | 'view_profile' | 'assign_locations' | 'reset_password' | 'confirm_status' | 'invite_user'
@@ -453,7 +145,7 @@ export default function AccessManagementModule() {
   // Dynamic Role Statistics for Donut/Pie Chart
   const roleStats = useMemo(() => {
     const superAdminCount = users.filter(u => u.role === 'super_admin' || u.role === 'admin').length;
-    const coachCount = users.filter(u => u.role === 'coach').length;
+    const coachCount = users.filter(u => u.role === 'coach' || u.role === 'super_coach').length;
     const parentCount = users.filter(u => u.role === 'parent').length;
     const total = users.length;
 
@@ -488,28 +180,12 @@ export default function AccessManagementModule() {
     setDeleteConfirmTarget(user);
   };
 
-  const handleConfirmDeleteUser = () => {
+  // Accounts are never deleted (their records stay): this suspends the sign-in.
+  const handleConfirmDeleteUser = async () => {
     if (!deleteConfirmTarget) return;
     const target = deleteConfirmTarget;
-
-    setUsers(prev => prev.filter(u => u.id !== target.id));
-    if (deleteAccount) {
-      deleteAccount(target.id, target.email);
-    }
-
-    const logEntry = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Permanently deleted user account for ${target.name} (${target.role})`,
-      location: target.locations?.[0] || 'Global',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs(prev => [logEntry, ...prev]);
-
     setDeleteConfirmTarget(null);
-    addToast(`Account for "${target.name}" has been permanently deleted.`, 'success');
+    await api.setStatus(target, false, 'Suspended from the delete button');
   };
 
   // Filtered Users (case-insensitive & trimmed)
@@ -610,71 +286,13 @@ export default function AccessManagementModule() {
     setModalType('assign_locations');
   };
 
-  const handleOpenResetPassword = (user) => {
-    setSelectedUser(user);
-    setResetMode('manual');
-    setResetPasswordVal('');
-    setResetConfirmPasswordVal('');
-    setShowResetPassword(false);
-    setShowResetConfirmPassword(false);
-    setTempGeneratedPass('');
-    setTempPassCopied(false);
-    setRequirePasswordChange(true);
-    setModalType('reset_password');
-  };
-
-  const handleQuickGenerateTempPassword = (user) => {
-    if (!user) return;
-    setSelectedUser(user);
-    const tempPass = generateSecureTemporaryPassword();
-    setTempGeneratedPass(tempPass);
-    setResetMode('temporary');
-    setTempPassCopied(false);
-
-    if (resetAccountPassword) {
-      resetAccountPassword(user.id, tempPass, true);
-    }
-    setUsers(prev => prev.map(u => 
-      u.id === user.id
-        ? {
-            ...u,
-            passwordStatus: 'Reset Required',
-            isTemporaryPassword: true,
-            mustChangePassword: true,
-            lastPasswordReset: {
-              by: 'Administrator',
-              timestamp: new Date().toISOString()
-            }
-          }
-        : u
-    ));
-
-    setModalType('reset_password');
-    addToast(`Temporary password generated for ${user.name}: ${tempPass}`, 'info');
-  };
+  const handleOpenResetPassword = (user) => api.sendLink(user);
+  const handleQuickGenerateTempPassword = (user) => user && api.sendLink(user);
 
   const handleToggleAccountStatus = (user) => {
-    if (user.role === 'super_admin' || user.id === 'USR-001') {
-      addToast('Root Administrator account cannot be deactivated.', 'error');
-      return;
-    }
-    const newStatus = user.status === 'Active' ? 'Inactive' : 'Active';
-    if (toggleAccountStatus) {
-      toggleAccountStatus(user.id, newStatus);
-    }
-    setUsers(prev => prev.map(u => u.id === user.id ? { ...u, status: newStatus } : u));
-    
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `${newStatus === 'Active' ? 'Activated' : 'Deactivated'} account for ${user.name}`,
-      location: user.locations?.[0] || 'Global',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs(prev => [newLog, ...prev]);
-    addToast(`Account for ${user.name} is now ${newStatus}.`, 'success');
+    const activate = user.status !== 'Active';
+    if (!activate && !window.confirm(`Suspend ${user.name}? They will be signed out.`)) return;
+    api.setStatus(user, activate);
   };
 
   const handleToggleLocationInForm = (loc) => {
@@ -689,225 +307,34 @@ export default function AccessManagementModule() {
     }
   };
 
-  const handleSaveAddUser = (e) => {
+  const handleSaveAddUser = async (e) => {
     e.preventDefault();
     if (!formName.trim() || !formEmail.trim()) {
       addToast('Please enter full name and email.', 'error');
       return;
     }
-
-    const isCoachOrSuperCoach = formRole === 'coach' || formRole === 'super_coach';
-
-    if (isCoachOrSuperCoach) {
-      if (!formPassword.trim()) {
-        addToast('Password is required for Coach / Super Coach account creation.', 'error');
-        return;
-      }
-      if (formPassword !== formConfirmPassword) {
-        addToast('Passwords do not match. Please verify both password fields.', 'error');
-        return;
-      }
-      const validation = validatePassword(formPassword);
-      if (!validation.isValid) {
-        addToast('Password does not meet all 5 Little Spartans security criteria.', 'error');
-        return;
-      }
-    }
-
-    if (createAccount) {
-      const result = createAccount({
-        name: formName.trim(),
-        email: formEmail.trim().toLowerCase(),
-        phone: formPhone.trim() || '+91 98765 00000',
-        role: formRole,
-        locations: formLocations,
-        password: formPassword,
-        isTemporaryPassword: isFormPasswordTemporary,
-        notes: formNotes || `Assigned ${formRole.toUpperCase()} credentials`
-      });
-
-      if (!result.success) return;
-
-      if (result.account) {
-        setUsers(prev => [result.account, ...prev.filter(u => u.email !== result.account.email && u.id !== result.account.id)]);
-      }
-    } else {
-      const newUser = {
-        id: `USR-${String(users.length + 1).padStart(3, '0')}`,
-        name: formName.trim(),
-        email: formEmail.trim().toLowerCase(),
-        phone: formPhone.trim() || '+91 98765 00000',
-        role: formRole,
-        locations: formLocations,
-        status: formSendInvite ? 'Pending' : 'Active',
-        lastLogin: 'Never',
-        createdAt: 'Today',
-        twoFactorEnabled: false,
-        passwordStatus: isFormPasswordTemporary ? 'Reset Required' : 'Set',
-        isTemporaryPassword: isFormPasswordTemporary,
-        mustChangePassword: isFormPasswordTemporary,
-        avatarBg: formRole === 'super_coach' ? 'bg-amber-600' : formRole === 'coach' ? 'bg-[#F4510B]' : formRole === 'parent' ? 'bg-emerald-600' : 'bg-sky-600',
-        notes: formNotes || `Assigned ${formRole.toUpperCase()} credentials`
-      };
-      setUsers([newUser, ...users]);
-    }
-
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Created new user account for ${formName.trim()} (${formRole})`,
-      location: formLocations[0] || 'KK NAGAR',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs(prev => [newLog, ...prev]);
-
-    setModalType(null);
+    const sent = await api.invite({ name: formName.trim(), email: formEmail.trim().toLowerCase(), phone: formPhone.trim(), role: formRole });
+    if (sent) setModalType(null);
   };
 
-  const handleSaveResetPassword = (e) => {
-    e && e.preventDefault();
-    if (!selectedUser) return;
+  const handleSaveResetPassword = (e) => e?.preventDefault();
 
-    let targetPass = '';
-    let isTemp = false;
-
-    if (resetMode === 'manual') {
-      if (!resetPasswordVal.trim()) {
-        addToast('Please enter a new password.', 'error');
-        return;
-      }
-      if (resetPasswordVal !== resetConfirmPasswordVal) {
-        addToast('Passwords do not match.', 'error');
-        return;
-      }
-      const validation = validatePassword(resetPasswordVal);
-      if (!validation.isValid) {
-        addToast('Password does not meet all 5 security requirements.', 'error');
-        return;
-      }
-      targetPass = resetPasswordVal.trim();
-      isTemp = requirePasswordChange;
-    } else {
-      if (!tempGeneratedPass) {
-        targetPass = generateSecureTemporaryPassword();
-        setTempGeneratedPass(targetPass);
-      } else {
-        targetPass = tempGeneratedPass;
-      }
-      isTemp = true;
-    }
-
-    if (resetAccountPassword) {
-      const res = resetAccountPassword(selectedUser.id, targetPass, isTemp);
-      if (!res.success) return;
-    }
-
-    setUsers(prev => prev.map(u => 
-      u.id === selectedUser.id
-        ? {
-            ...u,
-            passwordStatus: isTemp ? 'Reset Required' : 'Set',
-            isTemporaryPassword: isTemp,
-            mustChangePassword: isTemp,
-            lastPasswordReset: {
-              by: 'Administrator',
-              timestamp: new Date().toISOString()
-            }
-          }
-        : u
-    ));
-
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Reset password for ${selectedUser.name} (${selectedUser.role})${isTemp ? ' with temporary password' : ''}`,
-      location: selectedUser.locations?.[0] || 'Global',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs(prev => [newLog, ...prev]);
-
-    setModalType(null);
-  };
-
-  const handleSaveEditUser = (e) => {
+  const handleSaveEditUser = async (e) => {
     e.preventDefault();
     if (!selectedUser) return;
-
-    if (updateAccount) {
-      updateAccount(selectedUser.id, {
-        name: formName.trim(),
-        email: formEmail.trim().toLowerCase(),
-        phone: formPhone.trim(),
-        role: formRole,
-        locations: formLocations,
-        notes: formNotes
-      });
+    const sameDetails =
+      formName.trim() === selectedUser.name && formEmail.trim().toLowerCase() === selectedUser.email.toLowerCase() && formPhone.trim() === selectedUser.phone;
+    if (!sameDetails) addToast('Name, email and mobile cannot be changed here yet.', 'warning');
+    if (formRole === selectedUser.role) {
+      if (sameDetails) setModalType(null);
+      return;
     }
-
-    setUsers(users.map(u => {
-      if (u.id === selectedUser.id) {
-        return {
-          ...u,
-          name: formName.trim(),
-          email: formEmail.trim().toLowerCase(),
-          phone: formPhone.trim(),
-          role: formRole,
-          locations: formLocations,
-          notes: formNotes
-        };
-      }
-      return u;
-    }));
-
-    // Add activity log
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Updated account details & role clearance for ${formName}`,
-      location: formLocations[0] || 'KK NAGAR',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs([newLog, ...activityLogs]);
-
-    setModalType(null);
-    addToast(`Account details for ${formName} updated successfully!`);
+    if (await api.changeRole(selectedUser, formRole)) setModalType(null);
   };
 
   const handleSaveLocations = () => {
-    if (!selectedUser) return;
-
-    if (updateAccount) {
-      updateAccount(selectedUser.id, {
-        locations: formLocations
-      });
-    }
-
-    setUsers(users.map(u => {
-      if (u.id === selectedUser.id) {
-        return { ...u, locations: formLocations };
-      }
-      return u;
-    }));
-
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Reassigned location clearances for ${selectedUser.name}: [${formLocations.join(', ')}]`,
-      location: formLocations[0] || 'Global',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs([newLog, ...activityLogs]);
-
+    addToast('Coaches are assigned to locations by the Super Coach.', 'warning');
     setModalType(null);
-    addToast(`Location access updated for ${selectedUser.name}`);
   };
 
   const handleInitiateStatusChange = (user, newStatus) => {
@@ -916,89 +343,25 @@ export default function AccessManagementModule() {
     setModalType('confirm_status');
   };
 
-  const handleConfirmStatusChange = () => {
+  const handleConfirmStatusChange = async () => {
     if (!pendingStatusTarget) return;
     const { user, newStatus } = pendingStatusTarget;
-
-    setUsers(users.map(u => {
-      if (u.id === user.id) {
-        return { ...u, status: newStatus };
-      }
-      return u;
-    }));
-
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Changed status for ${user.name} to ${newStatus}${statusReason ? ` (Reason: ${statusReason})` : ''}`,
-      location: user.locations[0] || 'Global',
-      timestamp: 'Just now',
-      status: newStatus === 'Suspended' ? 'Warning' : 'Success'
-    };
-    setActivityLogs([newLog, ...activityLogs]);
-
     setModalType(null);
     setPendingStatusTarget(null);
-    addToast(`Account status for ${user.name} changed to ${newStatus}.`);
+    await api.setStatus(user, newStatus === 'Active', statusReason);
   };
 
-  const handleSendInvite = (user) => {
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Re-sent activation invitation to ${user.email}`,
-      location: user.locations[0] || 'Global',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs([newLog, ...activityLogs]);
-    addToast(`Activation invitation sent to ${user.email}!`);
-  };
+  const handleSendInvite = (user) => api.sendLink(user);
 
   const handleCopyPassword = () => {
     navigator.clipboard.writeText(generatedPassword);
     addToast('Temporary password copied to clipboard!');
   };
 
-  const handleTogglePermission = (moduleKey, controlKey) => {
-    setPermissionMatrix(prev => {
-      const currentRoleObj = prev[selectedRoleForMatrix] || {};
-      const currentModuleObj = currentRoleObj[moduleKey] || { view: false, create: false, edit: false, delete: false, export: false };
-      const currentVal = !!currentModuleObj[controlKey];
-
-      return {
-        ...prev,
-        [selectedRoleForMatrix]: {
-          ...currentRoleObj,
-          [moduleKey]: {
-            ...currentModuleObj,
-            [controlKey]: !currentVal
-          }
-        }
-      };
-    });
-  };
-
-  const handleSavePermissions = () => {
-    const newLog = {
-      id: `ACT-${Date.now()}`,
-      user: 'Balavivek S',
-      role: 'super_admin',
-      action: `Saved updated RBAC permissions matrix for role: ${selectedRoleForMatrix.toUpperCase()}`,
-      location: 'Global',
-      timestamp: 'Just now',
-      status: 'Success'
-    };
-    setActivityLogs([newLog, ...activityLogs]);
-    addToast(`Permissions matrix for ${selectedRoleForMatrix.toUpperCase()} saved successfully!`);
-  };
-
-  const handleResetPermissions = () => {
-    setPermissionMatrix(INITIAL_PERMISSION_MATRIX);
-    addToast('Permissions matrix reset to default factory role presets.');
-  };
+  const viewOnly = () => addToast('Role permissions are shown as the server enforces them; they cannot be changed here.', 'warning');
+  const handleTogglePermission = viewOnly;
+  const handleSavePermissions = viewOnly;
+  const handleResetPermissions = viewOnly;
 
   // Helper formatting badges
   const renderRoleBadge = (role) => {
@@ -1084,6 +447,19 @@ export default function AccessManagementModule() {
       {/* ============================================================ */}
       {/* 1. TOP HEADER & PRIMARY ACTIONS                              */}
       {/* ============================================================ */}
+      {api.loadError && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+          Could not load: {api.loadError.message}
+        </div>
+      )}
+      {api.inviteLink && (
+        <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-emerald-50 border-emerald-200 text-emerald-800 flex flex-wrap items-center gap-2">
+          <span>Invite link for {api.inviteLink.name}:</span>
+          <code className="break-all font-mono">{api.inviteLink.url}</code>
+          <button type="button" className="px-2 py-1 rounded-lg bg-emerald-600 text-white cursor-pointer" onClick={() => { navigator.clipboard.writeText(api.inviteLink.url); addToast('Link copied.', 'success'); }}>Copy</button>
+          <button type="button" className="px-2 py-1 rounded-lg border border-emerald-300 cursor-pointer" onClick={api.dismissInviteLink}>Close</button>
+        </div>
+      )}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-[#172B5012]">
         <div>
           <div className="flex items-center gap-3">
@@ -1772,7 +1148,7 @@ export default function AccessManagementModule() {
                                   ? 'border-[#172B5010] text-[#172B50]/30 cursor-not-allowed bg-slate-50'
                                   : 'border-rose-200 bg-white hover:bg-rose-50 text-rose-600 cursor-pointer hover:border-rose-300'
                               }`}
-                              title={u.role === 'super_admin' ? 'Root Super Admin cannot be deleted' : 'Permanently Delete Account'}
+                              title={u.role === 'super_admin' ? 'Root Super Admin cannot be deleted' : 'Suspend Account'}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1788,7 +1164,7 @@ export default function AccessManagementModule() {
             {/* Table Footer */}
             <div className="p-3 bg-[#FFF4E8]/20 border-t border-[#172B500C] flex items-center justify-between text-xs text-[#172B50]/65 font-bold">
               <span>Showing {filteredUsers.length} of {users.length} accounts</span>
-              <span>All changes reflected in real-time demonstration mode</span>
+              <span>Accounts from the academy database</span>
             </div>
           </div>
         </div>
@@ -2028,7 +1404,7 @@ export default function AccessManagementModule() {
             {/* Role Switcher Tabs */}
             <div className="flex items-center gap-2 pt-2 border-t border-[#172B500C] overflow-x-auto">
               {[
-                { id: 'super_admin', label: 'Super Admin', icon: Shield, desc: 'Master governance clearance' },
+                { id: 'super_coach', label: 'Super Coach', icon: Shield, desc: 'Coach assignment & reviews' },
                 { id: 'admin', label: 'Admin', icon: ShieldCheck, desc: 'Academy operations & admissions' },
                 { id: 'coach', label: 'Coach', icon: Award, desc: 'Session training & attendance' },
                 { id: 'parent', label: 'Parent', icon: GraduationCap, desc: 'Family portal & tuition' }
@@ -2149,7 +1525,7 @@ export default function AccessManagementModule() {
               <span>Configuring visual permissions for: <strong className="text-[#172B50] capitalize">{selectedRoleForMatrix.replace('_', ' ')}</strong></span>
               <span className="flex items-center gap-1.5 text-[#F4510B]">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Frontend demonstration matrix</span>
+                <span>Live server permissions (view only)</span>
               </span>
             </div>
           </div>
@@ -2379,162 +1755,13 @@ export default function AccessManagementModule() {
             </div>
           </div>
 
-          {/* Password Fields for Coach & Super Coach */}
-          {(formRole === 'coach' || formRole === 'super_coach') && (
-            <div className="p-4 rounded-2xl bg-[#FFF5ED] border border-[#F4510B25] space-y-3.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#F4510B15]">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span className="text-xs font-black text-[#172B50]">
-                      Account Password &amp; Credentials *
-                    </span>
-                  </div>
-                  <p className="text-[10.5px] text-[#172B50]/60 mt-0.5">
-                    Set a secure initial password or generate a compliant temporary password
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleGenerateAddUserTempPassword}
-                  className="self-start sm:self-auto px-2.5 py-1.5 rounded-xl bg-[#172B50] hover:bg-[#0f1f3a] text-white text-[11px] font-bold flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Generate Temporary Password</span>
-                </button>
-              </div>
+          <p className="p-3 rounded-xl bg-[#FFF5ED] border border-[#F4510B25] text-xs font-bold text-[#172B50]">
+            An invite link is created when you save. The person sets their own password from it. Parent accounts come from
+            enrolment, and coach locations are assigned by the Super Coach.
+          </p>
 
-              {isFormPasswordTemporary && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
-                  <Key className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Temporary password generated. The user will be required to change it on their next login.</span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Initial Password */}
-                <div>
-                  <label className="block text-[11px] font-black text-[#172B50] mb-1">
-                    Initial Password *
-                  </label>
-                  <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 focus-within:border-[#F4510B] focus-within:ring-1 focus-within:ring-[#F4510B]">
-                    <Lock className="w-3.5 h-3.5 text-[#172B50]/40 mr-2 shrink-0" />
-                    <input
-                      type={showFormPassword ? 'text' : 'password'}
-                      required
-                      placeholder="Enter strong password..."
-                      value={formPassword}
-                      onChange={(e) => {
-                        setFormPassword(e.target.value);
-                        setIsFormPasswordTemporary(false);
-                      }}
-                      className="w-full bg-transparent border-0 outline-none text-xs font-bold text-[#172B50] placeholder:text-[#172B50]/40"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowFormPassword(!showFormPassword)}
-                      className="p-1 text-[#172B50]/50 hover:text-[#F4510B] transition-colors cursor-pointer"
-                      title={showFormPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showFormPassword ? <EyeOff className="w-3.5 h-3.5 text-[#F4510B]" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Confirm Password */}
-                <div>
-                  <label className="block text-[11px] font-black text-[#172B50] mb-1">
-                    Confirm Password *
-                  </label>
-                  <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 focus-within:border-[#F4510B] focus-within:ring-1 focus-within:ring-[#F4510B]">
-                    <Lock className="w-3.5 h-3.5 text-[#172B50]/40 mr-2 shrink-0" />
-                    <input
-                      type={showFormConfirmPassword ? 'text' : 'password'}
-                      required
-                      placeholder="Re-enter password..."
-                      value={formConfirmPassword}
-                      onChange={(e) => setFormConfirmPassword(e.target.value)}
-                      className="w-full bg-transparent border-0 outline-none text-xs font-bold text-[#172B50] placeholder:text-[#172B50]/40"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowFormConfirmPassword(!showFormConfirmPassword)}
-                      className="p-1 text-[#172B50]/50 hover:text-[#F4510B] transition-colors cursor-pointer"
-                      title={showFormConfirmPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showFormConfirmPassword ? <EyeOff className="w-3.5 h-3.5 text-[#F4510B]" /> : <Eye className="w-3.5 h-3.5" />}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Password Match Status */}
-              {formPassword && formConfirmPassword && (
-                <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                  {formPassword === formConfirmPassword ? (
-                    <span className="text-emerald-600 flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Passwords match
-                    </span>
-                  ) : (
-                    <span className="text-rose-600 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5" /> Passwords do not match
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Password Strength Indicator */}
-              {formPassword && (
-                <div className="space-y-1 pt-1">
-                  <div className="flex items-center justify-between text-[10.5px]">
-                    <span className="font-bold text-[#172B50]/60">Password Strength:</span>
-                    <span className={`font-black ${
-                      validatePassword(formPassword).score === 5 ? 'text-emerald-600' :
-                      validatePassword(formPassword).score === 4 ? 'text-teal-600' :
-                      validatePassword(formPassword).score === 3 ? 'text-amber-600' : 'text-rose-600'
-                    }`}>
-                      {validatePassword(formPassword).strengthLabel}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#172B5010] rounded-full overflow-hidden">
-                    <div 
-                      className={`h-full rounded-full transition-all duration-300 ${validatePassword(formPassword).strengthColor}`}
-                      style={{ width: `${validatePassword(formPassword).strengthPercent}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Password Requirements Checklist */}
-              <div className="pt-2 border-t border-[#F4510B15]">
-                <p className="text-[10px] font-black uppercase tracking-wider text-[#172B50]/50 mb-1.5">
-                  Password Policy Requirements:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-                  {PASSWORD_REQUIREMENTS.map((req) => {
-                    const isMet = req.validator(formPassword);
-                    return (
-                      <div key={req.id} className="flex items-center gap-1.5">
-                        {isMet ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        ) : (
-                          <div className="w-3.5 h-3.5 rounded-full border border-[#172B5030] flex items-center justify-center shrink-0">
-                            <span className="w-1 h-1 rounded-full bg-[#172B5040]" />
-                          </div>
-                        )}
-                        <span className={isMet ? 'text-emerald-700 font-bold' : 'text-[#172B50]/60 font-medium'}>
-                          {req.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="pt-2 border-t border-[#172B5010]">
-            <label className="flex items-center gap-2 cursor-pointer">
+          <div>
+            <label className="hidden">
               <input
                 type="checkbox"
                 checked={formSendInvite}
@@ -2542,7 +1769,7 @@ export default function AccessManagementModule() {
                 className="w-4 h-4 rounded text-[#F4510B] focus:ring-[#F4510B] border-[#172B5025] accent-[#F4510B]"
               />
               <span className="text-xs font-bold text-[#172B50]">
-                Dispatch immediate invitation link with temporary password
+                Create invitation link
               </span>
             </label>
           </div>
@@ -2559,7 +1786,7 @@ export default function AccessManagementModule() {
               type="submit"
               className="px-5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold hover:bg-[#d94406] shadow-sm cursor-pointer"
             >
-              Save &amp; Create User
+              Save &amp; Invite User
             </button>
           </div>
         </form>
@@ -3262,20 +2489,20 @@ export default function AccessManagementModule() {
       <Modal
         isOpen={Boolean(deleteConfirmTarget)}
         onClose={() => setDeleteConfirmTarget(null)}
-        title="Confirm Permanent Account Deletion"
+        title="Suspend Account"
       >
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="text-xs leading-relaxed space-y-1">
               <p className="font-black text-sm text-rose-950">
-                Are you sure you want to permanently delete this account?
+                Suspend this account?
               </p>
               <p>
                 Target Account: <strong className="font-black">{deleteConfirmTarget?.name}</strong> ({deleteConfirmTarget?.email})
               </p>
               <p className="text-rose-800">
-                This action cannot be undone. It will permanently revoke portal access, remove assigned center authorizations, and purge account credentials immediately.
+                The person is signed out and cannot sign in. Their records are kept, and you can activate the account again.
               </p>
             </div>
           </div>
@@ -3303,7 +2530,7 @@ export default function AccessManagementModule() {
               className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black shadow-sm cursor-pointer flex items-center gap-1.5 active:scale-95 transition-all"
             >
               <Trash2 className="w-3.5 h-3.5 text-white" />
-              <span>Permanently Delete Account</span>
+              <span>Suspend Account</span>
             </button>
           </div>
         </div>
