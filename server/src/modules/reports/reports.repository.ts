@@ -23,7 +23,8 @@ export interface AnalyticsSummary {
 }
 
 export interface ReportsRepository {
-  summary(since: Date): Promise<AnalyticsSummary>;
+  /** `today` is the IST date the attendance figures are for. */
+  summary(since: Date, today: string): Promise<AnalyticsSummary>;
   rows(entity: ExportEntity, filter: ExportFilter): Promise<ExportRow[]>;
 }
 
@@ -35,8 +36,9 @@ const fullName = (c: { firstName: string; lastName: string | null }) => [c.first
 export class PrismaReportsRepository implements ReportsRepository {
   constructor(private readonly db: DbClient) {}
 
-  async summary(since: Date): Promise<AnalyticsSummary> {
+  async summary(since: Date, today: string): Promise<AnalyticsSummary> {
     const db = this.db;
+    const session = { sessionDate: isoToDate(today) };
     const [total, enrolled, coaches, leadTotal, converted, sources, present, absent, programs, active, joined] = await Promise.all([
       db.child.count({ where: { status: 'ACTIVE' } }),
       db.child.count({ where: { status: 'ACTIVE', enrolments: { some: { status: 'ACTIVE' } } } }),
@@ -44,8 +46,8 @@ export class PrismaReportsRepository implements ReportsRepository {
       db.lead.count(),
       db.lead.count({ where: { stage: 'CONVERTED' } }),
       db.lead.groupBy({ by: ['source'], _count: { _all: true } }),
-      db.attendance.count({ where: { status: 'PRESENT', approvalStatus: 'APPROVED' } }),
-      db.attendance.count({ where: { status: 'ABSENT', approvalStatus: 'APPROVED' } }),
+      db.attendance.count({ where: { status: 'PRESENT', approvalStatus: 'APPROVED', session } }),
+      db.attendance.count({ where: { status: 'ABSENT', approvalStatus: 'APPROVED', session } }),
       db.program.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
       db.enrolment.findMany({ where: { status: 'ACTIVE' }, select: { programId: true, childId: true }, distinct: ['programId', 'childId'] }),
       db.child.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true } }),

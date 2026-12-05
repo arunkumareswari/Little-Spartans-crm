@@ -45,8 +45,8 @@ export default function ReportsAnalytics() {
       ['Coaches', coaches.length],
       ['Enquiries', enquiries.length],
       ['Enquiries converted', leadKpis.converted],
-      ['Attendance present', summary.attendance.present],
-      ['Attendance absent', summary.attendance.absent],
+      ['Attendance present today', summary.attendance.present],
+      ['Attendance absent today', summary.attendance.absent],
       ...sourceEntries.map((s) => [`Enquiries from ${s.source}`, s.count]),
       ...summary.programs.map((p) => [`Enrolled in ${p.name}`, p.students]),
     ];

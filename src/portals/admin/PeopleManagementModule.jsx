@@ -5,7 +5,10 @@ import {
   UserCheck,
   ChevronRight
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
+import { listAllKids } from '../../services/kids';
+import { listAllCoaches } from '../../services/coaches';
 import StudentManagement from './StudentManagement';
 import ParentManagement from './ParentManagement';
 import CoachManagement from './CoachManagement';
@@ -18,6 +21,10 @@ export default function PeopleManagementModule() {
     activeSubTab, 
     setActiveSubTab
   } = useCrm();
+
+  // The same lists the Kids and Coaches pages show.
+  const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids });
+  const coachesQuery = useQuery({ queryKey: ['coaches'], queryFn: listAllCoaches });
 
   // Active tab: 'students' | 'parents' | 'coaches'
   const currentTab = 
@@ -42,7 +49,7 @@ export default function PeopleManagementModule() {
       title: 'Kids Management',
       subtitle: 'Manage enrolled student athletes, admission profiles, batch allocations and attendance',
       icon: GraduationCap,
-      count: data.students?.length || 0,
+      count: kidsQuery.data?.length || 0,
     },
     parents: {
       id: 'parents',
@@ -60,7 +67,7 @@ export default function PeopleManagementModule() {
       title: 'Coaches Management',
       subtitle: 'Faculty roster, certifications, assigned locations, batches and evaluations',
       icon: UserCheck,
-      count: data.coaches?.length || 0,
+      count: coachesQuery.data?.length || 0,
     },
   };
 
@@ -127,7 +134,7 @@ export default function PeopleManagementModule() {
             }`}
           >
             <GraduationCap className="w-4 h-4" />
-            <span>Kids ({data.students?.length || 0})</span>
+            <span>Kids ({tabConfigs.students.count})</span>
           </button>
 
           <button
@@ -153,7 +160,7 @@ export default function PeopleManagementModule() {
             }`}
           >
             <UserCheck className="w-4 h-4" />
-            <span>Coaches ({data.coaches?.length || 0})</span>
+            <span>Coaches ({tabConfigs.coaches.count})</span>
           </button>
         </div>
       </div>

@@ -44,6 +44,8 @@ export function useAttendanceApi(enabled = true) {
         uuid: k.id,
         name: [k.firstName, k.lastName].filter(Boolean).join(' '),
         center: k.current.center.name,
+        age: Math.floor(k.ageMonths / 12),
+        gender: k.gender === 'MALE' ? 'Male' : k.gender === 'FEMALE' ? 'Female' : '',
         program: k.current.program.name,
         batch: k.current.batch.name,
         batchId: k.current.batch.id,

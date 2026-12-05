@@ -33,7 +33,7 @@ The admin sidebar has 39 pages: 2 on hold, Parents dropped, 36 in scope.
 
 ## Open points from the finished pages
 
-- Not checked in a browser or at 390 px width.
+- 2026-12-05: the 28 admin pages were opened in a headless browser at 1440 px and 390 px (no errors or failed API calls). Save, delete and approve actions were not clicked through.
 - The batch waiting list is not in the requirements (owner approved it on the Training Batches step).
 - Changes from these two pages record a fixed reason text; the screens have no field to type one.
 - Coaches are assigned by the Super Coach only (CLS-04), so the batch form cannot change the lead coach.

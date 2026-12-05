@@ -600,7 +600,7 @@ export default function Sidebar() {
       <aside 
         onMouseEnter={handleNavbarMouseEnter}
         onMouseLeave={handleNavbarMouseLeave}
-        className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border border-white/10 bg-[#000000] shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto relative ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+        className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border border-white/10 bg-[#000000] shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* ============================================================ */}
         {/* 1. FIXED BRAND HEADER: Logo + ZenConnect Title + Pin Toggle  */}

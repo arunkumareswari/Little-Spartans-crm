@@ -1,5 +1,6 @@
 import type { ActorContext, Clock } from '../../core/context.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
+import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { ExportEntity, ExportFilter, ExportRow, ReportsRepository } from './reports.repository.js';
 
@@ -14,7 +15,7 @@ export class ReportsService {
   /** BI-01 / BI-02: the counts the analytics screen shows, with the last six months of new children. */
   summary() {
     const now = this.clock.now();
-    return this.uow.repos.reports.summary(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1)));
+    return this.uow.repos.reports.summary(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1)), todayIst(now));
   }
 
   /** EX-01: every download of personal data is recorded; EX-02: no cell can act as a spreadsheet formula. */

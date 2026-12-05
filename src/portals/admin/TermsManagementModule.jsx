@@ -255,7 +255,7 @@ export default function TermsManagementModule({ embedded = false }) {
         <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#172B5014] shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#172B50]/60 uppercase tracking-wider">
-              Enforced Version
+              Terms Version
             </span>
             <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center border border-[#F4510B20]">
               <Shield className="w-4 h-4" />
@@ -265,8 +265,8 @@ export default function TermsManagementModule({ embedded = false }) {
             <span className="text-2xl sm:text-3xl font-black text-[#172B50]">
               v{termsDocument?.version || '1.0'}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Active
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              Not enforced
             </span>
           </div>
           <p className="text-[11px] text-[#172B50]/65 font-medium mt-1 truncate">
@@ -331,11 +331,11 @@ export default function TermsManagementModule({ embedded = false }) {
               {totalAcceptances}
             </span>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-              Verified
+              Recorded
             </span>
           </div>
           <p className="text-[11px] text-[#172B50]/65 font-medium mt-1">
-            Mandatory gate on Parent Portal login
+            Acceptance is not asked for yet
           </p>
         </div>
       </div>

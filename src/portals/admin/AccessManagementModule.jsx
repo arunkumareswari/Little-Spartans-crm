@@ -1251,7 +1251,7 @@ export default function AccessManagementModule() {
                     <div className="mt-3 space-y-1">
                       <p className="text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/50">Assigned Programs:</p>
                       <div className="flex flex-wrap gap-1">
-                        {(coach.assignedPrograms || ['General Multi-Sport']).map((prog, idx) => (
+                        {(coach.assignedPrograms || ['—']).map((prog, idx) => (
                           <span key={idx} className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white text-[#172B50] border border-[#172B5010]">
                             {prog}
                           </span>
@@ -1263,7 +1263,7 @@ export default function AccessManagementModule() {
                     <div className="mt-2.5 space-y-1">
                       <p className="text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/50">Assigned Batches:</p>
                       <div className="flex flex-wrap gap-1">
-                        {(coach.assignedBatches || ['Regular Session']).map((b, idx) => (
+                        {(coach.assignedBatches || ['—']).map((b, idx) => (
                           <span key={idx} className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#172B500C] text-[#172B50]">
                             {b}
                           </span>

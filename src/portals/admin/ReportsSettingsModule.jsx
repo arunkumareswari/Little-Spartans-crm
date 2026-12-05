@@ -345,14 +345,14 @@ export default function ReportsSettingsModule() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span className="text-xs font-black uppercase tracking-wider text-emerald-300">
-                    Automated Cloud Backup System: ACTIVE
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                  <span className="text-xs font-black uppercase tracking-wider text-amber-300">
+                    Automated Cloud Backup System: NOT SET UP
                   </span>
                 </div>
                 <h2 className="text-xl font-black">Academy Snapshots (not set up yet)</h2>
                 <p className="text-xs text-white/80 max-w-xl">
-                  ZenConnect securely snapshots Little Spartans CRM database every 24 hours at 02:00 AM IST. Backups include student records, fee ledgers, attendance histories and credentials.
+                  No backups are being taken from this screen. Database backups have to be set up on the server before go-live.
                 </p>
               </div>
 
