@@ -43,14 +43,17 @@ import {
   BADGE_STATUSES,
   RADAR_DIMENSIONS,
 } from '../../services/childDevelopmentService';
+import { useChildEvaluationsApi, periodLabel, recentPeriods, UI_STATUS } from '../../features/coach/useChildEvaluationsApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 
-export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
+const EMPTY_TEXTS = { strengths: '', improvementAreas: '', nextSessionFocus: '', coachObservation: '' };
+const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+const dayMonth = (value) => (value ? new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '');
+
+export default function ChildEvaluationModule({ initialTab = 'evaluating', coachProfile = {}, classes = [], students = [] }) {
   const {
     data,
     currentUser,
-    saveDraftEvaluation,
-    submitEvaluation,
-    updateEvaluation,
     submitChildBadgeAchievement,
     submitChildMilestone,
     saveChildObservation,
@@ -60,24 +63,8 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
     addToast
   } = useCrm();
 
-  // Current Coach Profile
-  const coachProfile = useMemo(() => {
-    return data.coaches?.find(c => c.id === 'COACH-SAM' || c.name?.toLowerCase().includes('sam')) ||
-      data.coaches?.[0] || {
-        id: 'COACH-SAM',
-        name: 'Coach Sam',
-        role: 'Coach',
-        center: 'KK NAGAR',
-        assignedLocations: ['KK NAGAR', 'KILPAUK'],
-        specialization: 'Foundational Movement',
-        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80'
-      };
-  }, [data.coaches]);
-
-  // Coach Authorized Locations
-  const assignedLocations = useMemo(() => {
-    return coachProfile.assignedLocations || [coachProfile.center || 'KK NAGAR'];
-  }, [coachProfile]);
+  const { skills, evaluations, save } = useChildEvaluationsApi();
+  const assignedLocations = useMemo(() => [...new Set(classes.map((c) => c.center).filter(Boolean))], [classes]);
 
   // Main navigation tab within Child Evaluation module
   const [activeModuleTab, setActiveModuleTab] = useState(initialTab); // 'evaluating' | 'history' | 'returned'
@@ -89,10 +76,10 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
   }, [initialTab]);
 
   // Cascading Filters
-  const [selectedLocation, setSelectedLocation] = useState(assignedLocations[0] || 'KK NAGAR');
-  const [selectedProgram, setSelectedProgram] = useState('Foundational Movement');
-  const [selectedBatch, setSelectedBatch] = useState('LE - B1');
-  const [selectedCycle, setSelectedCycle] = useState('Quarter 4 (Oct – Dec 2026)');
+  const [locationChoice, setSelectedLocation] = useState('');
+  const [programChoice, setSelectedProgram] = useState('');
+  const [batchChoice, setSelectedBatch] = useState('');
+  const [cycleChoice, setSelectedCycle] = useState('');
 
   // Filter Dropdown Open States
   const [isLocDropdownOpen, setIsLocDropdownOpen] = useState(false);
@@ -144,115 +131,23 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
     'Shows great teamwork',
   ]);
 
-  // Available Programs for Selected Location
-  const programOptions = useMemo(() => {
-    const list = new Set();
-    // Programs from classes
-    (data.classes || []).forEach(cl => {
-      if ((cl.center || '').toLowerCase().trim() === selectedLocation.toLowerCase().trim() && cl.program) {
-        list.add(cl.program);
-      }
-    });
-    // Curriculum catalog fallback
-    (data.programs || []).forEach(p => list.add(p.name));
-    list.add('Foundational Movement');
-    return Array.from(list);
-  }, [data.classes, data.programs, selectedLocation]);
+  const selectedLocation = assignedLocations.includes(locationChoice) ? locationChoice : assignedLocations[0] || '';
+  const programOptions = useMemo(() => [...new Set(classes.filter((c) => c.center === selectedLocation).map((c) => c.program).filter(Boolean))], [classes, selectedLocation]);
+  const selectedProgram = programOptions.includes(programChoice) ? programChoice : programOptions[0] || '';
+  const batchOptions = useMemo(() => classes.filter((c) => c.center === selectedLocation && c.program === selectedProgram).map((c) => c.name), [classes, selectedLocation, selectedProgram]);
+  const selectedBatch = batchOptions.includes(batchChoice) ? batchChoice : batchOptions[0] || '';
+  const selectedBatchRecord = classes.find((c) => c.center === selectedLocation && c.program === selectedProgram && c.name === selectedBatch) || null;
+  // Quarters: the current one and the three before it. A quarter that has not started cannot be evaluated.
+  const periods = useMemo(() => recentPeriods(todayLocalIso()), []);
+  const cycleOptions = useMemo(() => periods.map(periodLabel), [periods]);
+  const selectedCycle = cycleOptions.includes(cycleChoice) ? cycleChoice : cycleOptions[0];
+  const period = periods[cycleOptions.indexOf(selectedCycle)];
 
-  // Available Batches for Selected Location & Program
-  const batchOptions = useMemo(() => {
-    const list = new Set();
-    (data.classes || []).forEach(cl => {
-      const locMatch = (cl.center || '').toLowerCase().trim() === selectedLocation.toLowerCase().trim();
-      const progMatch = (cl.program || '').toLowerCase().trim() === selectedProgram.toLowerCase().trim();
-      if (locMatch && progMatch && cl.name) {
-        list.add(cl.name);
-      }
-    });
-    if (selectedProgram === 'Foundational Movement') {
-      list.add('LE - B1');
-    }
-    if (list.size === 0) {
-      list.add('LE - B1');
-      list.add('Junior Champions');
-    }
-    return Array.from(list);
-  }, [data.classes, selectedLocation, selectedProgram]);
-
-  // Students in selected Batch
-  const batchStudents = useMemo(() => {
-    // Look up from data.students
-    let matched = (data.students || []).filter(st => {
-      const locMatch = (st.center || '').toLowerCase().trim() === selectedLocation.toLowerCase().trim();
-      const progMatch = (st.program || '').toLowerCase().trim() === selectedProgram.toLowerCase().trim();
-      const batchMatch = (st.batch || '').toLowerCase().trim() === selectedBatch.toLowerCase().trim() ||
-        (Array.isArray(st.enrolledClasses) && st.enrolledClasses.some(c => c.toLowerCase().trim() === selectedBatch.toLowerCase().trim()));
-      return locMatch && (batchMatch || progMatch);
-    });
-
-    // If batch is LE - B1 and fewer than 5, ensure default reference students exist
-    if (matched.length === 0 && selectedBatch === 'LE - B1') {
-      matched = [
-        {
-          id: 'STU-LS-001',
-          rollNo: 'LS001',
-          name: 'Priya S',
-          age: 5,
-          gender: 'Female',
-          center: 'KK NAGAR',
-          program: 'Foundational Movement',
-          batch: 'LE - B1',
-          avatar: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80',
-        },
-        {
-          id: 'STU-LS-002',
-          rollNo: 'LS002',
-          name: 'Aarav K',
-          age: 4,
-          gender: 'Male',
-          center: 'KK NAGAR',
-          program: 'Foundational Movement',
-          batch: 'LE - B1',
-          avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=120&auto=format&fit=crop&q=80',
-        },
-        {
-          id: 'STU-LS-003',
-          rollNo: 'LS003',
-          name: 'Rohan M',
-          age: 4,
-          gender: 'Male',
-          center: 'KK NAGAR',
-          program: 'Foundational Movement',
-          batch: 'LE - B1',
-          avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=120&auto=format&fit=crop&q=80',
-        },
-        {
-          id: 'STU-LS-004',
-          rollNo: 'LS004',
-          name: 'Diya R',
-          age: 5,
-          gender: 'Female',
-          center: 'KK NAGAR',
-          program: 'Foundational Movement',
-          batch: 'LE - B1',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80',
-        },
-        {
-          id: 'STU-LS-005',
-          rollNo: 'LS005',
-          name: 'Vivaan P',
-          age: 5,
-          gender: 'Male',
-          center: 'KK NAGAR',
-          program: 'Foundational Movement',
-          batch: 'LE - B1',
-          avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=120&auto=format&fit=crop&q=80',
-        }
-      ];
-    }
-
-    return matched;
-  }, [data.students, selectedLocation, selectedProgram, selectedBatch]);
+  // Children on an active enrolment in the selected batch
+  const batchStudents = useMemo(
+    () => students.filter((st) => selectedBatchRecord && (st.batchIds || []).includes(selectedBatchRecord.id)).map((st) => ({ ...st, rollNo: st.id })),
+    [students, selectedBatchRecord],
+  );
 
   // Set default selected student
   useEffect(() => {
@@ -281,89 +176,27 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
   }, [childDevelopmentSubmissions, data.childDevelopmentSubmissions, currentStudent]);
 
   // Existing Evaluation Record for Current Student in this Cycle
-  const currentEvaluation = useMemo(() => {
-    if (!currentStudent) return null;
-    return (data.evaluations || []).find(e =>
-      e.studentId === currentStudent.id ||
-      e.studentName === currentStudent.name
-    ) || null;
-  }, [data.evaluations, currentStudent]);
+  const currentEvaluation = useMemo(
+    () => (currentStudent ? evaluations.find((e) => e.child.id === currentStudent.uuid && e.period === period) || null : null),
+    [evaluations, currentStudent, period],
+  );
 
-  // Form State for Child Evaluation
-  const [formData, setFormData] = useState({
-    balanceRating: 4,
-    balanceNotes: 'Good stability during basic movements.',
-    jumpingRating: 4,
-    jumpingNotes: 'Jumps with good control, needs more height.',
-    throwingRating: 5,
-    throwingNotes: 'Excellent hand-eye coordination.',
-    runningRating: 4,
-    runningNotes: 'Good speed and effort, can improve turns.',
-    strengths: 'Shows good focus, coordination and confidence during activities.',
-    improvementAreas: 'Can work on maintaining balance during quick direction changes.',
-    nextSessionFocus: 'Balance drills and change of direction activities.',
-    coachObservation: 'Overall performance is good. Priya is active, enthusiastic and follows instructions well.'
-  });
-
-  // Sync Form Data when currentStudent or currentEvaluation changes
+  // Form State for Child Evaluation (ratings and notes are keyed by skill id)
+  const [formData, setFormData] = useState(EMPTY_TEXTS);
+  const [ratings, setRatings] = useState({});
+  const [skillNotes, setSkillNotes] = useState({});
   useEffect(() => {
-    if (currentEvaluation) {
-      const skills = currentEvaluation.skills || {};
-      setFormData({
-        balanceRating: skills.balance?.coachRating || 4,
-        balanceNotes: skills.balance?.coachNotes || 'Good stability during basic movements.',
-        jumpingRating: skills.jumping?.coachRating || 4,
-        jumpingNotes: skills.jumping?.coachNotes || 'Jumps with good control, needs more height.',
-        throwingRating: skills.throwing?.coachRating || 5,
-        throwingNotes: skills.throwing?.coachNotes || 'Excellent hand-eye coordination.',
-        runningRating: skills.running?.coachRating || 4,
-        runningNotes: skills.running?.coachNotes || 'Good speed and effort, can improve turns.',
-        strengths: currentEvaluation.strengths || 'Shows good focus, coordination and confidence during activities.',
-        improvementAreas: currentEvaluation.improvementAreas || 'Can work on maintaining balance during quick direction changes.',
-        nextSessionFocus: currentEvaluation.nextSessionFocus || 'Balance drills and change of direction activities.',
-        coachObservation: currentEvaluation.coachObservation || 'Overall performance is good. Priya is active, enthusiastic and follows instructions well.'
-      });
-    } else if (currentStudent) {
-      // Default initial evaluation values matching the reference mockup
-      if (currentStudent.name === 'Priya S') {
-        setFormData({
-          balanceRating: 4,
-          balanceNotes: 'Good stability during basic movements.',
-          jumpingRating: 4,
-          jumpingNotes: 'Jumps with good control, needs more height.',
-          throwingRating: 5,
-          throwingNotes: 'Excellent hand-eye coordination.',
-          runningRating: 4,
-          runningNotes: 'Good speed and effort, can improve turns.',
-          strengths: 'Shows good focus, coordination and confidence during activities.',
-          improvementAreas: 'Can work on maintaining balance during quick direction changes.',
-          nextSessionFocus: 'Balance drills and change of direction activities.',
-          coachObservation: 'Overall performance is good. Priya is active, enthusiastic and follows instructions well.'
-        });
-      } else {
-        setFormData({
-          balanceRating: 4,
-          balanceNotes: `Shows steady core balance during warm-up drills.`,
-          jumpingRating: 4,
-          jumpingNotes: `Good vertical spring and safe two-foot landing.`,
-          throwingRating: 4,
-          throwingNotes: `Consistent catching grip and hand-eye focus.`,
-          runningRating: 4,
-          runningNotes: `Good linear sprint speed, working on lateral agility.`,
-          strengths: `${currentStudent.name} brings high energy, curiosity and discipline to practice.`,
-          improvementAreas: `Continue working on swift balance recovery after jumps.`,
-          nextSessionFocus: `Obstacle navigation drills and multi-directional sprints.`,
-          coachObservation: `Strong enthusiasm and positive progress observed across all rubrics.`
-        });
-      }
-    }
-  }, [currentStudent, currentEvaluation]);
+    const e = currentEvaluation;
+    setFormData(e ? { strengths: e.strengths || '', improvementAreas: e.improvementAreas || '', nextSessionFocus: e.nextSessionFocus || '', coachObservation: e.coachObservation || '' } : EMPTY_TEXTS);
+    setRatings(e ? Object.fromEntries(e.scores.filter((x) => x.coachRating).map((x) => [x.skillId, x.coachRating])) : {});
+    setSkillNotes(e ? Object.fromEntries(e.scores.map((x) => [x.skillId, x.notes || ''])) : {});
+  }, [currentEvaluation, currentStudent?.id, period]);
+  const isLocked = Boolean(currentEvaluation && (currentEvaluation.status === 'SUBMITTED' || currentEvaluation.status === 'CONFIRMED'));
+  const ratedValues = skills.map((sk) => ratings[sk.id]).filter(Boolean);
+  const averageRating = ratedValues.length ? (ratedValues.reduce((a, b) => a + b, 0) / ratedValues.length).toFixed(1) : '–';
 
   // Evaluation status for current student
-  const currentStatus = useMemo(() => {
-    if (!currentEvaluation) return 'Draft'; // Default in screenshot is Draft
-    return currentEvaluation.status || 'Draft';
-  }, [currentEvaluation]);
+  const currentStatus = currentEvaluation ? UI_STATUS[currentEvaluation.status] : 'Not Evaluated';
 
   // Helper: Status badge color
   const getStatusBadge = (status) => {
@@ -383,9 +216,8 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
 
   // Status mapping for children list
   const getChildStatus = (student) => {
-    const ev = (data.evaluations || []).find(e => e.studentId === student.id || e.studentName === student.name);
-    if (!ev) return 'Not Evaluated';
-    return ev.status || 'Draft';
+    const ev = evaluations.find((e) => e.child.id === student.uuid && e.period === period);
+    return ev ? UI_STATUS[ev.status] : 'Not Evaluated';
   };
 
   // Filtered children based on search and status
@@ -406,104 +238,51 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
       }
       return true;
     });
-  }, [batchStudents, childSearchQuery, statusFilter, data.evaluations]);
+  }, [batchStudents, childSearchQuery, statusFilter, evaluations, period]);
 
   // Star Rating Click Handler
-  const handleRatingClick = (skillKey, score) => {
-    setFormData(prev => ({
-      ...prev,
-      [`${skillKey}Rating`]: score
-    }));
+  const handleRatingClick = (skillId, score) => {
+    if (isLocked) return;
+    setRatings((prev) => ({ ...prev, [skillId]: score }));
   };
+
+  const savePayload = (submit) => ({
+    childId: currentStudent.uuid,
+    batchId: selectedBatchRecord.id,
+    period,
+    ratings,
+    notes: skillNotes,
+    texts: { strengths: formData.strengths, improvementAreas: formData.improvementAreas, nextSessionFocus: formData.nextSessionFocus, coachObservation: formData.coachObservation },
+    submit,
+  });
 
   // Save as Draft
   const handleSaveDraft = () => {
-    if (!currentStudent) return;
-    const avgScore = (
-      (formData.balanceRating + formData.jumpingRating + formData.throwingRating + formData.runningRating) / 4
-    ).toFixed(1);
-
-    const draftPayload = {
-      id: currentEvaluation?.id,
-      studentId: currentStudent.id,
-      studentName: currentStudent.name,
-      studentAvatar: currentStudent.avatar,
-      age: currentStudent.age || 5,
-      gender: currentStudent.gender || 'Female',
-      rollNo: currentStudent.rollNo || 'LS001',
-      location: selectedLocation,
-      program: selectedProgram,
-      batch: selectedBatch,
-      cycle: selectedCycle,
-      coachId: coachProfile.id,
-      coachName: coachProfile.name,
-      coachAvatar: coachProfile.avatar,
-      status: 'Draft',
-      skills: {
-        balance: { name: 'Balance', description: 'Body control & stability', coachRating: formData.balanceRating, coachNotes: formData.balanceNotes, previousRating: 3, progress: '+20%' },
-        jumping: { name: 'Jumping & Landing', description: 'Power & safe landing', coachRating: formData.jumpingRating, coachNotes: formData.jumpingNotes, previousRating: 3, progress: '+20%' },
-        throwing: { name: 'Throwing & Catching', description: 'Focus, timing & hand-eye', coachRating: formData.throwingRating, coachNotes: formData.throwingNotes, previousRating: 4, progress: '+20%' },
-        running: { name: 'Running', description: 'Speed, agility & movement', coachRating: formData.runningRating, coachNotes: formData.runningNotes, previousRating: 3, progress: '+20%' },
-      },
-      overallRating: avgScore,
-      strengths: formData.strengths,
-      improvementAreas: formData.improvementAreas,
-      nextSessionFocus: formData.nextSessionFocus,
-      coachObservation: formData.coachObservation,
-    };
-
-    saveDraftEvaluation(draftPayload);
+    if (!currentStudent || !selectedBatchRecord) return;
+    save(savePayload(false));
   };
 
   // Submit for Super Coach Review
-  const handleConfirmSubmit = () => {
-    if (!currentStudent) return;
-    const avgScore = (
-      (formData.balanceRating + formData.jumpingRating + formData.throwingRating + formData.runningRating) / 4
-    ).toFixed(1);
-
-    const submitPayload = {
-      id: currentEvaluation?.id,
-      studentId: currentStudent.id,
-      studentName: currentStudent.name,
-      studentAvatar: currentStudent.avatar,
-      age: currentStudent.age || 5,
-      gender: currentStudent.gender || 'Female',
-      rollNo: currentStudent.rollNo || 'LS001',
-      location: selectedLocation,
-      program: selectedProgram,
-      batch: selectedBatch,
-      cycle: selectedCycle,
-      category: 'Foundational Skills',
-      coachId: coachProfile.id,
-      coachName: coachProfile.name,
-      coachAvatar: coachProfile.avatar,
-      status: 'Pending',
-      skills: {
-        balance: { name: 'Balance', description: 'Body control & stability', coachRating: formData.balanceRating, superCoachRating: formData.balanceRating, coachNotes: formData.balanceNotes, previousRating: 3, progress: '+20%' },
-        jumping: { name: 'Jumping & Landing', description: 'Power & safe landing', coachRating: formData.jumpingRating, superCoachRating: formData.jumpingRating, coachNotes: formData.jumpingNotes, previousRating: 3, progress: '+20%' },
-        throwing: { name: 'Throwing & Catching', description: 'Focus, timing & hand-eye', coachRating: formData.throwingRating, superCoachRating: formData.throwingRating, coachNotes: formData.throwingNotes, previousRating: 4, progress: '+20%' },
-        running: { name: 'Running', description: 'Speed, agility & movement', coachRating: formData.runningRating, superCoachRating: formData.runningRating, coachNotes: formData.runningNotes, previousRating: 3, progress: '+20%' },
-      },
-      overallRating: avgScore,
-      strengths: formData.strengths,
-      improvementAreas: formData.improvementAreas,
-      nextSessionFocus: formData.nextSessionFocus,
-      coachObservation: formData.coachObservation,
-      submittedAt: new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }),
-    };
-
-    submitEvaluation(submitPayload);
-    setIsSubmitModalOpen(false);
+  const handleConfirmSubmit = async () => {
+    if (!currentStudent || !selectedBatchRecord) return;
+    if (await save(savePayload(true))) setIsSubmitModalOpen(false);
   };
 
-  // Evaluations for History view
-  const coachEvaluationsList = useMemo(() => {
-    return (data.evaluations || []).filter(e => {
-      const matchCoach = !e.coachId || e.coachId === coachProfile.id || e.coachName === coachProfile.name;
-      return matchCoach;
-    });
-  }, [data.evaluations, coachProfile]);
+  // Evaluations for History view (every quarter), in the shape the tables below use
+  const coachEvaluationsList = useMemo(
+    () =>
+      evaluations.map((e) => {
+        const klass = classes.find((c) => c.id === e.batch.id);
+        const given = e.scores.map((x) => x.finalRating ?? x.coachRating).filter(Boolean);
+        return {
+          id: e.id, studentId: e.child.code, studentName: e.child.name, location: klass?.center || '', program: klass?.program || '', batch: e.batch.name,
+          cycle: periodLabel(e.period), status: UI_STATUS[e.status],
+          overallRating: e.overall ?? (given.length ? (given.reduce((a, b) => a + b, 0) / given.length).toFixed(1) : '–'),
+          submittedAt: dayMonth(e.submittedAt || e.updatedAt), returnReason: e.reviewNote, superCoachNotes: null,
+        };
+      }),
+    [evaluations, classes],
+  );
 
   // Returned evaluations specifically
   const returnedEvaluationsList = useMemo(() => {
@@ -807,11 +586,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
             </button>
             {isCycleDropdownOpen && (
               <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#172B50]/15 rounded-xl shadow-xl py-1 z-20">
-                {[
-                  'Quarter 4 (Oct – Dec 2026)',
-                  'Quarter 1 (Jan – Mar 2027)',
-                  'Mid-Term Assessment'
-                ].map(cycle => (
+                {cycleOptions.map(cycle => (
                   <button
                     key={cycle}
                     type="button"
@@ -921,18 +696,14 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
 
                       {/* Avatar */}
                       <div className="w-9 h-9 rounded-full overflow-hidden ring-1 ring-[#172B50]/10 shrink-0">
-                        <img
-                          src={student.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80'}
-                          alt={student.name}
-                          className="w-full h-full object-cover"
-                        />
+                        <div className="w-full h-full bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center text-[11px] font-black">{initialsOf(student.name)}</div>
                       </div>
 
                       {/* Name & Details */}
                       <div className="text-left min-w-0">
                         <div className="text-xs font-black text-[#172B50] truncate">{student.name}</div>
                         <div className="text-[10px] font-bold text-[#172B50]/60 truncate">
-                          Age: {student.age || 5} · Roll No: {student.rollNo || 'LS001'}
+                          Age: {student.age ?? '–'} · Roll No: {student.rollNo || '–'}
                         </div>
                       </div>
                     </div>
@@ -972,17 +743,13 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#172B50]/10">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-full overflow-hidden ring-2 ring-[#F4510B]/30 shadow-xs shrink-0">
-                  <img
-                    src={currentStudent.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80'}
-                    alt={currentStudent.name}
-                    className="w-full h-full object-cover"
-                  />
+                  <div className="w-full h-full bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center text-base font-black">{initialsOf(currentStudent.name)}</div>
                 </div>
                 <div className="text-left">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight">{currentStudent.name}</h2>
                     <span className="text-xs font-bold text-[#172B50]/60">
-                      Age: {currentStudent.age || 5} · Gender: {currentStudent.gender || 'Female'}
+                      Age: {currentStudent.age ?? '–'}
                     </span>
                   </div>
                   <div className="text-xs font-bold text-[#172B50]/65 mt-0.5">
@@ -1010,13 +777,8 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
                 <span>Returned by Super Coach for Revision</span>
               </div>
               <p className="text-xs font-bold text-red-800">
-                Reason: {currentEvaluation.returnReason || 'Please review and adjust rating rubrics.'}
+                Reason: {currentEvaluation.reviewNote || 'Revision requested by Super Coach.'}
               </p>
-              {currentEvaluation.superCoachNotes && (
-                <p className="text-[11px] text-red-700 italic">
-                  "{currentEvaluation.superCoachNotes}"
-                </p>
-              )}
             </div>
           )}
 
@@ -1307,203 +1069,62 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
                   </thead>
                   <tbody className="divide-y divide-[#172B50]/8">
                     
-                    {/* Row 1: Balance */}
-                    <tr>
-                      <td className="py-3 px-2 align-middle">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200">
-                            <Scale className="w-4 h-4 text-emerald-600" />
+                    {skills.length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="py-6 text-center text-xs font-bold text-[#172B50]/50">No skills are set up for the evaluation form yet. Ask the Super Coach to add them.</td>
+                      </tr>
+                    )}
+                    {skills.map((skill) => (
+                      <tr key={skill.id}>
+                        <td className="py-3 px-2 align-middle">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-200">
+                              <Activity className="w-4 h-4 text-emerald-600" />
+                            </div>
+                            <div>
+                              <div className="text-xs font-black text-[#172B50]">{skill.name}</div>
+                              <div className="text-[10px] font-bold text-[#172B50]/60">{skill.description}</div>
+                            </div>
                           </div>
-                          <div>
-                            <div className="text-xs font-black text-[#172B50]">Balance</div>
-                            <div className="text-[10px] font-bold text-[#172B50]/60">Body control &amp; stability</div>
+                        </td>
+                        <td className="py-3 px-3 align-middle text-center">
+                          <div className="flex items-center justify-center gap-2">
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  disabled={isLocked}
+                                  onClick={() => handleRatingClick(skill.id, star)}
+                                  className="p-0.5 text-[#F4510B] hover:scale-115 transition-transform cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                  <Star
+                                    className={`w-3.5 h-3.5 ${
+                                      star <= (ratings[skill.id] || 0)
+                                        ? 'fill-[#F4510B] text-[#F4510B]'
+                                        : 'fill-transparent text-[#172B50]/20'
+                                    }`}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                            <span className="text-[11px] font-black text-[#172B50] px-2 py-0.5 rounded-md bg-[#FFF4E8] border border-[#F4510B]/30">
+                              {ratings[skill.id] || '–'} / 5
+                            </span>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          {/* 5 Stars */}
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <button
-                                key={star}
-                                type="button"
-                                onClick={() => handleRatingClick('balance', star)}
-                                className="p-0.5 text-[#F4510B] hover:scale-115 transition-transform cursor-pointer"
-                              >
-                                <Star
-                                  className={`w-3.5 h-3.5 ${
-                                    star <= formData.balanceRating
-                                      ? 'fill-[#F4510B] text-[#F4510B]'
-                                      : 'fill-transparent text-[#172B50]/20'
-                                  }`}
-                                />
-                              </button>
-                            ))}
-                          </div>
-                          {/* Rating Pill */}
-                          <span className="text-[11px] font-black text-[#172B50] px-2 py-0.5 rounded-md bg-[#FFF4E8] border border-[#F4510B]/30">
-                            {formData.balanceRating} / 5
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle">
-                        <input
-                          type="text"
-                          value={formData.balanceNotes}
-                          onChange={(e) => setFormData({ ...formData, balanceNotes: e.target.value })}
-                          className="w-full px-3 py-1.5 text-xs text-[#172B50] font-medium bg-[#FFF4E8]/40 border border-[#172B50]/15 rounded-xl focus:outline-none focus:border-[#F4510B]"
-                          placeholder="e.g. Good stability during basic movements."
-                        />
-                      </td>
-                    </tr>
-
-                    {/* Row 2: Jumping & Landing */}
-                    <tr>
-                      <td className="py-3 px-2 align-middle">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-200">
-                            <Activity className="w-4 h-4 text-amber-600" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-black text-[#172B50]">Jumping &amp; Landing</div>
-                            <div className="text-[10px] font-bold text-[#172B50]/60">Power &amp; safe landing</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <button
-                                key={star}
-                                type="button"
-                                onClick={() => handleRatingClick('jumping', star)}
-                                className="p-0.5 text-[#F4510B] hover:scale-115 transition-transform cursor-pointer"
-                              >
-                                <Star
-                                  className={`w-3.5 h-3.5 ${
-                                    star <= formData.jumpingRating
-                                      ? 'fill-[#F4510B] text-[#F4510B]'
-                                      : 'fill-transparent text-[#172B50]/20'
-                                  }`}
-                                />
-                              </button>
-                            ))}
-                          </div>
-                          <span className="text-[11px] font-black text-[#172B50] px-2 py-0.5 rounded-md bg-[#FFF4E8] border border-[#F4510B]/30">
-                            {formData.jumpingRating} / 5
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle">
-                        <input
-                          type="text"
-                          value={formData.jumpingNotes}
-                          onChange={(e) => setFormData({ ...formData, jumpingNotes: e.target.value })}
-                          className="w-full px-3 py-1.5 text-xs text-[#172B50] font-medium bg-[#FFF4E8]/40 border border-[#172B50]/15 rounded-xl focus:outline-none focus:border-[#F4510B]"
-                          placeholder="e.g. Jumps with good control, needs more height."
-                        />
-                      </td>
-                    </tr>
-
-                    {/* Row 3: Throwing & Catching */}
-                    <tr>
-                      <td className="py-3 px-2 align-middle">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 border border-purple-200">
-                            <Target className="w-4 h-4 text-purple-600" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-black text-[#172B50]">Throwing &amp; Catching</div>
-                            <div className="text-[10px] font-bold text-[#172B50]/60">Focus, timing &amp; hand-eye</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <button
-                                key={star}
-                                type="button"
-                                onClick={() => handleRatingClick('throwing', star)}
-                                className="p-0.5 text-[#F4510B] hover:scale-115 transition-transform cursor-pointer"
-                              >
-                                <Star
-                                  className={`w-3.5 h-3.5 ${
-                                    star <= formData.throwingRating
-                                      ? 'fill-[#F4510B] text-[#F4510B]'
-                                      : 'fill-transparent text-[#172B50]/20'
-                                  }`}
-                                />
-                              </button>
-                            ))}
-                          </div>
-                          <span className="text-[11px] font-black text-[#172B50] px-2 py-0.5 rounded-md bg-[#FFF4E8] border border-[#F4510B]/30">
-                            {formData.throwingRating} / 5
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle">
-                        <input
-                          type="text"
-                          value={formData.throwingNotes}
-                          onChange={(e) => setFormData({ ...formData, throwingNotes: e.target.value })}
-                          className="w-full px-3 py-1.5 text-xs text-[#172B50] font-medium bg-[#FFF4E8]/40 border border-[#172B50]/15 rounded-xl focus:outline-none focus:border-[#F4510B]"
-                          placeholder="e.g. Excellent hand-eye coordination."
-                        />
-                      </td>
-                    </tr>
-
-                    {/* Row 4: Running */}
-                    <tr>
-                      <td className="py-3 px-2 align-middle">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0 border border-cyan-200">
-                            <Zap className="w-4 h-4 text-cyan-600" />
-                          </div>
-                          <div>
-                            <div className="text-xs font-black text-[#172B50]">Running</div>
-                            <div className="text-[10px] font-bold text-[#172B50]/60">Speed, agility &amp; movement</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <div className="flex items-center gap-0.5">
-                            {[1, 2, 3, 4, 5].map((star) => (
-                              <button
-                                key={star}
-                                type="button"
-                                onClick={() => handleRatingClick('running', star)}
-                                className="p-0.5 text-[#F4510B] hover:scale-115 transition-transform cursor-pointer"
-                              >
-                                <Star
-                                  className={`w-3.5 h-3.5 ${
-                                    star <= formData.runningRating
-                                      ? 'fill-[#F4510B] text-[#F4510B]'
-                                      : 'fill-transparent text-[#172B50]/20'
-                                  }`}
-                                />
-                              </button>
-                            ))}
-                          </div>
-                          <span className="text-[11px] font-black text-[#172B50] px-2 py-0.5 rounded-md bg-[#FFF4E8] border border-[#F4510B]/30">
-                            {formData.runningRating} / 5
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 align-middle">
-                        <input
-                          type="text"
-                          value={formData.runningNotes}
-                          onChange={(e) => setFormData({ ...formData, runningNotes: e.target.value })}
-                          className="w-full px-3 py-1.5 text-xs text-[#172B50] font-medium bg-[#FFF4E8]/40 border border-[#172B50]/15 rounded-xl focus:outline-none focus:border-[#F4510B]"
-                          placeholder="e.g. Good speed and effort, can improve turns."
-                        />
-                      </td>
-                    </tr>
+                        </td>
+                        <td className="py-3 px-3 align-middle">
+                          <input
+                            type="text"
+                            disabled={isLocked}
+                            value={skillNotes[skill.id] || ''}
+                            onChange={(e) => setSkillNotes({ ...skillNotes, [skill.id]: e.target.value })}
+                            className="w-full px-3 py-1.5 text-xs text-[#172B50] font-medium bg-[#FFF4E8]/40 border border-[#172B50]/15 rounded-xl focus:outline-none focus:border-[#F4510B] disabled:opacity-60"
+                            placeholder="Optional note"
+                          />
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -1922,7 +1543,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
             <div className="flex items-center justify-between border-t border-[#172B50]/10 pt-2">
               <span className="text-xs font-bold text-[#172B50]/70">Average Rating:</span>
               <span className="text-sm font-black text-[#F4510B]">
-                {((formData.balanceRating + formData.jumpingRating + formData.throwingRating + formData.runningRating) / 4).toFixed(1)} / 5
+                {averageRating} / 5
               </span>
             </div>
           </div>
@@ -2165,7 +1786,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
                       <tr key={ev.id} className="hover:bg-[#FFF4E8]/30">
                         <td className="py-2.5 px-3 font-black text-[#172B50]">{ev.studentName}</td>
                         <td className="py-2.5 px-3">{ev.location} · {ev.batch}</td>
-                        <td className="py-2.5 px-3">{ev.cycle || 'Quarter 4 2026'}</td>
+                        <td className="py-2.5 px-3">{ev.cycle}</td>
                         <td className="py-2.5 px-3 font-bold text-[#F4510B]">{ev.overallRating} / 5</td>
                         <td className="py-2.5 px-3">
                           <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${badge.bg} ${badge.text} ${badge.border}`}>
@@ -2217,6 +1838,10 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating' }) {
                     type="button"
                     onClick={() => {
                       setSelectedStudentId(ev.studentId);
+                      setSelectedCycle(ev.cycle);
+                      setSelectedLocation(ev.location);
+                      setSelectedProgram(ev.program);
+                      setSelectedBatch(ev.batch);
                       setActiveModuleTab('evaluating');
                     }}
                     className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-xs hover:brightness-110 cursor-pointer shrink-0"

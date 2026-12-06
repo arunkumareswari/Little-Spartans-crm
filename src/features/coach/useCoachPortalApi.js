@@ -86,8 +86,9 @@ export function useCoachPortalApi(enabled = true) {
     const byChild = new Map();
     for (const [, roster] of rosterOfBatch) {
       for (const r of roster.rows) {
-        const kid = byChild.get(r.childId) || { id: r.code, uuid: r.childId, name: r.name, age: ageInYears(r.profile?.dob), parentName: r.profile?.parentName || undefined, parentPhone: r.profile?.parentPhone || undefined, enrolledClasses: [], center: roster.session.center.name, program: roster.session.program.name };
+        const kid = byChild.get(r.childId) || { id: r.code, uuid: r.childId, name: r.name, age: ageInYears(r.profile?.dob), parentName: r.profile?.parentName || undefined, parentPhone: r.profile?.parentPhone || undefined, enrolledClasses: [], batchIds: [], center: roster.session.center.name, program: roster.session.program.name };
         kid.enrolledClasses.push(roster.session.batch.name);
+        kid.batchIds.push(roster.session.batch.id);
         byChild.set(r.childId, kid);
       }
     }

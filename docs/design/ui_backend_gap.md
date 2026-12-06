@@ -100,7 +100,8 @@ The coach portal is one large view (`src/portals/coach/CoachPortalView.jsx`) tha
 | C3 | Attendance & Leave: leave requests | `/coach-leaves` | |
 | C4 | Equipment Check | `/equipment-requests` | Only the Super Coach approves (EQP-03) |
 | C5 | My Profile | `GET /coaches/:id` (self, masked) | |
-| Held | Evaluations, My Performance, Announcements | none | Scoring, badges and WhatsApp details are not in the requirements |
+| C6 | Evaluations (skills tab, History, Returned) | `/evaluation-skills`, `/evaluations`, `/evaluations/my-performance` | Quarterly, as the screen has it; the LLD describes a per-session grid (flagged) |
+| Held | Announcements | none | WhatsApp details are not in the requirements |
 
 ### Coach portal: result
 
@@ -111,11 +112,12 @@ Wired to the API and click-tested as a coach on an isolated database:
 - **Equipment Check** (C4): own centre's stock, damage/shortage requests, own requests. A new item name must already be in the Admin's equipment list.
 - **My Profile** (C5): profile, leave overview, Apply Coach Leave.
 
-Open points (not backend features yet):
+Updated 2026-12-17. Built since the first pass: Mark Completed, roster age and parent, coach rating, equipment check confirm, check-in and check-out photo (CA-06, CA-07), quarterly evaluations (EV-01 to EV-09; Module 8 slice 1).
 
-- Check-in camera photo is not stored; the server records time and optional location only.
-- "Confirm Equipment Check" only shows a notice: the backend has no record for it.
-- Roll call AGE and PARENT NAME columns show "—" (roster does not return them).
-- Faculty Rating shows "—"; Faculty Circulars empty (Announcements held).
-- "Mark Completed" on a class and the Super Coach leave screen still use mock data.
-- Held: Evaluations, My Performance, Announcements.
+Open points:
+
+- Evaluations: the Badges, Milestones, Observations (radar) and Submissions tabs of the coach screen and the Child Development mode of the Super Coach screen are still sample data (Module 8, slices 2 and 3).
+- Dashboard: Session Completion and Athlete Progress show "—" (no source wired yet); Evaluation Submission is live.
+- Super Coach leave review screen still uses mock data; Faculty Circulars are empty (Announcements held for the WhatsApp provider).
+- The camera "Admin-authorized exception" cannot be verified by the server: the reason, approver name and notes are kept as text.
+- Held: Announcements.

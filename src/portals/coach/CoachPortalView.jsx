@@ -76,8 +76,9 @@ import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { myEvaluationPerformance } from '../../services/evaluations';
 import { completeSession } from '../../services/classPlan';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCoachClockApi } from '../../features/coach/useCoachClockApi';
 import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import { getTimeBasedGreeting } from '../../utils/greeting';
@@ -611,11 +612,13 @@ export default function CoachPortalView() {
   const [perfMonthDropdownOpen, setPerfMonthDropdownOpen] = useState(false);
   const [timeTrackerInfoOpen, setTimeTrackerInfoOpen] = useState(false);
 
+  const evalPerfQuery = useQuery({ queryKey: ['evaluations', 'my-performance'], queryFn: () => myEvaluationPerformance() });
+
   const perfMetrics = useMemo(() => {
-    // Only attendance has a source today (this month's check-ins). The rest stay empty until Evaluations and Performance are built.
+    // Attendance is this month's check-ins; Evaluation Submission is this quarter's evaluations handed in. The rest stay empty until they have a source.
     const attPct = clockApi.attendancePct;
     const completionPct = null;
-    const evalPct = null;
+    const evalPct = evalPerfQuery.data?.submissionPct ?? null;
     const progressPct = null;
 
     return [
@@ -624,7 +627,7 @@ export default function CoachPortalView() {
       { label: 'Evaluation Submission', value: evalPct, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
       { label: 'Athlete Progress', value: progressPct, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
     ];
-  }, [selectedPerfPeriod, clockApi.attendancePct]);
+  }, [selectedPerfPeriod, clockApi.attendancePct, evalPerfQuery.data]);
 
   const overallPerfPct = useMemo(() => {
     const known = perfMetrics.filter((m) => m.value !== null);
@@ -2041,6 +2044,9 @@ export default function CoachPortalView() {
       {/* 5. EVALUATIONS (CONSOLIDATED: PENDING, HISTORY, RETURNED) */}
       {(currentView === 'child_evaluations' || currentView === 'evaluations' || currentView === 'evaluation_history' || currentView === 'returned_evaluations') && (
         <ChildEvaluationModule 
+          coachProfile={coachProfile}
+          classes={myClasses}
+          students={myStudents}
           initialTab={
             currentView === 'evaluation_history' 
               ? 'history' 

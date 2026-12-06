@@ -27,24 +27,25 @@ enum UserStatus {
 }
 
 model User {
-  id                String        @id @default(uuid(7)) @db.Uuid
-  coachRatingsGiven CoachRating[]
-  email             String?       @unique
-  phoneE164         String?       @unique @map("phone_e164")
-  fullName          String        @map("full_name")
-  coachedDemos      DemoBooking[] @relation("DemoCoach")
-  passwordHash      String?       @map("password_hash")
-  status            UserStatus    @default(INVITED)
-  mustResetPassword Boolean       @default(false) @map("must_reset_password")
-  mfaEnabled        Boolean       @default(false) @map("mfa_enabled")
-  totpSecretEnc     Bytes?        @map("totp_secret_enc")
+  id                  String            @id @default(uuid(7)) @db.Uuid
+  coachRatingsGiven   CoachRating[]
+  evaluationsReviewed ChildEvaluation[]
+  email               String?           @unique
+  phoneE164           String?           @unique @map("phone_e164")
+  fullName            String            @map("full_name")
+  coachedDemos        DemoBooking[]     @relation("DemoCoach")
+  passwordHash        String?           @map("password_hash")
+  status              UserStatus        @default(INVITED)
+  mustResetPassword   Boolean           @default(false) @map("must_reset_password")
+  mfaEnabled          Boolean           @default(false) @map("mfa_enabled")
+  totpSecretEnc       Bytes?            @map("totp_secret_enc")
   /// Last accepted TOTP time-step; blocks replay of the same code.
-  mfaLastStep       Int?          @map("mfa_last_step")
-  failedLoginCount  Int           @default(0) @map("failed_login_count")
-  lockedUntil       DateTime?     @map("locked_until") @db.Timestamptz(3)
-  lastLoginAt       DateTime?     @map("last_login_at") @db.Timestamptz(3)
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mfaLastStep         Int?              @map("mfa_last_step")
+  failedLoginCount    Int               @default(0) @map("failed_login_count")
+  lockedUntil         DateTime?         @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt         DateTime?         @map("last_login_at") @db.Timestamptz(3)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   roles       UserRole[]
   sessions    AuthSession[]
@@ -195,28 +196,28 @@ enum RecordStatus {
 
 model Center {
   compensationSlots CompensationSlot[]
-  id                String       @id @default(uuid(7)) @db.Uuid
-  name              String       @unique
+  id                String             @id @default(uuid(7)) @db.Uuid
+  name              String             @unique
   address           String
-  geoLat            Decimal?     @map("geo_lat") @db.Decimal(9, 6)
-  geoLng            Decimal?     @map("geo_lng") @db.Decimal(9, 6)
-  venueType         VenueType    @default(INDOOR) @map("venue_type")
-  spaceDetails      String?      @map("space_details")
-  venueManagerName  String?      @map("venue_manager_name")
-  venueManagerPhone String?      @map("venue_manager_phone")
+  geoLat            Decimal?           @map("geo_lat") @db.Decimal(9, 6)
+  geoLng            Decimal?           @map("geo_lng") @db.Decimal(9, 6)
+  venueType         VenueType          @default(INDOOR) @map("venue_type")
+  spaceDetails      String?            @map("space_details")
+  venueManagerName  String?            @map("venue_manager_name")
+  venueManagerPhone String?            @map("venue_manager_phone")
   city              String?
-  courts            String[]     @default([])
-  code              String?      @unique
+  courts            String[]           @default([])
+  code              String?            @unique
   state             String?
-  pinCode           String?      @map("pin_code")
-  operatingDays     String?      @map("operating_days")
-  operatingHours    String?      @map("operating_hours")
+  pinCode           String?            @map("pin_code")
+  operatingDays     String?            @map("operating_days")
+  operatingHours    String?            @map("operating_hours")
   capacity          Int?
-  status            RecordStatus @default(ACTIVE)
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy         String?      @map("created_by") @db.Uuid
-  deletedAt         DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  status            RecordStatus       @default(ACTIVE)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy         String?            @map("created_by") @db.Uuid
+  deletedAt         DateTime?          @map("deleted_at") @db.Timestamptz(3)
 
   batches           Batch[]
   holidays          Holiday[]
@@ -236,33 +237,33 @@ enum ProgramFamily {
 }
 
 model Program {
-  compensationSlots CompensationSlot[]
-  id                   String        @id @default(uuid(7)) @db.Uuid
-  name                 String        @unique
+  compensationSlots    CompensationSlot[]
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  name                 String             @unique
   family               ProgramFamily
-  minAgeMonths         Int           @map("min_age_months")
-  maxAgeMonths         Int           @map("max_age_months")
-  defaultSessionsTotal Int           @default(24) @map("default_sessions_total")
-  termWeeks            Int           @default(12) @map("term_weeks")
-  descriptionMd        String?       @map("description_md")
-  philosophyMd         String?       @map("philosophy_md")
-  structureMd          String?       @map("structure_md")
+  minAgeMonths         Int                @map("min_age_months")
+  maxAgeMonths         Int                @map("max_age_months")
+  defaultSessionsTotal Int                @default(24) @map("default_sessions_total")
+  termWeeks            Int                @default(12) @map("term_weeks")
+  descriptionMd        String?            @map("description_md")
+  philosophyMd         String?            @map("philosophy_md")
+  structureMd          String?            @map("structure_md")
   category             String?
-  skillLevel           String?       @map("skill_level")
-  programType          String?       @map("program_type")
-  durationLabel        String?       @map("duration_label")
-  ageLabel             String?       @map("age_label")
-  highlights           String[]      @default([])
-  objectives           String[]      @default([])
+  skillLevel           String?            @map("skill_level")
+  programType          String?            @map("program_type")
+  durationLabel        String?            @map("duration_label")
+  ageLabel             String?            @map("age_label")
+  highlights           String[]           @default([])
+  objectives           String[]           @default([])
   /// data: URL of a PNG, JPEG or WEBP (there is no file storage yet).
-  coverImage           String?       @map("cover_image")
+  coverImage           String?            @map("cover_image")
   /// Centres that offer the program.
-  centerIds            String[]      @default([]) @map("center_ids") @db.Uuid
-  status               RecordStatus  @default(ACTIVE)
-  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy            String?       @map("created_by") @db.Uuid
-  deletedAt            DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  centerIds            String[]           @default([]) @map("center_ids") @db.Uuid
+  status               RecordStatus       @default(ACTIVE)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy            String?            @map("created_by") @db.Uuid
+  deletedAt            DateTime?          @map("deleted_at") @db.Timestamptz(3)
 
   batches    Batch[]
   enrolments Enrolment[]
@@ -310,36 +311,37 @@ enum HolidayReason {
 }
 
 model Batch {
-  id               String      @id @default(uuid(7)) @db.Uuid
-  programId        String      @map("program_id") @db.Uuid
-  centerId         String      @map("center_id") @db.Uuid
+  id               String          @id @default(uuid(7)) @db.Uuid
+  programId        String          @map("program_id") @db.Uuid
+  centerId         String          @map("center_id") @db.Uuid
   name             String
   /// ISO weekdays 1..7 (Mon = 1), sorted, unique, non-empty.
-  daysOfWeek       Int[]       @map("days_of_week")
+  daysOfWeek       Int[]           @map("days_of_week")
   /// "HH:mm" in IST.
-  startTime        String      @map("start_time")
-  endTime          String      @map("end_time")
+  startTime        String          @map("start_time")
+  endTime          String          @map("end_time")
   capacity         Int
-  validFrom        DateTime    @map("valid_from") @db.Date
+  validFrom        DateTime        @map("valid_from") @db.Date
   /// null = open-ended.
-  validTo          DateTime?   @map("valid_to") @db.Date
-  status           BatchStatus @default(ACTIVE)
+  validTo          DateTime?       @map("valid_to") @db.Date
+  status           BatchStatus     @default(ACTIVE)
   /// Last date the session generator has covered.
-  generatedThrough DateTime?   @map("generated_through") @db.Date
-  closedAt         DateTime?   @map("closed_at") @db.Timestamptz(3)
+  generatedThrough DateTime?       @map("generated_through") @db.Date
+  closedAt         DateTime?       @map("closed_at") @db.Timestamptz(3)
   description      String?
-  ageLabel         String?     @map("age_label")
+  ageLabel         String?         @map("age_label")
   level            String?
   waitlist         BatchWaitlist[]
-  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy        String?     @map("created_by") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy        String?         @map("created_by") @db.Uuid
 
-  program    Program     @relation(fields: [programId], references: [id])
-  center     Center      @relation(fields: [centerId], references: [id])
-  sessions   Session[]
-  holidays   Holiday[]
-  enrolments Enrolment[]
+  program     Program           @relation(fields: [programId], references: [id])
+  center      Center            @relation(fields: [centerId], references: [id])
+  sessions    Session[]
+  holidays    Holiday[]
+  enrolments  Enrolment[]
+  evaluations ChildEvaluation[]
 
   @@index([centerId, status])
   @@index([programId, status])
@@ -419,11 +421,13 @@ model CoachAssignment {
 }
 
 model SessionDetail {
-  sessionId String  @id @map("session_id") @db.Uuid
-  title     String?
-  venue     String?
-  notes     String?
-  /** What the coach wrote when completing the class; parents see it. */
+  sessionId  String  @id @map("session_id") @db.Uuid
+  title      String?
+  venue      String?
+  notes      String?
+  /**
+   * What the coach wrote when completing the class; parents see it.
+   */
   highlights String?
 
   session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
@@ -603,22 +607,22 @@ model BatchWaitlist {
 
 model Child {
   compensationSlotBookings CompensationSlotBooking[]
-  waitlist BatchWaitlist[]
-  id                   String      @id @default(uuid(7)) @db.Uuid
+  waitlist                 BatchWaitlist[]
+  id                       String                    @id @default(uuid(7)) @db.Uuid
   /// "LS-2026-0001" (rule K-01).
-  code                 String      @unique
-  firstName            String      @map("first_name")
-  lastName             String?     @map("last_name")
-  dob                  DateTime    @db.Date
-  gender               Gender?
-  specialNeeds         Boolean     @default(false) @map("special_needs")
+  code                     String                    @unique
+  firstName                String                    @map("first_name")
+  lastName                 String?                   @map("last_name")
+  dob                      DateTime                  @db.Date
+  gender                   Gender?
+  specialNeeds             Boolean                   @default(false) @map("special_needs")
   /// AES-256-GCM. Never returned by list/detail endpoints.
-  specialNeedsNotesEnc Bytes?      @map("special_needs_notes_enc")
-  medicalNotesEnc      Bytes?      @map("medical_notes_enc")
-  status               ChildStatus @default(ACTIVE)
-  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy            String?     @map("created_by") @db.Uuid
+  specialNeedsNotesEnc     Bytes?                    @map("special_needs_notes_enc")
+  medicalNotesEnc          Bytes?                    @map("medical_notes_enc")
+  status                   ChildStatus               @default(ACTIVE)
+  createdAt                DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy                String?                   @map("created_by") @db.Uuid
 
   guardianships Guardianship[]
   consents      Consent[]
@@ -626,6 +630,7 @@ model Child {
   attendance    Attendance[]
   compCredits   CompensationCredit[]
   compBookings  CompensationBooking[]
+  evaluations   ChildEvaluation[]
 
   @@index([firstName])
   @@index([lastName])
@@ -907,9 +912,10 @@ model Coach {
   assignments       CoachAssignment[]
   equipmentRequests EquipmentRequest[]
 
-  leaves     CoachLeave[]
-  attendance CoachAttendance[]
-  ratings    CoachRating[]
+  leaves      CoachLeave[]
+  attendance  CoachAttendance[]
+  ratings     CoachRating[]
+  evaluations ChildEvaluation[]
 
   @@index([status])
   @@map("coaches")
@@ -1034,23 +1040,23 @@ enum AttendanceStatus {
 
 /// A kid's mark for one session. The roster (who is expected) comes from enrolments; rows exist only once marked.
 model Attendance {
-  id             String           @id @default(uuid(7)) @db.Uuid
-  sessionId      String           @map("session_id") @db.Uuid
-  childId        String           @map("child_id") @db.Uuid
-  enrolmentId    String           @map("enrolment_id") @db.Uuid
+  id             String             @id @default(uuid(7)) @db.Uuid
+  sessionId      String             @map("session_id") @db.Uuid
+  childId        String             @map("child_id") @db.Uuid
+  enrolmentId    String             @map("enrolment_id") @db.Uuid
   status         AttendanceStatus
-  markedBy       String           @map("marked_by") @db.Uuid
-  markedAt       DateTime         @map("marked_at") @db.Timestamptz(3)
+  markedBy       String             @map("marked_by") @db.Uuid
+  markedAt       DateTime           @map("marked_at") @db.Timestamptz(3)
   /// Set when an Admin changed the mark after the fact (BR-14).
-  overrideReason String?          @map("override_reason")
+  overrideReason String?            @map("override_reason")
   /// A coach's mark is PENDING until the Admin approves it (AT-06).
   approvalStatus AttendanceApproval @default(APPROVED) @map("approval_status")
-  reviewedBy     String?          @map("reviewed_by") @db.Uuid
-  reviewedAt     DateTime?        @map("reviewed_at") @db.Timestamptz(3)
-  reviewNote     String?          @map("review_note")
-  version        Int              @default(1)
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  reviewedBy     String?            @map("reviewed_by") @db.Uuid
+  reviewedAt     DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote     String?            @map("review_note")
+  version        Int                @default(1)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   session    Session             @relation(fields: [sessionId], references: [id])
   child      Child               @relation(fields: [childId], references: [id])
@@ -1118,21 +1124,21 @@ enum CoachAttendanceStatus {
 }
 
 model CoachAttendance {
-  id         String                @id @default(uuid(7)) @db.Uuid
-  sessionId  String                @map("session_id") @db.Uuid
-  coachId    String                @map("coach_id") @db.Uuid
-  checkInAt  DateTime              @map("check_in_at") @db.Timestamptz(3)
-  checkOutAt DateTime?             @map("check_out_at") @db.Timestamptz(3)
-  checkInLat Decimal?              @map("check_in_lat") @db.Decimal(9, 6)
-  checkInLng Decimal?              @map("check_in_lng") @db.Decimal(9, 6)
+  id                String                @id @default(uuid(7)) @db.Uuid
+  sessionId         String                @map("session_id") @db.Uuid
+  coachId           String                @map("coach_id") @db.Uuid
+  checkInAt         DateTime              @map("check_in_at") @db.Timestamptz(3)
+  checkOutAt        DateTime?             @map("check_out_at") @db.Timestamptz(3)
+  checkInLat        Decimal?              @map("check_in_lat") @db.Decimal(9, 6)
+  checkInLng        Decimal?              @map("check_in_lng") @db.Decimal(9, 6)
   /// Keys in the file store. A note replaces the photo when the camera could not be used.
-  checkInPhotoKey   String? @map("check_in_photo_key")
-  checkOutPhotoKey  String? @map("check_out_photo_key")
-  checkInPhotoNote  String? @map("check_in_photo_note")
-  checkOutPhotoNote String? @map("check_out_photo_note")
-  status     CoachAttendanceStatus
-  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  checkInPhotoKey   String?               @map("check_in_photo_key")
+  checkOutPhotoKey  String?               @map("check_out_photo_key")
+  checkInPhotoNote  String?               @map("check_in_photo_note")
+  checkOutPhotoNote String?               @map("check_out_photo_note")
+  status            CoachAttendanceStatus
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   session Session @relation(fields: [sessionId], references: [id])
   coach   Coach   @relation(fields: [coachId], references: [id])
@@ -1160,15 +1166,15 @@ enum CompBookingStatus {
 
 /// Earned when a regular attendance row is marked ABSENT (BR-15). Expires at the enrolment end date (BR-17).
 model CompensationCredit {
-  slotBookings CompensationSlotBooking[]
-  id                 String           @id @default(uuid(7)) @db.Uuid
-  childId            String           @map("child_id") @db.Uuid
-  enrolmentId        String           @map("enrolment_id") @db.Uuid
-  sourceAttendanceId String           @unique @map("source_attendance_id") @db.Uuid
-  status             CompCreditStatus @default(AVAILABLE)
-  expiresOn          DateTime         @map("expires_on") @db.Date
-  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  slotBookings       CompensationSlotBooking[]
+  id                 String                    @id @default(uuid(7)) @db.Uuid
+  childId            String                    @map("child_id") @db.Uuid
+  enrolmentId        String                    @map("enrolment_id") @db.Uuid
+  sourceAttendanceId String                    @unique @map("source_attendance_id") @db.Uuid
+  status             CompCreditStatus          @default(AVAILABLE)
+  expiresOn          DateTime                  @map("expires_on") @db.Date
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   child            Child                 @relation(fields: [childId], references: [id])
   sourceAttendance Attendance            @relation(fields: [sourceAttendanceId], references: [id])
@@ -1218,4 +1224,78 @@ model CoachRating {
   @@unique([coachId, period])
   @@index([period])
   @@map("coach_ratings")
+}
+
+enum EvaluationStatus {
+  DRAFT
+  SUBMITTED
+  CONFIRMED
+  RETURNED
+}
+
+/// A skill the quarterly evaluation form asks about (PROG-01). The Super Coach manages the list.
+model EvaluationSkill {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  name        String       @unique
+  description String?
+  sequence    Int
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  scores ChildEvaluationScore[]
+
+  @@map("evaluation_skills")
+}
+
+/// One evaluation of one child for one quarter, written by a coach and confirmed by the Super Coach (PROG-01, PROG-02).
+model ChildEvaluation {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  childId          String           @map("child_id") @db.Uuid
+  batchId          String           @map("batch_id") @db.Uuid
+  coachId          String           @map("coach_id") @db.Uuid
+  /// "2026-Q4".
+  period           String
+  status           EvaluationStatus @default(DRAFT)
+  strengths        String?
+  improvementAreas String?          @map("improvement_areas")
+  nextSessionFocus String?          @map("next_session_focus")
+  coachObservation String?          @map("coach_observation")
+  /// Average of the final ratings, set when confirmed.
+  overall          Decimal?         @db.Decimal(2, 1)
+  submittedAt      DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  reviewedBy       String?          @map("reviewed_by") @db.Uuid
+  reviewedAt       DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote       String?          @map("review_note")
+  version          Int              @default(1)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  child    Child                  @relation(fields: [childId], references: [id])
+  batch    Batch                  @relation(fields: [batchId], references: [id])
+  coach    Coach                  @relation(fields: [coachId], references: [id])
+  reviewer User?                  @relation(fields: [reviewedBy], references: [id])
+  scores   ChildEvaluationScore[]
+
+  @@unique([childId, period])
+  @@index([coachId, period])
+  @@index([status])
+  @@index([batchId, period])
+  @@map("child_evaluations")
+}
+
+model ChildEvaluationScore {
+  evaluationId String  @map("evaluation_id") @db.Uuid
+  skillId      String  @map("skill_id") @db.Uuid
+  /// Null while a draft has a note but no rating yet.
+  coachRating  Int?    @map("coach_rating")
+  /// Null until the Super Coach confirms; may differ from the coach's rating.
+  finalRating  Int?    @map("final_rating")
+  notes        String?
+
+  evaluation ChildEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  skill      EvaluationSkill @relation(fields: [skillId], references: [id])
+
+  @@id([evaluationId, skillId])
+  @@map("child_evaluation_scores")
 }

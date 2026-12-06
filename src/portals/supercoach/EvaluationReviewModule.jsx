@@ -38,22 +38,26 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { DynamicBadgeIcon } from '../../components/common/BadgeIllustrations';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { listEvaluations, decideEvaluation } from '../../services/evaluations';
+import { toReviewRows } from '../../features/coach/evaluationAdapter';
+
+const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
 export default function EvaluationReviewModule() {
   const {
     data,
     currentUser,
     currentPortal,
-    submitEvaluation,
-    updateEvaluation,
-    approveEvaluation,
-    returnEvaluation,
-    bulkApproveEvaluations,
     reviewChildDevelopmentSubmission,
     childDevelopmentSubmissions,
     childJourneys,
     addToast
   } = useCrm();
+
+  const qc = useQueryClient();
+  const evaluationsQuery = useQuery({ queryKey: ['evaluations', 'all'], queryFn: () => listEvaluations() });
+  const apiRows = useMemo(() => toReviewRows(evaluationsQuery.data || []), [evaluationsQuery.data]);
 
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin' || currentUser?.badge === 'Super Admin' || currentPortal === 'admin';
 
@@ -96,19 +100,13 @@ export default function EvaluationReviewModule() {
   const [selectedEvalIds, setSelectedEvalIds] = useState([]);
 
   // State: Editable fields
-  const [editedRatings, setEditedRatings] = useState({
-    balance: 4,
-    jumping: 4,
-    throwing: 5,
-    running: 4,
-  });
+  const [editedRatings, setEditedRatings] = useState({});
   const [reviewNotes, setReviewNotes] = useState('');
 
   // Modals
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [returnReason, setReturnReason] = useState('');
   const [isApproveConfirmOpen, setIsApproveConfirmOpen] = useState(false);
-  const [isNewEvalModalOpen, setIsNewEvalModalOpen] = useState(false);
 
   // Child Development Review State
   const [reviewMode, setReviewMode] = useState('child_dev'); // 'child_dev' | 'eval_scoring'
@@ -120,65 +118,23 @@ export default function EvaluationReviewModule() {
   const [isDevRejectModalOpen, setIsDevRejectModalOpen] = useState(false);
   const [devRejectReason, setDevRejectReason] = useState('');
 
-  // New Evaluation Form (for simulation/creation)
-  const [newEvalForm, setNewEvalForm] = useState({
-    studentId: '',
-    coachName: 'Coach Sam',
-    location: 'KK NAGAR',
-    program: 'Foundational Movement',
-    batch: 'LE - B1',
-    category: 'Balance & Coordination',
-    balance: 4,
-    jumping: 4,
-    throwing: 5,
-    running: 4,
-    coachObservation: 'Athlete showed great focus and improvement in balance and throwing skills. Highly cooperative in drills.'
-  });
 
   // 1. DYNAMIC FILTER OPTIONS
   // Locations: All authorized locations
-  const locationOptions = useMemo(() => {
-    return assignedLocations;
-  }, [assignedLocations]);
+  const unique = (list) => [...new Set(list.filter(Boolean))];
+  const locationOptions = useMemo(() => unique(apiRows.map((e) => e.location)), [apiRows]);
 
   // Programs: Cascaded from selected location
-  const programOptions = useMemo(() => {
-    if (selectedLocation === 'All') {
-      const progs = new Set((data.programs || []).map(p => p.name));
-      (data.classes || []).forEach(c => {
-        if (c.program && isLocationAuthorized(c.center)) progs.add(c.program);
-      });
-      return Array.from(progs);
-    }
-    const progs = new Set();
-    (data.classes || []).forEach(c => {
-      const cCenter = (c.center || '').toLowerCase().trim();
-      const selCenter = selectedLocation.toLowerCase().trim();
-      if ((cCenter === selCenter || cCenter.includes(selCenter) || selCenter.includes(cCenter)) && c.program) {
-        progs.add(c.program);
-      }
-    });
-    if (progs.size === 0) {
-      (data.programs || []).forEach(p => progs.add(p.name));
-    }
-    return Array.from(progs);
-  }, [selectedLocation, data.classes, data.programs]);
+  const programOptions = useMemo(
+    () => unique(apiRows.filter((e) => selectedLocation === 'All' || e.location === selectedLocation).map((e) => e.program)),
+    [apiRows, selectedLocation],
+  );
 
   // Batches: Cascaded from selected location & program
-  const batchOptions = useMemo(() => {
-    const batches = new Set();
-    (data.classes || []).forEach(c => {
-      const cCenter = (c.center || '').toLowerCase().trim();
-      const selCenter = selectedLocation.toLowerCase().trim();
-      const locMatch = selectedLocation === 'All' ? isLocationAuthorized(c.center) : (cCenter === selCenter || cCenter.includes(selCenter) || selCenter.includes(cCenter));
-      const progMatch = selectedProgram === 'All' || (c.program || '').toLowerCase().trim() === selectedProgram.toLowerCase().trim();
-
-      if (locMatch && progMatch && c.name) {
-        batches.add(c.name);
-      }
-    });
-    return Array.from(batches);
-  }, [selectedLocation, selectedProgram, data.classes]);
+  const batchOptions = useMemo(
+    () => unique(apiRows.filter((e) => (selectedLocation === 'All' || e.location === selectedLocation) && (selectedProgram === 'All' || e.program === selectedProgram)).map((e) => e.batch)),
+    [apiRows, selectedLocation, selectedProgram],
+  );
 
   // Reset filter when parent filter changes
   useEffect(() => {
@@ -194,12 +150,7 @@ export default function EvaluationReviewModule() {
   }, [batchOptions, selectedBatch]);
 
   // 2. FILTER EVALUATIONS
-  const allScopedEvaluations = useMemo(() => {
-    return (data.evaluations || []).filter(ev => {
-      if (!ev.location) return true;
-      return isLocationAuthorized(ev.location);
-    });
-  }, [data.evaluations, assignedLocationsNormalized]);
+  const allScopedEvaluations = apiRows;
 
   const filteredEvaluations = useMemo(() => {
     return allScopedEvaluations.filter(ev => {
@@ -354,28 +305,20 @@ export default function EvaluationReviewModule() {
   // Sync edits when selectedEval changes
   useEffect(() => {
     if (selectedEval) {
-      setEditedRatings({
-        balance: selectedEval.skills?.balance?.superCoachRating || selectedEval.skills?.balance?.coachRating || 4,
-        jumping: selectedEval.skills?.jumping?.superCoachRating || selectedEval.skills?.jumping?.coachRating || 4,
-        throwing: selectedEval.skills?.throwing?.superCoachRating || selectedEval.skills?.throwing?.coachRating || 5,
-        running: selectedEval.skills?.running?.superCoachRating || selectedEval.skills?.running?.coachRating || 4,
-      });
-      setReviewNotes(selectedEval.superCoachNotes || '');
+      setEditedRatings(Object.fromEntries(selectedEval.skillList.map((sk) => [sk.skillId, sk.finalRating ?? sk.coachRating])));
+      setReviewNotes(selectedEval.apiStatus === 'RETURNED' ? '' : selectedEval.superCoachNotes || '');
     } else {
-      setEditedRatings({ balance: 4, jumping: 4, throwing: 5, running: 4 });
+      setEditedRatings({});
       setReviewNotes('');
     }
   }, [selectedEval]);
 
   // Calculated overall score
   const liveOverallProgress = useMemo(() => {
-    const b = Number(editedRatings.balance) || 4;
-    const j = Number(editedRatings.jumping) || 4;
-    const t = Number(editedRatings.throwing) || 5;
-    const r = Number(editedRatings.running) || 4;
-    const avg = ((b + j + t + r) / 4).toFixed(1);
-    const pct = Math.round((avg / 5) * 100);
-    return { avg, pct };
+    const values = Object.values(editedRatings).map(Number).filter(Boolean);
+    if (values.length === 0) return { avg: '–', pct: 0 };
+    const avg = (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1);
+    return { avg, pct: Math.round((avg / 5) * 100) };
   }, [editedRatings]);
 
   // Reset all filters
@@ -405,90 +348,44 @@ export default function EvaluationReviewModule() {
     );
   };
 
-  // Actions
-  const handleSaveChanges = () => {
-    if (!selectedEval) return;
-    updateEvaluation(selectedEval.id, {
-      skills: {
-        balance: {
-          ...(selectedEval.skills?.balance || { name: 'Balance', description: 'Body control & stability', coachRating: 4, previousRating: 3, progress: '+20%' }),
-          superCoachRating: Number(editedRatings.balance)
-        },
-        jumping: {
-          ...(selectedEval.skills?.jumping || { name: 'Jumping & Landing', description: 'Power & safe landing', coachRating: 4, previousRating: 3, progress: '+20%' }),
-          superCoachRating: Number(editedRatings.jumping)
-        },
-        throwing: {
-          ...(selectedEval.skills?.throwing || { name: 'Throwing & Catching', description: 'Focus, timing & hand-eye', coachRating: 5, previousRating: 4, progress: '+20%' }),
-          superCoachRating: Number(editedRatings.throwing)
-        },
-        running: {
-          ...(selectedEval.skills?.running || { name: 'Running', description: 'Speed, agility & movement', coachRating: 4, previousRating: 3, progress: '+20%' }),
-          superCoachRating: Number(editedRatings.running)
-        },
-      },
-      overallRating: liveOverallProgress.avg,
-      superCoachNotes: reviewNotes
-    });
+  // Actions: the Super Coach confirms (ratings may change) or returns; the Admin only looks
+  const decide = async (id, body, message) => {
+    try {
+      const result = await decideEvaluation(id, body);
+      await qc.invalidateQueries({ queryKey: ['evaluations'] });
+      if (message) addToast(message, 'success');
+      return result;
+    } catch (err) {
+      addToast(err.message || 'Could not save the decision.', 'error');
+      return null;
+    }
   };
 
-  const handleConfirmReturn = () => {
+  const handleConfirmReturn = async () => {
     if (!selectedEval) return;
     if (!returnReason.trim()) {
       addToast('Please provide a correction reason for the coach.', 'error');
       return;
     }
-    returnEvaluation(selectedEval.id, returnReason, reviewNotes);
-    setIsReturnModalOpen(false);
-    setReturnReason('');
+    if (await decide(selectedEval.id, { decision: 'RETURN', note: returnReason.trim() }, 'Evaluation returned to the coach.')) {
+      setIsReturnModalOpen(false);
+      setReturnReason('');
+    }
   };
 
-  const handleConfirmApprove = () => {
+  const handleConfirmApprove = async () => {
     if (!selectedEval) return;
-    approveEvaluation(selectedEval.id, reviewNotes);
-    setIsApproveConfirmOpen(false);
+    const ratings = selectedEval.skillList.filter((sk) => Number(editedRatings[sk.skillId]) !== sk.coachRating).map((sk) => ({ skillId: sk.skillId, rating: Number(editedRatings[sk.skillId]) }));
+    const note = reviewNotes.trim();
+    if (await decide(selectedEval.id, { decision: 'CONFIRM', ...(note ? { note } : {}), ...(ratings.length ? { ratings } : {}) }, 'Evaluation confirmed.')) setIsApproveConfirmOpen(false);
   };
 
-  const handleBulkApprove = () => {
+  const handleBulkApprove = async () => {
     if (selectedEvalIds.length === 0) return;
-    bulkApproveEvaluations(selectedEvalIds);
+    const results = await Promise.all(selectedEvalIds.map((id) => decide(id, { decision: 'CONFIRM' })));
+    const done = results.filter(Boolean).length;
+    addToast(`${done} of ${selectedEvalIds.length} evaluations confirmed.`, done === selectedEvalIds.length ? 'success' : 'error');
     setSelectedEvalIds([]);
-  };
-
-  // Create Evaluation Simulation
-  const handleCreateNewEval = (e) => {
-    e.preventDefault();
-    const student = (data.students || []).find(s => s.id === newEvalForm.studentId) || {
-      id: `STU-${Math.floor(100 + Math.random() * 900)}`,
-      name: 'Priya S',
-      avatar: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80',
-      age: 5
-    };
-
-    submitEvaluation({
-      studentId: student.id,
-      studentName: student.name,
-      studentAvatar: student.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80',
-      age: student.age || 5,
-      location: newEvalForm.location,
-      program: newEvalForm.program,
-      batch: newEvalForm.batch,
-      category: newEvalForm.category,
-      coachName: newEvalForm.coachName,
-      coachAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
-      status: 'Pending',
-      skills: {
-        balance: { name: 'Balance', description: 'Body control & stability', coachRating: Number(newEvalForm.balance), superCoachRating: Number(newEvalForm.balance), previousRating: 3, progress: '+20%' },
-        jumping: { name: 'Jumping & Landing', description: 'Power & safe landing', coachRating: Number(newEvalForm.jumping), superCoachRating: Number(newEvalForm.jumping), previousRating: 3, progress: '+20%' },
-        throwing: { name: 'Throwing & Catching', description: 'Focus, timing & hand-eye', coachRating: Number(newEvalForm.throwing), superCoachRating: Number(newEvalForm.throwing), previousRating: 4, progress: '+20%' },
-        running: { name: 'Running', description: 'Speed, agility & movement', coachRating: Number(newEvalForm.running), superCoachRating: Number(newEvalForm.running), previousRating: 3, progress: '+20%' },
-      },
-      overallRating: ((Number(newEvalForm.balance) + Number(newEvalForm.jumping) + Number(newEvalForm.throwing) + Number(newEvalForm.running)) / 4).toFixed(1),
-      coachObservation: newEvalForm.coachObservation,
-      superCoachNotes: ''
-    });
-
-    setIsNewEvalModalOpen(false);
   };
 
   // Child Development Actions
@@ -553,17 +450,6 @@ export default function EvaluationReviewModule() {
         {/* Right: Location selector, Notification, Profile */}
         <div className="flex items-center gap-2 sm:gap-3 self-start sm:self-center shrink-0">
           
-          {/* Quick Simulation Button (for reviewers to add sample evaluation) */}
-          <button
-            type="button"
-            onClick={() => setIsNewEvalModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FFF4E8] border border-[#F4510B]/30 text-xs font-bold text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer shadow-2xs"
-            title="Simulate Coach Submission"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Simulate Submission</span>
-          </button>
-
           {/* Location Selector Dropdown */}
           <div className="relative">
             <button
@@ -1401,14 +1287,6 @@ export default function EvaluationReviewModule() {
                         : 'Coach assessments submitted for athletes will appear here.'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsNewEvalModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#FFF4E8] border border-[#F4510B]/30 text-xs font-bold text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Create Sample Evaluation</span>
-                  </button>
                 </div>
               ) : (
                 activeTabEvaluations.map((ev) => {
@@ -1433,17 +1311,13 @@ export default function EvaluationReviewModule() {
                           onChange={(e) => handleToggleSelectOne(ev.id, e)}
                           className="w-4 h-4 rounded text-[#F4510B] focus:ring-[#F4510B] cursor-pointer"
                         />
-                        <img
-                          src={ev.studentAvatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80'}
-                          alt={ev.studentName}
-                          className="w-10 h-10 rounded-full object-cover ring-1 ring-gray-200 shrink-0"
-                        />
+                        <span className="w-10 h-10 rounded-full bg-[#FFF0E6] text-[#F4510B] text-xs font-black flex items-center justify-center ring-1 ring-gray-200 shrink-0">{initialsOf(ev.studentName)}</span>
                         <div className="min-w-0">
                           <h4 className="text-xs sm:text-sm font-black text-[#172B50] truncate">
                             {ev.studentName}
                           </h4>
                           <p className="text-[11px] text-[#172B50]/65">
-                            Age: {ev.age || 5}
+                            Age: {ev.age ?? '–'}
                           </p>
                           <span className="inline-block text-[10px] font-bold text-[#F4510B] truncate max-w-[140px]">
                             {ev.category || ev.program}
@@ -1502,7 +1376,7 @@ export default function EvaluationReviewModule() {
 
             <button
               type="button"
-              disabled={selectedEvalIds.length === 0 || activeTab !== 'pending'}
+              disabled={isAdmin || selectedEvalIds.length === 0 || activeTab !== 'pending'}
               onClick={handleBulkApprove}
               className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition-all text-xs ${
                 selectedEvalIds.length > 0 && activeTab === 'pending'
@@ -1552,17 +1426,13 @@ export default function EvaluationReviewModule() {
                 
                 {/* Left: Child Details */}
                 <div className="flex items-center gap-3.5">
-                  <img
-                    src={selectedEval.studentAvatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80'}
-                    alt={selectedEval.studentName}
-                    className="w-14 h-14 rounded-full object-cover ring-2 ring-[#F4510B]/30 shrink-0"
-                  />
+                  <span className="w-14 h-14 rounded-full bg-[#FFF0E6] text-[#F4510B] text-base font-black flex items-center justify-center ring-2 ring-[#F4510B]/30 shrink-0">{initialsOf(selectedEval.studentName)}</span>
                   <div>
                     <h2 className="text-lg sm:text-xl font-black text-[#172B50] leading-tight">
                       {selectedEval.studentName}
                     </h2>
                     <div className="text-xs text-[#172B50]/70 mt-1 space-x-1.5 flex flex-wrap gap-y-0.5">
-                      <span>Age: <strong>{selectedEval.age || 5}</strong></span>
+                      <span>Cycle: <strong>{selectedEval.cycle}</strong></span>
                       <span>•</span>
                       <span>Location: <strong>{selectedEval.location}</strong></span>
                     </div>
@@ -1574,11 +1444,7 @@ export default function EvaluationReviewModule() {
 
                 {/* Right: Submitting Coach Box */}
                 <div className="bg-white border border-gray-200/80 rounded-xl p-2.5 flex items-center gap-2.5 shrink-0 shadow-2xs">
-                  <img
-                    src={selectedEval.coachAvatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80'}
-                    alt={selectedEval.coachName}
-                    className="w-9 h-9 rounded-full object-cover ring-1 ring-gray-200"
-                  />
+                  <span className="w-9 h-9 rounded-full bg-[#FFF0E6] text-[#F4510B] text-xs font-black flex items-center justify-center ring-1 ring-gray-200">{initialsOf(selectedEval.coachName)}</span>
                   <div className="text-left">
                     <div className="text-[10px] text-gray-400 font-semibold leading-tight">Submitted by:</div>
                     <div className="text-xs font-bold text-[#172B50] leading-tight">{selectedEval.coachName}</div>
@@ -1664,145 +1530,33 @@ export default function EvaluationReviewModule() {
                         </thead>
                         <tbody className="divide-y divide-gray-50">
                           
-                          {/* Row 1: Balance */}
-                          <tr>
-                            <td className="py-2.5">
-                              <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-lg bg-emerald-100/70 text-emerald-600 flex items-center justify-center shrink-0">
-                                  <Scale className="w-3.5 h-3.5 text-emerald-600" />
+                          {selectedEval.skillList.map((sk) => (
+                            <tr key={sk.skillId}>
+                              <td className="py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <div className="w-7 h-7 rounded-lg bg-emerald-100/70 text-emerald-600 flex items-center justify-center shrink-0">
+                                    <Scale className="w-3.5 h-3.5 text-emerald-600" />
+                                  </div>
+                                  <div className="font-bold text-[#172B50]">{sk.name}</div>
                                 </div>
-                                <div>
-                                  <div className="font-bold text-[#172B50]">Balance</div>
-                                  <div className="text-[10px] text-[#172B50]/55">Body control & stability</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-[#172B50]">
-                              {selectedEval.skills?.balance?.coachRating || 4} / 5
-                            </td>
-                            <td className="py-2.5 text-center">
-                              <select
-                                value={editedRatings.balance}
-                                onChange={(e) => setEditedRatings({ ...editedRatings, balance: Number(e.target.value) })}
-                                className="px-2 py-1 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-lg outline-none focus:border-[#F4510B] cursor-pointer"
-                              >
-                                {[1, 2, 3, 4, 5].map(v => (
-                                  <option key={v} value={v}>{v} / 5</option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-gray-400">
-                              {selectedEval.skills?.balance?.previousRating || 3} / 5
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-emerald-600">
-                              {selectedEval.skills?.balance?.progress || '↑ +20%'}
-                            </td>
-                          </tr>
-
-                          {/* Row 2: Jumping & Landing */}
-                          <tr>
-                            <td className="py-2.5">
-                              <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-lg bg-amber-100/70 text-amber-600 flex items-center justify-center shrink-0">
-                                  <Activity className="w-3.5 h-3.5 text-amber-600" />
-                                </div>
-                                <div>
-                                  <div className="font-bold text-[#172B50]">Jumping & Landing</div>
-                                  <div className="text-[10px] text-[#172B50]/55">Power & safe landing</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-[#172B50]">
-                              {selectedEval.skills?.jumping?.coachRating || 4} / 5
-                            </td>
-                            <td className="py-2.5 text-center">
-                              <select
-                                value={editedRatings.jumping}
-                                onChange={(e) => setEditedRatings({ ...editedRatings, jumping: Number(e.target.value) })}
-                                className="px-2 py-1 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-lg outline-none focus:border-[#F4510B] cursor-pointer"
-                              >
-                                {[1, 2, 3, 4, 5].map(v => (
-                                  <option key={v} value={v}>{v} / 5</option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-gray-400">
-                              {selectedEval.skills?.jumping?.previousRating || 3} / 5
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-emerald-600">
-                              {selectedEval.skills?.jumping?.progress || '↑ +20%'}
-                            </td>
-                          </tr>
-
-                          {/* Row 3: Throwing & Catching */}
-                          <tr>
-                            <td className="py-2.5">
-                              <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-lg bg-purple-100/70 text-purple-600 flex items-center justify-center shrink-0">
-                                  <Target className="w-3.5 h-3.5 text-purple-600" />
-                                </div>
-                                <div>
-                                  <div className="font-bold text-[#172B50]">Throwing & Catching</div>
-                                  <div className="text-[10px] text-[#172B50]/55">Focus, timing & hand-eye</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-[#172B50]">
-                              {selectedEval.skills?.throwing?.coachRating || 5} / 5
-                            </td>
-                            <td className="py-2.5 text-center">
-                              <select
-                                value={editedRatings.throwing}
-                                onChange={(e) => setEditedRatings({ ...editedRatings, throwing: Number(e.target.value) })}
-                                className="px-2 py-1 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-lg outline-none focus:border-[#F4510B] cursor-pointer"
-                              >
-                                {[1, 2, 3, 4, 5].map(v => (
-                                  <option key={v} value={v}>{v} / 5</option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-gray-400">
-                              {selectedEval.skills?.throwing?.previousRating || 4} / 5
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-emerald-600">
-                              {selectedEval.skills?.throwing?.progress || '↑ +20%'}
-                            </td>
-                          </tr>
-
-                          {/* Row 4: Running */}
-                          <tr>
-                            <td className="py-2.5">
-                              <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-lg bg-cyan-100/70 text-cyan-600 flex items-center justify-center shrink-0">
-                                  <Zap className="w-3.5 h-3.5 text-cyan-600" />
-                                </div>
-                                <div>
-                                  <div className="font-bold text-[#172B50]">Running</div>
-                                  <div className="text-[10px] text-[#172B50]/55">Speed, agility & movement</div>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-[#172B50]">
-                              {selectedEval.skills?.running?.coachRating || 4} / 5
-                            </td>
-                            <td className="py-2.5 text-center">
-                              <select
-                                value={editedRatings.running}
-                                onChange={(e) => setEditedRatings({ ...editedRatings, running: Number(e.target.value) })}
-                                className="px-2 py-1 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-lg outline-none focus:border-[#F4510B] cursor-pointer"
-                              >
-                                {[1, 2, 3, 4, 5].map(v => (
-                                  <option key={v} value={v}>{v} / 5</option>
-                                ))}
-                              </select>
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-gray-400">
-                              {selectedEval.skills?.running?.previousRating || 3} / 5
-                            </td>
-                            <td className="py-2.5 text-center font-bold text-emerald-600">
-                              {selectedEval.skills?.running?.progress || '↑ +20%'}
-                            </td>
-                          </tr>
+                              </td>
+                              <td className="py-2.5 text-center font-bold text-[#172B50]">{sk.coachRating ?? '–'} / 5</td>
+                              <td className="py-2.5 text-center">
+                                <select
+                                  value={editedRatings[sk.skillId] || ''}
+                                  disabled={isAdmin || selectedEval.apiStatus !== 'SUBMITTED'}
+                                  onChange={(e) => setEditedRatings({ ...editedRatings, [sk.skillId]: Number(e.target.value) })}
+                                  className="px-2 py-1 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-lg outline-none focus:border-[#F4510B] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                >
+                                  {[1, 2, 3, 4, 5].map((v) => (
+                                    <option key={v} value={v}>{v} / 5</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2.5 text-center font-bold text-gray-400">{sk.previousRating ? `${sk.previousRating} / 5` : '–'}</td>
+                              <td className="py-2.5 text-center font-bold text-emerald-600">{sk.progress}</td>
+                            </tr>
+                          ))}
 
                         </tbody>
                       </table>
@@ -1853,8 +1607,7 @@ export default function EvaluationReviewModule() {
                       </div>
 
                       <div className="text-[11px] font-bold text-emerald-600 mt-2 flex items-center gap-1">
-                        <span>↑ +18%</span>
-                        <span className="text-gray-400 font-medium">vs. last evaluation</span>
+                        <span>{selectedEval.previousOverall ? `Last evaluation: ${selectedEval.previousOverall} / 5` : 'No earlier evaluation'}</span>
                       </div>
                     </div>
 
@@ -1866,17 +1619,13 @@ export default function EvaluationReviewModule() {
                     {/* Box 1: Coach's Observation */}
                     <div className="bg-[#FFFDFB] border border-gray-100 rounded-xl p-3.5 space-y-2">
                       <div className="flex items-center gap-2">
-                        <img
-                          src={selectedEval.coachAvatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80'}
-                          alt={selectedEval.coachName}
-                          className="w-5 h-5 rounded-full object-cover"
-                        />
+                        <span className="w-5 h-5 rounded-full bg-[#FFF0E6] text-[#F4510B] text-[8px] font-black flex items-center justify-center">{initialsOf(selectedEval.coachName)}</span>
                         <h4 className="text-xs font-black text-[#172B50]">
                           Coach's Observation
                         </h4>
                       </div>
                       <p className="text-xs text-[#172B50]/75 leading-relaxed italic">
-                        "{selectedEval.coachObservation || 'Priya showed great focus and improvement in balance and throwing skills. She is more confident during turns and group activities.'}"
+                        "{selectedEval.coachObservation || '—'}"
                       </p>
                     </div>
 
@@ -1970,6 +1719,7 @@ export default function EvaluationReviewModule() {
               <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
                 
                 {/* 1. Return to Coach */}
+                {!isAdmin && selectedEval.apiStatus === 'SUBMITTED' && (
                 <button
                   type="button"
                   onClick={() => setIsReturnModalOpen(true)}
@@ -1978,19 +1728,11 @@ export default function EvaluationReviewModule() {
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Return to Coach</span>
                 </button>
+                )}
 
                 <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                  {/* 2. Save Changes */}
-                  <button
-                    type="button"
-                    onClick={handleSaveChanges}
-                    className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-gray-300 text-[#172B50] text-xs font-bold hover:bg-gray-50 flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>Save Changes</span>
-                  </button>
-
                   {/* 3. Approve & Publish */}
+                  {!isAdmin && selectedEval.apiStatus === 'SUBMITTED' && (
                   <button
                     type="button"
                     onClick={() => setIsApproveConfirmOpen(true)}
@@ -1999,6 +1741,7 @@ export default function EvaluationReviewModule() {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Approve & Publish</span>
                   </button>
+                  )}
                 </div>
 
               </div>
@@ -2102,115 +1845,6 @@ export default function EvaluationReviewModule() {
         </div>
       </Modal>
 
-      {/* Modal: Simulate / Create Evaluation */}
-      <Modal
-        isOpen={isNewEvalModalOpen}
-        onClose={() => setIsNewEvalModalOpen(false)}
-        title="Simulate Coach Assessment Submission"
-        subtitle="Create an evaluation record to test Super Coach review workflow"
-      >
-        <form onSubmit={handleCreateNewEval} className="space-y-3.5 text-left">
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            
-            <div className="space-y-1">
-              <label className="font-bold text-[#172B50]">Athlete Student *</label>
-              <select
-                value={newEvalForm.studentId}
-                onChange={(e) => setNewEvalForm({ ...newEvalForm, studentId: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
-              >
-                <option value="">Priya S (Sample Athlete)</option>
-                {(data.students || []).map(s => (
-                  <option key={s.id} value={s.id}>{s.name} ({s.id})</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-bold text-[#172B50]">Submitting Coach *</label>
-              <input
-                type="text"
-                value={newEvalForm.coachName}
-                onChange={(e) => setNewEvalForm({ ...newEvalForm, coachName: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-bold text-[#172B50]">Location *</label>
-              <select
-                value={newEvalForm.location}
-                onChange={(e) => setNewEvalForm({ ...newEvalForm, location: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
-              >
-                {locationOptions.map(l => (
-                  <option key={l} value={l}>{l}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-bold text-[#172B50]">Batch *</label>
-              <input
-                type="text"
-                value={newEvalForm.batch}
-                onChange={(e) => setNewEvalForm({ ...newEvalForm, batch: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-bold text-[#172B50]">Program *</label>
-              <input
-                type="text"
-                value={newEvalForm.program}
-                onChange={(e) => setNewEvalForm({ ...newEvalForm, program: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="font-bold text-[#172B50]">Category</label>
-              <input
-                type="text"
-                value={newEvalForm.category}
-                onChange={(e) => setNewEvalForm({ ...newEvalForm, category: e.target.value })}
-                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
-              />
-            </div>
-
-          </div>
-
-          <div className="space-y-1 text-xs">
-            <label className="font-bold text-[#172B50]">Coach's Observation</label>
-            <textarea
-              value={newEvalForm.coachObservation}
-              onChange={(e) => setNewEvalForm({ ...newEvalForm, coachObservation: e.target.value })}
-              rows={2}
-              className="w-full p-2.5 bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B] resize-none"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsNewEvalModalOpen(false)}
-              className="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl hover:bg-[#e04505] cursor-pointer shadow-xs"
-            >
-              Submit for Review
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       {/* Modal: Return Child Development Submission */}
       <Modal

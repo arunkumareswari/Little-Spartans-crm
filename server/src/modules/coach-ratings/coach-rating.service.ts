@@ -1,6 +1,7 @@
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ForbiddenError, NotFoundError } from '../../core/errors.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
+import { quarterRange } from '../../lib/quarter.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import type { CoachRatingFilter, CoachRatingView } from './coach-rating.types.js';
@@ -14,12 +15,6 @@ export interface RatingInput {
   overall: number;
   note?: string | undefined;
 }
-
-/** First day of a quarter label such as "2026-Q4". */
-const quarterStart = (period: string): string => {
-  const [year, q] = period.split('-Q');
-  return `${year}-${String((Number(q) - 1) * 3 + 1).padStart(2, '0')}-01`;
-};
 
 /**
  * Coach rating (COACH-03). The scale is still to be confirmed by the client: until then it is one overall score.
@@ -50,7 +45,7 @@ export class CoachRatingService {
       if (!Number.isInteger(input.overall * 2) || input.overall < 1 || input.overall > 5) {
         throw new BusinessRuleError('BAD_RATING', 'The rating is from 1 to 5, in steps of 0.5.'); // CR-02
       }
-      if (quarterStart(input.period) > todayIst(this.deps.clock.now())) throw new BusinessRuleError('PERIOD_NOT_STARTED', 'That quarter has not started yet.'); // CR-04
+      if (quarterRange(input.period).start > todayIst(this.deps.clock.now())) throw new BusinessRuleError('PERIOD_NOT_STARTED', 'That quarter has not started yet.'); // CR-04
       if (!(await coaches.findById(input.coachId))) throw new NotFoundError('Coach', input.coachId);
       const note = input.note?.trim() || null;
       const existing = await coachRatings.find(input.coachId, input.period);
