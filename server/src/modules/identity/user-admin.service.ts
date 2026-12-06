@@ -114,7 +114,9 @@ export class UserAdminService {
 
     const now = clock.now();
     if (input.roles) await users.setRoles(id, input.roles, actor.userId);
-    if (input.status && input.status !== before.status) await users.setStatus(id, input.status);
+    // Someone who never set a password goes back to "invited", so the invite can be sent again.
+    const status = input.status === 'ACTIVE' && before.status === 'SUSPENDED' && !before.passwordHash ? 'INVITED' : input.status;
+    if (status && status !== before.status) await users.setStatus(id, status);
     if (input.resetMfa) await users.setMfa(id, { totpSecretEnc: null, mfaEnabled: false, mfaLastStep: null });
     // Any change to access signs the person out everywhere so it takes effect immediately.
     if (input.status === 'SUSPENDED' || input.roles || input.resetMfa) await sessions.revokeAllForUser(id, now);

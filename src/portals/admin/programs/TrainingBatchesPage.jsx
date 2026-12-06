@@ -150,13 +150,18 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
 
   const handleProgramChangeInForm = (programName) => {
     const prog = (data.programs || []).find((p) => p.name === programName);
-    setBatchForm((prev) => ({
-      ...prev,
-      program: programName,
-      programId: prog?.id || '',
-      ageGroup: prev.ageGroup || prog?.ageGroup || '',
-      level: prev.level || prog?.skillLevel || 'Beginner',
-    }));
+    setBatchForm((prev) => {
+      // A value still equal to the old program's default follows the new program; a typed one stays.
+      const old = (data.programs || []).find((p) => p.name === prev.program);
+      const follow = (value, oldDefault, newDefault) => (!value || value === oldDefault ? newDefault || value : value);
+      return {
+        ...prev,
+        program: programName,
+        programId: prog?.id || '',
+        ageGroup: follow(prev.ageGroup, old?.ageGroup, prog?.ageGroup),
+        level: follow(prev.level, old?.skillLevel, prog?.skillLevel),
+      };
+    });
   };
 
   const handleSaveBatch = async (e) => {

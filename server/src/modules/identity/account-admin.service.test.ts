@@ -116,6 +116,13 @@ describe('UserAdminService safety rules', () => {
     expect(ctx.audit.entries.at(-1)).toMatchObject({ action: 'user.update', reason: 'Left the academy', before: { status: 'ACTIVE' }, after: { status: 'SUSPENDED' } });
   });
 
+  it('reactivating someone who never accepted their invite leaves them invited', async () => {
+    const invited = makeUser({ email: 'n@example.com', roles: ['COACH'], status: 'SUSPENDED', passwordHash: null });
+    ctx.users.users.push(invited);
+    const after = await ctx.admins.update(ADMIN_CTX(ctx.admin.id), invited.id, { status: 'ACTIVE' }, CONFIRM);
+    expect(after.status).toBe('INVITED');
+  });
+
   it('does not let admins change parent roles or activate invites by hand', async () => {
     const parent = makeUser({ email: 'p@example.com', roles: ['PARENT'] });
     const invited = makeUser({ email: 'i@example.com', roles: ['COACH'], status: 'INVITED' });

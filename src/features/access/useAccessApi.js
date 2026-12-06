@@ -130,7 +130,7 @@ export function useAccessApi() {
     setStatus: (user, active, reason) =>
       run(
         () => updateUser(user.id, { status: active ? 'ACTIVE' : 'SUSPENDED', confirm: true, reason: reason?.trim() || (active ? 'Reactivated by the Admin' : 'Suspended by the Admin') }),
-        `Account for ${user.name} is now ${active ? 'Active' : 'Suspended'}.`,
+        `Account for ${user.name} ${active ? 'has been reactivated' : 'is now Suspended'}.`,
       ),
   };
 }

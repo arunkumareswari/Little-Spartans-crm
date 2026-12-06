@@ -41,6 +41,8 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useCoachesApi } from '../../features/people/useCoachesApi';
+import { useQuery } from '@tanstack/react-query';
+import { listAllPrograms } from '../../services/masterData';
 
 const withCurrent = (options, current) => [...(current && !options.includes(current) ? [current] : []), ...options];
 
@@ -68,19 +70,6 @@ const DOCUMENT_DEFINITIONS = [
   { key: 'bankProof', label: 'Bank Proof / Cancelled Cheque', required: false, icon: Landmark, hint: 'Passbook or Cancelled Cheque' },
 ];
 
-const SPECIALIZATION_OPTIONS = [
-  'Spartan Gymnastics & Agility',
-  'Junior Football Champions',
-  'Spartan Athletics & Sprinting',
-  'Basketball Rising Stars',
-  'Spartan Martial Arts & Karate',
-  'Badminton & Racket Skills',
-  'Cricket Youth Foundation',
-  'Gymnastics & Conditioning',
-  'Multi-Sport Motor Skills',
-  'Other Specialization'
-];
-
 const BANK_OPTIONS = [
   'HDFC Bank',
   'State Bank of India',
@@ -105,7 +94,7 @@ const INITIAL_FORM_STATE = {
   address: '',
 
   // Step 2: Professional Information
-  specialization: 'Spartan Gymnastics & Agility',
+  specialization: '',
   experience: '0',
   certification: '',
   sportsQualifications: '',
@@ -126,7 +115,10 @@ export default function CoachManagement() {
   const { addToast } = useCrm();
   const api = useCoachesApi();
   const coaches = api.coaches;
-  const specializationOptions = useMemo(() => withCurrent(SPECIALIZATION_OPTIONS, null).concat(coaches.map((c) => c.specialization).filter((s) => s && !SPECIALIZATION_OPTIONS.includes(s))), [coaches]);
+  // Specializations are the academy's own programs.
+  const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
+  const programOptions = useMemo(() => (programsQuery.data || []).map((p) => p.name).concat('Other Specialization'), [programsQuery.data]);
+  const specializationOptions = useMemo(() => [...new Set(programOptions.concat(coaches.map((c) => c.specialization).filter(Boolean)))], [programOptions, coaches]);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -1121,7 +1113,8 @@ export default function CoachManagement() {
                         onChange={(e) => setFormData(prev => ({ ...prev, specialization: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       >
-                        {SPECIALIZATION_OPTIONS.map(opt => (
+                        <option value="">Select specialization</option>
+                        {programOptions.map(opt => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
                       </select>
@@ -1938,7 +1931,7 @@ export default function CoachManagement() {
                         onChange={(e) => setEditFormData(prev => ({ ...prev, specialization: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       >
-                        {withCurrent(SPECIALIZATION_OPTIONS, editFormData.specialization).map(opt => (
+                        {withCurrent(programOptions, editFormData.specialization).map(opt => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
                       </select>
