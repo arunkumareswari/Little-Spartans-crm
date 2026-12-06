@@ -174,7 +174,8 @@ export default function CoachManagement() {
   const totalCoaches = (coaches || []).length;
   const activeCoaches = (coaches || []).filter(c => c.status === 'Active').length;
   const certifiedSpecialists = (coaches || []).filter(c => c.certification).length;
-  const averageRating = '—'; // ratings are not collected yet
+  const rated = (coaches || []).filter((c) => c.rating).map((c) => Number(c.rating));
+  const averageRating = rated.length ? (rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1) : '—';
 
   // Handle Photo Upload
   const handlePhotoSelect = () => {

@@ -33,6 +33,7 @@ import { LegalService } from './modules/legal/legal.service.js';
 import { AssignmentService, type CoachLeaveChecker } from './modules/assignments/assignment.service.js';
 import { CompensationService } from './modules/compensation/compensation.service.js';
 import { CoachAttendanceService } from './modules/coach-attendance/coach-attendance.service.js';
+import { CoachRatingService } from './modules/coach-ratings/coach-rating.service.js';
 import { LeaveService } from './modules/leave/leave.service.js';
 import { PrismaLeaveRepository } from './modules/leave/leave.repository.js';
 import { AttendanceService } from './modules/attendance/attendance.service.js';
@@ -81,6 +82,7 @@ export interface Container {
   equipmentService: EquipmentService;
   attendanceService: AttendanceService;
   leaveService: LeaveService;
+  coachRatingService: CoachRatingService;
   coachAttendanceService: CoachAttendanceService;
   compensationService: CompensationService;
   coachSensitiveService: CoachSensitiveService;
@@ -149,6 +151,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     equipmentService: new EquipmentService({ uow, clock }),
     attendanceService: new AttendanceService({ uow, clock }),
     leaveService: new LeaveService({ uow, clock }),
+    coachRatingService: new CoachRatingService({ uow, clock }),
     coachAttendanceService: new CoachAttendanceService({ uow, clock }),
     compensationService: new CompensationService({ uow, clock }),
     coachSensitiveService: new CoachSensitiveService({ uow, cipher }),

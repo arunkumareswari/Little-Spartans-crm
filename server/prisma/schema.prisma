@@ -28,6 +28,7 @@ enum UserStatus {
 
 model User {
   id                String        @id @default(uuid(7)) @db.Uuid
+  coachRatingsGiven CoachRating[]
   email             String?       @unique
   phoneE164         String?       @unique @map("phone_e164")
   fullName          String        @map("full_name")
@@ -908,6 +909,7 @@ model Coach {
 
   leaves     CoachLeave[]
   attendance CoachAttendance[]
+  ratings    CoachRating[]
 
   @@index([status])
   @@map("coaches")
@@ -1190,4 +1192,25 @@ model CompensationBooking {
   @@index([targetSessionId, status])
   @@index([childId, status])
   @@map("compensation_bookings")
+}
+
+/// Coach rating by the Super Coach (COACH-03). One per coach per quarter ("2026-Q4"); 1 to 5 in half steps (checked in SQL).
+model CoachRating {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  coachId          String    @map("coach_id") @db.Uuid
+  period           String
+  overall          Decimal   @db.Decimal(2, 1)
+  note             String?
+  ratedBy          String    @map("rated_by") @db.Uuid
+  /// The coach sees the rating from this moment; null keeps it hidden.
+  visibleToCoachAt DateTime? @map("visible_to_coach_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  coach Coach @relation(fields: [coachId], references: [id])
+  rater User  @relation(fields: [ratedBy], references: [id])
+
+  @@unique([coachId, period])
+  @@index([period])
+  @@map("coach_ratings")
 }

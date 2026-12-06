@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, Clock, Eye, Lock, Mail, Phone, Search, UserCheck, Users } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Clock, Eye, Lock, Mail, Phone, Search, Star, UserCheck, Users } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { getAssignmentSummary } from '../../services/assignments';
 import { listAllCoaches } from '../../services/coaches';
+import { listCoachRatings, rateCoach } from '../../services/coachRatings';
+import { useCrm } from '../../context/CrmContext';
+import { formatRating, latestByCoach, quarterOf } from '../../features/people/coachRatings';
 import { toUiCoach } from '../../features/people/coachAdapter';
 import { addDaysIso } from '../../features/scheduling/sessionAdapter';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
@@ -26,13 +29,41 @@ export default function SuperCoachCoachesTab() {
   const coachesQuery = useQuery({ queryKey: ['coaches'], queryFn: listAllCoaches });
   const summaryQuery = useQuery({ queryKey: ['assignments', 'summary', from, to], queryFn: () => getAssignmentSummary(from, to) });
 
-  const coaches = useMemo(() => (coachesQuery.data || []).map(toUiCoach), [coachesQuery.data]);
+  const ratingsQuery = useQuery({ queryKey: ['coach-ratings'], queryFn: () => listCoachRatings() });
+  const queryClient = useQueryClient();
+  const { addToast } = useCrm();
+  const coaches = useMemo(() => {
+    const latest = latestByCoach(ratingsQuery.data);
+    return (coachesQuery.data || []).map((c) => ({ ...toUiCoach(c), rating: formatRating(latest.get(c.id)) }));
+  }, [coachesQuery.data, ratingsQuery.data]);
+
+  // The Super Coach rates a coach once a quarter (COACH-03); saving again changes it.
+  const period = quarterOf();
+  const [score, setScore] = useState('');
+  const [scoreNote, setScoreNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const saveRating = async () => {
+    setSaving(true);
+    try {
+      await rateCoach({ coachId: viewing.uuid, period, overall: Number(score), ...(scoreNote.trim() ? { note: scoreNote.trim() } : {}) });
+      await queryClient.invalidateQueries({ queryKey: ['coach-ratings'] });
+      addToast(`Rating for ${viewing.name} saved.`, 'success');
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
   const load = useMemo(() => new Map((summaryQuery.data?.coaches || []).map((c) => [c.coachId, c])), [summaryQuery.data]);
 
   const [tab, setTab] = useState('All');
   const [search, setSearch] = useState('');
   const [spec, setSpec] = useState('All');
   const [viewing, setViewing] = useState(null);
+  useEffect(() => {
+    setScore('');
+    setScoreNote('');
+  }, [viewing]);
 
   const specializations = useMemo(() => [...new Set(coaches.map((c) => c.specialization).filter(Boolean))].sort(), [coaches]);
   const count = (status) => (status === 'All' ? coaches.length : coaches.filter((c) => c.status === status).length);
@@ -49,6 +80,7 @@ export default function SuperCoachCoachesTab() {
 
   const loadError = coachesQuery.error || summaryQuery.error;
   const viewingLoad = viewing ? load.get(viewing.uuid) : null;
+  const thisQuarter = viewing ? (ratingsQuery.data || []).find((x) => x.coach.id === viewing.uuid && x.period === period) : null;
 
   return (
     <div className="space-y-6 animate-slide-up pb-12">
@@ -199,6 +231,20 @@ export default function SuperCoachCoachesTab() {
                   ))}
                 </>
               )}
+            </div>
+
+            <div className="space-y-2 p-3.5 rounded-2xl bg-white border border-[#172B5014]">
+              <h4 className="text-xs font-black text-[#172B50] flex items-center gap-1.5"><Star className="w-3.5 h-3.5 text-[#F4510B]" /> Rating for {period}</h4>
+              <p className="text-[11px] text-[#172B50]/65">{thisQuarter ? `Current rating: ${thisQuarter.overall.toFixed(1)} / 5. The coach can see it.` : 'Not rated this quarter yet. The coach sees the rating once you save it.'}</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="text-[10px] font-bold text-[#172B50]/70">Score (1 to 5)
+                  <input type="number" min="1" max="5" step="0.5" value={score} onChange={(e) => setScore(e.target.value)} placeholder={thisQuarter ? thisQuarter.overall.toFixed(1) : '4.5'} className="block mt-1 w-24 px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] focus:outline-none focus:border-[#F4510B]" />
+                </label>
+                <label className="text-[10px] font-bold text-[#172B50]/70 flex-1 min-w-[160px]">Note (optional)
+                  <input type="text" maxLength={500} value={scoreNote} onChange={(e) => setScoreNote(e.target.value)} className="block mt-1 w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] focus:outline-none focus:border-[#F4510B]" />
+                </label>
+                <button type="button" disabled={saving || !score} onClick={saveRating} className="px-4 py-2 rounded-xl text-xs font-bold bg-[#F4510B] text-white disabled:opacity-50 cursor-pointer">{thisQuarter ? 'Update rating' : 'Save rating'}</button>
+              </div>
             </div>
 
             <div className="flex justify-end">

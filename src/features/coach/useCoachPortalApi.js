@@ -5,6 +5,8 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { listMyAssignments } from '../../services/assignments';
 import { listAllCoaches } from '../../services/coaches';
+import { listCoachRatings } from '../../services/coachRatings';
+import { formatRating } from '../people/coachRatings';
 import { getSessionRoster } from '../../services/attendance';
 import { toUiCoach } from '../people/coachAdapter';
 import { toUiSession } from '../scheduling/sessionAdapter';
@@ -21,6 +23,7 @@ export function useCoachPortalApi(enabled = true) {
   const today = todayLocalIso();
 
   const meQuery = useQuery({ queryKey: ['coach-portal', 'me'], queryFn: listAllCoaches, enabled });
+  const ratingQuery = useQuery({ queryKey: ['coach-portal', 'rating'], queryFn: () => listCoachRatings(), enabled });
   const assignmentsQuery = useQuery({
     queryKey: ['coach-portal', 'assignments', today],
     queryFn: () => listMyAssignments(addDaysIso(today, -PAST_DAYS), addDaysIso(today, FUTURE_DAYS)),
@@ -96,8 +99,9 @@ export function useCoachPortalApi(enabled = true) {
     () => ({
       ...(me ? toUiCoach(me) : { id: '', name: currentUser?.name || '', email: currentUser?.email || '', specialization: '', experience: '', certification: '' }),
       center: mySchedules[0]?.location || '',
+      rating: formatRating((ratingQuery.data || [])[0]),
     }),
-    [me, currentUser, mySchedules],
+    [me, currentUser, mySchedules, ratingQuery.data],
   );
 
   return {

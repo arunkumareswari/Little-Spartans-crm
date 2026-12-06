@@ -14,6 +14,8 @@ import {
   resendCoachInvite,
   updateCoach,
 } from '../../services/coaches';
+import { listCoachRatings } from '../../services/coachRatings';
+import { formatRating, latestByCoach } from './coachRatings';
 import { toBankBody, toCreateBody, toUiAudit, toUiBank, toUiCoach, toUpdateBody } from './coachAdapter';
 
 export function useCoachesApi() {
@@ -21,7 +23,11 @@ export function useCoachesApi() {
   const { addToast } = useCrm();
 
   const coachesQuery = useQuery({ queryKey: ['coaches'], queryFn: listAllCoaches });
-  const coaches = useMemo(() => (coachesQuery.data || []).map(toUiCoach), [coachesQuery.data]);
+  const ratingsQuery = useQuery({ queryKey: ['coach-ratings'], queryFn: () => listCoachRatings() });
+  const coaches = useMemo(() => {
+    const latest = latestByCoach(ratingsQuery.data);
+    return (coachesQuery.data || []).map((c) => ({ ...toUiCoach(c), rating: formatRating(latest.get(c.id)) }));
+  }, [coachesQuery.data, ratingsQuery.data]);
 
   const attempt = useCallback(
     async (call) => {

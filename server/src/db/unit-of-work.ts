@@ -16,6 +16,7 @@ import { PrismaAssignmentRepository, type AssignmentRepository } from '../module
 import { PrismaCoachRepository, type CoachRepository } from '../modules/coaches/coach.repository.js';
 import { PrismaCompensationRepository, type CompensationRepository } from '../modules/compensation/compensation.repository.js';
 import { PrismaCoachAttendanceRepository, type CoachAttendanceRepository } from '../modules/coach-attendance/coach-attendance.repository.js';
+import { PrismaCoachRatingRepository, type CoachRatingRepository } from '../modules/coach-ratings/coach-rating.repository.js';
 import { PrismaLeaveRepository, type LeaveRepository } from '../modules/leave/leave.repository.js';
 import { PrismaAttendanceRepository, type AttendanceRepository } from '../modules/attendance/attendance.repository.js';
 import { PrismaEquipmentRepository, type EquipmentRepository } from '../modules/equipment/equipment.repository.js';
@@ -54,6 +55,7 @@ export interface Repositories {
   equipment: EquipmentRepository;
   attendance: AttendanceRepository;
   leaves: LeaveRepository;
+  coachRatings: CoachRatingRepository;
   coachAttendance: CoachAttendanceRepository;
   compensation: CompensationRepository;
 }
@@ -94,6 +96,7 @@ export function createRepositories(db: DbClient): Repositories {
     equipment: new PrismaEquipmentRepository(db),
     attendance: new PrismaAttendanceRepository(db),
     leaves: new PrismaLeaveRepository(db),
+    coachRatings: new PrismaCoachRatingRepository(db),
     coachAttendance: new PrismaCoachAttendanceRepository(db),
     compensation: new PrismaCompensationRepository(db),
   };

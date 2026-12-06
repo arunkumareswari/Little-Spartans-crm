@@ -43,6 +43,7 @@ export const PERMISSIONS = [
   'coach_sensitive:read',
   'coach_sensitive:write',
   'coach_rating:write',
+  'coach_rating:read',
   'leave:request',
   'leave:review',
   'leave:decide',
@@ -88,7 +89,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'attendance:mark', 'attendance:override', 'attendance:read',
     'coach_attendance:read',
     'comp:request', 'comp:decide', 'break:request', 'break:decide',
-    'coach:read', 'coach:write', 'coach_sensitive:read', 'coach_sensitive:write',
+    'coach:read', 'coach:write', 'coach_rating:read', 'coach_sensitive:read', 'coach_sensitive:write',
     'leave:decide',
     'dossier:write',
     'progress:read',
@@ -105,7 +106,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach_assignment:read', 'coach_assignment:write',
     'attendance:read', 'coach_attendance:read',
     'coach:read', // projection without KYC/pay (BR-26)
-    'coach_rating:write',
+    'coach_rating:write', 'coach_rating:read',
     'leave:review',
     'training:write', 'lesson_plan:write',
     'evaluation:confirm', 'progress:read',
@@ -123,6 +124,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach_attendance:self', 'coach_attendance:read',
     'coach:read', 'coach_sensitive:read', // self only, masked
     'leave:request',
+    'coach_rating:read', // own rating, once entered (CR-05)
     'dossier:ack',
     'evaluation:write', 'progress:read',
     'mobak:results',

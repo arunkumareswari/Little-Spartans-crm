@@ -18,6 +18,7 @@ import { legalRoutes } from './modules/legal/legal.routes.js';
 import { assignmentRoutes } from './modules/assignments/assignment.routes.js';
 import { compensationRoutes } from './modules/compensation/compensation.routes.js';
 import { coachAttendanceRoutes } from './modules/coach-attendance/coach-attendance.routes.js';
+import { coachRatingRoutes } from './modules/coach-ratings/coach-rating.routes.js';
 import { leaveRoutes } from './modules/leave/leave.routes.js';
 import { attendanceRoutes } from './modules/attendance/attendance.routes.js';
 import { equipmentRoutes } from './modules/equipment/equipment.routes.js';
@@ -94,6 +95,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(equipmentRoutes, { equipmentService: container.equipmentService });
       await api.register(attendanceRoutes, { attendanceService: container.attendanceService });
       await api.register(leaveRoutes, { leaveService: container.leaveService });
+      await api.register(coachRatingRoutes, { coachRatingService: container.coachRatingService });
       await api.register(coachAttendanceRoutes, { coachAttendanceService: container.coachAttendanceService });
       await api.register(compensationRoutes, { compensationService: container.compensationService });
       await api.register(coachRoutes, { prefix: '/coaches', coachService: container.coachService, coachSensitiveService: container.coachSensitiveService });
