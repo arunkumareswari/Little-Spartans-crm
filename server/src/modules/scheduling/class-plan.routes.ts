@@ -1,6 +1,8 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { getAuth, requirePermission } from '../../plugins/auth.js';
+import type { FastifyRequest } from 'fastify';
+import { ForbiddenError } from '../../core/errors.js';
+import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.js';
 import type { ClassPlanService } from './class-plan.service.js';
 import { clockTime, idParams, isoDate, uuid } from './scheduling.schemas.js';
 
@@ -10,6 +12,12 @@ const details = {
   notes: z.string().trim().max(2000).nullable().optional(),
 };
 const nothing = z.null();
+
+/** The Admin (`session:event`) or a coach (`session:complete`, own classes: the service checks that). */
+async function requireCompleter(request: FastifyRequest): Promise<void> {
+  const auth = getClearedAuth(request);
+  if (!auth.permissions.has('session:event') && !auth.permissions.has('session:complete')) throw new ForbiddenError();
+}
 
 /** /api/v1/class-plan: extra classes, class details, day notes. Reads `schedule:read`, writes `session:event` (admin). */
 export const classPlanRoutes: FastifyPluginAsyncZod<{ classPlanService: ClassPlanService }> = async (app, { classPlanService }) => {
@@ -23,7 +31,7 @@ export const classPlanRoutes: FastifyPluginAsyncZod<{ classPlanService: ClassPla
         querystring: z.object({ from: isoDate, to: isoDate }),
         response: {
           200: z.object({
-            details: z.array(z.object({ sessionId: uuid, title: z.string().nullable(), venue: z.string().nullable(), notes: z.string().nullable() })),
+            details: z.array(z.object({ sessionId: uuid, title: z.string().nullable(), venue: z.string().nullable(), notes: z.string().nullable(), highlights: z.string().nullable() })),
             dayNotes: z.array(z.object({ date: isoDate, note: z.string() })),
           }),
         },
@@ -55,8 +63,8 @@ export const classPlanRoutes: FastifyPluginAsyncZod<{ classPlanService: ClassPla
     return reply.status(204).send(null);
   });
 
-  app.post('/sessions/:id/complete', { preHandler: write, schema: { params: idParams, response: { 204: nothing } } }, async (request, reply) => {
-    await classPlanService.complete(getAuth(request), request.params.id);
+  app.post('/sessions/:id/complete', { preHandler: requireCompleter, schema: { params: idParams, body: z.object({ highlights: z.string().trim().max(2000).optional(), notes: z.string().trim().max(2000).optional() }).nullish(), response: { 204: nothing } } }, async (request, reply) => {
+    await classPlanService.complete(getAuth(request), request.params.id, request.body ?? {});
     return reply.status(204).send(null);
   });
 

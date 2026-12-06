@@ -5,10 +5,11 @@ export interface SessionDetails {
   title?: string | null | undefined;
   venue?: string | null | undefined;
   notes?: string | null | undefined;
+  highlights?: string | null | undefined;
 }
 
 export interface ClassPlanRepository {
-  detailsInRange(from: string, to: string): Promise<Array<{ sessionId: string; title: string | null; venue: string | null; notes: string | null }>>;
+  detailsInRange(from: string, to: string): Promise<Array<{ sessionId: string; title: string | null; venue: string | null; notes: string | null; highlights: string | null }>>;
   saveDetails(sessionId: string, details: SessionDetails): Promise<void>;
   dayNotesInRange(from: string, to: string): Promise<Array<{ date: string; note: string }>>;
   /** An empty note removes the day's note. */
@@ -31,6 +32,7 @@ export class PrismaClassPlanRepository implements ClassPlanRepository {
       ...(details.title !== undefined ? { title: details.title } : {}),
       ...(details.venue !== undefined ? { venue: details.venue } : {}),
       ...(details.notes !== undefined ? { notes: details.notes } : {}),
+      ...(details.highlights !== undefined ? { highlights: details.highlights } : {}),
     };
     await this.db.sessionDetail.upsert({ where: { sessionId }, create: { sessionId, ...data }, update: data });
   }

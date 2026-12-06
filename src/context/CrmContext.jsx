@@ -914,11 +914,12 @@ export function CrmProvider({ children }) {
         email: authenticatedUser.email || base.email,
         phone: authenticatedUser.phone || base.phone,
         role: resolvedRole,
-        designation: authenticatedUser.designation || authenticatedUser.specialization || authenticatedUser.title || base.designation || base.role,
+        // A signed-in coach is shown as themselves, never with the sample coach's title or photo.
+        designation: authenticatedUser.designation || authenticatedUser.specialization || authenticatedUser.title || (resolvedRole === 'coach' ? 'Coach' : base.designation) || base.role,
         center: authenticatedUser.center || authenticatedUser.locations?.[0] || base.center,
         locations: authenticatedUser.locations || (authenticatedUser.center ? [authenticatedUser.center] : base.assignedLocations),
         assignedLocations: authenticatedUser.assignedLocations || authenticatedUser.locations || base.assignedLocations,
-        avatar: authenticatedUser.avatar || base.avatar,
+        avatar: authenticatedUser.avatar || (resolvedRole === 'coach' ? null : base.avatar),
       };
     }
     return base;

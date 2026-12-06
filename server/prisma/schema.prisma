@@ -422,6 +422,8 @@ model SessionDetail {
   title     String?
   venue     String?
   notes     String?
+  /** What the coach wrote when completing the class; parents see it. */
+  highlights String?
 
   session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 

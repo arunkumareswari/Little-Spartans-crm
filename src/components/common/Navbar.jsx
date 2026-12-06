@@ -221,11 +221,17 @@ export default function Navbar() {
                 className="flex items-center gap-2.5 p-1 pl-1.5 pr-3 rounded-full bg-white border border-[#172B5018] hover:bg-[#FFF4E8] hover:border-[#F4510B35] transition-all shadow-xs cursor-pointer select-none active:scale-95 group"
               >
                 <div className="relative">
-                  <img
-                    src={currentUser.avatar}
-                    alt={currentUser.name}
-                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover ring-1 ring-[#172B5018]"
-                  />
+                  {currentUser.avatar ? (
+                    <img
+                      src={currentUser.avatar}
+                      alt={currentUser.name}
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-cover ring-1 ring-[#172B5018]"
+                    />
+                  ) : (
+                    <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#172B50] text-white text-[11px] font-bold flex items-center justify-center ring-1 ring-[#172B5018]">
+                      {(currentUser.name || '?').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                    </span>
+                  )}
                   <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"></span>
                 </div>
                 <div className="text-left hidden sm:block">

@@ -76,8 +76,11 @@ import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { completeSession } from '../../services/classPlan';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCoachClockApi } from '../../features/coach/useCoachClockApi';
 import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
+import { getTimeBasedGreeting } from '../../utils/greeting';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 
 export default function CoachPortalView() {
@@ -162,7 +165,7 @@ export default function CoachPortalView() {
       return todayCoachAttendance.checkInTime;
     }
     if (isCoachActuallyCheckedIn) {
-      return '10:39 AM';
+      return '--:--';
     }
     return '--:--';
   }, [todayCoachAttendance, isCoachActuallyCheckedIn]);
@@ -170,7 +173,7 @@ export default function CoachPortalView() {
   // Accumulated work duration formatted as HH:MM and :SS
   const { durationHHMM, durationSS } = useMemo(() => {
     if (isShiftCompletedState || isCoachActuallyCompleted) {
-      const formatted = todayCoachAttendance?.totalDurationFormatted || '08:15:00';
+      const formatted = todayCoachAttendance?.totalDurationFormatted || '00:00:00';
       const parts = formatted.split(':');
       if (parts.length >= 3) {
         return { durationHHMM: `${parts[0]}:${parts[1]}`, durationSS: `:${parts[2]}` };
@@ -186,10 +189,7 @@ export default function CoachPortalView() {
     if (todayCoachAttendance?.checkInIso) {
       baseTime = new Date(todayCoachAttendance.checkInIso).getTime();
     } else {
-      // Reference baseline: 10:39 AM today
-      const today1039 = new Date();
-      today1039.setHours(10, 39, 0, 0);
-      baseTime = today1039.getTime();
+      baseTime = timerNow.getTime();
     }
 
     const currentMs = timerNow.getTime();
@@ -310,17 +310,18 @@ export default function CoachPortalView() {
     setCompleteNotes(sch.notes || '');
   };
 
-  const handleConfirmCompleteSchedule = (e) => {
+  const queryClient = useQueryClient();
+  const handleConfirmCompleteSchedule = async (e) => {
     e.preventDefault();
     if (!completeModalSchedule) return;
-    completeClassSchedule(completeModalSchedule.id, {
-      highlights: completeHighlights.trim(),
-      keyTakeaways: completeHighlights.trim(),
-      notes: completeNotes.trim(),
-      completedAt: new Date().toISOString()
-    });
-    addToast(`Session marked Completed! Highlights published to Parent Portal.`, 'success');
-    setCompleteModalSchedule(null);
+    try {
+      await completeSession(completeModalSchedule.id, { highlights: completeHighlights.trim(), notes: completeNotes.trim() });
+      await queryClient.invalidateQueries({ queryKey: ['coach-portal'] });
+      addToast('Session marked Completed! Highlights saved for the parents.', 'success');
+      setCompleteModalSchedule(null);
+    } catch (error) {
+      addToast(error.message, 'error');
+    }
   };
 
   const effectiveCoachLocation =
@@ -607,19 +608,11 @@ export default function CoachPortalView() {
   const [timeTrackerInfoOpen, setTimeTrackerInfoOpen] = useState(false);
 
   const perfMetrics = useMemo(() => {
-    const coachRecords = (data.coachAttendanceRecords || []).filter(r => r.coachId === coachProfile.id);
-    const presentRecords = coachRecords.filter(r => r.status === 'checked_in' || r.status === 'completed' || r.status === 'Checked In' || r.status === 'Completed');
-    const attPct = coachRecords.length > 0 ? Math.round((presentRecords.length / coachRecords.length) * 100) : (todayCoachAttendance ? 100 : 0);
-
-    const completedSchedules = (mySchedules || []).filter(s => s.status === 'Completed' || s.isCompleted);
-    const completionPct = mySchedules.length > 0 ? Math.round((completedSchedules.length / mySchedules.length) * 100) : 0;
-
-    const myEvals = (data.evaluations || []).filter(e => e.coachId === coachProfile.id);
-    const evalPct = myStudents.length > 0 ? Math.min(100, Math.round((myEvals.length / myStudents.length) * 100)) : 0;
-
-    const progressPct = myStudents.length > 0 
-      ? Math.round(myStudents.reduce((acc, s) => acc + (s.overallProgress || 0), 0) / myStudents.length) 
-      : 0;
+    // Only attendance has a source today (this month's check-ins). The rest stay empty until Evaluations and Performance are built.
+    const attPct = clockApi.attendancePct;
+    const completionPct = null;
+    const evalPct = null;
+    const progressPct = null;
 
     return [
       { label: 'Attendance', value: attPct, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
@@ -627,11 +620,11 @@ export default function CoachPortalView() {
       { label: 'Evaluation Submission', value: evalPct, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
       { label: 'Athlete Progress', value: progressPct, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
     ];
-  }, [selectedPerfPeriod, data.coachAttendanceRecords, todayCoachAttendance, coachProfile.id, mySchedules, data.evaluations, myStudents]);
+  }, [selectedPerfPeriod, clockApi.attendancePct]);
 
   const overallPerfPct = useMemo(() => {
-    const sum = perfMetrics.reduce((acc, m) => acc + m.value, 0);
-    return Math.round(sum / perfMetrics.length);
+    const known = perfMetrics.filter((m) => m.value !== null);
+    return known.length ? Math.round(known.reduce((acc, m) => acc + m.value, 0) / known.length) : null;
   }, [perfMetrics]);
 
   // Today's training schedule timeline items
@@ -686,7 +679,7 @@ export default function CoachPortalView() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 pt-0.5">
             <div className="text-left space-y-0.5">
               <h1 className="text-2xl sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-center gap-2">
-                <span>Good Morning, Coach {coachFirstName ? coachFirstName.charAt(0).toUpperCase() + coachFirstName.slice(1) : 'Coach'}!</span>
+                <span>{getTimeBasedGreeting()}, Coach {coachFirstName ? coachFirstName.charAt(0).toUpperCase() + coachFirstName.slice(1) : 'Coach'}!</span>
                 <span className="inline-block transform origin-bottom hover:rotate-12 transition-transform cursor-default select-none">👋</span>
               </h1>
               <p className="text-xs sm:text-[13px] font-bold text-[#172B50]/65 tracking-tight text-left">
@@ -720,11 +713,13 @@ export default function CoachPortalView() {
                 className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full ring-2 ring-white shadow-2xs overflow-hidden cursor-pointer hover:ring-[#F4510B] transition-all" 
                 title="Coach Workspace & Profile"
               >
-                <img
-                  src={coachProfile.avatar || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80"}
-                  alt="Coach"
-                  className="w-full h-full object-cover"
-                />
+                {coachProfile.avatar ? (
+                  <img src={coachProfile.avatar} alt="Coach" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="w-full h-full bg-[#172B50] text-white text-[11px] font-bold flex items-center justify-center">
+                    {(coachProfile.name || 'C').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                  </span>
+                )}
               </div>
 
               <button
@@ -1132,14 +1127,14 @@ export default function CoachPortalView() {
                         strokeWidth="13"
                         strokeLinecap="round"
                         strokeDasharray="204"
-                        strokeDashoffset={204 - (204 * (overallPerfPct / 100))}
+                        strokeDashoffset={204 - (204 * ((overallPerfPct || 0) / 100))}
                         className="transition-all duration-1000 ease-out"
                       />
                     </svg>
 
                     <div className="absolute bottom-0 inset-x-0 flex flex-col items-center justify-center pointer-events-none select-none">
                       <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                        {overallPerfPct}%
+                        {overallPerfPct === null ? '—' : `${overallPerfPct}%`}
                       </span>
                     </div>
                   </div>
@@ -1164,7 +1159,7 @@ export default function CoachPortalView() {
                         </span>
                       </div>
                       <span className="text-[11.5px] sm:text-xs font-black text-[#172B50]">
-                        {metric.value}%
+                        {metric.value === null ? '—' : `${metric.value}%`}
                       </span>
                     </div>
                   ))}
@@ -2544,7 +2539,7 @@ export default function CoachPortalView() {
             ? 'Verify attendance and capture check-in snapshot tagged with location & time.'
             : 'Capture shift completion photo to confirm check-out and calculate total duration.'
         }
-        location={coachProfile.center || 'KK NAGAR'}
+        location={coachProfile.center || ''}
         coachName={coachProfile.name || 'Coach'}
         onCaptureConfirm={handleCameraCaptureConfirm}
       />

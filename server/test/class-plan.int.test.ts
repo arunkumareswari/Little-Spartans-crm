@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RoleName } from '../src/core/permissions.js';
 import { FakeClock } from './fakes.js';
 import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
@@ -71,7 +71,46 @@ describe('class plan', () => {
 
   it('CS-04 completes only a class that has started', async () => {
     const [today] = await sessionsOn('2026-12-01'); // 16:00, still ahead at 10:00
-    expect((await admin('POST', `/class-plan/sessions/${today!.id}/complete`)).statusCode).toBe(422);
+    const r = await admin('POST', `/class-plan/sessions/${today!.id}/complete`); expect(r.statusCode, r.body).toBe(422);
+  });
+
+  describe('a coach completes a class', () => {
+    let sessionId: string;
+    beforeEach(async () => {
+      sessionId = (await sessionsOn('2026-12-01'))[0]!.id;
+      await call('GET', '/sessions', 'COACH'); // creates the coach's user by logging in
+      const user = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'coach@test.local' } });
+      const coach = await ctx.prisma.coach.create({ data: { userId: user.id, code: 'COACH-0001', joinedOn: new Date('2026-01-01') } });
+      const res = await call('POST', '/coach-assignments', 'SUPER_COACH', { coachId: coach.id, role: 'COACH_1', sessionIds: [sessionId] });
+      expect(res.statusCode, res.body).toBe(201);
+    });
+    afterEach(() => {
+      clock.current = new Date('2026-12-01T04:30:00Z');
+    });
+
+    it('CS-04 still applies: not before the class has started', async () => {
+      expect((await call('POST', `/class-plan/sessions/${sessionId}/complete`, 'COACH')).statusCode).toBe(422);
+    });
+
+    it('completes an assigned class and keeps highlights and notes for the parents', async () => {
+      clock.current = new Date('2026-12-01T11:00:00Z'); // 16:30 IST, the class has started
+      const res = await call('POST', `/class-plan/sessions/${sessionId}/complete`, 'COACH', { highlights: 'Learned to hop', notes: 'Bring water' });
+      expect(res.statusCode, res.body).toBe(204);
+      expect((await sessionsOn('2026-12-01'))[0]!.status).toBe('COMPLETED');
+      const plan = (await admin('GET', '/class-plan?from=2026-12-01&to=2026-12-01')).json();
+      expect(plan.details).toMatchObject([{ sessionId, highlights: 'Learned to hop', notes: 'Bring water' }]);
+      const audit = await ctx.prisma.auditLog.findFirst({ where: { action: 'session.complete', entityId: sessionId } });
+      expect(audit).not.toBeNull();
+      expect((await call('POST', `/class-plan/sessions/${sessionId}/complete`, 'COACH')).statusCode).toBe(422); // already completed
+    });
+
+    it('a coach who is not on the class, a parent and a stranger cannot', async () => {
+      clock.current = new Date('2026-12-01T11:00:00Z');
+      await ctx.prisma.coachAssignment.deleteMany({});
+      expect((await call('POST', `/class-plan/sessions/${sessionId}/complete`, 'COACH')).statusCode).toBe(403);
+      expect((await call('POST', `/class-plan/sessions/${sessionId}/complete`, 'PARENT')).statusCode).toBe(403);
+      expect((await call('POST', `/class-plan/sessions/${sessionId}/complete`, null)).statusCode).toBe(401);
+    });
   });
 
   it('copies a day and keeps a note per day', async () => {

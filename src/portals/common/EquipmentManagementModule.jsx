@@ -110,16 +110,16 @@ export default function EquipmentManagementModule({
   const activeCoach = useMemo(() => {
     if (!isCoach) return null;
     return (data.coaches || []).find((c) => c.id === activeCoachId) || (data.coaches && data.coaches[0]) || {
-      name: currentUser?.name || 'Coach Arun Prakash',
-      center: 'KK NAGAR',
-      id: 'COACH-1'
+      name: currentUser?.name || 'Coach',
+      center: '',
+      id: ''
     };
   }, [data.coaches, activeCoachId, isCoach, currentUser]);
 
   // Determine effective allowed locations
   const effectiveAllowedLocations = useMemo(() => {
     if (isCoach) {
-      const loc = activeCoach?.center || activeCoach?.location || (allowedLocations && allowedLocations[0]) || 'KK NAGAR';
+      const loc = activeCoach?.center || activeCoach?.location || (allowedLocations && allowedLocations[0]) || '';
       return [loc];
     }
     if (allowedLocations && Array.isArray(allowedLocations) && allowedLocations.length > 0) {
@@ -130,9 +130,9 @@ export default function EquipmentManagementModule({
 
   // Available locations list
   const availableLocations = useMemo(() => {
-    const rawLocations = data.locations || data.academy?.centers || ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'];
+    const rawLocations = data.locations || data.academy?.centers || [];
     const all = rawLocations.map((l) => (typeof l === 'object' && l ? (l.name || l.id) : l)).filter(Boolean);
-    const finalLocations = all.length > 0 ? all : ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'];
+    const finalLocations = all;
     if (effectiveAllowedLocations && effectiveAllowedLocations.length > 0) {
       return finalLocations.filter((loc) => effectiveAllowedLocations.includes(loc));
     }
@@ -263,7 +263,7 @@ export default function EquipmentManagementModule({
 
   // Handlers for Add Equipment (Super Coach / Admin)
   const handleOpenAdd = (prefill = null) => {
-    const defaultLoc = (prefill && prefill.location) || (selectedLocation !== 'All' ? selectedLocation : availableLocations[0]) || 'KK NAGAR';
+    const defaultLoc = (prefill && prefill.location) || (selectedLocation !== 'All' ? selectedLocation : availableLocations[0]) || '';
     setItemForm({
       name: prefill?.equipmentName || '',
       category: prefill?.category || EQUIPMENT_CATEGORIES[0],
@@ -344,15 +344,15 @@ export default function EquipmentManagementModule({
 
   // Coach Equipment Check Confirmation
   const handleConfirmCheck = () => {
-    const loc = availableLocations[0] || 'KK NAGAR';
+    const loc = availableLocations[0] || '';
     const cName = activeCoach?.name || currentUser?.name || 'Coach';
     confirmEquipmentCheck(loc, cName);
   };
 
   // Handlers for Coach Equipment Requirement / Damage Report
   const handleOpenRequestModal = (targetItem = null) => {
-    const loc = availableLocations[0] || 'KK NAGAR';
-    const cName = activeCoach?.name || currentUser?.name || 'Arun Prakash';
+    const loc = availableLocations[0] || '';
+    const cName = activeCoach?.name || currentUser?.name || 'Coach';
 
     if (targetItem) {
       setRequestForm({
@@ -392,9 +392,9 @@ export default function EquipmentManagementModule({
 
   const handleSaveRequest = (e) => {
     e.preventDefault();
-    const loc = availableLocations[0] || requestForm.location || 'KK NAGAR';
+    const loc = availableLocations[0] || requestForm.location || '';
     const cName = activeCoach?.name || currentUser?.name || 'Coach';
-    const cId = activeCoach?.id || 'COACH-1';
+    const cId = activeCoach?.id || '';
 
     let eqName = requestForm.equipmentName.trim();
     let eqCat = requestForm.category;
@@ -599,10 +599,10 @@ export default function EquipmentManagementModule({
               </span>
               <div className="flex items-center gap-2">
                 <span className="text-base font-black text-[#172B50]">
-                  {availableLocations[0] || 'KK NAGAR'}
+                  {availableLocations[0] || ''}
                 </span>
                 <span className="text-xs font-bold text-[#172B50]/60">
-                  (Showing only {availableLocations[0] || 'KK NAGAR'} equipment)
+                  (Showing only {availableLocations[0] || ''} equipment)
                 </span>
               </div>
             </div>
@@ -622,7 +622,7 @@ export default function EquipmentManagementModule({
               >
                 {(data.coaches || []).map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} - {c.center || 'KK NAGAR'}
+                    {c.name} - {c.center || ''}
                   </option>
                 ))}
               </select>
@@ -1848,7 +1848,7 @@ export default function EquipmentManagementModule({
           <div className="p-3 rounded-2xl bg-[#FFF9F5] border border-[#F4510B25] flex items-center justify-between text-xs">
             <div>
               <span className="text-[10px] font-bold text-[#F4510B] uppercase block">Assigned Academy Location</span>
-              <span className="font-black text-[#172B50] text-sm">{availableLocations[0] || 'KK NAGAR'}</span>
+              <span className="font-black text-[#172B50] text-sm">{availableLocations[0] || ''}</span>
             </div>
             <div className="text-right">
               <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Coach Name</span>

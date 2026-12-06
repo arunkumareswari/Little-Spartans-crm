@@ -8,3 +8,5 @@ export const copyDay = (from, to) => request('POST', '/class-plan/copy-day', { f
 export const saveClassDetails = (id, body) => request('PUT', `/class-plan/sessions/${id}/details`, body);
 export const completeClass = (id) => request('POST', `/class-plan/sessions/${id}/complete`);
 export const saveDayNote = (date, note) => request('PUT', `/class-plan/day-notes/${date}`, { note });
+/** Admin, or the coach assigned to the class. Body: { highlights?, notes? }. Only once the class has started (CS-04). */
+export const completeSession = (id, body = {}) => request('POST', `/class-plan/sessions/${id}/complete`, body);

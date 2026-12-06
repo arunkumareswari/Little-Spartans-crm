@@ -64,9 +64,10 @@ export class AttendanceService {
     }
     const [expected, marks] = await Promise.all([this.expectedKids(this.repos, session.batch.id, session.sessionDate, sessionId), attendance.forSession(sessionId)]);
     const byChild = new Map(marks.map((m) => [m.childId, m]));
+    const profiles = await attendance.profilesOf([...new Set([...expected.map((k) => k.childId), ...marks.map((m) => m.childId)])]);
     const rows: RosterRow[] = expected.map((k) => {
       const m = byChild.get(k.childId);
-      return { ...k, status: m?.status ?? 'UNMARKED', attendanceId: m?.id ?? null, approvalStatus: m?.approvalStatus ?? null, markedAt: m?.markedAt ?? null, overridden: Boolean(m?.overrideReason) };
+      return { ...k, profile: profiles.get(k.childId) ?? null, status: m?.status ?? 'UNMARKED', attendanceId: m?.id ?? null, approvalStatus: m?.approvalStatus ?? null, markedAt: m?.markedAt ?? null, overridden: Boolean(m?.overrideReason) };
     });
     // A kid marked earlier but no longer on the roster (withdrew) stays visible.
     const gone = marks.filter((m) => !expected.some((k) => k.childId === m.childId));
@@ -74,7 +75,7 @@ export class AttendanceService {
       const kids = new Map((await attendance.kidsByIds(gone.map((m) => m.childId))).map((k) => [k.id, k]));
       for (const m of gone) {
         const k = kids.get(m.childId);
-        if (k) rows.push({ enrolmentId: m.enrolmentId, childId: k.id, code: k.code, name: k.name, kind: 'REGULAR', endDate: null, bookingId: null, status: m.status, attendanceId: m.id, approvalStatus: m.approvalStatus, markedAt: m.markedAt, overridden: Boolean(m.overrideReason) });
+        if (k) rows.push({ profile: profiles.get(k.id) ?? null, enrolmentId: m.enrolmentId, childId: k.id, code: k.code, name: k.name, kind: 'REGULAR', endDate: null, bookingId: null, status: m.status, attendanceId: m.id, approvalStatus: m.approvalStatus, markedAt: m.markedAt, overridden: Boolean(m.overrideReason) });
       }
     }
     const access = await this.access(actor, this.repos, sessionId, session.sessionDate, session.status);

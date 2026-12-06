@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getSessionRoster, listAttendance, markAttendance } from '../../services/attendance';
 import { addDaysIso } from '../scheduling/sessionAdapter';
 import { todayLocalIso } from '../scheduling/batchAdapter';
+import { ageInYears } from './ageInYears';
 
 const APPROVAL_TO_UI = { PENDING: 'Pending Admin Approval', APPROVED: 'Approved', REJECTED: 'Rejected' };
 const MARK_TO_UI = { PRESENT: 'Present', ABSENT: 'Absent' };
@@ -35,6 +36,11 @@ export function useCoachAttendanceApi(sessionId) {
       center: roster.session.center.name,
       batchName: roster.session.batch.name,
       isMakeup: r.kind === 'COMPENSATION',
+      age: ageInYears(r.profile?.dob),
+      gender: r.profile?.gender ? r.profile.gender[0] + r.profile.gender.slice(1).toLowerCase() : undefined,
+      specialNeeds: Boolean(r.profile?.specialNeeds),
+      parentName: r.profile?.parentName || undefined,
+      parentPhone: r.profile?.parentPhone || undefined,
     }));
   }, [rosterQuery.data]);
 

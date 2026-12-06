@@ -31,7 +31,17 @@ export interface AttendanceRecord {
   version: number;
 }
 
+/** What a coach sees of a kid on the roster: limited fields (BA §3), plus the primary parent to reach on the day. */
+export interface RosterProfile {
+  dob: string;
+  gender: 'MALE' | 'FEMALE' | 'OTHER' | null;
+  specialNeeds: boolean;
+  parentName: string | null;
+  parentPhone: string | null;
+}
+
 export interface RosterRow extends RosterKid {
+  profile: RosterProfile | null;
   /** UNMARKED until a coach or the Admin marks the kid. */
   status: Mark | 'UNMARKED';
   attendanceId: string | null;

@@ -29,6 +29,14 @@ export function useCoachClockApi(mySchedules) {
   const today = todayLocalIso();
 
   const registerQuery = useQuery({ queryKey: ['coach-portal', 'clock', today], queryFn: () => coachRegister(today, today) });
+  // Attendance of the month so far: check-ins against classes that were due.
+  const monthStart = `${today.slice(0, 8)}01`;
+  const monthQuery = useQuery({ queryKey: ['coach-portal', 'clock-month', monthStart, today], queryFn: () => coachRegister(monthStart, today) });
+  const attendancePct = useMemo(() => {
+    const due = (monthQuery.data || []).filter((r) => r.status !== 'UPCOMING');
+    if (due.length === 0) return null;
+    return Math.round((due.filter((r) => r.status !== 'MISSED').length / due.length) * 100);
+  }, [monthQuery.data]);
   const marksQuery = useQuery({ queryKey: ['coach-portal', 'marks-today', today], queryFn: () => listAttendance({ from: today, to: today }) });
 
   /** Today's record in the shape the time tracker uses (null before the first check-in). */
@@ -86,5 +94,5 @@ export function useCoachClockApi(mySchedules) {
     }
   }, [todayCoachAttendance, addToast, refresh]);
 
-  return { todayCoachAttendance, hasMarksToday: (marksQuery.data || []).length > 0, checkIn, checkOut };
+  return { attendancePct, todayCoachAttendance, hasMarksToday: (marksQuery.data || []).length > 0, checkIn, checkOut };
 }

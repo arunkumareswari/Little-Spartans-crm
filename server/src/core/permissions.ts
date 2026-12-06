@@ -24,6 +24,7 @@ export const PERMISSIONS = [
   'child_sensitive:write',
   'master:write',
   'session:event',
+  'session:complete',
   'schedule:read',
   'session:plan',
   'coach_assignment:read',
@@ -118,6 +119,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'demo:read', 'customer:read',
     'coach_assignment:read',
     'attendance:mark', 'attendance:read',
+    'session:complete', // own assigned classes only, once they have started
     'coach_attendance:self', 'coach_attendance:read',
     'coach:read', 'coach_sensitive:read', // self only, masked
     'leave:request',

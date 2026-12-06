@@ -83,7 +83,7 @@ export default function CoachLeaveRequestsManager({
       data.coaches?.[0] || {
         id: 'COA-001',
         name: 'Academy Coach',
-        center: commonLocations[0]?.name || 'KK NAGAR',
+        center: commonLocations[0]?.name || '',
       }
     );
   }, [propCoachProfile, currentUser, data.coaches, commonLocations]);
@@ -174,7 +174,7 @@ export default function CoachLeaveRequestsManager({
     const payload = {
       coachId: coachProfile.id,
       coachName: coachProfile.name,
-      location: coachProfile.center || 'KK NAGAR',
+      location: coachProfile.center || '',
       leaveType: formLeaveType,
       halfDaySession: formLeaveType === LEAVE_TYPES.HALF_DAY ? formHalfDaySession : null,
       startDate: formStartDate,
@@ -905,7 +905,7 @@ export default function CoachLeaveRequestsManager({
               <input
                 type="text"
                 readOnly
-                value={`${coachProfile.id} • ${coachProfile.center || 'KK NAGAR'}`}
+                value={`${coachProfile.id} • ${coachProfile.center || ''}`}
                 className="w-full px-3 py-1.5 text-xs font-mono font-bold text-[#F4510B] bg-white border border-[#172B5018] rounded-lg outline-none select-none cursor-default"
               />
             </div>

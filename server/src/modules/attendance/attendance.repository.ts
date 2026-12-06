@@ -1,7 +1,7 @@
 import type { DbClient } from '../../lib/prisma.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { SessionDependencies } from '../scheduling/session-dependencies.js';
-import type { Approval, AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, SummaryData } from './attendance.types.js';
+import type { Approval, AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, RosterProfile, SummaryData } from './attendance.types.js';
 
 /** Persistence of attendance marks. Services depend on this interface, not on Prisma. */
 export interface AttendanceRepository extends SessionDependencies {
@@ -17,6 +17,8 @@ export interface AttendanceRepository extends SessionDependencies {
   summaryData(range: { from: string; to: string; centerId?: string | undefined }): Promise<SummaryData>;
   /** Kids by id, even when no longer on a roster (old marks shown in a roster). */
   kidsByIds(ids: string[]): Promise<Array<{ id: string; code: string; name: string }>>;
+  /** Date of birth, gender, special-needs flag and the primary parent of each kid. */
+  profilesOf(childIds: string[]): Promise<Map<string, RosterProfile>>;
 }
 
 const fullName = (c: { firstName: string; lastName: string | null }) => [c.firstName, c.lastName].filter(Boolean).join(' ');
@@ -113,6 +115,15 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
       marks: marks.map((m) => ({ sessionId: m.sessionId, status: m.status, count: m._count })),
       bookings: bookings.map((b) => ({ sessionId: b.targetSessionId, count: b._count })),
     };
+  }
+
+  async profilesOf(childIds: string[]): Promise<Map<string, RosterProfile>> {
+    if (childIds.length === 0) return new Map();
+    const rows = await this.db.child.findMany({
+      where: { id: { in: childIds } },
+      select: { id: true, dob: true, gender: true, specialNeeds: true, guardianships: { orderBy: { isPrimary: 'desc' }, take: 1, select: { parent: { select: { fullName: true, phoneE164: true } } } } },
+    });
+    return new Map(rows.map((c) => [c.id, { dob: dateToIso(c.dob), gender: c.gender, specialNeeds: c.specialNeeds, parentName: c.guardianships[0]?.parent.fullName ?? null, parentPhone: c.guardianships[0]?.parent.phoneE164 ?? null }]));
   }
 
   async kidsByIds(ids: string[]): Promise<Array<{ id: string; code: string; name: string }>> {

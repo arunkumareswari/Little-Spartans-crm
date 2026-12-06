@@ -33,6 +33,7 @@ const rosterSchema = z.object({
   summary: z.object({ total: z.number(), present: z.number(), absent: z.number(), unmarked: z.number() }),
   rows: z.array(z.object({
     enrolmentId: uuid, childId: uuid, code: z.string(), name: z.string(), kind: z.enum(['REGULAR', 'COMPENSATION']),
+    profile: z.object({ dob: isoDate, gender: z.enum(['MALE', 'FEMALE', 'OTHER']).nullable(), specialNeeds: z.boolean(), parentName: z.string().nullable(), parentPhone: z.string().nullable() }).nullable(),
     status: z.enum(['PRESENT', 'ABSENT', 'UNMARKED']), attendanceId: uuid.nullable(), approvalStatus: z.enum(APPROVALS).nullable(), markedAt: z.date().nullable(), overridden: z.boolean(),
   })),
 });

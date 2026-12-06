@@ -79,6 +79,18 @@ describe('roster', () => {
     expect(later.rows.map((r: { name: string }) => r.name)).toEqual(['Aarav', 'Diya']);
   });
 
+  it("shows the coach each kid's date of birth, gender, special-needs flag and the primary parent", async () => {
+    const parentUser = await ctx.prisma.user.create({ data: { email: 'asha@test.local', fullName: 'Asha K', passwordHash: 'x', status: 'ACTIVE' } });
+    const asha = await ctx.prisma.parent.create({ data: { userId: parentUser.id, fullName: 'Asha K', phoneE164: '+919876543210', relationship: 'MOTHER' } });
+    await ctx.prisma.guardianship.create({ data: { parentId: asha.id, childId: aarav, isPrimary: true } });
+    await ctx.prisma.child.update({ where: { id: aarav }, data: { gender: 'MALE', specialNeeds: true } });
+    const row = (await api('GET', `/sessions/${tue}/roster`, await as('COACH'))).json().rows[0];
+    expect(row.profile).toEqual({ dob: '2022-01-01', gender: 'MALE', specialNeeds: true, parentName: 'Asha K', parentPhone: '+919876543210' });
+    // A kid without a parent on file still lists, with no parent.
+    const later = (await api('GET', `/sessions/${thu10}/roster`, await as('ADMIN'))).json();
+    expect(later.rows.find((r: { name: string }) => r.name === 'Diya').profile).toMatchObject({ parentName: null, parentPhone: null });
+  });
+
   it('a coach sees only sessions they are assigned to; a parent cannot read', async () => {
     expect((await api('GET', `/sessions/${thu10}/roster`, await as('COACH'))).statusCode).toBe(403);
     expect((await api('GET', `/sessions/${tue}/roster`, await as('PARENT'))).statusCode).toBe(403);

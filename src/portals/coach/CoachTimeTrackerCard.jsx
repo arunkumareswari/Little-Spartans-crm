@@ -40,10 +40,10 @@ export default function CoachTimeTrackerCard({
     if (coachProfile?.assignedLocations && coachProfile.assignedLocations.length > 0) {
       return coachProfile.assignedLocations;
     }
-    return [coachProfile?.center || 'KK NAGAR'];
+    return coachProfile?.center ? [coachProfile.center] : [];
   }, [coachProfile]);
 
-  const [selectedLocation, setSelectedLocation] = useState(availableLocations[0] || 'KK NAGAR');
+  const [selectedLocation, setSelectedLocation] = useState(availableLocations[0] || '');
 
   // Update selected location if coach profile updates
   useEffect(() => {

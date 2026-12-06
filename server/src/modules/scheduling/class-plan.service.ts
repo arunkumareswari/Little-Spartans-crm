@@ -1,9 +1,11 @@
 import type { ActorContext, Clock } from '../../core/context.js';
-import { BusinessRuleError, NotFoundError, ValidationError } from '../../core/errors.js';
+import { BusinessRuleError, ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { daysBetween, istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { DomainEventRepository } from '../events/domain-event.repository.js';
+import type { AssignmentRepository } from '../assignments/assignment.repository.js';
+import type { CoachRepository } from '../coaches/coach.repository.js';
 import type { BatchRepository } from './batch.repository.js';
 import type { ClassPlanRepository, SessionDetails } from './class-plan.repository.js';
 import type { SessionRepository } from './session.repository.js';
@@ -11,6 +13,8 @@ import type { SessionRepository } from './session.repository.js';
 export type ClassPlanRepos = {
   classPlan: ClassPlanRepository;
   classSessions: SessionRepository;
+  assignments: AssignmentRepository;
+  coaches: CoachRepository;
   batches: BatchRepository;
   events: DomainEventRepository;
   audit: AuditRepository;
@@ -92,15 +96,24 @@ export class ClassPlanService {
     });
   }
 
-  complete(actor: ActorContext, sessionId: string): Promise<void> {
+  /** CS-04. A coach completes only a class they are assigned to; the Admin can complete any. `highlights` and `notes` are what the coach wrote. */
+  complete(actor: ActorContext, sessionId: string, input: { highlights?: string; notes?: string } = {}): Promise<void> {
     return this.deps.uow.run(async (repos) => {
       const session = await repos.classSessions.findById(sessionId);
       if (!session) throw new NotFoundError('Session', sessionId);
+      if (actor.role === 'COACH') {
+        const coach = await repos.coaches.findByUserId(actor.userId);
+        const assigned = coach && (await repos.assignments.liveForSessions([sessionId])).some((a) => a.coachId === coach.id);
+        if (!assigned) throw new ForbiddenError('You are not assigned to this class.');
+      }
       if (session.status !== 'SCHEDULED' || session.startAt > this.deps.clock.now()) {
         throw new BusinessRuleError('SESSION_NOT_COMPLETABLE', 'Only a scheduled class that has started can be marked completed.'); // CS-04
       }
       await repos.classPlan.markCompleted(sessionId);
-      await repos.audit.append(auditFrom(actor, { action: 'session.complete', entityType: 'session', entityId: sessionId, before: { status: session.status }, after: { status: 'COMPLETED' } }));
+      const highlights = input.highlights?.trim();
+      const notes = input.notes?.trim();
+      if (highlights || notes) await repos.classPlan.saveDetails(sessionId, { ...(highlights ? { highlights } : {}), ...(notes ? { notes } : {}) });
+      await repos.audit.append(auditFrom(actor, { action: 'session.complete', entityType: 'session', entityId: sessionId, before: { status: session.status }, after: { status: 'COMPLETED', hasHighlights: Boolean(highlights) } }));
     });
   }
 
