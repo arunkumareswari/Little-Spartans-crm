@@ -75,6 +75,10 @@ import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
+import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { useCoachClockApi } from '../../features/coach/useCoachClockApi';
+import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 
 export default function CoachPortalView() {
   const { 
@@ -96,55 +100,9 @@ export default function CoachPortalView() {
     addToast 
   } = useCrm();
 
-  const coachProfile = useMemo(() => {
-    if (currentUser?.id && (data.coaches || []).some((c) => c.id === currentUser.id)) {
-      return data.coaches.find((c) => c.id === currentUser.id);
-    }
-    if (currentUser?.email) {
-      const byEmail = (data.coaches || []).find(
-        (c) => c.email && c.email.toLowerCase() === currentUser.email.toLowerCase()
-      );
-      if (byEmail) return byEmail;
-    }
-    return (
-      data.coaches?.[0] || {
-        id: 'COACH-ARUN',
-        name: 'Arun Prakash',
-        specialization: 'Movement & Athletics',
-        experience: '5+ years',
-        certification: 'Senior Spartan Coach',
-        email: 'arun.prakash@littlespartans.co.in',
-        center: data.academy?.centers?.[0] || 'KK NAGAR',
-        rating: '4.9',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      }
-    );
-  }, [currentUser, data.coaches, data.academy]);
+  // The coach's own profile, sessions, batches and kids come from the API.
+  const { coachProfile, mySchedules, myClasses, myStudents } = useCoachPortalApi();
   const coachFirstName = (coachProfile.name || '').split(' ')[0].toLowerCase();
-  const isCoachAssignedToItem = (item) =>
-    item.coachId === coachProfile.id ||
-    (item.additionalCoaches || []).some((c) => c.coachId === coachProfile.id) ||
-    (item.replacement &&
-      item.replacement.status === 'Active' &&
-      (item.replacement.replacementCoachId === coachProfile.id ||
-        (coachFirstName && item.replacement.replacementCoachName?.toLowerCase().includes(coachFirstName)))) ||
-    (coachFirstName && (item.coach || item.coachName)?.toLowerCase().includes(coachFirstName));
-
-  const myClasses = coachProfile.id ? data.classes.filter(isCoachAssignedToItem) : [];
-  const myClassNames = new Set(myClasses.map((c) => c.name));
-  const myStudents = coachProfile.id
-    ? data.students.filter(
-        (s) =>
-          (coachFirstName && s.coachName?.toLowerCase().includes(coachFirstName)) ||
-          (s.enrolledClasses || []).some((clsName) => myClassNames.has(clsName))
-      )
-    : [];
-
-  // Automatic Coach Portal Synchronization:
-  // Strict role-based filter: Coach ONLY sees schedules assigned to them (primary, additional, or emergency replacement)!
-  const mySchedules = coachProfile.id
-    ? (data.classSchedules || []).filter(isCoachAssignedToItem)
-    : [];
 
   // Emergency Cover sessions where this coach is assigned as replacement
   const emergencyCoverSchedules = (mySchedules || []).filter(
@@ -157,13 +115,10 @@ export default function CoachPortalView() {
 
   // Coach Camera Attendance & Student Attendance Verification
   const todayYmd = useMemo(() => new Date().toISOString().split('T')[0], []);
-  const todayCoachAttendance = useMemo(() => {
-    return getCoachTodayAttendance ? getCoachTodayAttendance(coachProfile.id, todayYmd) : null;
-  }, [getCoachTodayAttendance, coachProfile.id, todayYmd, data.coachAttendanceRecords]);
-
-  const hasSavedStudentAttendance = useMemo(() => {
-    return hasSavedStudentAttendanceToday ? hasSavedStudentAttendanceToday(coachProfile.id, todayYmd) : false;
-  }, [hasSavedStudentAttendanceToday, coachProfile.id, todayYmd, data.attendanceRecords, data.coachAttendanceRecords]);
+  // Check-in and check-out come from the API (one per class); the student register must be saved before check-out.
+  const clockApi = useCoachClockApi(mySchedules);
+  const todayCoachAttendance = clockApi.todayCoachAttendance;
+  const hasSavedStudentAttendance = clockApi.hasMarksToday;
 
   // ============================================================
   // Live Time Tracker State & Attendance Synchronization
@@ -285,37 +240,18 @@ export default function CoachPortalView() {
     }
   };
 
-  // Camera capture confirmed handler (handles Check-In, Check-Out, and Admin Exceptions)
-  const handleCameraCaptureConfirm = ({ photo, isException, exceptionReason, exceptionApprovedBy, exceptionNotes }) => {
+  // Camera step confirmed: the check-in or check-out is recorded by the server (the photo is not stored yet).
+  const handleCameraCaptureConfirm = async () => {
     if (cameraActionType === 'checkin') {
-      const res = checkInCoach({
-        coachId: coachProfile.id,
-        coachName: coachProfile.name,
-        location: coachProfile.center || 'KK NAGAR',
-        photo,
-        isException,
-        exceptionReason,
-        exceptionApprovedBy,
-        exceptionNotes,
-        timestamp: new Date().toISOString(),
-      });
-      if (res && res.success) {
+      const res = await clockApi.checkIn();
+      if (res.success) {
         setCameraModalOpen(false);
         setIsTimerPaused(false);
         setPausedAccumulatedSeconds(0);
       }
     } else {
-      const res = checkOutCoach({
-        coachId: coachProfile.id,
-        location: todayCoachAttendance?.locationName || coachProfile.center || 'KK NAGAR',
-        photo,
-        isException,
-        exceptionReason,
-        exceptionApprovedBy,
-        exceptionNotes,
-        timestamp: new Date().toISOString(),
-      });
-      if (res && res.success) {
+      const res = await clockApi.checkOut();
+      if (res.success) {
         setCameraModalOpen(false);
         setIsShiftCompletedState(true);
         setIsTimerPaused(true);
@@ -330,18 +266,14 @@ export default function CoachPortalView() {
   const [expandedStudentsScheduleId, setExpandedStudentsScheduleId] = useState(null);
 
   // Coach Location-Wise Attendance state (scoped strictly to coach's assigned locations & batches)
-  const coachAssignedBatches = getCoachAssignedBatches({
-    coachProfile,
-    classes: data.classes || [],
-    classSchedules: data.classSchedules || [],
-  });
+  const coachAssignedBatches = myClasses;
   const coachAssignedLocations = Array.from(
     new Set(coachAssignedBatches.map(b => b.center).filter(Boolean))
   );
 
   const [coachAttLocation, setCoachAttLocation] = useState(coachAssignedLocations[0] || '');
   const [coachAttBatchId, setCoachAttBatchId] = useState(coachAssignedBatches[0]?.id || '');
-  const [coachAttDate, setCoachAttDate] = useState('2026-11-11');
+  const [coachAttDate, setCoachAttDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [coachAttDrafts, setCoachAttDrafts] = useState({});
   const [coachAttSubView, setCoachAttSubView] = useState('mark_session');
 
@@ -506,16 +438,17 @@ export default function CoachPortalView() {
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const [athleteSearch, setAthleteSearch] = useState('');
   const [leaveType, setLeaveType] = useState('Full Day');
-  const [leaveStart, setLeaveStart] = useState('2026-11-25');
-  const [leaveEnd, setLeaveEnd] = useState('2026-11-26');
+  const [leaveStart, setLeaveStart] = useState(() => todayLocalIso());
+  const [leaveEnd, setLeaveEnd] = useState(() => todayLocalIso());
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveAttachment, setLeaveAttachment] = useState('');
 
-  const handleApplyCoachLeave = (e) => {
+  const leaveApi = useCoachLeaveApi(true);
+  const handleApplyCoachLeave = async (e) => {
     e.preventDefault();
     if (!leaveReason.trim()) return;
 
-    const res = applyCoachLeave({
+    const res = await leaveApi.apply({
       coachId: coachProfile.id,
       coachName: coachProfile.name,
       location: coachProfile.center || 'KK NAGAR',
@@ -702,9 +635,14 @@ export default function CoachPortalView() {
   }, [perfMetrics]);
 
   // Today's training schedule timeline items
+  // Classes of today that are still on (the dashboard lists the first three).
+  const todaySchedules = useMemo(
+    () => (mySchedules || []).filter((s) => s.date === todayLocalIso() && s.statusCode === 'SCHEDULED'),
+    [mySchedules],
+  );
   const todayTrainingSessions = useMemo(() => {
-    if (mySchedules && mySchedules.length > 0) {
-      return mySchedules.slice(0, 3).map((s, idx) => {
+    if (todaySchedules.length > 0) {
+      return todaySchedules.slice(0, 3).map((s, idx) => {
         const sportLower = (s.program || s.sport || s.className || '').toLowerCase();
         let icon = '⚽';
         if (sportLower.includes('football') || sportLower.includes('soccer')) icon = '⚽';
@@ -733,7 +671,7 @@ export default function CoachPortalView() {
     }
 
     return [];
-  }, [mySchedules, coachProfile.center]);
+  }, [todaySchedules, coachProfile.center]);
 
   return (
     <div className="space-y-6">
@@ -825,7 +763,7 @@ export default function CoachPortalView() {
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {mySchedules.length}
+                    {todaySchedules.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-emerald-600 flex items-center gap-0.5">
                     <span>&uarr;</span> Today
@@ -897,7 +835,7 @@ export default function CoachPortalView() {
                 </p>
                 <div className="flex items-baseline gap-1 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {coachProfile.rating || '5.0'}
+                    {coachProfile.rating || '—'}
                   </span>
                   <Star className="w-3.5 h-3.5 text-[#F4510B] fill-[#F4510B] shrink-0" />
                   <span className="text-[10.5px] font-bold text-[#172B50]/60 ml-0.5">
@@ -1581,8 +1519,8 @@ export default function CoachPortalView() {
                     className="px-2.5 py-1.5 rounded-lg bg-[#FFF4E8]/60 border border-[#172B5020] font-bold text-[#172B50]"
                   >
                     <option value="all">All Locations</option>
-                    {(data.locations || []).map(loc => (
-                      <option key={loc.id} value={loc.name}>{loc.name}</option>
+                    {[...new Set(mySchedules.map((s) => s.location))].map(name => (
+                      <option key={name} value={name}>{name}</option>
                     ))}
                   </select>
                 </div>
@@ -1699,7 +1637,7 @@ export default function CoachPortalView() {
                           {/* Assigned Students Count & Toggle */}
                           <div className="mt-3 pt-2.5 border-t border-[#172B5010]">
                             <div className="flex items-center justify-between text-xs font-semibold text-[#172B50]">
-                              <span>Assigned Athletes: {sch.enrolledStudents?.length || sch.enrolledCount || 0} / {sch.capacity}</span>
+                              <span>Assigned Athletes: {sch.enrolledStudents?.length || sch.enrolledCount || 0}{sch.capacity ? ` / ${sch.capacity}` : ''}</span>
                               <button
                                 type="button"
                                 onClick={() => setExpandedStudentsScheduleId(isExpanded ? null : sch.id)}
@@ -1794,7 +1732,7 @@ export default function CoachPortalView() {
 
                         {/* Action Bar for Coach */}
                         <div className="mt-4 pt-3 border-t border-[#172B5010] flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono text-gray-400">{sch.id}</span>
+                          <span className="text-[10px] font-mono text-gray-400">{sch.code || sch.id}</span>
 
                           <div className="flex items-center gap-2">
                             {!isCancelled && !isCompleted && (
@@ -2363,7 +2301,7 @@ export default function CoachPortalView() {
                 <p><span className="font-bold">Specialization:</span> {coachProfile.specialization}</p>
                 <p><span className="font-bold">Experience:</span> {coachProfile.experience}</p>
                 <p><span className="font-bold">Training Facility:</span> {coachProfile.center}</p>
-                <p><span className="font-bold">Faculty Rating:</span> {coachProfile.rating} / 5.0 (5 Star)</p>
+                <p><span className="font-bold">Faculty Rating:</span> {coachProfile.rating || '—'} / 5.0</p>
               </div>
             </div>
 
@@ -2372,11 +2310,11 @@ export default function CoachPortalView() {
               <div className="flex justify-between items-center pb-2 border-b border-[#172B5015]">
                 <h4 className="font-black text-[#172B50]">Leave Overview</h4>
                 <span className="text-xs text-[#F4510B] font-bold">
-                  {(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile.id && (r.status === 'Pending Super Coach Review' || r.status === 'Pending Admin Final Approval')).length} Pending
+                  {leaveApi.requests.filter(r => r.coachId === coachProfile.uuid && (r.status === 'Pending Super Coach Review' || r.status === 'Pending Admin Final Approval')).length} Pending
                 </span>
               </div>
               <div className="space-y-2 max-h-36 overflow-y-auto">
-                {(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile.id).slice(0, 2).map((lr) => (
+                {leaveApi.requests.filter(r => r.coachId === coachProfile.uuid).slice(0, 2).map((lr) => (
                   <div key={lr.id} className="p-2.5 bg-[#FFF4E8] rounded-xl border border-[#172B5015]">
                     <div className="flex justify-between items-start">
                       <span className="text-xs font-bold text-[#172B50] truncate max-w-[140px]">{lr.reason || lr.leaveType}</span>
@@ -2387,7 +2325,7 @@ export default function CoachPortalView() {
                     <p className="text-[10.5px] text-[#172B50] opacity-75 mt-0.5">{lr.startDate} to {lr.endDate}</p>
                   </div>
                 ))}
-                {(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile.id).length === 0 && (
+                {leaveApi.requests.filter(r => r.coachId === coachProfile.uuid).length === 0 && (
                   <p className="text-slate-400 text-center py-4">No leave requests logged</p>
                 )}
               </div>
@@ -2400,7 +2338,7 @@ export default function CoachPortalView() {
                 <Bell className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div className="space-y-2">
-                {data.announcements.slice(0, 2).map(ann => (
+                {(data.announcements || []).slice(0, 2).map(ann => (
                   <div key={ann.id} className="p-2.5 rounded-lg border border-[#172B5010] hover:bg-[#FFF4E8]/30">
                     <span className="text-[10px] font-bold text-[#F4510B]">{ann.date}</span>
                     <h5 className="font-bold text-[#172B50] text-[11px] mt-0.5">{ann.title}</h5>

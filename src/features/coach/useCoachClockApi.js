@@ -1,0 +1,90 @@
+// The coach's own check-in and check-out (time tracker), per class, from the API.
+import { useCallback, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCrm } from '../../context/CrmContext';
+import { checkInToSession, checkOutOfSession, coachRegister } from '../../services/coachAttendance';
+import { listAttendance } from '../../services/attendance';
+import { todayLocalIso } from '../scheduling/batchAdapter';
+import { istTime } from '../scheduling/sessionAdapter';
+import { to12h } from '../programs/batchPageAdapter';
+
+const EARLY_MINUTES = 60; // CA-02: check-in opens 60 minutes before the class
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (value) => (value ? to12h(istTime(value)) : '');
+
+/** Best effort: the browser position, or nothing when it is refused or slow. */
+const currentPosition = () =>
+  new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve({});
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve({}),
+      { timeout: 3000, maximumAge: 60000 },
+    );
+  });
+
+export function useCoachClockApi(mySchedules) {
+  const qc = useQueryClient();
+  const { addToast } = useCrm();
+  const today = todayLocalIso();
+
+  const registerQuery = useQuery({ queryKey: ['coach-portal', 'clock', today], queryFn: () => coachRegister(today, today) });
+  const marksQuery = useQuery({ queryKey: ['coach-portal', 'marks-today', today], queryFn: () => listAttendance({ from: today, to: today }) });
+
+  /** Today's record in the shape the time tracker uses (null before the first check-in). */
+  const todayCoachAttendance = useMemo(() => {
+    const rows = (registerQuery.data || []).filter((r) => r.checkInAt).sort((a, b) => new Date(b.checkInAt) - new Date(a.checkInAt));
+    const row = rows.find((r) => !r.checkOutAt) || rows[0];
+    if (!row) return null;
+    const seconds = row.checkOutAt ? Math.max(0, Math.round((new Date(row.checkOutAt) - new Date(row.checkInAt)) / 1000)) : 0;
+    return {
+      id: `${row.session.id}-${row.coach.id}`,
+      sessionId: row.session.id,
+      coachId: row.coach.id,
+      status: row.checkOutAt ? 'completed' : 'checked_in',
+      locationName: row.session.center.name,
+      checkInTime: clock(row.checkInAt),
+      checkInIso: row.checkInAt,
+      checkOutTime: clock(row.checkOutAt),
+      checkOutIso: row.checkOutAt,
+      totalDurationFormatted: row.checkOutAt ? `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}` : undefined,
+    };
+  }, [registerQuery.data]);
+
+  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: ['coach-portal'] }), [qc]);
+
+  /** Checks in to the class that is on now, or the next one today. Resolves to `{ success }`. */
+  const checkIn = useCallback(async () => {
+    const now = Date.now();
+    const sessions = (mySchedules || []).filter((s) => s.date === today && s.statusCode === 'SCHEDULED' && new Date(s.endAt).getTime() >= now);
+    const target = sessions.find((s) => new Date(s.startAt).getTime() - EARLY_MINUTES * 60000 <= now) || sessions[0];
+    if (!target) {
+      addToast('You have no class left today to check in to.', 'warning');
+      return { success: false };
+    }
+    try {
+      await checkInToSession({ sessionId: target.id, ...(await currentPosition()) });
+      await refresh();
+      addToast(`Checked in for ${target.className}.`, 'success');
+      return { success: true };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false };
+    }
+  }, [mySchedules, today, addToast, refresh]);
+
+  const checkOut = useCallback(async () => {
+    if (!todayCoachAttendance) return { success: false };
+    try {
+      await checkOutOfSession(todayCoachAttendance.sessionId);
+      await refresh();
+      addToast('Checked out. Good work today!', 'success');
+      return { success: true };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false };
+    }
+  }, [todayCoachAttendance, addToast, refresh]);
+
+  return { todayCoachAttendance, hasMarksToday: (marksQuery.data || []).length > 0, checkIn, checkOut };
+}

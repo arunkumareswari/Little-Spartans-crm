@@ -62,8 +62,8 @@ export default function CoachLeaveRequestsManager({
     currentPortal,
   } = useCrm();
 
-  // Admin works on the server; the coach and Super Coach views keep what they had until they are wired.
-  const isApi = mode === 'admin';
+  // Admin and coach work on the server; the Super Coach view keeps what it had until it is wired.
+  const isApi = mode === 'admin' || mode === 'coach';
   const api = useCoachLeaveApi(isApi);
   const reviewCoachLeave = isApi ? api.decide : reviewLocalLeave;
 
@@ -160,7 +160,7 @@ export default function CoachLeaveRequestsManager({
   };
 
   // Submit Leave Request (Coach Portal)
-  const handleSubmitLeave = (e) => {
+  const handleSubmitLeave = async (e) => {
     e.preventDefault();
     if (!formReason.trim()) {
       addToast('Please provide a reason for the leave request.', 'error');
@@ -183,7 +183,7 @@ export default function CoachLeaveRequestsManager({
       attachmentName: formAttachmentName.trim(),
     };
 
-    const res = applyCoachLeave(payload);
+    const res = isApi ? await api.apply(payload) : applyCoachLeave(payload);
     if (res.success) {
       setIsApplyModalOpen(false);
       if (onLeaveUpdated) onLeaveUpdated();
@@ -191,7 +191,7 @@ export default function CoachLeaveRequestsManager({
   };
 
   // Submit Resubmission after Correction
-  const handleConfirmResubmit = (e) => {
+  const handleConfirmResubmit = async (e) => {
     e.preventDefault();
     if (!resubmittingTarget) return;
     if (!resubmitForm.reason.trim()) {
@@ -199,7 +199,7 @@ export default function CoachLeaveRequestsManager({
       return;
     }
 
-    const res = resubmitCoachLeave(resubmittingTarget.id, {
+    const res = await (isApi ? api.resubmit : resubmitCoachLeave)(resubmittingTarget.id, {
       startDate: resubmitForm.startDate,
       endDate: resubmitForm.leaveType === LEAVE_TYPES.HALF_DAY ? resubmitForm.startDate : resubmitForm.endDate,
       leaveType: resubmitForm.leaveType,
@@ -315,6 +315,7 @@ export default function CoachLeaveRequestsManager({
       return allRequests.filter(
         (r) =>
           r.coachId === coachProfile.id ||
+          (coachProfile.uuid && r.coachId === coachProfile.uuid) ||
           (r.coachName && coachProfile.name && r.coachName.toLowerCase() === coachProfile.name.toLowerCase())
       );
     }
@@ -854,7 +855,8 @@ export default function CoachLeaveRequestsManager({
                               type="button"
                               onClick={() => {
                                 if (window.confirm('Withdraw this pending leave request?')) {
-                                  deleteCoachLeave(req.id);
+                                  if (isApi) api.withdraw(req.id);
+                                  else deleteCoachLeave(req.id);
                                 }
                               }}
                               className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"

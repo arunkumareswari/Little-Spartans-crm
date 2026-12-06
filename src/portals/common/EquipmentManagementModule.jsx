@@ -55,7 +55,7 @@ export default function EquipmentManagementModule({
 }) {
   const crm = useCrm();
   // The Admin works on the server; the coach and Super Coach views keep what they had until they are wired.
-  const api = useEquipmentModuleApi(role === 'admin');
+  const api = useEquipmentModuleApi(role === 'admin' || role === 'coach', role);
   const {
     data,
     addEquipmentItem,
@@ -72,7 +72,7 @@ export default function EquipmentManagementModule({
     addToast,
     activeSubTab,
     setActiveSubTab
-  } = role === 'admin' ? { ...crm, submitEquipmentRequest: null, verifyEquipmentReport: null, ...api } : crm;
+  } = role === 'admin' ? { ...crm, submitEquipmentRequest: null, verifyEquipmentReport: null, ...api } : role === 'coach' ? { ...crm, submitEquipmentReport: null, ...api } : crm;
 
   const isCoach = role === 'coach';
   const isSuperCoach = role === 'super_coach';

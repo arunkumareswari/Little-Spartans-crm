@@ -29,40 +29,16 @@ import {
   isChildActivelyEnrolledInBatch
 } from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
+import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { useCoachAttendanceApi } from '../../features/coach/useCoachAttendanceApi';
 
 export default function CoachStudentAttendanceModule({ coachProfile }) {
-  const { data, saveBatchAttendance, addToast } = useCrm();
-
-  const effectiveCoachProfile = useMemo(() => {
-    if (coachProfile && coachProfile.id) return coachProfile;
-    return (
-      (data.coaches || []).find(c => c.id === 'COACH-ARUN' || c.name?.toLowerCase().includes('arun')) ||
-      (data.coaches || [])[0] || {
-        id: 'COACH-ARUN',
-        name: 'Arun Prakash',
-        center: 'KK NAGAR',
-        role: 'coach'
-      }
-    );
-  }, [coachProfile, data.coaches]);
-
-  // 1. Get ONLY batches assigned to this coach
-  const assignedBatches = useMemo(() => {
-    const list = getCoachAssignedBatches({
-      coachProfile: effectiveCoachProfile,
-      classes: data.classes || [],
-      classSchedules: data.classSchedules || []
-    });
-
-    if (list.length > 0) return list;
-
-    const coachFirstName = (effectiveCoachProfile.name || '').split(' ')[0].toLowerCase();
-    return (data.classes || []).filter(cls =>
-      cls.coachId === effectiveCoachProfile.id ||
-      (cls.additionalCoaches || []).some(c => c.coachId === effectiveCoachProfile.id) ||
-      (cls.coach && coachFirstName && cls.coach.toLowerCase().includes(coachFirstName))
-    );
-  }, [effectiveCoachProfile, data.classes, data.classSchedules]);
+  const { addToast } = useCrm();
+  // The coach's own batches, sessions and kids come from the API.
+  const portal = useCoachPortalApi();
+  const effectiveCoachProfile = coachProfile && coachProfile.id ? coachProfile : portal.coachProfile;
+  const assignedBatches = portal.myClasses;
+  const data = { classSchedules: portal.mySchedules, students: portal.myStudents, parents: [], userAccounts: [] };
 
   // Dependent Filters: Location -> Program -> Batch -> Scheduled Session & Date
   const assignedLocations = useMemo(() => {
@@ -146,16 +122,11 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     return batchScheduledSessions.find(s => s.date === sessionDate) || null;
   }, [batchScheduledSessions, selectedScheduleId, sessionDate]);
 
+  // The roster of that session and the coach's own marks.
+  const attendanceApi = useCoachAttendanceApi(activeScheduledSession?.id);
+
   // Total athlete count across all coach's assigned batches
-  const coachTotalAthletesCount = useMemo(() => {
-    const enrolledIds = new Set();
-    (data.students || []).forEach(st => {
-      if (assignedBatches.some(b => isChildActivelyEnrolledInBatch(st, b))) {
-        enrolledIds.add(st.id);
-      }
-    });
-    return enrolledIds.size;
-  }, [assignedBatches, data.students]);
+  const coachTotalAthletesCount = portal.myStudents.length;
 
   // Helper to resolve parent details for any student
   const resolveParentInfo = (student) => {
@@ -189,16 +160,13 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       }
     }
     return {
-      name: 'Registered Parent',
+      name: '—',
       phone: '—'
     };
   };
 
   // 2. Students actively enrolled in this selected batch & location (strictly no dummy records)
-  const batchStudents = useMemo(() => {
-    if (!selectedBatch) return [];
-    return (data.students || []).filter(s => isChildActivelyEnrolledInBatch(s, selectedBatch));
-  }, [selectedBatch, data.students]);
+  const batchStudents = attendanceApi.students;
 
   // Draft attendance state: { [studentId]: 'Present' | 'Absent' | null }
   const [draftAttendance, setDraftAttendance] = useState({});
@@ -209,7 +177,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     if (batchStudents.length > 0 && selectedBatch) {
       batchStudents.forEach(st => {
         // Look up saved record for this student, batch, and date
-        const saved = (data.attendanceRecords || []).find(r => {
+        const saved = (attendanceApi.records || []).find(r => {
           const rDate = r.date || r.sessionDate;
           const rStudentId = r.studentId || r.childId;
           const rBatchId = r.batchId || r.batch || r.batchName;
@@ -234,7 +202,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       });
     }
     setDraftAttendance(nextDraft);
-  }, [selectedBatch, sessionDate, batchStudents, data.attendanceRecords]);
+  }, [selectedBatch, sessionDate, batchStudents, attendanceApi.records]);
 
   // 3. Dynamic Attendance Counts and Percentages
   const summaryMetrics = useMemo(() => {
@@ -268,11 +236,11 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
   // Current batch and session date records to determine approval status
   const currentSessionRecords = useMemo(() => {
     if (!selectedBatch) return [];
-    return (data.attendanceRecords || []).filter(
+    return (attendanceApi.records || []).filter(
       r => (r.date === sessionDate || r.sessionDate === sessionDate) &&
            (r.batchId === selectedBatch.id || r.batchName === selectedBatch.name)
     );
-  }, [selectedBatch, sessionDate, data.attendanceRecords]);
+  }, [selectedBatch, sessionDate, attendanceApi.records]);
 
   const sessionApprovalStatus = useMemo(() => {
     if (currentSessionRecords.length === 0) return null;
@@ -294,13 +262,17 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     return rejected?.rejectionReason || '';
   }, [currentSessionRecords]);
 
-  const isLocked = sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING || sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED;
+  // The server also says when marking is not open (not your session, or outside the marking window).
+  const serverLocked = Boolean(attendanceApi.roster && attendanceApi.roster.canMark === false);
+  const isLocked = sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING || sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED || serverLocked;
 
   // Attendance button toggle (P / A)
   const handleToggleAttendance = (studentId, targetStatus) => {
     if (isLocked) {
       addToast(
-        sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
+        serverLocked && !sessionApprovalStatus
+          ? attendanceApi.roster.lockedReason || 'Attendance cannot be marked for this session now.'
+          : sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
           ? 'Attendance has been approved by Admin and is locked.'
           : 'Attendance has been submitted to Admin and is locked for review.',
         'warning'
@@ -333,7 +305,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
   };
 
   // Submit attendance for Admin approval
-  const handleSaveAttendance = () => {
+  const handleSaveAttendance = async () => {
     if (isLocked) {
       addToast('This session is locked against further edits.', 'warning');
       return;
@@ -384,33 +356,24 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       addToast('Please mark at least one student Present or Absent before submitting.', 'error');
       return;
     }
+    if (!activeScheduledSession) {
+      addToast('There is no class of this batch on the chosen date. Pick a scheduled session.', 'error');
+      return;
+    }
 
-    try {
-      const result = saveBatchAttendance({
-        entries,
-        date: sessionDate,
-        location: selectedBatch.center || effectiveCoachProfile.center || 'KK NAGAR',
-        batchId: selectedBatch.id,
-        coachProfile: effectiveCoachProfile,
-        approvalStatus: ATTENDANCE_APPROVAL_STATUSES.PENDING,
-        reason: sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
-          ? 'Coach corrected markings and resubmitted'
-          : 'Coach session attendance submission'
-      });
-
-      if (result && result.success === false) {
-        addToast(result.error || 'Failed to submit attendance.', 'error');
-      } else {
-        addToast(
-          sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
-            ? `Attendance resubmitted for Admin review (${selectedBatch.name})!`
-            : `Attendance submitted for Admin approval (${selectedBatch.name})! Records locked pending review.`,
-          'success'
-        );
-      }
-    } catch (err) {
-      console.error('Error submitting attendance:', err);
-      addToast('Attendance submitted for Admin approval.', 'success');
+    const result = await attendanceApi.submit(
+      activeScheduledSession.id,
+      markedEntries.map(e => ({ childId: e.childId, status: e.status }))
+    );
+    if (result.success) {
+      addToast(
+        sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
+          ? `Attendance resubmitted for Admin review (${selectedBatch.name})!`
+          : `Attendance submitted for Admin approval (${selectedBatch.name})! Records locked pending review.`,
+        'success'
+      );
+    } else {
+      addToast(result.error || 'Failed to submit attendance.', 'error');
     }
   };
 
@@ -438,7 +401,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
     // Group records by date
     const dateMap = new Map();
-    (data.attendanceRecords || []).forEach(r => {
+    (attendanceApi.records || []).forEach(r => {
       const rBatch = r.batchId || r.batch || r.batchName;
       if (rBatch === bId || rBatch === bName) {
         const d = r.date || r.sessionDate;
@@ -460,7 +423,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     });
 
     return Array.from(dateMap.values()).sort((a, b) => b.date.localeCompare(a.date));
-  }, [selectedBatch, data.attendanceRecords, effectiveCoachProfile.name]);
+  }, [selectedBatch, attendanceApi.records, effectiveCoachProfile.name]);
 
   return (
     <div className="space-y-4 sm:space-y-5 animate-in fade-in duration-200">

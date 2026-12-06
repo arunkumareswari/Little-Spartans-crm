@@ -13,3 +13,6 @@ export const assignCoach = (body) => request('POST', '/coach-assignments', body)
 export const changeAssignment = (id, body) => request('PATCH', `/coach-assignments/${id}`, body);
 /** Body: { confirm: true, reason } */
 export const removeAssignment = (id, body) => request('DELETE', `/coach-assignments/${id}`, body);
+
+/** The signed-in coach's own sessions between two dates (a coach only ever sees their own). */
+export const listMyAssignments = async (from, to) => (await request('GET', `/coach-assignments?from=${from}&to=${to}`)).items;

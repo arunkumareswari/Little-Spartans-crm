@@ -88,3 +88,34 @@ Counts and lists come from the phase 1 to 5 data. Recent Activities uses `GET /s
 - Academy profile and brand colours (not in the requirements) are saved on the server. Other portals do not read the profile yet.
 
 Earlier wired versions of the screens are on the `backend-wiring` branch, for reference.
+
+## Coach portal: plan (owner decision of 2026-12-06: build the four pages with a backend, hold the rest)
+
+The coach portal is one large view (`src/portals/coach/CoachPortalView.jsx`) that reads the mock `CrmContext`. A coach sees only their own data (`coach_assignment:read`, `attendance:mark`, `coach_attendance:self`, `leave:request`, `equipment_request:create`).
+
+| Phase | Menu page | Backend today | Notes |
+|---|---|---|---|
+| C1 | My Batches (and the dashboard counts) | `GET /coach-assignments` (own sessions), `GET /sessions/:id/roster` | A coach has no `schedule:read`, so batches and kids come from assignments and rosters |
+| C2 | Attendance & Leave: student register, own check-in and check-out | `PUT /attendance/batch`, `POST /coach-attendance/check-in`, `/check-out` | Coach marks are submitted for approval (Phase 4 of the Admin work) |
+| C3 | Attendance & Leave: leave requests | `/coach-leaves` | |
+| C4 | Equipment Check | `/equipment-requests` | Only the Super Coach approves (EQP-03) |
+| C5 | My Profile | `GET /coaches/:id` (self, masked) | |
+| Held | Evaluations, My Performance, Announcements | none | Scoring, badges and WhatsApp details are not in the requirements |
+
+### Coach portal: result
+
+Wired to the API and click-tested as a coach on an isolated database:
+
+- **My Batches** (C1) and **Dashboard** (today's classes, athletes, time tracker).
+- **Attendance & Leave** (C2, C3): student roll call (saved as Pending Admin Approval, then locked), check-in and check-out per class (server rules CA-02/03/04, errors shown as toasts), leave apply, correct and resubmit, withdraw (`/coach-leaves`).
+- **Equipment Check** (C4): own centre's stock, damage/shortage requests, own requests. A new item name must already be in the Admin's equipment list.
+- **My Profile** (C5): profile, leave overview, Apply Coach Leave.
+
+Open points (not backend features yet):
+
+- Check-in camera photo is not stored; the server records time and optional location only.
+- "Confirm Equipment Check" only shows a notice: the backend has no record for it.
+- Roll call AGE and PARENT NAME columns show "—" (roster does not return them).
+- Faculty Rating shows "—"; Faculty Circulars empty (Announcements held).
+- "Mark Completed" on a class and the Super Coach leave screen still use mock data.
+- Held: Evaluations, My Performance, Announcements.

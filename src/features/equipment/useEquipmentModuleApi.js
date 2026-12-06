@@ -8,6 +8,7 @@ import {
   listEquipmentHistory,
   listEquipmentItems,
   listEquipmentRequests,
+  raiseEquipmentRequest,
   listEquipmentStock,
   removeEquipmentStock,
   setEquipmentStock,
@@ -15,6 +16,7 @@ import {
 } from '../../services/equipment';
 import { listAllCenters } from '../../services/masterData';
 import { conditionOf } from './equipmentAdapter';
+import { useCoachPortalApi } from '../coach/useCoachPortalApi';
 
 const TYPE = {
   NEW: 'New Equipment Required',
@@ -29,16 +31,26 @@ const ROLE = { ADMIN: 'Admin', SUPER_COACH: 'Super Coach', COACH: 'Coach' };
 const day = (value) => (value ? String(value).slice(0, 10) : '');
 const short = (id) => id.slice(-4).toUpperCase();
 
-export function useEquipmentModuleApi(enabled) {
+/** `role`: 'admin' (everything) or 'coach' (own centre's stock and own requests). */
+export function useEquipmentModuleApi(enabled, role = 'admin') {
+  const isCoach = role === 'coach';
+  const portal = useCoachPortalApi(enabled && isCoach);
   const qc = useQueryClient();
   const { addToast } = useCrm();
   const stockQuery = useQuery({ queryKey: ['equipment', 'stock'], queryFn: listEquipmentStock, enabled });
   const requestsQuery = useQuery({ queryKey: ['equipment', 'requests'], queryFn: listEquipmentRequests, enabled });
   const itemsQuery = useQuery({ queryKey: ['equipment', 'items'], queryFn: listEquipmentItems, enabled });
-  const historyQuery = useQuery({ queryKey: ['equipment', 'history'], queryFn: listEquipmentHistory, enabled });
-  const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters, enabled });
+  const historyQuery = useQuery({ queryKey: ['equipment', 'history'], queryFn: listEquipmentHistory, enabled: enabled && !isCoach });
+  const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters, enabled: enabled && !isCoach });
 
-  const centers = useMemo(() => (centersQuery.data || []).filter((c) => c.status === 'ACTIVE'), [centersQuery.data]);
+  // A coach's centre comes from their classes (the centre list is the Admin's).
+  const coachCenters = useMemo(() => {
+    const byId = new Map();
+    (portal.mySchedules || []).forEach((s) => byId.set(s.locationId, s.location));
+    (stockQuery.data || []).forEach((s) => byId.set(s.center.id, s.center.name));
+    return [...byId.entries()].map(([id, name]) => ({ id, name }));
+  }, [portal.mySchedules, stockQuery.data]);
+  const centers = useMemo(() => (isCoach ? coachCenters : (centersQuery.data || []).filter((c) => c.status === 'ACTIVE')), [isCoach, coachCenters, centersQuery.data]);
 
   const data = useMemo(() => {
     const history = historyQuery.data || [];
@@ -84,8 +96,8 @@ export function useEquipmentModuleApi(enabled) {
         : null,
       history: [],
     }));
-    return { equipment, equipmentReports, locations: centers.map((c) => ({ id: c.id, name: c.name })), coaches: [] };
-  }, [stockQuery.data, requestsQuery.data, historyQuery.data, centers]);
+    return { equipment, equipmentReports, locations: centers.map((c) => ({ id: c.id, name: c.name })), coaches: isCoach && portal.coachProfile.id ? [{ id: portal.coachProfile.id, name: portal.coachProfile.name, center: centers[0]?.name || portal.coachProfile.center }] : [] };
+  }, [stockQuery.data, requestsQuery.data, historyQuery.data, centers, isCoach, portal.coachProfile]);
 
   const run = async (call, message) => {
     try {
@@ -157,6 +169,23 @@ export function useEquipmentModuleApi(enabled) {
     deleteEquipmentItem: (id) => {
       const row = data.equipment.find((e) => e.id === id);
       return run(() => removeEquipmentStock(row.centerId, row.itemId, { confirm: true, reason: 'Removed by the Admin' }), `${row.name} removed from ${row.location}.`);
+    },
+    /** Coach: a requirement or damage report from the request form. */
+    submitEquipmentRequest: (payload) => {
+      const row = data.equipment.find((e) => e.id === payload.equipmentId);
+      const item = row ? { id: row.itemId } : (itemsQuery.data || []).find((i) => i.name.toLowerCase() === payload.equipmentName.toLowerCase());
+      const type = Object.keys(TYPE).find((k) => TYPE[k] === payload.requestType) || 'NEW';
+      const center = centers.find((c) => c.name === payload.location) || centers[0];
+      return run(async () => {
+        if (!item) throw new Error(`${payload.equipmentName} is not in the equipment list yet. Ask the Admin to add it first.`);
+        if (!center) throw new Error('No centre found for your classes.');
+        const count = type === 'DAMAGED' ? payload.damagedCount : type === 'MISSING' ? payload.missingCount : payload.requiredQty;
+        await raiseEquipmentRequest({ centerId: center.id, itemId: item.id, type, qty: Math.max(1, Number(count) || Number(payload.requiredQty) || 1), ...(payload.remarks?.trim() ? { notes: payload.remarks.trim() } : {}) });
+      }, 'Request sent. The Super Coach will review it.');
+    },
+    confirmEquipmentCheck: () => {
+      addToast('Equipment check confirmations are not recorded yet. Report damage or shortage with Submit Request.', 'warning');
+      return { success: false };
     },
     reviewEquipmentRequest: () => {
       addToast('Equipment requests are approved or rejected by the Super Coach.', 'warning');

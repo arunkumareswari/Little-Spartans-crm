@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { coachRegister } from '../../services/coachAttendance';
-import { decideCoachLeave, listCoachLeaves } from '../../services/coachLeaves';
+import { cancelCoachLeave, decideCoachLeave, listCoachLeaves, requestCoachLeave, resubmitCoachLeave } from '../../services/coachLeaves';
 import { listAllCoaches } from '../../services/coaches';
 import { listAllCenters } from '../../services/masterData';
 import { todayLocalIso } from '../scheduling/batchAdapter';
@@ -44,7 +44,15 @@ export function toUiLeave(l) {
   };
 }
 
-/** Admin's coach leave list and final decision. */
+const toLeaveBody = (p) => ({
+  dateFrom: p.startDate,
+  dateTo: p.endDate,
+  leaveType: p.leaveType === 'Half Day' ? 'HALF_DAY' : 'FULL_DAY',
+  ...(p.leaveType === 'Half Day' ? { half: String(p.halfDaySession || '').startsWith('Second') ? 'EVENING' : 'MORNING' } : {}),
+  reason: p.reason,
+});
+
+/** Coach leave list (a coach gets their own), the Admin's final decision and the coach's own requests. */
 export function useCoachLeaveApi(enabled = true) {
   const qc = useQueryClient();
   const { addToast } = useCrm();
@@ -67,7 +75,23 @@ export function useCoachLeaveApi(enabled = true) {
     }
   };
 
-  return { requests, loadError: query.error || null, decide };
+  // The coach's own actions. `payload` is the form of the leave screen.
+  const run = async (call, message) => {
+    try {
+      await call();
+      addToast(message, 'success');
+      await qc.invalidateQueries({ queryKey: ['coach-leaves'] });
+      return { success: true };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false };
+    }
+  };
+  const apply = (payload) => run(() => requestCoachLeave(toLeaveBody(payload)), 'Leave request sent to your Super Coach for review.');
+  const resubmit = (id, payload) => run(() => resubmitCoachLeave(id, toLeaveBody(payload)), 'Leave request corrected and resubmitted.');
+  const withdraw = (id) => run(() => cancelCoachLeave(id), 'Leave request withdrawn.');
+
+  return { requests, loadError: query.error || null, decide, apply, resubmit, withdraw };
 }
 
 /** Check-ins of the last 46 days and next two weeks, approved leave, coaches and centres. */
