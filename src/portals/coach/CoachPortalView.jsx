@@ -822,7 +822,7 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Schedules
+                  Today&apos;s Sessions
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
@@ -846,7 +846,7 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Athletes
+                  Total Athletes
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
@@ -870,14 +870,14 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Makeups
+                  Attendance (Today)
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {totalCompSlotCount}
+                    {coachAttPresent} / {myStudents.length}
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#172B50]/60">
-                    Pending
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
+                    {myStudents.length > 0 ? Math.round((coachAttPresent / myStudents.length) * 100) : 0}%
                   </span>
                 </div>
               </div>
