@@ -21,3 +21,5 @@ export const cancelEquipmentRequest = (id) => request('POST', `/equipment-reques
 /** Body: { confirm: true, reason } (Admin, Super Coach) */
 export const removeEquipmentStock = (centerId, itemId, body) => request('DELETE', `/centers/${centerId}/equipment/${itemId}`, body);
 export const listEquipmentHistory = async () => (await request('GET', '/equipment-stock/history')).items;
+/** Coach: confirms the equipment of a centre they are assigned to was checked on site. Resolves { checked }. */
+export const confirmEquipmentCheck = (centerId) => request('POST', `/centers/${centerId}/equipment/check`);

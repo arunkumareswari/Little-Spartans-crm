@@ -194,3 +194,43 @@ describe('inventory details, removal and history (E-07)', () => {
     expect((await api('GET', '/equipment-stock/history', {})).statusCode).toBe(401);
   });
 });
+
+describe('equipment check confirmation (E-08)', () => {
+  const setStock = async (centerId: string) => api('PUT', `/centers/${centerId}/equipment/${cones}`, await as('ADMIN'), { ...confirm, ...stock });
+
+  it('a coach confirms the check of their own centre: every item there is stamped and audited', async () => {
+    expect((await setStock(kkNagar)).statusCode).toBe(200);
+    const before = (await api('GET', '/equipment-stock', await as('COACH'))).json().items[0];
+    expect(before.lastVerifiedAt).toBeNull();
+
+    const res = await api('POST', `/centers/${kkNagar}/equipment/check`, await as('COACH'));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({ checked: 1 });
+
+    const after = (await api('GET', '/equipment-stock', await as('COACH'))).json().items[0];
+    expect(after.lastVerifiedAt).not.toBeNull();
+    expect(after.updatedByName).toBe('Test COACH');
+    expect(after).toMatchObject({ qtyGood: 10, qtyDamaged: 2 }); // the counts do not change
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'equipment_stock.check', entityId: kkNagar } })).toBe(1);
+    const history = (await api('GET', '/equipment-stock/history', await as('ADMIN'))).json().items;
+    expect(history[0]).toMatchObject({ action: 'equipment_stock.check', userRole: 'COACH', item: { id: cones }, center: { id: kkNagar } });
+  });
+
+  it('only for a centre the coach is assigned to, and only when it has equipment', async () => {
+    await setStock(annaNagar);
+    const other = await api('POST', `/centers/${annaNagar}/equipment/check`, await as('COACH'));
+    expect(other.statusCode).toBe(422);
+    expect(other.json().code).toBe('NOT_YOUR_CENTRE');
+    const empty = await api('POST', `/centers/${kkNagar}/equipment/check`, await as('COACH'));
+    expect(empty.statusCode).toBe(422);
+    expect(empty.json().code).toBe('NOTHING_TO_CHECK');
+  });
+
+  it('the Admin, Super Coach, parent and a stranger cannot confirm a check', async () => {
+    await setStock(kkNagar);
+    for (const role of ['ADMIN', 'SUPER_COACH', 'PARENT'] as const) {
+      expect((await api('POST', `/centers/${kkNagar}/equipment/check`, await as(role))).statusCode, role).toBe(403);
+    }
+    expect((await api('POST', `/centers/${kkNagar}/equipment/check`, { origin: WEB_ORIGIN })).statusCode).toBe(401);
+  });
+});

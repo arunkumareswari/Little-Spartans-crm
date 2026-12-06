@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import {
+  confirmEquipmentCheck as confirmCenterCheck,
   createEquipmentItem,
   fulfilEquipmentRequest,
   listEquipmentHistory,
@@ -26,7 +27,7 @@ const TYPE = {
   MISSING: 'Missing Equipment',
 };
 const STATUS = { PENDING_REVIEW: 'Pending Review', APPROVED: 'Approved', REJECTED: 'Rejected', FULFILLED: 'Fulfilled', CANCELLED: 'Cancelled' };
-const ACTION = { 'equipment_stock.update': 'Stock Updated', 'equipment_stock.remove': 'Removed From Inventory' };
+const ACTION = { 'equipment_stock.update': 'Stock Updated', 'equipment_stock.remove': 'Removed From Inventory', 'equipment_stock.check': 'Equipment Check Confirmed' };
 const ROLE = { ADMIN: 'Admin', SUPER_COACH: 'Super Coach', COACH: 'Coach' };
 const day = (value) => (value ? String(value).slice(0, 10) : '');
 const short = (id) => id.slice(-4).toUpperCase();
@@ -183,9 +184,13 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
         await raiseEquipmentRequest({ centerId: center.id, itemId: item.id, type, qty: Math.max(1, Number(count) || Number(payload.requiredQty) || 1), ...(payload.remarks?.trim() ? { notes: payload.remarks.trim() } : {}) });
       }, 'Request sent. The Super Coach will review it.');
     },
-    confirmEquipmentCheck: () => {
-      addToast('Equipment check confirmations are not recorded yet. Report damage or shortage with Submit Request.', 'warning');
-      return { success: false };
+    /** Coach: the equipment of their centre was checked on site today. */
+    confirmEquipmentCheck: (location) => {
+      const center = centers.find((c) => c.name === location) || centers[0];
+      return run(async () => {
+        if (!center) throw new Error('No centre found for your classes.');
+        await confirmCenterCheck(center.id);
+      }, `Equipment check confirmed for ${center?.name || 'your centre'}.`);
     },
     reviewEquipmentRequest: () => {
       addToast('Equipment requests are approved or rejected by the Super Coach.', 'warning');

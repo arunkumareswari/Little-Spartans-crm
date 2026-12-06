@@ -63,6 +63,7 @@ export const PERMISSIONS = [
   'media:view',
   'equipment:master',
   'equipment_request:create',
+  'equipment:check',
   'equipment_request:review',
   'equipment_request:fulfil',
   'feedback:create',
@@ -129,7 +130,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'evaluation:write', 'progress:read',
     'mobak:results',
     'media:upload', 'media:view',
-    'equipment_request:create',
+    'equipment_request:create', 'equipment:check',
     'feedback:create', 'ticket:create',
   ],
   PARENT: [

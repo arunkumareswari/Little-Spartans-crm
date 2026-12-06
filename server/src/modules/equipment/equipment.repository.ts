@@ -17,6 +17,8 @@ export interface EquipmentRepository {
   getStock(centerId: string, itemId: string): Promise<Quantities | null>;
   setStock(centerId: string, itemId: string, quantities: Quantities, by: string, at: Date, verified: boolean, details?: StockDetails): Promise<void>;
   removeStock(centerId: string, itemId: string): Promise<void>;
+  /** Stamps every item stocked at the centre as checked by `by` at `at`; returns their ids. */
+  verifyCenter(centerId: string, by: string, at: Date): Promise<string[]>;
   /** Stock changes, newest first, from the audit log. */
   history(): Promise<StockHistoryEntry[]>;
 
@@ -77,13 +79,19 @@ export class PrismaEquipmentRepository implements EquipmentRepository {
     return new Map(users.map((u) => [u.id, u.fullName]));
   }
 
+  async verifyCenter(centerId: string, by: string, at: Date): Promise<string[]> {
+    const rows = await this.db.centerEquipment.findMany({ where: { centerId }, select: { itemId: true } });
+    await this.db.centerEquipment.updateMany({ where: { centerId }, data: { lastVerifiedAt: at, updatedBy: by } });
+    return rows.map((r) => r.itemId);
+  }
+
   async removeStock(centerId: string, itemId: string): Promise<void> {
     await this.db.centerEquipment.delete({ where: { centerId_itemId: { centerId, itemId } } });
   }
 
   async history(): Promise<StockHistoryEntry[]> {
     const rows = await this.db.auditLog.findMany({
-      where: { action: { in: ['equipment_stock.update', 'equipment_stock.remove'] }, entityType: 'center' },
+      where: { action: { in: ['equipment_stock.update', 'equipment_stock.remove', 'equipment_stock.check'] }, entityType: 'center' },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });

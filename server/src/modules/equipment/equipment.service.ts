@@ -88,6 +88,23 @@ export class EquipmentService {
     return this.repos.equipment.history();
   }
 
+  /** E-08: a coach confirms the equipment of a centre they are assigned to was checked on site. Every item there gets today's check stamp. */
+  async confirmCheck(actor: ActorContext, centerId: string): Promise<{ checked: number }> {
+    const viewer = await this.viewerOf(actor);
+    if (viewer.all) throw new ForbiddenError(); // only a coach confirms a check; the Admin and Super Coach set counts instead
+    return this.deps.uow.run(async ({ equipment, centers, audit }) => {
+      if (!viewer.centerIds.includes(centerId)) throw new BusinessRuleError('NOT_YOUR_CENTRE', 'You can only confirm the equipment check of a centre you are assigned to.');
+      if (!(await centers.findById(centerId))) throw new NotFoundError('Centre', centerId);
+      const at = this.deps.clock.now();
+      const itemIds = await equipment.verifyCenter(centerId, actor.userId, at);
+      if (itemIds.length === 0) throw new BusinessRuleError('NOTHING_TO_CHECK', 'No equipment is registered for this centre yet.');
+      for (const itemId of itemIds) {
+        await audit.append(auditFrom(actor, { action: 'equipment_stock.check', entityType: 'center', entityId: centerId, after: { itemId, checkedAt: at.toISOString() } }));
+      }
+      return { checked: itemIds.length };
+    });
+  }
+
   /** E-07: takes an item off one centre's inventory; the old counts stay in the audit log. */
   removeStock(actor: ActorContext, centerId: string, itemId: string, change: ConfirmedChange): Promise<void> {
     return this.deps.uow.run(async ({ equipment, audit }) => {

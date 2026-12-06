@@ -101,6 +101,12 @@ export const equipmentRoutes: FastifyPluginAsyncZod<{ equipmentService: Equipmen
     },
   );
 
+  app.post(
+    '/centers/:id/equipment/check',
+    { preHandler: requirePermission('equipment:check'), schema: { params: z.object({ id: uuid }), response: { 200: z.object({ checked: z.number().int() }) } } },
+    async (request) => equipmentService.confirmCheck(getAuth(request), request.params.id),
+  );
+
   app.delete(
     '/centers/:id/equipment/:itemId',
     { preHandler: requirePermission('equipment:master'), schema: { params: z.object({ id: uuid, itemId: uuid }), body: confirmedChangeSchema, response: { 200: ok } } },

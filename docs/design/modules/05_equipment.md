@@ -30,3 +30,7 @@ Deviation from the LLD: the stock list is `/equipment-stock` (one call for all c
 
 ## Added 2026-12-05 for the new screen
 Stock rows keep `purchaseDate`, `remarks`, `imageUrl`. E-07: `DELETE /centers/:id/equipment/:itemId {confirm, reason}` takes an item off a centre (audited). `GET /equipment-stock/history` lists stock changes from the audit log (`equipment:master`). `common/EquipmentManagementModule` is mounted again for the Admin and uses the API.
+
+## Added 2026-12-14: coach confirms the equipment check (E-08)
+The coach screen has a "Confirm Equipment Check" button. It is not one of EQP-01..04, so it stays small: no new table.
+`POST /centers/:id/equipment/check` (`equipment:check`, coach only). E-08: the centre must be one the coach has a live assignment at (`NOT_YOUR_CENTRE`) and must have equipment (`NOTHING_TO_CHECK`). Every item stocked there gets `last_verified_at` = now and `updated_by` = the coach; the counts do not change. One audit row `equipment_stock.check` per item, so each item's history shows "Equipment Check Confirmed". Admin and Super Coach keep setting counts with `verified: true` (E-05).
