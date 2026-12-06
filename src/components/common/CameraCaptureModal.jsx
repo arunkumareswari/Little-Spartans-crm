@@ -19,7 +19,7 @@ export default function CameraCaptureModal({
 
   // Exception form state
   const [exceptionReason, setExceptionReason] = useState('Camera Hardware Unavailable');
-  const [exceptionApprovedBy, setExceptionApprovedBy] = useState('Balavivek S (Director)');
+  const [exceptionApprovedBy, setExceptionApprovedBy] = useState('');
   const [exceptionNotes, setExceptionNotes] = useState('');
 
   const videoRef = useRef(null);
@@ -257,15 +257,14 @@ export default function CameraCaptureModal({
                 <label className="block text-xs font-black text-[#172B50] mb-1">
                   Approving Administrator / Super Coach *
                 </label>
-                <select
+                <input
+                  type="text"
+                  required
                   value={exceptionApprovedBy}
                   onChange={(e) => setExceptionApprovedBy(e.target.value)}
+                  placeholder="Name of the person who approved"
                   className="w-full px-3.5 py-2.5 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
-                >
-                  <option value="Balavivek S (Director)">Balavivek S (Academy Director)</option>
-                  <option value="Anita R. (Super Coach)">Anita R. (Super Coach)</option>
-                  <option value="Center Operations Coordinator">Center Operations Coordinator</option>
-                </select>
+                />
               </div>
 
               <div>

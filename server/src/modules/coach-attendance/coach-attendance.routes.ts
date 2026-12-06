@@ -11,23 +11,41 @@ const rowSchema = z.object({
   status: z.enum(['PRESENT', 'LATE', 'MISSED', 'UPCOMING']),
   checkInAt: z.date().nullable(),
   checkOutAt: z.date().nullable(),
+  hasCheckInPhoto: z.boolean(),
+  hasCheckOutPhoto: z.boolean(),
+  checkInPhotoNote: z.string().nullable(),
+  checkOutPhotoNote: z.string().nullable(),
 });
 
-/** /api/v1/coach-attendance (LLD 2.6). Photo proof is not part of this version (no media module yet). */
+// A photo comes as a data URL; the base64 text of a 2 MB image is about 2.8 MB.
+const PHOTO_BODY_LIMIT = 3_500_000;
+const proof = { photo: z.string().max(3_000_000).optional(), exceptionReason: z.string().trim().max(300).optional() };
+
+/** /api/v1/coach-attendance (LLD 2.6). A check-in or check-out may carry a photo (CA-06); it is read back only by its coach, the Super Coach and the Admin (CA-07). */
 export const coachAttendanceRoutes: FastifyPluginAsyncZod<{ coachAttendanceService: CoachAttendanceService }> = async (app, { coachAttendanceService }) => {
   app.post(
     '/coach-attendance/check-in',
     {
       preHandler: requirePermission('coach_attendance:self'),
-      schema: { body: z.object({ sessionId: uuid, lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional() }), response: { 200: z.object({ status: z.enum(['PRESENT', 'LATE']), checkInAt: z.date() }) } },
+      bodyLimit: PHOTO_BODY_LIMIT,
+      schema: { body: z.object({ sessionId: uuid, lat: z.number().min(-90).max(90).optional(), lng: z.number().min(-180).max(180).optional(), ...proof }), response: { 200: z.object({ status: z.enum(['PRESENT', 'LATE']), checkInAt: z.date() }) } },
     },
-    async (request) => coachAttendanceService.checkIn(getAuth(request), request.body.sessionId, { lat: request.body.lat, lng: request.body.lng }),
+    async (request) => coachAttendanceService.checkIn(getAuth(request), request.body.sessionId, { lat: request.body.lat, lng: request.body.lng }, { photo: request.body.photo, exceptionReason: request.body.exceptionReason }),
   );
 
   app.post(
     '/coach-attendance/check-out',
-    { preHandler: requirePermission('coach_attendance:self'), schema: { body: z.object({ sessionId: uuid }), response: { 200: z.object({ checkOutAt: z.date() }) } } },
-    async (request) => coachAttendanceService.checkOut(getAuth(request), request.body.sessionId),
+    { preHandler: requirePermission('coach_attendance:self'), bodyLimit: PHOTO_BODY_LIMIT, schema: { body: z.object({ sessionId: uuid, ...proof }), response: { 200: z.object({ checkOutAt: z.date() }) } } },
+    async (request) => coachAttendanceService.checkOut(getAuth(request), request.body.sessionId, { photo: request.body.photo, exceptionReason: request.body.exceptionReason }),
+  );
+
+  app.get(
+    '/coach-attendance/:sessionId/:coachId/photo/:kind',
+    { preHandler: requirePermission('coach_attendance:read'), schema: { params: z.object({ sessionId: uuid, coachId: uuid, kind: z.enum(['check-in', 'check-out']) }) } },
+    async (request, reply) => {
+      const { data, contentType } = await coachAttendanceService.photo(getAuth(request), request.params.sessionId, request.params.coachId, request.params.kind);
+      return reply.type(contentType).header('Cache-Control', 'private, no-store').send(data);
+    },
   );
 
   app.get(

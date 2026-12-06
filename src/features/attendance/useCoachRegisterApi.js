@@ -1,7 +1,7 @@
 // API data for the Coach Attendance calendar and the Admin's Coach Leave list.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { coachRegister } from '../../services/coachAttendance';
+import { coachPhotoUrl, coachRegister } from '../../services/coachAttendance';
 import { cancelCoachLeave, decideCoachLeave, listCoachLeaves, requestCoachLeave, resubmitCoachLeave } from '../../services/coachLeaves';
 import { listAllCoaches } from '../../services/coaches';
 import { listAllCenters } from '../../services/masterData';
@@ -124,6 +124,9 @@ export function useCoachCalendarApi(enabled = true) {
           checkOutIso: r.checkOutAt,
           locationName: r.session.center.name,
           late: r.status === 'LATE',
+          checkInPhoto: r.hasCheckInPhoto ? coachPhotoUrl(r.session.id, r.coach.id, 'check-in') : undefined,
+          checkOutPhoto: r.hasCheckOutPhoto ? coachPhotoUrl(r.session.id, r.coach.id, 'check-out') : undefined,
+          photoNote: [r.checkInPhotoNote, r.checkOutPhotoNote].filter(Boolean).join(' | ') || undefined,
         })),
       coachLeaveRequests: leave.requests,
     },

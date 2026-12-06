@@ -2,7 +2,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { checkInToSession, checkOutOfSession, coachRegister } from '../../services/coachAttendance';
+import { checkInToSession, checkOutOfSession, coachPhotoUrl, coachRegister } from '../../services/coachAttendance';
 import { listAttendance } from '../../services/attendance';
 import { todayLocalIso } from '../scheduling/batchAdapter';
 import { istTime } from '../scheduling/sessionAdapter';
@@ -53,6 +53,8 @@ export function useCoachClockApi(mySchedules) {
       locationName: row.session.center.name,
       checkInTime: clock(row.checkInAt),
       checkInIso: row.checkInAt,
+      checkInPhoto: row.hasCheckInPhoto ? coachPhotoUrl(row.session.id, row.coach.id, 'check-in') : undefined,
+      checkOutPhoto: row.hasCheckOutPhoto ? coachPhotoUrl(row.session.id, row.coach.id, 'check-out') : undefined,
       checkOutTime: clock(row.checkOutAt),
       checkOutIso: row.checkOutAt,
       totalDurationFormatted: row.checkOutAt ? `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}` : undefined,
@@ -62,7 +64,7 @@ export function useCoachClockApi(mySchedules) {
   const refresh = useCallback(() => qc.invalidateQueries({ queryKey: ['coach-portal'] }), [qc]);
 
   /** Checks in to the class that is on now, or the next one today. Resolves to `{ success }`. */
-  const checkIn = useCallback(async () => {
+  const checkIn = useCallback(async (proof = {}) => {
     const now = Date.now();
     const sessions = (mySchedules || []).filter((s) => s.date === today && s.statusCode === 'SCHEDULED' && new Date(s.endAt).getTime() >= now);
     const target = sessions.find((s) => new Date(s.startAt).getTime() - EARLY_MINUTES * 60000 <= now) || sessions[0];
@@ -71,7 +73,7 @@ export function useCoachClockApi(mySchedules) {
       return { success: false };
     }
     try {
-      await checkInToSession({ sessionId: target.id, ...(await currentPosition()) });
+      await checkInToSession({ sessionId: target.id, ...(await currentPosition()), ...proof });
       await refresh();
       addToast(`Checked in for ${target.className}.`, 'success');
       return { success: true };
@@ -81,10 +83,10 @@ export function useCoachClockApi(mySchedules) {
     }
   }, [mySchedules, today, addToast, refresh]);
 
-  const checkOut = useCallback(async () => {
+  const checkOut = useCallback(async (proof = {}) => {
     if (!todayCoachAttendance) return { success: false };
     try {
-      await checkOutOfSession(todayCoachAttendance.sessionId);
+      await checkOutOfSession(todayCoachAttendance.sessionId, proof);
       await refresh();
       addToast('Checked out. Good work today!', 'success');
       return { success: true };

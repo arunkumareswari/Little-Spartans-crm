@@ -32,6 +32,7 @@ import { PrismaLegalRepository } from './modules/legal/legal.repository.js';
 import { LegalService } from './modules/legal/legal.service.js';
 import { AssignmentService, type CoachLeaveChecker } from './modules/assignments/assignment.service.js';
 import { CompensationService } from './modules/compensation/compensation.service.js';
+import { LocalFileStore, type FileStore } from './integrations/file-store.js';
 import { CoachAttendanceService } from './modules/coach-attendance/coach-attendance.service.js';
 import { CoachRatingService } from './modules/coach-ratings/coach-rating.service.js';
 import { LeaveService } from './modules/leave/leave.service.js';
@@ -96,6 +97,8 @@ export interface ContainerOverrides {
   sessionDependencies?: SessionDependencies;
   /** BR-24: the leave module registers itself here when it exists. */
   coachLeave?: CoachLeaveChecker;
+  /** Where uploaded files go. Defaults to the UPLOAD_DIR folder. */
+  fileStore?: FileStore;
 }
 
 /**
@@ -152,7 +155,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     attendanceService: new AttendanceService({ uow, clock }),
     leaveService: new LeaveService({ uow, clock }),
     coachRatingService: new CoachRatingService({ uow, clock }),
-    coachAttendanceService: new CoachAttendanceService({ uow, clock }),
+    coachAttendanceService: new CoachAttendanceService({ uow, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir) }),
     compensationService: new CompensationService({ uow, clock }),
     coachSensitiveService: new CoachSensitiveService({ uow, cipher }),
     health: { pingDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) },

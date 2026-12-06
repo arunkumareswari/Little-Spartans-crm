@@ -30,6 +30,8 @@ const envSchema = z.object({
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
   COOKIE_SECURE: booleanString.optional(),
+  /** Folder for uploaded files (check-in photos). Keep it outside the web root and back it up. */
+  UPLOAD_DIR: z.string().default('./uploads'),
 });
 
 export type AppConfig = {
@@ -48,6 +50,7 @@ export type AppConfig = {
   passwordMinLength: number;
   loginRateLimitPerMinute: number;
   cookieSecure: boolean;
+  uploadDir: string;
 };
 
 /** Parses and validates process.env once at startup. Fails fast on bad config. */
@@ -78,5 +81,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     loginRateLimitPerMinute: e.LOGIN_RATE_LIMIT_PER_MINUTE,
     // Secure cookies by default in production; can be overridden explicitly.
     cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
+    uploadDir: e.UPLOAD_DIR,
   };
 }

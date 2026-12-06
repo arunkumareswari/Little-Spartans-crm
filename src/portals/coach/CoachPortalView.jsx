@@ -240,17 +240,21 @@ export default function CoachPortalView() {
     }
   };
 
-  // Camera step confirmed: the check-in or check-out is recorded by the server (the photo is not stored yet).
-  const handleCameraCaptureConfirm = async () => {
+  // Camera step confirmed: the check-in or check-out, with its photo, is recorded by the server.
+  const handleCameraCaptureConfirm = async (captured = {}) => {
+    // The photo goes to the server; without one (camera exception) the reason, approver and notes are kept instead.
+    const proof = captured.photo
+      ? { photo: captured.photo }
+      : { exceptionReason: [captured.exceptionReason, captured.exceptionApprovedBy && `approved by ${captured.exceptionApprovedBy}`, captured.exceptionNotes].filter(Boolean).join(' | ').slice(0, 300) };
     if (cameraActionType === 'checkin') {
-      const res = await clockApi.checkIn();
+      const res = await clockApi.checkIn(proof);
       if (res.success) {
         setCameraModalOpen(false);
         setIsTimerPaused(false);
         setPausedAccumulatedSeconds(0);
       }
     } else {
-      const res = await clockApi.checkOut();
+      const res = await clockApi.checkOut(proof);
       if (res.success) {
         setCameraModalOpen(false);
         setIsShiftCompletedState(true);

@@ -9,20 +9,35 @@ export interface CheckInRecord {
   checkInAt: Date;
   checkOutAt: Date | null;
   status: CheckInStatus;
+  hasCheckInPhoto: boolean;
+  hasCheckOutPhoto: boolean;
+  checkInPhotoNote: string | null;
+  checkOutPhotoNote: string | null;
+}
+
+export type PhotoKind = 'check-in' | 'check-out';
+export interface PhotoProof {
+  /** Key in the file store. */
+  key?: string | undefined;
+  /** Why there is no photo (camera unavailable). */
+  note?: string | undefined;
 }
 
 /** Persistence of coach check-ins. Services depend on this interface, not on Prisma. */
 export interface CoachAttendanceRepository {
   find(sessionId: string, coachId: string): Promise<CheckInRecord | null>;
-  create(input: { sessionId: string; coachId: string; at: Date; status: CheckInStatus; lat: number | null; lng: number | null }): Promise<void>;
+  create(input: { sessionId: string; coachId: string; at: Date; status: CheckInStatus; lat: number | null; lng: number | null; proof: PhotoProof }): Promise<void>;
   /** Sets the check-out time once; false when the coach had already checked out. */
-  checkOut(sessionId: string, coachId: string, at: Date): Promise<boolean>;
+  checkOut(sessionId: string, coachId: string, at: Date, proof: PhotoProof): Promise<boolean>;
+  /** The stored photo key of a check-in or check-out, or null. */
+  photoKey(sessionId: string, coachId: string, kind: PhotoKind): Promise<string | null>;
   /** Check-ins of sessions dated in [from, to], optionally of one coach. */
   inRange(from: string, to: string, coachId?: string): Promise<CheckInRecord[]>;
 }
 
-const toRecord = (r: { sessionId: string; coachId: string; checkInAt: Date; checkOutAt: Date | null; status: CheckInStatus }): CheckInRecord => ({
+const toRecord = (r: { sessionId: string; coachId: string; checkInAt: Date; checkOutAt: Date | null; status: CheckInStatus; checkInPhotoKey: string | null; checkOutPhotoKey: string | null; checkInPhotoNote: string | null; checkOutPhotoNote: string | null }): CheckInRecord => ({
   sessionId: r.sessionId, coachId: r.coachId, checkInAt: r.checkInAt, checkOutAt: r.checkOutAt, status: r.status,
+  hasCheckInPhoto: r.checkInPhotoKey !== null, hasCheckOutPhoto: r.checkOutPhotoKey !== null, checkInPhotoNote: r.checkInPhotoNote, checkOutPhotoNote: r.checkOutPhotoNote,
 });
 
 export class PrismaCoachAttendanceRepository implements CoachAttendanceRepository {
@@ -33,13 +48,20 @@ export class PrismaCoachAttendanceRepository implements CoachAttendanceRepositor
     return r ? toRecord(r) : null;
   }
 
-  async create(i: { sessionId: string; coachId: string; at: Date; status: CheckInStatus; lat: number | null; lng: number | null }): Promise<void> {
-    await this.db.coachAttendance.create({ data: { sessionId: i.sessionId, coachId: i.coachId, checkInAt: i.at, status: i.status, checkInLat: i.lat, checkInLng: i.lng } });
+  async create(i: { sessionId: string; coachId: string; at: Date; status: CheckInStatus; lat: number | null; lng: number | null; proof: PhotoProof }): Promise<void> {
+    await this.db.coachAttendance.create({
+      data: { sessionId: i.sessionId, coachId: i.coachId, checkInAt: i.at, status: i.status, checkInLat: i.lat, checkInLng: i.lng, checkInPhotoKey: i.proof.key ?? null, checkInPhotoNote: i.proof.note ?? null },
+    });
   }
 
-  async checkOut(sessionId: string, coachId: string, at: Date): Promise<boolean> {
-    const res = await this.db.coachAttendance.updateMany({ where: { sessionId, coachId, checkOutAt: null }, data: { checkOutAt: at } });
+  async checkOut(sessionId: string, coachId: string, at: Date, proof: PhotoProof): Promise<boolean> {
+    const res = await this.db.coachAttendance.updateMany({ where: { sessionId, coachId, checkOutAt: null }, data: { checkOutAt: at, checkOutPhotoKey: proof.key ?? null, checkOutPhotoNote: proof.note ?? null } });
     return res.count === 1;
+  }
+
+  async photoKey(sessionId: string, coachId: string, kind: PhotoKind): Promise<string | null> {
+    const r = await this.db.coachAttendance.findUnique({ where: { sessionId_coachId: { sessionId, coachId } }, select: { checkInPhotoKey: true, checkOutPhotoKey: true } });
+    return (kind === 'check-in' ? r?.checkInPhotoKey : r?.checkOutPhotoKey) ?? null;
   }
 
   async inRange(from: string, to: string, coachId?: string): Promise<CheckInRecord[]> {

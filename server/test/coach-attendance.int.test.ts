@@ -1,19 +1,23 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RoleName } from '../src/core/permissions.js';
-import { FakeClock } from './fakes.js';
-import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
+import { FakeClock, MemoryFileStore } from './fakes.js';
+import { createTestContext, createUser, loginAs, resetDatabase, TEST_PASSWORD, WEB_ORIGIN, type TestContext } from './helpers.js';
 
 // Tue 1 Dec 2026. The batch runs Tue and Thu 17:00-18:00 IST (11:30-12:30 UTC).
 const clock = new FakeClock(new Date('2026-12-01T10:00:00Z'));
 const at = (iso: string) => {
   clock.current = new Date(iso);
 };
+const files = new MemoryFileStore();
+// A tiny but real JPEG start (magic bytes ff d8 ff) and PNG start, as the browser would send them.
+const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64')}`;
+const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9]).toString('base64')}`;
 let ctx: TestContext;
 let tue: string;
 let thu: string;
 
 beforeAll(async () => {
-  ctx = await createTestContext({}, { clock });
+  ctx = await createTestContext({}, { clock, fileStore: files });
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -25,10 +29,11 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 const api = (method: Method, url: string, headers: Record<string, string>, payload?: object) =>
   ctx.app.inject({ method, url: `/api/v1${url}`, headers, ...(payload ? { payload } : {}) });
 const checkIn = async (sessionId: string, extra: object = {}) => api('POST', '/coach-attendance/check-in', await as('COACH'), { sessionId, ...extra });
-const checkOut = async (sessionId: string) => api('POST', '/coach-attendance/check-out', await as('COACH'), { sessionId });
+const checkOut = async (sessionId: string, extra: object = {}) => api('POST', '/coach-attendance/check-out', await as('COACH'), { sessionId, ...extra });
 
 beforeEach(async () => {
   at('2026-12-01T10:00:00Z');
+  files.files.clear();
   await resetDatabase(ctx.prisma);
   const center = await ctx.prisma.center.create({ data: { name: 'KK Nagar', address: '#1063, Munusamy Salai, Chennai' } });
   const program = await ctx.prisma.program.create({ data: { name: 'Movers', family: 'MULTI_SPORTS', minAgeMonths: 42, maxAgeMonths: 60, defaultSessionsTotal: 24 } });
@@ -125,5 +130,66 @@ describe('register', () => {
     expect((await api('GET', '/coach-attendance?from=2026-12-01&to=2026-12-02', await as('COACH'))).json().items).toHaveLength(1);
     expect((await api('GET', '/coach-attendance?from=2026-12-01&to=2026-12-02', await as('PARENT'))).statusCode).toBe(403);
     expect((await api('GET', '/coach-attendance?from=2026-12-01&to=2027-03-01', await as('ADMIN'))).statusCode).toBe(400);
+  });
+});
+
+describe('photo proof (CA-06, CA-07)', () => {
+  let coachId: string;
+  beforeEach(async () => {
+    coachId = (await ctx.prisma.coach.findFirstOrThrow()).id;
+    at('2026-12-01T11:25:00Z'); // 16:55 IST
+  });
+
+  it('CA-06 a check-in and a check-out keep their photos in the file store', async () => {
+    expect((await checkIn(tue, { photo: jpeg })).statusCode).toBe(200);
+    at('2026-12-01T12:20:00Z');
+    expect((await checkOut(tue, { photo: png })).statusCode).toBe(200);
+    expect([...files.files.keys()].sort()).toEqual([`coach-attendance/${tue}/${coachId}/check-in.jpg`, `coach-attendance/${tue}/${coachId}/check-out.png`]);
+    const row = (await api('GET', '/coach-attendance?from=2026-12-01&to=2026-12-01', await as('COACH'))).json().items[0];
+    expect(row).toMatchObject({ hasCheckInPhoto: true, hasCheckOutPhoto: true, checkInPhotoNote: null });
+    const audit = await ctx.prisma.auditLog.findFirst({ where: { action: 'coach_attendance.check_in' } });
+    expect(JSON.stringify(audit?.after)).not.toContain('base64'); // the photo itself never goes into the audit log
+  });
+
+  it('without a photo the reason is kept; nothing is stored', async () => {
+    expect((await checkIn(tue, { exceptionReason: 'Camera hardware unavailable' })).statusCode).toBe(200);
+    const row = (await api('GET', '/coach-attendance?from=2026-12-01&to=2026-12-01', await as('COACH'))).json().items[0];
+    expect(row).toMatchObject({ hasCheckInPhoto: false, checkInPhotoNote: 'Camera hardware unavailable' });
+    expect(files.files.size).toBe(0);
+  });
+
+  it('only a real JPEG or PNG of at most 2 MB is accepted, and a bad photo checks nobody in', async () => {
+    const fake = `data:image/jpeg;base64,${Buffer.from('<script>alert(1)</script>').toString('base64')}`; // not an image, whatever the label says
+    for (const photo of ['not a data url', fake, 'data:image/gif;base64,R0lGODlh']) {
+      const res = await checkIn(tue, { photo });
+      expect(res.statusCode, photo.slice(0, 30)).toBe(422);
+      expect(res.json().code).toBe('BAD_PHOTO');
+    }
+    const huge = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2 * 1024 * 1024)]).toString('base64')}`;
+    expect((await checkIn(tue, { photo: huge })).json().code).toBe('BAD_PHOTO');
+    expect(await ctx.prisma.coachAttendance.count()).toBe(0);
+    expect(files.files.size).toBe(0);
+  });
+
+  it('CA-07 the coach, Super Coach and Admin can open a photo; another coach, a parent and a stranger cannot', async () => {
+    await checkIn(tue, { photo: jpeg });
+    const url = `/coach-attendance/${tue}/${coachId}/photo/check-in`;
+    for (const role of ['COACH', 'SUPER_COACH', 'ADMIN'] as const) {
+      const res = await api('GET', url, await as(role));
+      expect(res.statusCode, role).toBe(200);
+      expect(res.headers['content-type']).toContain('image/jpeg');
+      expect(res.headers['cache-control']).toContain('no-store');
+      expect(res.rawPayload.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+    }
+    expect((await api('GET', `/coach-attendance/${tue}/${coachId}/photo/check-out`, await as('ADMIN'))).statusCode).toBe(404); // no check-out photo
+    expect((await api('GET', url, await as('PARENT'))).statusCode).toBe(403);
+    expect((await api('GET', url, { origin: WEB_ORIGIN })).statusCode).toBe(401);
+
+    // Another coach cannot open it, even with the right ids.
+    const other = await createUser(ctx.prisma, 'COACH', 'other.coach@test.local');
+    await ctx.prisma.coach.create({ data: { userId: other.id, code: 'COACH-0002', joinedOn: new Date('2026-01-01') } });
+    const login = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'other.coach@test.local', password: TEST_PASSWORD } });
+    const cookie = `ls_session=${login.cookies.find((c) => c.name === 'ls_session')!.value}`;
+    expect((await api('GET', url, { cookie, origin: WEB_ORIGIN })).statusCode).toBe(403);
   });
 });

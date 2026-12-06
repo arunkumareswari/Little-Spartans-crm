@@ -3,6 +3,7 @@ import type { AuthTokenPurpose, UserStatus } from '@prisma/client';
 import type { Clock } from '../src/core/context.js';
 import type { Permission, RoleName } from '../src/core/permissions.js';
 import type { UnitOfWork } from '../src/db/unit-of-work.js';
+import type { FileStore } from '../src/integrations/file-store.js';
 import { MemoryNotifier } from '../src/integrations/notifier.js';
 import { AesGcmFieldCipher } from '../src/lib/field-crypto.js';
 import type { PasswordHasher } from '../src/lib/password-hasher.js';
@@ -261,4 +262,15 @@ export function identityWorld(users: UserRecord[] = [], mfaRequiredRoles: RoleNa
   const issuer = new SessionIssuer({ sessions, users: userRepo, audit, clock }, { staff: 12, parent: 720 });
   const gates = new AccessGatePolicy(legal, mfaRequiredRoles);
   return { clock, users: userRepo, sessions, tokens, audit, legal, notifier, hasher, tokenHasher, cipher, guard, issuer, gates };
+}
+
+/** Files kept in memory, so tests never touch the disk. */
+export class MemoryFileStore implements FileStore {
+  readonly files = new Map<string, Buffer>();
+  async save(key: string, data: Buffer): Promise<void> {
+    this.files.set(key, data);
+  }
+  async read(key: string): Promise<Buffer | null> {
+    return this.files.get(key) ?? null;
+  }
 }

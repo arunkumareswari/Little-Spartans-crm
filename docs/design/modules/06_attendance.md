@@ -34,7 +34,7 @@ Table `coach_attendance` (unique `(session_id, coach_id)`): `check_in_at`, `chec
 - CA-05 Check-out needs a check-in and happens once.
 - The register (`GET /coach-attendance?from&to&coachId`, at most 62 days) lists every assigned session with PRESENT / LATE / MISSED (ended with no check-in) / UPCOMING. A coach sees only their own.
 API: `POST /coach-attendance/check-in`, `POST /coach-attendance/check-out`, `GET /coach-attendance`.
-Not built: photo proof (no media module), geofence check (location is stored, not validated), pay/earnings from check-ins, Admin override of a check-in.
+Photo proof is built (see CA-06, CA-07 below). Not built: geofence check (location is stored, not validated), pay/earnings from check-ins, Admin override of a check-in.
 Screen: one shared `portals/common/CoachAttendanceCalendar.jsx` (week view) used by Admin, Super Coach and Coach; the old 1592-line mock calendar is replaced.
 
 ## Overview (SESS-10)
@@ -44,3 +44,11 @@ Screen: `SuperCoachAttendanceOverview.jsx` (Admin overview tab and Super Coach) 
 ## Approval (added 2026-12-04, owner decision)
 - AT-06 A coach's mark is PENDING; the Admin's is APPROVED. A coach cannot change an approved mark.
 - AT-07 `POST /attendance/review {attendanceIds, decision: APPROVE|REJECT, note, confirm}` (`attendance:override`): rejecting needs a reason; an approved mark cannot be rejected. Make-up credits (BR-15) are created on approval.
+
+## Added 2026-12-14: photo at coach check-in and check-out (CA-06, CA-07)
+- `POST /coach-attendance/check-in` and `/check-out` accept an optional `photo` (a JPEG or PNG data URL, up to 2 MB, checked by its bytes, not its label) or, when the camera cannot be used, an `exceptionReason`. The request limit for these two routes is 3.5 MB.
+- The file goes to the **file store** (`integrations/file-store.ts`). Today that is a folder on the server (`UPLOAD_DIR`, default `./uploads`, kept out of git, **must be backed up**: it is not in the database). It sits behind an interface so a cloud bucket can replace it by configuration. `coach_attendance` keeps only the key (`check_in_photo_key`, `check_out_photo_key`) or the note.
+- `GET /coach-attendance/:sessionId/:coachId/photo/:kind` (`check-in` | `check-out`) returns the image with `Cache-Control: private, no-store`. CA-07: the coach it belongs to, the Super Coach and the Admin; another coach gets 403.
+- The register rows say `hasCheckInPhoto`, `hasCheckOutPhoto` and the notes. The photo itself never goes into the audit log.
+- The "Admin-authorized exception" on the camera screen cannot be verified by the server. The reason, the approver's name (typed, no longer a fixed list of people) and the notes are kept as text on the row for review.
+- Photos are personal data of staff: retention and deletion are still to be decided with the client.
