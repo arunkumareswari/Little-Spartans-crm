@@ -20,7 +20,8 @@
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "db:generate": "prisma generate",
     "job:leads": "tsx --env-file=.env src/jobs/age-leads.ts",
-    "job:sessions": "tsx --env-file=.env src/jobs/generate-sessions.ts"
+    "job:sessions": "tsx --env-file=.env src/jobs/generate-sessions.ts",
+    "job:badge-catalog": "tsx --env-file=.env src/jobs/import-badge-catalog.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

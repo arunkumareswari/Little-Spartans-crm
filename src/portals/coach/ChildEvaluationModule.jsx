@@ -37,14 +37,11 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { DynamicBadgeIcon } from '../../components/common/BadgeIllustrations';
-import {
-  PROGRAM_BADGE_CATALOG,
-  MILESTONE_CATALOG,
-  BADGE_STATUSES,
-  RADAR_DIMENSIONS,
-} from '../../services/childDevelopmentService';
+import { RADAR_DIMENSIONS } from '../../services/childDevelopmentService';
 import { useChildEvaluationsApi, periodLabel, recentPeriods, UI_STATUS } from '../../features/coach/useChildEvaluationsApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { useChildAchievementsApi } from '../../features/coach/useChildAchievementsApi';
+import { toPathwayBadge } from '../../features/coach/achievementAdapter';
 
 const EMPTY_TEXTS = { strengths: '', improvementAreas: '', nextSessionFocus: '', coachObservation: '' };
 const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -54,12 +51,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
   const {
     data,
     currentUser,
-    submitChildBadgeAchievement,
-    submitChildMilestone,
     saveChildObservation,
-    updateChildBadgeProgress,
-    childJourneys,
-    childDevelopmentSubmissions,
     addToast
   } = useCrm();
 
@@ -104,13 +96,13 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
   // Badge & Milestone Submission State
   const [isBadgeSubmitModalOpen, setIsBadgeSubmitModalOpen] = useState(false);
   const [selectedBadgeToSubmit, setSelectedBadgeToSubmit] = useState(null);
-  const [badgeSessionDate, setBadgeSessionDate] = useState('2026-11-26');
+  const [badgeSessionDate, setBadgeSessionDate] = useState(todayLocalIso());
   const [badgeEvidenceNotes, setBadgeEvidenceNotes] = useState('');
   const [badgeDemonstratedChecklist, setBadgeDemonstratedChecklist] = useState([]);
 
   const [isMilestoneSubmitModalOpen, setIsMilestoneSubmitModalOpen] = useState(false);
   const [selectedMilestoneToSubmit, setSelectedMilestoneToSubmit] = useState(null);
-  const [milestoneSessionDate, setMilestoneSessionDate] = useState('2026-11-26');
+  const [milestoneSessionDate, setMilestoneSessionDate] = useState(todayLocalIso());
   const [milestoneEvidenceNotes, setMilestoneEvidenceNotes] = useState('');
 
   // Radar Dimension State for Session Observation
@@ -161,19 +153,12 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
     return batchStudents.find(s => s.id === selectedStudentId) || batchStudents[0] || null;
   }, [batchStudents, selectedStudentId]);
 
-  // Current Student Journey & Submissions
-  const currentStudentJourney = useMemo(() => {
-    if (!currentStudent) return null;
-    const journeys = childJourneys || data.childJourneys || {};
-    return journeys[currentStudent.id] || journeys['STU-LS-002'] || null;
-  }, [childJourneys, data.childJourneys, currentStudent]);
-
-  // Submissions for this student
-  const studentSubmissions = useMemo(() => {
-    if (!currentStudent) return [];
-    const list = childDevelopmentSubmissions || data.childDevelopmentSubmissions || [];
-    return list.filter((s) => s.childId === currentStudent.id || s.childName === currentStudent.name);
-  }, [childDevelopmentSubmissions, data.childDevelopmentSubmissions, currentStudent]);
+  // The selected child's badges, milestones and submissions come from the API
+  const { pathway, submissions: studentSubmissions, setProgress, submit: submitAchievement } = useChildAchievementsApi(currentStudent?.uuid);
+  const currentStudentJourney = useMemo(
+    () => (pathway ? { overallProgress: pathway.overallPct ?? 0, pathwayBadges: pathway.badges.map(toPathwayBadge), milestones: pathway.milestones } : null),
+    [pathway],
+  );
 
   // Existing Evaluation Record for Current Student in this Cycle
   const currentEvaluation = useMemo(
@@ -877,7 +862,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                   </p>
                 </div>
                 <div className="px-3 py-1.5 rounded-full bg-white border border-[#F4510B]/30 text-xs font-black text-[#F4510B] shrink-0 shadow-2xs">
-                  {currentStudentJourney?.overallProgress || 80}% Overall Progress
+                  {currentStudentJourney?.overallProgress ?? 0}% Overall Progress
                 </div>
               </div>
 
@@ -885,19 +870,18 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               <div className="space-y-3">
                 <div className="flex items-center justify-between pb-1 border-b border-slate-100">
                   <h4 className="text-xs font-black text-[#172B50] uppercase tracking-wider">
-                    Applicable Program Badges ({currentStudentJourney?.pathwayBadges?.length || 5})
+                    Applicable Program Badges ({currentStudentJourney?.pathwayBadges?.length ?? 0})
                   </h4>
                   <span className="text-[11px] font-bold text-slate-500">Program: {selectedProgram}</span>
                 </div>
 
+                {(currentStudentJourney?.pathwayBadges?.length ?? 0) === 0 && (
+                  <div className="p-6 text-center text-xs font-bold text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200">
+                    No badges are set up for this child&apos;s program yet. The Super Coach adds them.
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {(currentStudentJourney?.pathwayBadges || [
-                    { badgeId: 'BADGE-FM-JUMP', name: 'Jumping', category: 'Locomotor', status: 'completed', iconType: 'rabbit' },
-                    { badgeId: 'BADGE-FM-TURNS', name: 'Taking Turns', category: 'Social & Emotional', status: 'completed', iconType: 'fox_bear' },
-                    { badgeId: 'BADGE-FM-HOP', name: 'Hopping', category: 'Locomotor', status: 'in_progress', progress: 60, iconType: 'duck' },
-                    { badgeId: 'BADGE-FM-BAL', name: 'Balancing', category: 'Stability', status: 'locked', iconType: 'beam_girl' },
-                    { badgeId: 'BADGE-FM-THROW', name: 'Throwing', category: 'Object Control', status: 'locked', iconType: 'target' },
-                  ]).map((badge) => {
+                  {(currentStudentJourney?.pathwayBadges || []).map((badge) => {
                     const isCompleted = badge.status === 'completed';
                     const isInProgress = badge.status === 'in_progress' || badge.status === 'ready_for_assessment';
 
@@ -926,7 +910,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                                     : 'bg-slate-200 text-slate-700 border-slate-300'
                                 }`}
                               >
-                                {isCompleted ? '✓ Completed' : isInProgress ? `In Progress (${badge.progress || 60}%)` : '🔒 Locked'}
+                                {isCompleted ? '✓ Completed' : badge.status === 'ready_for_assessment' ? 'Awaiting Super Coach' : isInProgress ? `In Progress (${badge.progress}%)` : '🔒 Locked'}
                               </span>
                             </div>
                             <span className="text-[10px] font-bold text-slate-500 block mt-0.5">{badge.category}</span>
@@ -941,16 +925,11 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold text-slate-500">Progress:</span>
                             <select
-                              value={badge.status === 'completed' ? '100' : String(badge.progress || (badge.status === 'locked' ? 0 : 60))}
-                              disabled={isCompleted}
+                              value={String(badge.progress)}
+                              disabled={isCompleted || badge.status === 'ready_for_assessment'}
                               onChange={(e) => {
                                 const newProg = Number(e.target.value);
-                                const newStatus = newProg === 100 ? BADGE_STATUSES.READY_FOR_ASSESSMENT : newProg > 0 ? BADGE_STATUSES.IN_PROGRESS : BADGE_STATUSES.LOCKED;
-                                updateChildBadgeProgress(currentStudent.id, badge.badgeId, {
-                                  progress: newProg,
-                                  status: newStatus,
-                                });
-                                addToast(`Updated ${badge.name} progress to ${newProg}%.`, 'info');
+                                setProgress({ batchId: selectedBatchRecord.id, badgeId: badge.badgeId, progressPct: newProg });
                               }}
                               className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1 cursor-pointer"
                             >
@@ -962,16 +941,14 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                             </select>
                           </div>
 
-                          {!isCompleted && (
+                          {!isCompleted && badge.status !== 'ready_for_assessment' && (
                             <button
                               type="button"
                               onClick={() => {
                                 setSelectedBadgeToSubmit(badge);
-                                setBadgeEvidenceNotes(`Demonstrated full criteria for ${badge.name} during scheduled session.`);
-                                setBadgeDemonstratedChecklist(badge.whatChildDid || [
-                                  `Demonstrated ${badge.name} with consistent control`,
-                                  'Followed coach directions and safety guidelines',
-                                ]);
+                                setBadgeEvidenceNotes('');
+                                setBadgeSessionDate(todayLocalIso());
+                                setBadgeDemonstratedChecklist(badge.whatChildDid || []);
                                 setIsBadgeSubmitModalOpen(true);
                               }}
                               className="px-3 py-1.5 rounded-xl bg-[#F4510B] hover:bg-[#d44307] text-white text-xs font-black flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
@@ -1005,8 +982,8 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {MILESTONE_CATALOG.map((ms) => {
-                    const alreadyAchieved = (currentStudentJourney?.milestones || []).some((m) => m.id === ms.id || m.title === ms.title);
+                  {(currentStudentJourney?.milestones || []).map((ms) => {
+                    const alreadyAchieved = ms.achieved;
                     return (
                       <div
                         key={ms.id}
@@ -1036,12 +1013,14 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                               type="button"
                               onClick={() => {
                                 setSelectedMilestoneToSubmit(ms);
-                                setMilestoneEvidenceNotes(`Demonstrated exceptional dedication and completed criteria for ${ms.title}.`);
+                                setMilestoneEvidenceNotes('');
+                                setMilestoneSessionDate(todayLocalIso());
                                 setIsMilestoneSubmitModalOpen(true);
                               }}
-                              className="px-2.5 py-1 rounded-xl bg-[#172B50] hover:bg-[#F4510B] text-white text-[11px] font-black transition-colors cursor-pointer shadow-2xs"
+                              disabled={ms.pending}
+                              className="px-2.5 py-1 rounded-xl bg-[#172B50] hover:bg-[#F4510B] text-white text-[11px] font-black transition-colors cursor-pointer shadow-2xs disabled:opacity-60 disabled:cursor-not-allowed"
                             >
-                              Submit
+                              {ms.pending ? 'Pending' : 'Submit'}
                             </button>
                           )}
                         </div>
@@ -1606,13 +1585,14 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <div>
               <label className="text-xs font-black text-[#172B50] block mb-1.5">What the Athlete Demonstrated *</label>
               <div className="space-y-1.5">
-                {(selectedBadgeToSubmit.whatChildDid || [
-                  `Demonstrated ${selectedBadgeToSubmit.name} mechanics smoothly`,
-                  'Completed 3 consecutive drill reps without fault',
-                  'Exceeded minimum balance/coordination criteria',
-                ]).map((item, idx) => (
+                {(selectedBadgeToSubmit.whatChildDid || []).map((item, idx) => (
                   <label key={idx} className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <input type="checkbox" defaultChecked className="accent-[#F4510B] w-4 h-4 rounded" />
+                    <input
+                      type="checkbox"
+                      checked={badgeDemonstratedChecklist.includes(item)}
+                      onChange={() => setBadgeDemonstratedChecklist((prev) => (prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]))}
+                      className="accent-[#F4510B] w-4 h-4 rounded"
+                    />
                     <span>{item}</span>
                   </label>
                 ))}
@@ -1644,22 +1624,20 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  submitChildBadgeAchievement({
-                    childId: currentStudent.id,
-                    badgeId: selectedBadgeToSubmit.badgeId,
-                    badgeName: selectedBadgeToSubmit.name,
-                    category: selectedBadgeToSubmit.category,
+                onClick={async () => {
+                  if (!badgeEvidenceNotes.trim()) {
+                    addToast('Add the supporting observations and evidence.', 'error');
+                    return;
+                  }
+                  const ok = await submitAchievement({
+                    kind: 'BADGE',
+                    batchId: selectedBatchRecord.id,
+                    itemId: selectedBadgeToSubmit.badgeId,
                     sessionDate: badgeSessionDate,
                     evidenceNotes: badgeEvidenceNotes,
-                    whatChildDemonstrated: selectedBadgeToSubmit.whatChildDid || [],
-                    coachId: coachProfile.id,
-                    coachName: coachProfile.name,
-                    location: selectedLocation,
-                    program: selectedProgram,
-                    batch: selectedBatch,
+                    demonstrated: badgeDemonstratedChecklist,
                   });
-                  setIsBadgeSubmitModalOpen(false);
+                  if (ok) setIsBadgeSubmitModalOpen(false);
                 }}
                 className="px-5 py-2 text-xs font-black bg-[#F4510B] text-white rounded-xl shadow-md hover:brightness-110 flex items-center gap-1.5 cursor-pointer"
               >
@@ -1725,21 +1703,19 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  submitChildMilestone({
-                    childId: currentStudent.id,
-                    milestoneId: selectedMilestoneToSubmit.id,
-                    milestoneTitle: selectedMilestoneToSubmit.title,
-                    category: selectedMilestoneToSubmit.category,
+                onClick={async () => {
+                  if (!milestoneEvidenceNotes.trim()) {
+                    addToast('Add the description and evidence.', 'error');
+                    return;
+                  }
+                  const ok = await submitAchievement({
+                    kind: 'MILESTONE',
+                    batchId: selectedBatchRecord.id,
+                    itemId: selectedMilestoneToSubmit.id,
                     sessionDate: milestoneSessionDate,
                     evidenceNotes: milestoneEvidenceNotes,
-                    coachId: coachProfile.id,
-                    coachName: coachProfile.name,
-                    location: selectedLocation,
-                    program: selectedProgram,
-                    batch: selectedBatch,
                   });
-                  setIsMilestoneSubmitModalOpen(false);
+                  if (ok) setIsMilestoneSubmitModalOpen(false);
                 }}
                 className="px-5 py-2 text-xs font-black bg-[#F4510B] text-white rounded-xl shadow-md hover:brightness-110 flex items-center gap-1.5 cursor-pointer"
               >

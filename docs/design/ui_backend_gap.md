@@ -101,6 +101,7 @@ The coach portal is one large view (`src/portals/coach/CoachPortalView.jsx`) tha
 | C4 | Equipment Check | `/equipment-requests` | Only the Super Coach approves (EQP-03) |
 | C5 | My Profile | `GET /coaches/:id` (self, masked) | |
 | C6 | Evaluations (skills tab, History, Returned) | `/evaluation-skills`, `/evaluations`, `/evaluations/my-performance` | Quarterly, as the screen has it; the LLD describes a per-session grid (flagged) |
+| C7 | Evaluations > Badges, Milestones, Submissions; Super Coach > Child Development review | `/badges`, `/milestones`, `/children/:id/achievements`, `/achievements` | Submissions the Super Coach verifies (the LLD has per-session flags; flagged). No catalogue screen exists |
 | Held | Announcements | none | WhatsApp details are not in the requirements |
 
 ### Coach portal: result
@@ -116,7 +117,7 @@ Updated 2026-12-17. Built since the first pass: Mark Completed, roster age and p
 
 Open points:
 
-- Evaluations: the Badges, Milestones, Observations (radar) and Submissions tabs of the coach screen and the Child Development mode of the Super Coach screen are still sample data (Module 8, slices 2 and 3).
+- Evaluations: the Observations (radar) tab of the coach screen is still sample data (Module 8, slice 3). Badges and milestones are live but nothing creates them from a screen (API and a dev import job only).
 - Dashboard: Session Completion and Athlete Progress show "—" (no source wired yet); Evaluation Submission is live.
 - Super Coach leave review screen still uses mock data; Faculty Circulars are empty (Announcements held for the WhatsApp provider).
 - The camera "Admin-authorized exception" cannot be verified by the server: the reason, approver name and notes are kept as text.

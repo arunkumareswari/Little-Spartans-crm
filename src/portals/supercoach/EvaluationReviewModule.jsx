@@ -40,6 +40,8 @@ import Modal from '../../components/common/Modal';
 import { DynamicBadgeIcon } from '../../components/common/BadgeIllustrations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listEvaluations, decideEvaluation } from '../../services/evaluations';
+import { listAchievements, decideAchievement } from '../../services/achievements';
+import { toSubmission } from '../../features/coach/achievementAdapter';
 import { toReviewRows } from '../../features/coach/evaluationAdapter';
 
 const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -49,14 +51,13 @@ export default function EvaluationReviewModule() {
     data,
     currentUser,
     currentPortal,
-    reviewChildDevelopmentSubmission,
-    childDevelopmentSubmissions,
-    childJourneys,
     addToast
   } = useCrm();
 
   const qc = useQueryClient();
   const evaluationsQuery = useQuery({ queryKey: ['evaluations', 'all'], queryFn: () => listEvaluations() });
+  const achievementsQuery = useQuery({ queryKey: ['achievements', 'all'], queryFn: () => listAchievements() });
+  const apiSubmissions = useMemo(() => (achievementsQuery.data || []).map(toSubmission), [achievementsQuery.data]);
   const apiRows = useMemo(() => toReviewRows(evaluationsQuery.data || []), [evaluationsQuery.data]);
 
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin' || currentUser?.badge === 'Super Admin' || currentPortal === 'admin';
@@ -122,12 +123,12 @@ export default function EvaluationReviewModule() {
   // 1. DYNAMIC FILTER OPTIONS
   // Locations: All authorized locations
   const unique = (list) => [...new Set(list.filter(Boolean))];
-  const locationOptions = useMemo(() => unique(apiRows.map((e) => e.location)), [apiRows]);
+  const locationOptions = useMemo(() => unique([...apiRows, ...apiSubmissions].map((e) => e.location)), [apiRows, apiSubmissions]);
 
   // Programs: Cascaded from selected location
   const programOptions = useMemo(
-    () => unique(apiRows.filter((e) => selectedLocation === 'All' || e.location === selectedLocation).map((e) => e.program)),
-    [apiRows, selectedLocation],
+    () => unique([...apiRows, ...apiSubmissions].filter((e) => selectedLocation === 'All' || e.location === selectedLocation).map((e) => e.program)),
+    [apiRows, apiSubmissions, selectedLocation],
   );
 
   // Batches: Cascaded from selected location & program
@@ -235,9 +236,7 @@ export default function EvaluationReviewModule() {
 
   // Scoped Child Development Submissions
   const scopedDevSubmissions = useMemo(() => {
-    const list = childDevelopmentSubmissions || data.childDevelopmentSubmissions || [];
-    return list.filter((sub) => {
-      if (!isLocationAuthorized(sub.location)) return false;
+    return apiSubmissions.filter((sub) => {
       if (selectedLocation !== 'All') {
         const normLoc = selectedLocation.toLowerCase().trim();
         const subLoc = (sub.location || '').toLowerCase().trim();
@@ -261,7 +260,7 @@ export default function EvaluationReviewModule() {
       }
       return true;
     });
-  }, [childDevelopmentSubmissions, data.childDevelopmentSubmissions, selectedLocation, selectedProgram, searchQuery, assignedLocationsNormalized]);
+  }, [apiSubmissions, selectedLocation, selectedProgram, searchQuery]);
 
   const filteredDevSubmissions = useMemo(() => {
     switch (devFilterStatus) {
@@ -389,39 +388,46 @@ export default function EvaluationReviewModule() {
   };
 
   // Child Development Actions
-  const handleApproveDevSubmission = (sub) => {
-    if (!sub) return;
-    reviewChildDevelopmentSubmission(
-      sub.id,
-      'Approved',
-      devReviewNotes || 'Verified and approved by Super Coach. Published to Parent Portal.'
-    );
-    addToast(`Approved "${sub.badgeName || sub.milestoneTitle}" for ${sub.childName}! Published to Parent Portal.`, 'success');
-    setDevReviewNotes('');
+  const decideDev = async (id, body, message, tone = 'success') => {
+    try {
+      await decideAchievement(id, body);
+      await qc.invalidateQueries({ queryKey: ['achievements'] });
+      addToast(message, tone);
+      return true;
+    } catch (err) {
+      addToast(err.message || 'Could not save the decision.', 'error');
+      return false;
+    }
   };
 
-  const handleConfirmDevReturn = () => {
+  const handleApproveDevSubmission = async (sub) => {
+    if (!sub) return;
+    const note = devReviewNotes.trim();
+    if (await decideDev(sub.id, { decision: 'CONFIRM', ...(note ? { note } : {}) }, `Approved "${sub.badgeName || sub.milestoneTitle}" for ${sub.childName}.`)) setDevReviewNotes('');
+  };
+
+  const handleConfirmDevReturn = async () => {
     if (!selectedDevSubmission) return;
     if (!devReturnReason.trim()) {
       addToast('Please provide a reason for return.', 'error');
       return;
     }
-    reviewChildDevelopmentSubmission(selectedDevSubmission.id, 'Returned', devReturnReason);
-    addToast(`Returned submission to ${selectedDevSubmission.coachName} for correction.`, 'info');
-    setIsDevReturnModalOpen(false);
-    setDevReturnReason('');
+    if (await decideDev(selectedDevSubmission.id, { decision: 'RETURN', note: devReturnReason.trim() }, `Returned submission to ${selectedDevSubmission.coachName} for correction.`, 'info')) {
+      setIsDevReturnModalOpen(false);
+      setDevReturnReason('');
+    }
   };
 
-  const handleConfirmDevReject = () => {
+  const handleConfirmDevReject = async () => {
     if (!selectedDevSubmission) return;
     if (!devRejectReason.trim()) {
       addToast('Please provide a rejection reason.', 'error');
       return;
     }
-    reviewChildDevelopmentSubmission(selectedDevSubmission.id, 'Rejected', devRejectReason);
-    addToast(`Rejected submission for ${selectedDevSubmission.childName}.`, 'error');
-    setIsDevRejectModalOpen(false);
-    setDevRejectReason('');
+    if (await decideDev(selectedDevSubmission.id, { decision: 'REJECT', note: devRejectReason.trim() }, `Rejected submission for ${selectedDevSubmission.childName}.`, 'error')) {
+      setIsDevRejectModalOpen(false);
+      setDevRejectReason('');
+    }
   };
 
   return (
@@ -719,7 +725,7 @@ export default function EvaluationReviewModule() {
                               {sub.badgeName || sub.milestoneTitle}
                             </h4>
                             <div className="text-[11px] font-bold text-gray-600 truncate mt-0.5">
-                              {sub.childName} • Age {sub.childAge} • {sub.program}
+                              {sub.childName} • {sub.program}
                             </div>
                             <div className="text-[10px] text-gray-400 font-semibold truncate mt-0.5">
                               Coach {sub.coachName} • {sub.location} • {sub.submissionDate}
@@ -768,7 +774,7 @@ export default function EvaluationReviewModule() {
                           {selectedDevSubmission.badgeName || selectedDevSubmission.milestoneTitle}
                         </h2>
                         <div className="text-xs font-bold text-[#F4510B]">
-                          Child: {selectedDevSubmission.childName} (Age {selectedDevSubmission.childAge}) • {selectedDevSubmission.program} ({selectedDevSubmission.batch})
+                          Child: {selectedDevSubmission.childName}  • {selectedDevSubmission.program} ({selectedDevSubmission.batch})
                         </div>
                       </div>
                     </div>
@@ -801,7 +807,7 @@ export default function EvaluationReviewModule() {
                     </div>
                     <div>
                       <div className="text-[10px] font-bold text-gray-400 uppercase">Date Submitted</div>
-                      <div className="font-black text-[#172B50] mt-0.5">{selectedDevSubmission.submissionDate}</div>
+                      <div className="font-black text-[#172B50] mt-0.5">{selectedDevSubmission.sessionDate}</div>
                     </div>
                     <div>
                       <div className="text-[10px] font-bold text-gray-400 uppercase">Child ID</div>
@@ -876,6 +882,8 @@ export default function EvaluationReviewModule() {
                           </div>
                         </div>
                       </div>
+                    ) : isAdmin ? (
+                      <div className="p-3 text-xs font-bold text-gray-500 bg-gray-50 rounded-xl border border-gray-100">Waiting for the Super Coach to decide.</div>
                     ) : (
                       <div className="space-y-3">
                         <div>

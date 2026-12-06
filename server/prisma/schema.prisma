@@ -27,25 +27,27 @@ enum UserStatus {
 }
 
 model User {
-  id                  String            @id @default(uuid(7)) @db.Uuid
-  coachRatingsGiven   CoachRating[]
-  evaluationsReviewed ChildEvaluation[]
-  email               String?           @unique
-  phoneE164           String?           @unique @map("phone_e164")
-  fullName            String            @map("full_name")
-  coachedDemos        DemoBooking[]     @relation("DemoCoach")
-  passwordHash        String?           @map("password_hash")
-  status              UserStatus        @default(INVITED)
-  mustResetPassword   Boolean           @default(false) @map("must_reset_password")
-  mfaEnabled          Boolean           @default(false) @map("mfa_enabled")
-  totpSecretEnc       Bytes?            @map("totp_secret_enc")
+  id                   String               @id @default(uuid(7)) @db.Uuid
+  coachRatingsGiven    CoachRating[]
+  evaluationsReviewed  ChildEvaluation[]
+  achievementsReviewed ChildAchievement[]   @relation("AchievementReviewer")
+  badgeProgressSet     ChildBadgeProgress[]
+  email                String?              @unique
+  phoneE164            String?              @unique @map("phone_e164")
+  fullName             String               @map("full_name")
+  coachedDemos         DemoBooking[]        @relation("DemoCoach")
+  passwordHash         String?              @map("password_hash")
+  status               UserStatus           @default(INVITED)
+  mustResetPassword    Boolean              @default(false) @map("must_reset_password")
+  mfaEnabled           Boolean              @default(false) @map("mfa_enabled")
+  totpSecretEnc        Bytes?               @map("totp_secret_enc")
   /// Last accepted TOTP time-step; blocks replay of the same code.
-  mfaLastStep         Int?              @map("mfa_last_step")
-  failedLoginCount    Int               @default(0) @map("failed_login_count")
-  lockedUntil         DateTime?         @map("locked_until") @db.Timestamptz(3)
-  lastLoginAt         DateTime?         @map("last_login_at") @db.Timestamptz(3)
-  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  mfaLastStep          Int?                 @map("mfa_last_step")
+  failedLoginCount     Int                  @default(0) @map("failed_login_count")
+  lockedUntil          DateTime?            @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt          DateTime?            @map("last_login_at") @db.Timestamptz(3)
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   roles       UserRole[]
   sessions    AuthSession[]
@@ -237,6 +239,8 @@ enum ProgramFamily {
 }
 
 model Program {
+  badges               Badge[]
+  milestones           Milestone[]
   compensationSlots    CompensationSlot[]
   id                   String             @id @default(uuid(7)) @db.Uuid
   name                 String             @unique
@@ -336,12 +340,13 @@ model Batch {
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy        String?         @map("created_by") @db.Uuid
 
-  program     Program           @relation(fields: [programId], references: [id])
-  center      Center            @relation(fields: [centerId], references: [id])
-  sessions    Session[]
-  holidays    Holiday[]
-  enrolments  Enrolment[]
-  evaluations ChildEvaluation[]
+  program      Program            @relation(fields: [programId], references: [id])
+  center       Center             @relation(fields: [centerId], references: [id])
+  sessions     Session[]
+  holidays     Holiday[]
+  enrolments   Enrolment[]
+  evaluations  ChildEvaluation[]
+  achievements ChildAchievement[]
 
   @@index([centerId, status])
   @@index([programId, status])
@@ -631,6 +636,8 @@ model Child {
   compCredits   CompensationCredit[]
   compBookings  CompensationBooking[]
   evaluations   ChildEvaluation[]
+  achievements  ChildAchievement[]
+  badgeProgress ChildBadgeProgress[]
 
   @@index([firstName])
   @@index([lastName])
@@ -912,10 +919,11 @@ model Coach {
   assignments       CoachAssignment[]
   equipmentRequests EquipmentRequest[]
 
-  leaves      CoachLeave[]
-  attendance  CoachAttendance[]
-  ratings     CoachRating[]
-  evaluations ChildEvaluation[]
+  leaves       CoachLeave[]
+  attendance   CoachAttendance[]
+  ratings      CoachRating[]
+  evaluations  ChildEvaluation[]
+  achievements ChildAchievement[]
 
   @@index([status])
   @@map("coaches")
@@ -1298,4 +1306,110 @@ model ChildEvaluationScore {
 
   @@id([evaluationId, skillId])
   @@map("child_evaluation_scores")
+}
+
+enum AchievementKind {
+  BADGE
+  MILESTONE
+}
+
+enum AchievementStatus {
+  SUBMITTED
+  CONFIRMED
+  RETURNED
+  REJECTED
+}
+
+/// A skill badge of a program's curriculum (PROG-03). The Super Coach manages the list.
+model Badge {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  programId      String       @map("program_id") @db.Uuid
+  name           String
+  category       String
+  description    String?
+  rubricCriteria String?      @map("rubric_criteria")
+  ageGroup       String?      @map("age_group")
+  /// Key of the badge drawing the screens know.
+  iconType       String       @default("star") @map("icon_type")
+  color          String?
+  /// What the coach ticks when submitting: what the child showed.
+  demonstrates   String[]
+  sequence       Int          @default(0)
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  program      Program              @relation(fields: [programId], references: [id])
+  progress     ChildBadgeProgress[]
+  achievements ChildAchievement[]
+
+  @@unique([programId, name])
+  @@map("badges")
+}
+
+/// An academy milestone. No program means it applies to every program.
+model Milestone {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  programId   String?      @map("program_id") @db.Uuid
+  title       String
+  category    String
+  description String?
+  ageGroup    String?      @map("age_group")
+  iconType    String       @default("star") @map("icon_type")
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  program      Program?           @relation(fields: [programId], references: [id])
+  achievements ChildAchievement[]
+
+  @@map("milestones")
+}
+
+/// The coach's own estimate of how far a child is towards a badge. It never completes the badge.
+model ChildBadgeProgress {
+  childId     String   @map("child_id") @db.Uuid
+  badgeId     String   @map("badge_id") @db.Uuid
+  progressPct Int      @map("progress_pct")
+  updatedBy   String   @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  child   Child @relation(fields: [childId], references: [id])
+  badge   Badge @relation(fields: [badgeId], references: [id])
+  updater User  @relation(fields: [updatedBy], references: [id])
+
+  @@id([childId, badgeId])
+  @@map("child_badge_progress")
+}
+
+/// A coach's claim that a child earned a badge or reached a milestone, verified by the Super Coach (PROG-02, PROG-03).
+model ChildAchievement {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  kind          AchievementKind
+  childId       String            @map("child_id") @db.Uuid
+  badgeId       String?           @map("badge_id") @db.Uuid
+  milestoneId   String?           @map("milestone_id") @db.Uuid
+  batchId       String            @map("batch_id") @db.Uuid
+  coachId       String            @map("coach_id") @db.Uuid
+  sessionDate   DateTime          @map("session_date") @db.Date
+  evidenceNotes String?           @map("evidence_notes")
+  demonstrated  String[]
+  status        AchievementStatus @default(SUBMITTED)
+  submittedAt   DateTime          @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedBy    String?           @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?         @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote    String?           @map("review_note")
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  child     Child      @relation(fields: [childId], references: [id])
+  badge     Badge?     @relation(fields: [badgeId], references: [id])
+  milestone Milestone? @relation(fields: [milestoneId], references: [id])
+  batch     Batch      @relation(fields: [batchId], references: [id])
+  coach     Coach      @relation(fields: [coachId], references: [id])
+  reviewer  User?      @relation("AchievementReviewer", fields: [reviewedBy], references: [id])
+
+  @@index([childId, status])
+  @@index([status, submittedAt])
+  @@index([coachId])
+  @@map("child_achievements")
 }

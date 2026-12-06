@@ -1,6 +1,6 @@
 # Module 8: Child Progress (PROG-01..04)
 
-Status: **Slice 1 (quarterly evaluation) built 2026-12-17; slices 2 to 4 not built.** Written 2026-12-14 from the existing screens (the frontend is the base) and LLD §1.5 / §2.10.
+Status: **Slices 1 (quarterly evaluation) and 2 (badges and milestones) built 2026-12-17; slices 3 and 4 not built.** Written 2026-12-14 from the existing screens (the frontend is the base) and LLD §1.5 / §2.10.
 Out of scope for this slice: MOBAK (PROG-06), quarterly certificate PDF (PROG-05), monthly reviews (CURR-06), session photos (CURR-07), lesson plans and session focus (CURR-01..05).
 
 ## What the screens do today (and what the LLD says)
@@ -70,3 +70,38 @@ Permissions already in the matrix: `evaluation:write` (coach), `evaluation:confi
 - Screens wired: Coach > Evaluations (skills tab, History, Returned), Super Coach and Admin > Evaluation Review (evaluation scoring mode), coach dashboard Evaluation Submission %.
 - Screen changes: the "Simulate Submission" / "Create Sample Evaluation" buttons and modal are gone (a Super Coach does not write evaluations), "Save Changes" is gone (rating changes are saved when the Super Coach confirms), the Admin sees no Approve, Return or Bulk Approve, the "Mid-Term Assessment" cycle is gone (only quarters), stock photos became initials, and no values are pre-filled in the form.
 - Still sample data on the coach screen: the Badges, Milestones, Observations (radar) and Submissions tabs (slices 2 and 3). The Super Coach screen's Child Development mode is also still sample data.
+
+## Slice 2: badges and milestones (design, 2026-12-17)
+
+### What the screens do
+Coach > Evaluations > Badges tab: for the selected child, the program's badge catalogue with status Locked, In Progress (the coach sets 0, 30, 60, 90 or 100 percent), Ready for Review, Completed. The coach submits a badge (session date, evidence note, ticked list of what the child showed) or an academy milestone to the Super Coach. Super Coach > Evaluation Review > Child Development: queue of those submissions, Approve, Return (correction) or Reject, with a note. An approved badge is shown to the parent.
+The LLD has per-session `child_milestones` flags that roll up to `child_badges.progress_pct`. The screens have **submissions to verify** instead, so that is what is built (flagged, same reason as slice 1).
+
+### Tables
+- `badges`: program, name, category, description, rubric, age group, icon key, colour, `demonstrates` (the list the coach ticks), sequence, status. Unique per program and name.
+- `milestones`: optional program (empty = every program), title, category, description, age group, icon key, status.
+- `child_badge_progress`: child, badge, percent 0 to 100, who set it. The coach's own estimate; it never completes a badge.
+- `child_achievements`: one submission: kind BADGE or MILESTONE, child, the badge or milestone, batch, coach, session date, evidence note, `demonstrated` list, status SUBMITTED / CONFIRMED / RETURNED / REJECTED, review fields. Partial unique indexes: one open (SUBMITTED) and one CONFIRMED per child and item.
+- No catalogue rows are seeded: programs are the client's data. A script imports the sample catalogue (from the frontend file) into programs of the same name on a dev database.
+
+### Rules
+| ID | Rule |
+|---|---|
+| BM-01 | The Super Coach creates, edits and switches off badges and milestones. Every staff role reads them. |
+| BM-02 | A coach sets progress, and submits, only for a child on an active enrolment in a batch they teach this quarter (`NOT_YOUR_CHILD`), and only for a badge of that batch's program or a milestone of that program or of all programs (`NOT_IN_PROGRAM`). |
+| BM-03 | Progress is a whole number 0 to 100 in steps of 5. A completed badge cannot be changed. |
+| BM-04 | A submission needs a session date that is not in the future. A badge submission needs at least one ticked item. |
+| BM-05 | One open submission per child and item (`ALREADY_SUBMITTED`); none once it is confirmed (`ALREADY_ACHIEVED`). After RETURNED or REJECTED the coach may submit again. |
+| BM-06 | Only the Super Coach decides, only on SUBMITTED: CONFIRM, RETURN or REJECT. RETURN and REJECT need a note. |
+| BM-07 | A confirmed badge is Completed (100 percent). Status shown: Completed if confirmed, Ready for Review if a submission is open, In Progress if progress is above 0, else Locked. |
+| BM-08 | Admin and Super Coach read every child, a coach the children they teach. A parent reads only confirmed ones (Parent portal slice). Every change is audited. |
+
+### API
+`GET|POST /badges`, `PATCH /badges/:id`, `GET|POST /milestones`, `PATCH /milestones/:id` (Super Coach writes) · `GET /children/:id/achievements` (the child's pathway: badges with status and progress, milestones with achieved flag) · `PUT /children/:id/badge-progress` · `POST /achievements` (coach submits) · `GET /achievements?status&childId&kind` · `POST /achievements/:id/decide`. New permission `catalog:write` (Super Coach).
+
+### Built in slice 2 (2026-12-17)
+- Migration `20261218100000_badges_milestones`, module `server/src/modules/achievements`, rules BM-01 to BM-08, tests in `server/test/achievements.int.test.ts`, permission `catalog:write` (Super Coach).
+- Screens wired: coach Badges tab (pathway, progress, submit badge, submit milestone) and Submissions tab; Super Coach Child Development mode (queue, approve, return, reject); the Admin sees it read only.
+- **No screen manages the catalogue.** The frontend has none, so badges and milestones are created through the API. `npm run job:badge-catalog -- ../src/services/childDevelopmentService.js` loads the sample catalogue into a dev database; badges go to the program of the same name, so nothing is loaded for programs that do not exist. A catalogue screen for the Super Coach is a decision for the client.
+- Screen changes: no pre-filled evidence text or fixed dates, the ticked list in the badge form now counts, a badge waiting for the Super Coach shows "Awaiting Super Coach", ages and photos are not shown (the API does not carry them), the Admin has no decision buttons.
+- Still sample data: the Observations (radar) tab and its "Save to Development Profile" (slice 3).
