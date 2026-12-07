@@ -176,28 +176,11 @@ export default function CoachMyProfile({
         </button>
       </div>
 
-      {/* 3. OVERVIEW TAB */}
+      {/* 3. OVERVIEW TAB (3-Column Layout, No Profile Completion Card) */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Profile Completion */}
-          <div className="lg:col-span-3 bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-3">
-            <h3 className="text-sm font-black text-[#172B50]">Profile Completion</h3>
-            <p className="text-xl font-black text-emerald-600">{completionPct}%</p>
-            <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-              <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${completionPct}%` }} />
-            </div>
-            <div className="space-y-1.5 pt-1 text-xs">
-              {profileSections.map((sec) => (
-                <div key={sec.label} className="flex items-center gap-2 text-[#172B50]/80">
-                  <CheckCircle2 className={`w-3.5 h-3.5 ${sec.done ? 'text-emerald-600' : 'text-slate-300'}`} />
-                  <span>{sec.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* About Me & Professional Details */}
-          <div className="lg:col-span-3 space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Column 1: About Me & Professional Details */}
+          <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-black text-[#172B50]">About Me</h3>
@@ -242,8 +225,8 @@ export default function CoachMyProfile({
             </div>
           </div>
 
-          {/* Training & Assignment */}
-          <div className="lg:col-span-3 bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-2.5 text-xs">
+          {/* Column 2: Training & Assignment */}
+          <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-2.5 text-xs">
             <h3 className="text-sm font-black text-[#172B50]">Training &amp; Assignment</h3>
             <div className="flex justify-between items-center py-1 border-b border-[#172B500C]">
               <span className="text-[#172B50]/65">Assigned Batches</span>
@@ -263,8 +246,8 @@ export default function CoachMyProfile({
             </div>
           </div>
 
-          {/* Today's Schedule & Achievements */}
-          <div className="lg:col-span-3 space-y-4">
+          {/* Column 3: Today's Schedule & Achievements */}
+          <div className="space-y-4">
             <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-black text-[#172B50]">Today&apos;s Schedule</h3>
