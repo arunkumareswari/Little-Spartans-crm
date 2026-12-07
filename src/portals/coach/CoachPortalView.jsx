@@ -76,6 +76,7 @@ import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 import CoachDemoAttendanceList from './CoachDemoAttendanceList';
+import CoachClassesOverview from './CoachClassesOverview';
 
 export default function CoachPortalView() {
   const { 
@@ -1468,6 +1469,13 @@ export default function CoachPortalView() {
               </p>
             </div>
           </div>
+          <CoachClassesOverview
+            myClasses={myClasses}
+            mySchedules={mySchedules}
+            myStudents={myStudents}
+            coachProfile={coachProfile}
+            onNavigateView={setCurrentView}
+          />
 
           {/* Top 4 KPI Cards matching Admin ProgramsClassesModule */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
