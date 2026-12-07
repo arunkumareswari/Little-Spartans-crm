@@ -59,6 +59,8 @@ export interface DemoFilter extends PaginationQuery {
   programId?: string | undefined;
   status?: DemoStatus | undefined;
   leadId?: string | undefined;
+  /** The user the demo is given to. */
+  coachId?: string | undefined;
   dateFrom?: string | undefined;
   dateTo?: string | undefined;
 }
@@ -111,8 +113,9 @@ function toDemo(row: DemoRow): DemoBooking {
 export class PrismaDemoRepository implements DemoRepository {
   constructor(private readonly db: DbClient) {}
 
-  async list({ page, limit, centerId, programId, status, leadId, dateFrom, dateTo }: DemoFilter): Promise<Page<DemoBooking>> {
+  async list({ page, limit, centerId, programId, status, leadId, coachId, dateFrom, dateTo }: DemoFilter): Promise<Page<DemoBooking>> {
     const where: Prisma.DemoBookingWhereInput = {
+      ...(coachId ? { coachId } : {}),
       ...(centerId ? { centerId } : {}),
       ...(programId ? { programId } : {}),
       ...(status ? { status } : {}),

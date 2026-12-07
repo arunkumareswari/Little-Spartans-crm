@@ -1,7 +1,9 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { pageSchema } from '../../core/pagination.js';
-import { getAuth, requirePermission } from '../../plugins/auth.js';
+import type { preHandlerHookHandler } from 'fastify';
+import { ForbiddenError } from '../../core/errors.js';
+import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.js';
 import type { DemoService } from './demo.service.js';
 import type { LeadService } from './lead.service.js';
 import {
@@ -70,12 +72,18 @@ export const leadRoutes: FastifyPluginAsyncZod<{ leadService: LeadService }> = a
   );
 };
 
+/** The Admin (`demo:write`) or the coach the demo is given to (`demo:mark`; the service checks that). */
+const markDemo: preHandlerHookHandler = async (request) => {
+  const auth = getClearedAuth(request);
+  if (!auth.permissions.has('demo:write') && !auth.permissions.has('demo:mark')) throw new ForbiddenError();
+};
+
 /** /api/v1/demos (LLD 2.3). Reads need `demo:read`, writes `demo:write`. */
 export const demoRoutes: FastifyPluginAsyncZod<{ demoService: DemoService }> = async (app, { demoService }) => {
   app.get(
     '/',
     { preHandler: requirePermission('demo:read'), schema: { querystring: demoListQuery, response: { 200: pageSchema(demoSchema) } } },
-    async (request) => demoService.list(request.query),
+    async (request) => demoService.list(request.query, getAuth(request)),
   );
 
   app.get(
@@ -116,7 +124,7 @@ export const demoRoutes: FastifyPluginAsyncZod<{ demoService: DemoService }> = a
 
   app.post(
     '/:id/mark',
-    { preHandler: requirePermission('demo:write'), schema: { params: idParams, body: markDemoInput, response: { 200: demoSchema } } },
+    { preHandler: markDemo, schema: { params: idParams, body: markDemoInput, response: { 200: demoSchema } } },
     async (request) => demoService.mark(getAuth(request), request.params.id, request.body),
   );
 };

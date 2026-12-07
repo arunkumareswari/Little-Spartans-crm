@@ -86,6 +86,10 @@ import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { listMyAssignments } from '../../services/assignments';
 import { perfRange, sessionCompletionPct, athleteProgressPct, coachAttendancePct } from '../../features/coach/performanceAdapter';
 import { coachRegister } from '../../services/coachAttendance';
+import { listAttendance } from '../../services/attendance';
+import CoachDemoAttendanceList from './CoachDemoAttendanceList';
+import CoachClassesOverview from './CoachClassesOverview';
+import CoachMyProfile from './CoachMyProfile';
 
 export default function CoachPortalView() {
   const { 
@@ -643,6 +647,11 @@ export default function CoachPortalView() {
 
   // Today's training schedule timeline items
   // Classes of today that are still on (the dashboard lists the first three).
+  // Attendance (Today): children marked present in today's classes, out of the children on those classes' rosters.
+  const todayMarksQuery = useQuery({ queryKey: ['coach-portal', 'marks-today-kpi', todayLocalIso()], queryFn: () => listAttendance({ from: todayLocalIso(), to: todayLocalIso() }) });
+  const todayPresent = (todayMarksQuery.data || []).filter((m) => m.status === 'PRESENT').length;
+  const todayExpected = (mySchedules || []).filter((s) => s.date === todayLocalIso() && s.statusCode !== 'CANCELLED').reduce((sum, s) => sum + (s.enrolledCount || 0), 0);
+
   const todaySchedules = useMemo(
     () => (mySchedules || []).filter((s) => s.date === todayLocalIso() && s.statusCode === 'SCHEDULED'),
     [mySchedules],
@@ -768,7 +777,7 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Schedules
+                  Today&apos;s Sessions
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
@@ -792,7 +801,7 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Athletes
+                  Total Athletes
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
@@ -816,14 +825,14 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Makeups
+                  Attendance (Today)
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
-                    {totalCompSlotCount}
+                    {todayPresent} / {todayExpected}
                   </span>
-                  <span className="text-[10.5px] font-bold text-[#172B50]/60">
-                    Pending
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
+                    {todayExpected > 0 ? Math.round((todayPresent / todayExpected) * 100) : 0}%
                   </span>
                 </div>
               </div>
@@ -1204,7 +1213,7 @@ export default function CoachPortalView() {
           {/* E. BOTTOM DASHBOARD CARDS: 4 IN A SINGLE ROW                 */}
           {/* Assigned Batches | Athletes | Upcoming & Alerts | Quick Actions */}
           {/* ============================================================ */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-3.5 items-stretch w-full">
             
             {/* 1. Assigned Batches */}
             <div 
@@ -1414,411 +1423,22 @@ export default function CoachPortalView() {
               </p>
             </div>
           </div>
-
-          {/* Top 4 KPI Cards matching Admin ProgramsClassesModule */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
-                <CalendarDays className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Assigned Schedules</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {mySchedules.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
-                <Clock className="w-4 h-4 text-[#16A34A]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Active Batches</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {myClasses.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
-                <Users className="w-4 h-4 text-[#0284C7]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Enrolled Athletes</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {myStudents.length}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Assigned Center</div>
-                <div className="text-base sm:text-lg font-black text-[#172B50] leading-none tracking-tight mt-0.5 truncate max-w-[120px]">
-                  {coachProfile.center || 'Main Academy'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-
-            {/* Toggle View: Schedules vs Standing Batches */}
-            <div className="flex items-center gap-1 p-1 bg-white rounded-xl border border-[#172B5015] self-start sm:self-auto shadow-xs">
-              <button
-                onClick={() => setClassesSubView('schedules')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                  classesSubView === 'schedules'
-                    ? 'bg-[#F4510B] text-white shadow-xs'
-                    : 'text-[#172B50] hover:bg-[#FFF4E8]'
-                }`}
-              >
-                <CalendarDays className="w-3.5 h-3.5" />
-                <span>Location Schedules ({mySchedules.length})</span>
-              </button>
-
-              <button
-                onClick={() => setClassesSubView('batches')}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all ${
-                  classesSubView === 'batches'
-                    ? 'bg-[#172B50] text-white shadow-xs'
-                    : 'text-[#172B50] hover:bg-[#FFF4E8]'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>Standing Batches ({myClasses.length})</span>
-              </button>
-            </div>
-          </div>
-
-          {/* VIEW A: SYNCHRONIZED LOCATION SCHEDULES */}
-          {classesSubView === 'schedules' && (
-            <div className="space-y-4">
-              
-              {/* Filter Bar for Coach */}
-              <div className="bg-white rounded-2xl p-4 border border-[#172B501A] shadow-card flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-[#172B50] flex items-center gap-1 mr-1">
-                    <Filter className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>Filter:</span>
-                  </span>
-
-                  {/* Status Filter */}
-                  <select
-                    value={scheduleStatusFilter}
-                    onChange={(e) => setScheduleStatusFilter(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#FFF4E8]/60 border border-[#172B5020] font-bold text-[#172B50]"
-                  >
-                    <option value="all">All Statuses ({mySchedules.length})</option>
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="Updated">Updated</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Cancelled">Cancelled</option>
-                  </select>
-
-                  {/* Location Filter */}
-                  <select
-                    value={scheduleLocationFilter}
-                    onChange={(e) => setScheduleLocationFilter(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#FFF4E8]/60 border border-[#172B5020] font-bold text-[#172B50]"
-                  >
-                    <option value="all">All Locations</option>
-                    {[...new Set(mySchedules.map((s) => s.location))].map(name => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <span className="text-[#172B50] opacity-70">
-                  Showing <strong>{filteredMySchedules.length}</strong> schedules assigned to you
-                </span>
-              </div>
-
-              {/* Schedules Card Grid */}
-              {emergencyCoverSchedules.length > 0 && (
-                <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 rounded-2xl p-4 shadow-sm space-y-2">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-[#F4510B] text-white flex items-center justify-center shrink-0 shadow-2xs">
-                        <AlertTriangle className="w-4 h-4 text-white" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs sm:text-sm font-black text-[#172B50]">
-                          Emergency Cover Assignments ({emergencyCoverSchedules.length})
-                        </h4>
-                        <p className="text-[10.5px] text-[#172B50]/70">
-                          You have temporary authorization to conduct and mark attendance for these sessions.
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-200 text-amber-900 uppercase tracking-wider">
-                      Temporary Session Access
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {filteredMySchedules.length === 0 ? (
-                  <div className="col-span-full bg-white rounded-2xl p-8 text-center border border-[#172B501A] shadow-card space-y-2">
-                    <CalendarDays className="w-10 h-10 text-gray-300 mx-auto" />
-                    <h3 className="text-sm font-bold text-[#172B50]">No Matching Schedules</h3>
-                    <p className="text-xs text-[#172B50]/70">
-                      You have no classes matching this filter. Newly published sessions from Admin will automatically appear here.
-                    </p>
-                  </div>
-                ) : (
-                  filteredMySchedules.map(sch => {
-                    const isCancelled = sch.status === 'Cancelled';
-                    const isCompleted = sch.status === 'Completed';
-                    const isExpanded = expandedStudentsScheduleId === sch.id;
-
-                    return (
-                      <div 
-                        key={sch.id}
-                        className={`bg-white rounded-2xl p-5 border shadow-card flex flex-col justify-between transition-all ${
-                          isCancelled 
-                            ? 'border-rose-200 bg-rose-50/20' 
-                            : isCompleted 
-                            ? 'border-emerald-200' 
-                            : 'border-[#172B501A]'
-                        }`}
-                      >
-                        <div>
-                          {/* Top Badges */}
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[#172B50] text-white">
-                                {sch.program}
-                              </span>
-                              {sch.isCompensationReplacement && (
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#F4510B] text-white">
-                                  Replacement
-                                </span>
-                              )}
-                            </div>
-
-                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                              sch.status === 'Scheduled'
-                                ? 'bg-blue-100 text-blue-800'
-                                : sch.status === 'Updated'
-                                ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                                : sch.status === 'Completed'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800 line-through'
-                            }`}>
-                              {sch.status}
-                            </span>
-                          </div>
-
-                          {/* Batch Name */}
-                          <h3 className={`text-base font-extrabold text-[#172B50] mt-2 ${
-                            isCancelled ? 'line-through text-gray-500' : ''
-                          }`}>
-                            {sch.className || sch.batch}
-                          </h3>
-
-                          {/* Location */}
-                          <div className="mt-3 p-3 bg-[#FFF4E8]/60 rounded-xl border border-[#172B5010] space-y-1 text-xs">
-                            <div className="flex items-center gap-1.5 font-bold text-[#172B50]">
-                              <MapPin className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-                              <span>{sch.location}</span>
-                            </div>
-                          </div>
-
-                          {/* Date and Time */}
-                          <div className="mt-3 space-y-1.5 text-xs text-[#172B50]">
-                            <div className="flex items-center gap-2">
-                              <Calendar className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                              <span className="font-semibold">{sch.date}</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Clock className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                              <span className="font-bold text-[#172B50]">{sch.startTime} – {sch.endTime}</span>
-                            </div>
-                          </div>
-
-                          {/* Assigned Students Count & Toggle */}
-                          <div className="mt-3 pt-2.5 border-t border-[#172B5010]">
-                            <div className="flex items-center justify-between text-xs font-semibold text-[#172B50]">
-                              <span>Assigned Athletes: {sch.enrolledStudents?.length || sch.enrolledCount || 0}{sch.capacity ? ` / ${sch.capacity}` : ''}</span>
-                              <button
-                                type="button"
-                                onClick={() => setExpandedStudentsScheduleId(isExpanded ? null : sch.id)}
-                                className="text-[11px] font-bold text-[#F4510B] hover:underline flex items-center gap-0.5 cursor-pointer"
-                              >
-                                <span>{isExpanded ? 'Hide Roster' : 'View Roster'}</span>
-                                {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                              </button>
-                            </div>
-
-                            {/* Expanded Students Roster */}
-                            {isExpanded && (
-                              <div className="mt-2 p-2.5 bg-[#FFF4E8]/40 rounded-xl border border-[#172B5010] text-[11px] space-y-1 animate-in fade-in">
-                                <span className="font-bold text-[#172B50] block mb-1">Enrolled Kids:</span>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {(sch.enrolledStudents || []).length === 0 ? (
-                                    <span className="text-[#172B50]/60">No athletes assigned yet</span>
-                                  ) : (
-                                    (sch.enrolledStudents || []).map((kid, idx) => (
-                                      <span key={idx} className="px-2 py-0.5 rounded-md bg-white border border-[#172B5015] text-[#172B50] font-medium">
-                                        {kid}
-                                      </span>
-                                    ))
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Admin Notes / Instructions */}
-                          {sch.notes && (
-                            <p className="mt-3 text-[11px] text-[#172B50]/80 bg-[#FFF4E8]/30 p-2.5 rounded-lg italic">
-                              <strong>Admin Note:</strong> "{sch.notes}"
-                            </p>
-                          )}
-
-                          {/* Drill / Session Notes Attachment */}
-                          {sch.attachment && (
-                            <div className="mt-2.5 flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-[#172B5015] shadow-2xs">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <FileText className="w-4 h-4 text-[#F4510B] shrink-0" />
-                                <div className="min-w-0">
-                                  <p className="text-[11px] font-black text-[#172B50] truncate">{sch.attachment.name}</p>
-                                  <p className="text-[9.5px] text-[#172B50]/60">
-                                    {sch.attachment.size ? `${(sch.attachment.size / 1024).toFixed(1)} KB` : 'Drill Document'}
-                                  </p>
-                                </div>
-                              </div>
-                              {sch.attachment.dataUrl && (
-                                <a
-                                  href={sch.attachment.dataUrl}
-                                  download={sch.attachment.name}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-[#FFF5ED] text-[#F4510B] hover:bg-[#F4510B] hover:text-white transition-colors shrink-0 flex items-center gap-1 cursor-pointer"
-                                >
-                                  <Download className="w-3 h-3" />
-                                  <span>Download</span>
-                                </a>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Cancellation Note if cancelled */}
-                          {isCancelled && sch.cancellationReason && (
-                            <p className="mt-2 text-[11px] text-rose-700 bg-rose-50 p-2 rounded-lg font-bold">
-                              Cancellation Reason: {sch.cancellationReason}
-                            </p>
-                          )}
-
-                          {/* Emergency Cover Badge & Details */}
-                          {sch.replacement && sch.replacement.status === 'Active' && (
-                            <div className="mt-2.5 p-2.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 text-xs space-y-1">
-                              <div className="flex items-center justify-between">
-                                <span className="font-extrabold text-amber-900 flex items-center gap-1.5">
-                                  <AlertTriangle className="w-3.5 h-3.5 text-[#F4510B]" />
-                                  <span>Emergency Cover Assignment</span>
-                                </span>
-                                <span className="px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase bg-[#F4510B] text-white">
-                                  Cover Coach
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-[#172B50]/80">
-                                Original Coach: <strong>{sch.coachName}</strong>
-                              </p>
-                              <p className="text-[10.5px] text-[#172B50]/90 italic">
-                                Reason: "{sch.replacement.reason}"
-                              </p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Action Bar for Coach */}
-                        <div className="mt-4 pt-3 border-t border-[#172B5010] flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-mono text-gray-400">{sch.code || sch.id}</span>
-
-                          <div className="flex items-center gap-2">
-                            {!isCancelled && !isCompleted && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenCompleteModal(sch)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Mark Completed</span>
-                              </button>
-                            )}
-
-                            {!isCancelled && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (sch.location) setCoachAttLocation(sch.location);
-                                  if (sch.batchId || sch.batch) setCoachAttBatchId(sch.batchId || sch.batch);
-                                  if (sch.date) setCoachAttDate(sch.date);
-                                  setCurrentView('attendance');
-                                  addToast(`Opening attendance register for ${sch.batch} (${sch.location})`);
-                                }}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#172B50] text-white text-xs font-bold rounded-lg hover:bg-[#F4510B] transition-colors cursor-pointer"
-                              >
-                                <ClipboardCheck className="w-3.5 h-3.5" />
-                                <span>Attendance</span>
-                              </button>
-                            )}
-
-                            {isCompleted && (
-                              <span className="flex items-center gap-1 text-emerald-700 text-xs font-bold">
-                                <CheckCircle2 className="w-4 h-4" />
-                                <span>Class Completed</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* VIEW B: GENERAL STANDING BATCHES */}
-          {classesSubView === 'batches' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {myClasses.map(cls => (
-                <div key={cls.id} className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase text-[#F4510B]">{cls.program}</span>
-                      <h3 className="text-lg font-black text-[#172B50] mt-0.5">{cls.name}</h3>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-full text-xs font-black bg-[#172B50] text-white">
-                      {cls.enrolledCount || cls.enrolled} Spartans
-                    </span>
-                  </div>
-                  <div className="space-y-1.5 text-xs text-[#172B50]">
-                    <p className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#F4510B]" />
-                      <span>{cls.schedule}</span>
-                    </p>
-                    <p className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-                      <span>{cls.center}</span>
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
+          <CoachClassesOverview
+            myClasses={myClasses}
+            mySchedules={mySchedules}
+            myStudents={myStudents}
+            coachProfile={coachProfile}
+            onNavigateView={setCurrentView}
+            onOpenSessionNotes={() => {
+              const now = Date.now();
+              const due = mySchedules.filter((s) => s.statusCode === 'SCHEDULED' && new Date(s.endAt).getTime() <= now);
+              if (due.length === 0) addToast('No finished class is waiting for its notes.', 'info');
+              else handleOpenCompleteModal(due[due.length - 1]);
+            }}
+          />
         </div>
       )}
+
 
       {/* 3. MY STUDENTS: ADAPTED FROM ADMIN STUDENT MANAGEMENT */}
       {currentView === 'students' && (
@@ -2010,6 +1630,17 @@ export default function CoachPortalView() {
             </button>
             <button
               type="button"
+              onClick={() => setCoachAttSubView('demo_attendance')}
+              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                coachAttSubView === 'demo_attendance'
+                  ? 'bg-[#F4510B] text-white shadow-xs'
+                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+              }`}
+            >
+              Demo Attendance
+            </button>
+            <button
+              type="button"
               onClick={() => setCoachAttSubView('register')}
               className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
                 coachAttSubView === 'register'
@@ -2034,6 +1665,10 @@ export default function CoachPortalView() {
 
           {coachAttSubView === 'mark_session' ? (
             <CoachStudentAttendanceModule 
+              coachProfile={coachProfile}
+            />
+          ) : coachAttSubView === 'demo_attendance' ? (
+            <CoachDemoAttendanceList
               coachProfile={coachProfile}
             />
           ) : coachAttSubView === 'my_leaves' ? (
@@ -2276,95 +1911,13 @@ export default function CoachPortalView() {
 
       {/* 9. MY WORKSPACE (Profile, Credentials, Circulars & Leave Management) */}
       {(currentView === 'workspace' || currentView === 'profile' || currentView === 'announcements' || currentView === 'performance') && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                My Coach Workspace
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Faculty profile, credentials, leave application & academy circulars
-              </p>
-            </div>
-
-            <button
-              onClick={() => setIsLeaveOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all self-start sm:self-auto cursor-pointer"
-            >
-              <CalendarOff className="w-4 h-4" />
-              <span>Apply Coach Leave</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Profile Card */}
-            <div className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-4 text-xs">
-              <div className="flex items-center gap-4 pb-4 border-b border-[#172B5015]">
-                <div className="w-16 h-16 rounded-2xl bg-[#172B50] flex items-center justify-center text-white text-xl font-bold">
-                  {(coachProfile.name || 'C').charAt(0)}
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-[#172B50]">{coachProfile.name}</h3>
-                  <p className="text-xs text-[#172B50] opacity-75">{coachProfile.email}</p>
-                  <span className="text-[10px] font-bold text-[#F4510B]">{coachProfile.certification}</span>
-                </div>
-              </div>
-              <div className="space-y-2 text-[#172B50]">
-                <p><span className="font-bold">Specialization:</span> {coachProfile.specialization}</p>
-                <p><span className="font-bold">Experience:</span> {coachProfile.experience}</p>
-                <p><span className="font-bold">Training Facility:</span> {coachProfile.center}</p>
-                <p><span className="font-bold">Faculty Rating:</span> {coachProfile.rating || '—'} / 5.0</p>
-              </div>
-            </div>
-
-            {/* Leave Status Card */}
-            <div className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-4 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-[#172B5015]">
-                <h4 className="font-black text-[#172B50]">Leave Overview</h4>
-                <span className="text-xs text-[#F4510B] font-bold">
-                  {leaveApi.requests.filter(r => r.coachId === coachProfile.uuid && (r.status === 'Pending Super Coach Review' || r.status === 'Pending Admin Final Approval')).length} Pending
-                </span>
-              </div>
-              <div className="space-y-2 max-h-36 overflow-y-auto">
-                {leaveApi.requests.filter(r => r.coachId === coachProfile.uuid).slice(0, 2).map((lr) => (
-                  <div key={lr.id} className="p-2.5 bg-[#FFF4E8] rounded-xl border border-[#172B5015]">
-                    <div className="flex justify-between items-start">
-                      <span className="text-xs font-bold text-[#172B50] truncate max-w-[140px]">{lr.reason || lr.leaveType}</span>
-                      <span className="px-2 py-0.5 rounded text-[9.5px] font-bold bg-[#172B50] text-white whitespace-nowrap">
-                        {lr.status}
-                      </span>
-                    </div>
-                    <p className="text-[10.5px] text-[#172B50] opacity-75 mt-0.5">{lr.startDate} to {lr.endDate}</p>
-                  </div>
-                ))}
-                {leaveApi.requests.filter(r => r.coachId === coachProfile.uuid).length === 0 && (
-                  <p className="text-slate-400 text-center py-4">No leave requests logged</p>
-                )}
-              </div>
-            </div>
-
-            {/* Circulars & Notices Card */}
-            <div className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-4 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-[#172B5015]">
-                <h4 className="font-black text-[#172B50]">Faculty Circulars</h4>
-                <Bell className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div className="space-y-2">
-                {(data.announcements || []).slice(0, 2).map(ann => (
-                  <div key={ann.id} className="p-2.5 rounded-lg border border-[#172B5010] hover:bg-[#FFF4E8]/30">
-                    <span className="text-[10px] font-bold text-[#F4510B]">{ann.date}</span>
-                    <h5 className="font-bold text-[#172B50] text-[11px] mt-0.5">{ann.title}</h5>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Embedded Leave Applications Register */}
-          <div className="pt-2">
-            <CoachLeaveRequestsManager mode="coach" coachProfile={coachProfile} />
-          </div>
-        </div>
+        <CoachMyProfile
+          coachProfile={coachProfile}
+          myClasses={myClasses}
+          myStudents={myStudents}
+          mySchedules={mySchedules}
+          onNavigateView={setCurrentView}
+        />
       )}
 
       {/* Apply Leave Modal */}

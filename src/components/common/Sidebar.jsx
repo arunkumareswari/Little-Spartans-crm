@@ -405,7 +405,6 @@ export default function Sidebar() {
     { id: 'attendance', label: 'Attendance & Leave', icon: CalendarCheck },
     { id: 'evaluations', label: 'Evaluations', icon: ClipboardCheck },
     { id: 'equipment', label: 'Equipment Check', icon: Package },
-    { id: 'performance', label: 'My Performance', icon: Trophy },
     { id: 'announcements', label: 'Announcements', icon: Megaphone },
     { id: 'profile', label: 'My Profile', icon: User },
   ];

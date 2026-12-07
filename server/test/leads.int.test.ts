@@ -64,10 +64,13 @@ describe('RBAC on leads and demos (LLD §5)', () => {
     expect((await api('GET', '/demos', await as(role))).statusCode).toBe(expected);
   });
 
-  it.each<RoleName>(['SUPER_COACH', 'COACH', 'PARENT'])('%s cannot book or mark a demo', async (role) => {
+  it.each<RoleName>(['SUPER_COACH', 'COACH', 'PARENT'])('%s cannot book a demo', async (role) => {
     const headers = await as(role);
     expect((await api('POST', '/demos', headers, { leadId: crypto.randomUUID(), centerId, programId, demoDate: '2026-12-05', startTime: '17:00' })).statusCode).toBe(403);
-    expect((await api('POST', `/demos/${crypto.randomUUID()}/mark`, headers, { outcome: 'ATTENDED' })).statusCode).toBe(403);
+  });
+
+  it.each<RoleName>(['SUPER_COACH', 'PARENT'])('%s cannot mark a demo', async (role) => {
+    expect((await api('POST', `/demos/${crypto.randomUUID()}/mark`, await as(role), { outcome: 'ATTENDED' })).statusCode).toBe(403);
   });
 
   it('anonymous users cannot read leads', async () => {
@@ -600,5 +603,30 @@ describe('the coach of a demo (D-09)', () => {
   it('D-09 only admins may assign', async () => {
     const demo = (await bookDemo(await as('ADMIN'), await newLeadViaForm())).json();
     expect((await api('POST', `/demos/${demo.id}/coach`, await as('SUPER_COACH'), { coachId })).statusCode).toBe(403);
+  });
+});
+
+describe('the coach marks their own demos (D-10)', () => {
+  it('sees only the demos given to them, with the number masked; marks them once', async () => {
+    const admin = await as('ADMIN');
+    await as('COACH');
+    const coachUser = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'coach@test.local' } });
+    const mine = (await bookDemo(admin, await newLeadViaForm())).json();
+    expect((await api('POST', `/demos/${mine.id}/coach`, admin, { coachId: coachUser.id })).statusCode).toBe(200);
+    const otherLead = (await api('POST', '/leads', admin, { source: 'PHONE', parentName: 'Meena S', phone: '+91 98111 22233', childName: 'Diya', childAgeMonths: 48 })).json();
+    const other = (await bookDemo(admin, otherLead.id ?? otherLead.lead?.id)).json();
+    expect(other.id, JSON.stringify(other)).toBeTruthy();
+    const coach = await as('COACH');
+
+    const list = (await api('GET', '/demos', coach)).json().items as Array<{ id: string; phoneE164: string }>;
+    expect(list.map((d) => d.id)).toEqual([mine.id]);
+    expect(list[0]!.phoneE164).not.toBe(mine.phoneE164);
+
+    daysLater(4); // the demo day
+    expect((await api('POST', `/demos/${other.id}/mark`, coach, { outcome: 'ATTENDED' })).statusCode).toBe(403);
+    const res = await api('POST', `/demos/${mine.id}/mark`, coach, { outcome: 'ATTENDED' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await api('POST', `/demos/${mine.id}/mark`, coach, { outcome: 'NO_SHOW', confirm: true, reason: 'Mistake' })).json().code).toBe('ASK_ADMIN_TO_CHANGE');
+    expect((await api('POST', `/demos/${mine.id}/mark`, admin, { outcome: 'NO_SHOW', confirm: true, reason: 'Mistake' })).statusCode).toBe(200);
   });
 });

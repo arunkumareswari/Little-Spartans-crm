@@ -1,6 +1,7 @@
 import type { DemoStatus } from '@prisma/client';
 import type { ActorContext, Clock } from '../../core/context.js';
-import { BusinessRuleError, CodedConflictError, NotFoundError, ValidationError } from '../../core/errors.js';
+import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
+import { maskPhone } from '../../lib/phone.js';
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { isUniqueViolation } from '../../lib/prisma.js';
@@ -59,8 +60,11 @@ export class DemoService {
     private readonly clock: Clock,
   ) {}
 
-  list(filter: DemoFilter): Promise<Page<DemoBooking>> {
-    return this.uow.repos.demos.list(filter);
+  /** D-10: a coach sees only the demos given to them, with the parent's number masked. */
+  async list(filter: DemoFilter, actor?: ActorContext): Promise<Page<DemoBooking>> {
+    if (actor?.role !== 'COACH') return this.uow.repos.demos.list(filter);
+    const page = await this.uow.repos.demos.list({ ...filter, coachId: actor.userId });
+    return { ...page, items: page.items.map((d) => ({ ...d, phoneE164: maskPhone(d.phoneE164) })) };
   }
 
   async get(id: string): Promise<DemoBooking> {
@@ -197,6 +201,11 @@ export class DemoService {
       const demo = await this.requireDemo(repos, id);
       const target: DemoStatus = input.outcome;
       const isOverride = demo.status === 'ATTENDED' || demo.status === 'NO_SHOW';
+      if (actor.role === 'COACH') {
+        // D-10: a coach marks only a demo given to them, once; a change goes through the Admin.
+        if (demo.coachId !== actor.userId) throw new ForbiddenError('This demo is not given to you.');
+        if (isOverride) throw new BusinessRuleError('ASK_ADMIN_TO_CHANGE', 'This demo is already marked. Ask the Admin to change it.');
+      }
       if (demo.status === target) throw new CodedConflictError('DEMO_ALREADY_MARKED', `This demo is already marked ${target === 'ATTENDED' ? 'attended' : 'did not attend'}.`);
       if (!isOverride && demo.status !== 'BOOKED') {
         throw new BusinessRuleError('DEMO_NOT_MARKABLE', `A ${demo.status.toLowerCase()} demo cannot be marked.`);

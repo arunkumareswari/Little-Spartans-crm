@@ -122,3 +122,26 @@ Open points:
 - Super Coach leave review screen still uses mock data; Faculty Circulars are empty (Announcements held for the WhatsApp provider).
 - The camera "Admin-authorized exception" cannot be verified by the server: the reason, approver name and notes are kept as text.
 - Held: Announcements.
+
+### Coach portal: co-developer redesign merged (2026-12-07)
+
+Merged upstream `main` (8 commits): new My Classes overview, My Profile page, Demo Attendance tab, dashboard KPI cards. Wired to the API:
+
+- **Demo Attendance**: the coach's own demos (`GET /demos`, D-10); A/P marks them through `POST /demos/:id/mark`. Shows booked and already marked demos. It used to keep marks in the browser only (`localStorage`).
+- **My Classes**:
+  - Batches, week grid and upcoming sessions come from the coach's assignments. The week grid uses the local date (it used the UTC date) and lists a class only on its date (it also repeated it on every matching weekday). Upcoming shows classes from today on (it showed the first three loaded, which were past ones).
+  - Athletes per batch count the roster.
+  - "Court / Location Allocation" groups classes by centre: the academy has no courts on record. The made-up "Court 1" and "Main Arena" were removed.
+  - "Session Notes" opens the Mark Completed form (highlights and notes) for the latest finished class. The old schedule list that had Mark Completed was removed in the redesign.
+- **My Profile**:
+  - Name, contact, specialization, certification, qualifications, experience, rating, centre and status come from the coach record. "Classes / Week" counts this week, and Today's Schedule lists today only.
+  - Removed made-up values: "Head Coach", "B.P.Ed", "NIS Certified", "5+ Years", "4.9", "KK NAGAR", the sample bio, and "Star Coach" and the other sample achievements.
+  - Not on record, flagged:
+    - Bio: the About Me card shows the skills, read-only.
+    - Emergency contact: shown as "—".
+    - Documents: the upload was browser-only and was removed.
+  - Two-factor shows the account's real setting, read-only. The toggle only changed the screen.
+- **Dashboard**: Attendance (Today) counts children marked present today out of the children on today's class rosters (it read sample records).
+- Not wired:
+  - "Add Session" in Quick Actions only opens the schedule view: coaches cannot create classes.
+  - "Create Makeup" opens the compensation view as before.

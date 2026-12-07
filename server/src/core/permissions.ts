@@ -16,6 +16,8 @@ export const PERMISSIONS = [
   'lead:enrol',
   'demo:read',
   'demo:write',
+  /** A coach marks the demos given to them (D-10). */
+  'demo:mark',
   'customer:read',
   'customer:write',
   'enrolment:write',
@@ -120,7 +122,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'bi:read',
   ],
   COACH: [
-    'demo:read', 'customer:read',
+    'demo:read', 'demo:mark', 'customer:read',
     'coach_assignment:read',
     'attendance:mark', 'attendance:read',
     'session:complete', // own assigned classes only, once they have started
