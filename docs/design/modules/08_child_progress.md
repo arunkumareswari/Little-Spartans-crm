@@ -105,3 +105,32 @@ The LLD has per-session `child_milestones` flags that roll up to `child_badges.p
 - **No screen manages the catalogue.** The frontend has none, so badges and milestones are created through the API. `npm run job:badge-catalog -- ../src/services/childDevelopmentService.js` loads the sample catalogue into a dev database; badges go to the program of the same name, so nothing is loaded for programs that do not exist. A catalogue screen for the Super Coach is a decision for the client.
 - Screen changes: no pre-filled evidence text or fixed dates, the ticked list in the badge form now counts, a badge waiting for the Super Coach shows "Awaiting Super Coach", ages and photos are not shown (the API does not carry them), the Admin has no decision buttons.
 - Still sample data: the Observations (radar) tab and its "Save to Development Profile" (slice 3).
+
+## Slice 3: development observations, the radar (2026-12-07)
+
+### What the screens do
+The coach's Observations tab had nine hard-coded sliders (Balance to Instructions, 20 to 100 in steps of 5), six hard-coded checklist lines, and a "Save to Development Profile" button that wrote to the in-memory context. The notes box says "Visible to Parent after approval".
+
+### Decision
+Following LLD BR-29 and that label, an observation goes to the Super Coach before it counts. It shows in the Super Coach's existing Child Development queue as a third kind ("Observation"), next to badges and milestones; no new screen. Flagged: the screen never said who approves it.
+
+### Tables
+- `development_dimensions` (name unique, sequence, status) and `observation_points` (text unique, sequence, status), seeded by the migration with the screen's nine dimensions and six lines. The Super Coach manages them (`catalog:write`); there is no screen for it yet.
+- `child_observations` (child, batch, coach, assessed on, ticked lines, notes, status SUBMITTED/CONFIRMED/RETURNED/REJECTED, review fields) and `child_observation_scores` (one row per dimension, 0 to 100 in steps of 5, checked in the database).
+
+### Rules
+- OB-01: only a coach, only for a child enrolled in a batch they teach (`NOT_YOUR_CHILD`).
+- OB-02: one open (SUBMITTED) observation per child (`ALREADY_SUBMITTED`; partial unique index too).
+- OB-03: every active dimension scored, scores 0 to 100 in steps of 5 (`INCOMPLETE_OBSERVATION`, `BAD_DIMENSION`, `BAD_SCORE`); ticked lines must be on the active list (`BAD_POINT`).
+- OB-04: only the Super Coach decides; return and reject need a note (`NOTE_REQUIRED`); only a submitted one can be decided (`OBSERVATION_NOT_PENDING`). Every decision is audited.
+- OB-05: the development profile is the latest confirmed observation plus the one before it, for comparison. Coach (own children), Super Coach and Admin may read it.
+- OB-06: parents are refused for now; slice 4 gives the parent portal its confirmed view.
+
+### API
+`GET/POST /development-dimensions`, `PATCH /development-dimensions/:id`, `GET/POST /observation-points`, `PATCH /observation-points/:id`, `GET /children/:id/development-profile`, `GET /observations`, `POST /observations`, `POST /observations/:id/decide`.
+
+### Built in slice 3
+- Backend module `server/src/modules/observations`, migration `20261219100000_development_observations`, tests `test/observations.int.test.ts` (5).
+- Coach tab: sliders and lines come from the API; sliders start at the child's latest confirmed scores, or 75 when there is none (the old screen's fallback value). The button now submits for review: label "Submit to Development Profile", and "Awaiting Super Coach Review" (disabled) while one is open. The header's "9 developmental dimensions" now counts the active list.
+- Super Coach queue: observations are merged in with the badge and milestone submissions; the checklist shows each dimension's score and the ticked lines. The detail pane's sample fallbacks (three made-up checklist lines, a made-up coach note) were removed: it shows the real data or "—".
+- Not yet: the parent portal's radar (slice 4); a screen to manage dimensions and lines.

@@ -19,8 +19,24 @@ export const toSubmission = (a) => ({
   childId: a.child.code, childUuid: a.child.id, childName: a.child.name, program: a.batch.programName, batch: a.batch.name, location: a.batch.centerName,
   coachName: a.coach.name, sessionDate: a.sessionDate, submittedAt: a.submittedAt, evidenceNotes: a.evidenceNotes || '', whatChildDemonstrated: a.demonstrated,
   reviewNotes: a.reviewNote || '', reviewedBy: a.reviewedByName || '', reviewedAt: a.reviewedAt,
+  criteriaChecklist: a.demonstrated.map((label) => ({ label, passed: true })), coachNotes: a.evidenceNotes || '',
   auditTrail: [
     ...(a.reviewedAt ? [{ action: AUDIT_LABEL[a.status] || 'Reviewed', performer: `${a.reviewedByName || 'Super Coach'} (Super Coach)`, timestamp: stamp(a.reviewedAt), note: a.reviewNote || '' }] : []),
     { action: 'Submission Created', performer: `${a.coach.name} (Coach)`, timestamp: stamp(a.submittedAt), note: 'Submitted for Super Coach verification.' },
+  ],
+});
+
+/** A development observation in the same queue: its scores and ticked lines take the checklist's place. */
+export const observationToSubmission = (o) => ({
+  id: o.id, type: 'observation', apiStatus: o.status, status: SUBMISSION_STATUS[o.status],
+  milestoneTitle: 'Development observation', category: 'Radar profile',
+  childId: o.child.code, childUuid: o.child.id, childName: o.child.name, program: o.batch.programName, batch: o.batch.name, location: o.batch.centerName,
+  coachName: o.coach.name, sessionDate: o.assessedOn, submittedAt: o.submittedAt, evidenceNotes: o.coachNotes || '', coachNotes: o.coachNotes || '',
+  whatChildDemonstrated: o.keyObservations,
+  criteriaChecklist: [...o.scores.map((s) => ({ label: `${s.dimensionName}: ${s.score}%`, passed: true })), ...o.keyObservations.map((label) => ({ label, passed: true }))],
+  reviewNotes: o.reviewNote || '', reviewedBy: o.reviewedByName || '', reviewedAt: o.reviewedAt,
+  auditTrail: [
+    ...(o.reviewedAt ? [{ action: AUDIT_LABEL[o.status] || 'Reviewed', performer: `${o.reviewedByName || 'Super Coach'} (Super Coach)`, timestamp: stamp(o.reviewedAt), note: o.reviewNote || '' }] : []),
+    { action: 'Submission Created', performer: `${o.coach.name} (Coach)`, timestamp: stamp(o.submittedAt), note: 'Submitted for Super Coach verification.' },
   ],
 });

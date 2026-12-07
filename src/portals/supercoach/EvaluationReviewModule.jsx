@@ -40,8 +40,8 @@ import Modal from '../../components/common/Modal';
 import { DynamicBadgeIcon } from '../../components/common/BadgeIllustrations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listEvaluations, decideEvaluation } from '../../services/evaluations';
-import { listAchievements, decideAchievement } from '../../services/achievements';
-import { toSubmission } from '../../features/coach/achievementAdapter';
+import { listAchievements, decideAchievement, listObservations, decideObservation } from '../../services/achievements';
+import { toSubmission, observationToSubmission } from '../../features/coach/achievementAdapter';
 import { toReviewRows } from '../../features/coach/evaluationAdapter';
 
 const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -57,7 +57,11 @@ export default function EvaluationReviewModule() {
   const qc = useQueryClient();
   const evaluationsQuery = useQuery({ queryKey: ['evaluations', 'all'], queryFn: () => listEvaluations() });
   const achievementsQuery = useQuery({ queryKey: ['achievements', 'all'], queryFn: () => listAchievements() });
-  const apiSubmissions = useMemo(() => (achievementsQuery.data || []).map(toSubmission), [achievementsQuery.data]);
+  const observationsQuery = useQuery({ queryKey: ['observations', 'all'], queryFn: () => listObservations() });
+  const apiSubmissions = useMemo(
+    () => [...(achievementsQuery.data || []).map(toSubmission), ...(observationsQuery.data || []).map(observationToSubmission)].sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt)),
+    [achievementsQuery.data, observationsQuery.data],
+  );
   const apiRows = useMemo(() => toReviewRows(evaluationsQuery.data || []), [evaluationsQuery.data]);
 
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin' || currentUser?.badge === 'Super Admin' || currentPortal === 'admin';
@@ -390,8 +394,10 @@ export default function EvaluationReviewModule() {
   // Child Development Actions
   const decideDev = async (id, body, message, tone = 'success') => {
     try {
-      await decideAchievement(id, body);
+      const sub = apiSubmissions.find((x) => x.id === id);
+      await (sub?.type === 'observation' ? decideObservation : decideAchievement)(id, body);
       await qc.invalidateQueries({ queryKey: ['achievements'] });
+      await qc.invalidateQueries({ queryKey: ['observations'] });
       addToast(message, tone);
       return true;
     } catch (err) {
@@ -697,7 +703,7 @@ export default function EvaluationReviewModule() {
                           <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
                             sub.type === 'badge' ? 'bg-blue-50 text-blue-700' : 'bg-purple-50 text-purple-700'
                           }`}>
-                            {sub.type === 'badge' ? 'Skill Badge' : 'Milestone'}
+                            {sub.type === 'badge' ? 'Skill Badge' : sub.type === 'observation' ? 'Observation' : 'Milestone'}
                           </span>
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                             isPending
@@ -764,7 +770,7 @@ export default function EvaluationReviewModule() {
                           <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                             selectedDevSubmission.type === 'badge' ? 'bg-blue-100 text-blue-800' : 'bg-purple-100 text-purple-800'
                           }`}>
-                            {selectedDevSubmission.type === 'badge' ? 'Skill Badge Submission' : 'Major Milestone Submission'}
+                            {selectedDevSubmission.type === 'badge' ? 'Skill Badge Submission' : selectedDevSubmission.type === 'observation' ? 'Development Observation' : 'Major Milestone Submission'}
                           </span>
                           <span className="text-[11px] font-bold text-gray-500">
                             {selectedDevSubmission.category}
@@ -822,11 +828,7 @@ export default function EvaluationReviewModule() {
                       <span>Skill Criteria & Evidence Checklist</span>
                     </h3>
                     <div className="bg-[#FFFDF9] border border-orange-100 rounded-xl p-3.5 space-y-2">
-                      {(selectedDevSubmission.criteriaChecklist || [
-                        { label: 'Demonstrated complete skill repetition without coach assistance', passed: true },
-                        { label: 'Exhibited proper landing mechanics and stability', passed: true },
-                        { label: 'Showed encouragement and teamwork with peers', passed: true }
-                      ]).map((item, idx) => (
+                      {(selectedDevSubmission.criteriaChecklist || []).map((item, idx) => (
                         <div key={idx} className="flex items-start gap-2.5 text-xs text-[#172B50]">
                           <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
                             <Check className="w-3 h-3 stroke-[3]" />
@@ -845,7 +847,7 @@ export default function EvaluationReviewModule() {
                     </h3>
                     <div className="bg-gray-50 border border-gray-200/80 rounded-xl p-3.5 text-xs text-[#172B50] space-y-1.5">
                       <p className="font-medium leading-relaxed italic text-gray-700">
-                        "{selectedDevSubmission.coachNotes || 'Athlete showed outstanding progress during today\'s session.'}"
+                        "{selectedDevSubmission.coachNotes || '—'}"
                       </p>
                       {selectedDevSubmission.evidence && (
                         <div className="pt-2 border-t border-gray-200/60 text-[11px] text-gray-500 font-semibold">

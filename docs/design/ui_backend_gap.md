@@ -117,8 +117,8 @@ Updated 2026-12-17. Built since the first pass: Mark Completed, roster age and p
 
 Open points:
 
-- Evaluations: the Observations (radar) tab of the coach screen is still sample data (Module 8, slice 3). Badges and milestones are live but nothing creates them from a screen (API and a dev import job only).
-- Dashboard: Session Completion and Athlete Progress show "—" (no source wired yet); Evaluation Submission is live.
+- Evaluations: the Observations (radar) tab is live (Module 8, slice 3); the parent portal radar is still sample data (slice 4). Badges and milestones are live but nothing creates them from a screen (API and a dev import job only).
+- Dashboard (2026-12-07): all four figures are live and follow the period dropdown (This Month, Last Month, This Quarter). Attendance: own check-ins against classes due. Session Completion: classes due (dated before today, or already completed) that were marked completed; cancelled, holiday and moved classes do not count. Evaluation Submission and Athlete Progress (average confirmed stars as a percentage) use the quarter of the period. Owner to confirm these definitions. Each shows "—" when there is nothing to count.
 - Super Coach leave review screen still uses mock data; Faculty Circulars are empty (Announcements held for the WhatsApp provider).
 - The camera "Admin-authorized exception" cannot be verified by the server: the reason, approver name and notes are kept as text.
 - Held: Announcements.

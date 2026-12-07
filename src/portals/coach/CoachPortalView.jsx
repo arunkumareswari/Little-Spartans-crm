@@ -83,6 +83,9 @@ import { useCoachClockApi } from '../../features/coach/useCoachClockApi';
 import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import { getTimeBasedGreeting } from '../../utils/greeting';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { listMyAssignments } from '../../services/assignments';
+import { perfRange, sessionCompletionPct, athleteProgressPct, coachAttendancePct } from '../../features/coach/performanceAdapter';
+import { coachRegister } from '../../services/coachAttendance';
 
 export default function CoachPortalView() {
   const { 
@@ -612,14 +615,18 @@ export default function CoachPortalView() {
   const [perfMonthDropdownOpen, setPerfMonthDropdownOpen] = useState(false);
   const [timeTrackerInfoOpen, setTimeTrackerInfoOpen] = useState(false);
 
-  const evalPerfQuery = useQuery({ queryKey: ['evaluations', 'my-performance'], queryFn: () => myEvaluationPerformance() });
+  const perfWindow = useMemo(() => perfRange(selectedPerfPeriod, todayLocalIso()), [selectedPerfPeriod]);
+  const evalPerfQuery = useQuery({ queryKey: ['evaluations', 'my-performance', perfWindow.quarter], queryFn: () => myEvaluationPerformance(perfWindow.quarter) });
+  const perfSessionsQuery = useQuery({ queryKey: ['coach-portal', 'perf-sessions', perfWindow.from, perfWindow.to], queryFn: () => listMyAssignments(perfWindow.from, perfWindow.to) });
+  const perfRegisterQuery = useQuery({ queryKey: ['coach-portal', 'perf-register', perfWindow.from, perfWindow.to], queryFn: () => coachRegister(perfWindow.from, perfWindow.to) });
 
   const perfMetrics = useMemo(() => {
-    // Attendance is this month's check-ins; Evaluation Submission is this quarter's evaluations handed in. The rest stay empty until they have a source.
-    const attPct = clockApi.attendancePct;
-    const completionPct = null;
+    // All four follow the period dropdown. Attendance: own check-ins against classes due. Session Completion: classes due in the period that were marked completed.
+    // Evaluation Submission and Athlete Progress (average confirmed stars) are for the period's quarter.
+    const attPct = coachAttendancePct(perfRegisterQuery.data);
+    const completionPct = sessionCompletionPct(perfSessionsQuery.data, todayLocalIso());
     const evalPct = evalPerfQuery.data?.submissionPct ?? null;
-    const progressPct = null;
+    const progressPct = athleteProgressPct(evalPerfQuery.data);
 
     return [
       { label: 'Attendance', value: attPct, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
@@ -627,7 +634,7 @@ export default function CoachPortalView() {
       { label: 'Evaluation Submission', value: evalPct, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
       { label: 'Athlete Progress', value: progressPct, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
     ];
-  }, [selectedPerfPeriod, clockApi.attendancePct, evalPerfQuery.data]);
+  }, [perfRegisterQuery.data, evalPerfQuery.data, perfSessionsQuery.data]);
 
   const overallPerfPct = useMemo(() => {
     const known = perfMetrics.filter((m) => m.value !== null);

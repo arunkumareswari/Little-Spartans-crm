@@ -37,7 +37,7 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { DynamicBadgeIcon } from '../../components/common/BadgeIllustrations';
-import { RADAR_DIMENSIONS } from '../../services/childDevelopmentService';
+import { useChildObservationsApi } from '../../features/coach/useChildObservationsApi';
 import { useChildEvaluationsApi, periodLabel, recentPeriods, UI_STATUS } from '../../features/coach/useChildEvaluationsApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useChildAchievementsApi } from '../../features/coach/useChildAchievementsApi';
@@ -51,7 +51,6 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
   const {
     data,
     currentUser,
-    saveChildObservation,
     addToast
   } = useCrm();
 
@@ -105,23 +104,9 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
   const [milestoneSessionDate, setMilestoneSessionDate] = useState(todayLocalIso());
   const [milestoneEvidenceNotes, setMilestoneEvidenceNotes] = useState('');
 
-  // Radar Dimension State for Session Observation
-  const [radarDimensions, setRadarDimensions] = useState({
-    balance: 82,
-    coordination: 78,
-    agility: 80,
-    strength: 70,
-    flexibility: 75,
-    stamina: 65,
-    focus: 85,
-    confidence: 82,
-    instructions: 88,
-  });
-  const [selectedKeyObservations, setSelectedKeyObservations] = useState([
-    'Good balance and body control',
-    'Improved coordination and agility',
-    'Shows great teamwork',
-  ]);
+  // Radar observation being written: scores by dimension id and the ticked lines. Reset per child below.
+  const [radarScores, setRadarScores] = useState({});
+  const [selectedKeyObservations, setSelectedKeyObservations] = useState([]);
 
   const selectedLocation = assignedLocations.includes(locationChoice) ? locationChoice : assignedLocations[0] || '';
   const programOptions = useMemo(() => [...new Set(classes.filter((c) => c.center === selectedLocation).map((c) => c.program).filter(Boolean))], [classes, selectedLocation]);
@@ -155,6 +140,11 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
 
   // The selected child's badges, milestones and submissions come from the API
   const { pathway, submissions: studentSubmissions, setProgress, submit: submitAchievement } = useChildAchievementsApi(currentStudent?.uuid);
+  const { dimensions: radarDimensions, points: observationPoints, startingScores, profileKey, hasOpen: observationPending, submit: submitObservation } = useChildObservationsApi(currentStudent?.uuid);
+  useEffect(() => {
+    setRadarScores(startingScores);
+    setSelectedKeyObservations([]);
+  }, [currentStudent?.uuid, profileKey, radarDimensions.length]);
   const currentStudentJourney = useMemo(
     () => (pathway ? { overallProgress: pathway.overallPct ?? 0, pathwayBadges: pathway.badges.map(toPathwayBadge), milestones: pathway.milestones } : null),
     [pathway],
@@ -1183,36 +1173,36 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                     Child Development Profile &amp; Radar Dimensions
                   </h3>
                   <p className="text-xs font-medium text-slate-600 mt-0.5">
-                    Record coach-observed habit ratings across 9 developmental dimensions for {currentStudent?.name}.
+                    Record coach-observed habit ratings across {radarDimensions.length} developmental dimensions for {currentStudent?.name}.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    saveChildObservation({
-                      childId: currentStudent.id,
-                      dimensions: radarDimensions,
+                  disabled={observationPending || !selectedBatchRecord || radarDimensions.length === 0}
+                  onClick={async () => {
+                    const ok = await submitObservation({
+                      batchId: selectedBatchRecord.id,
+                      scores: radarDimensions.map((d) => ({ dimensionId: d.id, score: radarScores[d.id] ?? 75 })),
                       keyObservations: selectedKeyObservations,
-                      coachNotes: formData.coachObservation,
-                      coachId: coachProfile.id,
-                      coachName: coachProfile.name,
+                      coachNotes: formData.coachObservation || undefined,
                     });
+                    if (ok) setSelectedKeyObservations([]);
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#F4510B] hover:bg-[#d44307] text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-[#F4510B]/20 transition-all cursor-pointer shrink-0"
+                  className="px-4 py-2 rounded-xl bg-[#F4510B] hover:bg-[#d44307] text-white text-xs font-black flex items-center gap-1.5 shadow-md shadow-[#F4510B]/20 transition-all cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Save to Development Profile</span>
+                  <span>{observationPending ? 'Awaiting Super Coach Review' : 'Submit to Development Profile'}</span>
                 </button>
               </div>
 
               {/* 9 Dimensions Sliders Grid */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                {RADAR_DIMENSIONS.map((dim) => {
-                  const val = radarDimensions[dim.key] ?? 75;
+                {radarDimensions.map((dim) => {
+                  const val = radarScores[dim.id] ?? 75;
                   return (
-                    <div key={dim.key} className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                    <div key={dim.id} className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2">
                       <div className="flex items-center justify-between text-xs font-black text-[#172B50]">
-                        <span>{dim.label}</span>
+                        <span>{dim.name}</span>
                         <span className="px-2 py-0.5 rounded-md bg-[#FFF4E8] text-[#F4510B] font-black border border-[#F4510B]/20">
                           {val}%
                         </span>
@@ -1225,7 +1215,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                         value={val}
                         onChange={(e) => {
                           const v = Number(e.target.value);
-                          setRadarDimensions((prev) => ({ ...prev, [dim.key]: v }));
+                          setRadarScores((prev) => ({ ...prev, [dim.id]: v }));
                         }}
                         className="w-full accent-[#F4510B] cursor-pointer"
                       />
@@ -1245,14 +1235,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                   Observed Habit Badges &amp; Checklist
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {[
-                    'Good balance and body control',
-                    'Improved coordination and agility',
-                    'Shows great teamwork',
-                    'Needs a little more endurance',
-                    'Quick reaction to audio cues',
-                    'Maintains focus during coach demonstrations',
-                  ].map((obsText) => {
+                  {observationPoints.map((p) => p.text).map((obsText) => {
                     const isChecked = selectedKeyObservations.includes(obsText);
                     return (
                       <label

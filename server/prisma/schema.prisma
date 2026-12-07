@@ -32,6 +32,7 @@ model User {
   evaluationsReviewed  ChildEvaluation[]
   achievementsReviewed ChildAchievement[]   @relation("AchievementReviewer")
   badgeProgressSet     ChildBadgeProgress[]
+  observationsReviewed ChildObservation[]   @relation("ObservationReviewer")
   email                String?              @unique
   phoneE164            String?              @unique @map("phone_e164")
   fullName             String               @map("full_name")
@@ -347,6 +348,7 @@ model Batch {
   enrolments   Enrolment[]
   evaluations  ChildEvaluation[]
   achievements ChildAchievement[]
+  observations ChildObservation[]
 
   @@index([centerId, status])
   @@index([programId, status])
@@ -638,6 +640,7 @@ model Child {
   evaluations   ChildEvaluation[]
   achievements  ChildAchievement[]
   badgeProgress ChildBadgeProgress[]
+  observations  ChildObservation[]
 
   @@index([firstName])
   @@index([lastName])
@@ -924,6 +927,7 @@ model Coach {
   ratings      CoachRating[]
   evaluations  ChildEvaluation[]
   achievements ChildAchievement[]
+  observations ChildObservation[]
 
   @@index([status])
   @@map("coaches")
@@ -1412,4 +1416,72 @@ model ChildAchievement {
   @@index([status, submittedAt])
   @@index([coachId])
   @@map("child_achievements")
+}
+
+/// An axis of the development radar (PROG-04). The Super Coach manages the list.
+model DevelopmentDimension {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  name      String       @unique
+  sequence  Int
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  scores ChildObservationScore[]
+
+  @@map("development_dimensions")
+}
+
+/// A line the coach can tick under "observed" (for example "Shows great teamwork").
+model ObservationPoint {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  text      String       @unique
+  sequence  Int
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("observation_points")
+}
+
+/// A coach's development observation of a child: a score per dimension, ticked observations and notes. Confirmed by the Super Coach before a parent sees it.
+model ChildObservation {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  childId         String            @map("child_id") @db.Uuid
+  batchId         String            @map("batch_id") @db.Uuid
+  coachId         String            @map("coach_id") @db.Uuid
+  /// IST calendar day it was written.
+  assessedOn      DateTime          @map("assessed_on") @db.Date
+  keyObservations String[]          @map("key_observations")
+  coachNotes      String?           @map("coach_notes")
+  status          AchievementStatus @default(SUBMITTED)
+  submittedAt     DateTime          @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedBy      String?           @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote      String?           @map("review_note")
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  child    Child                   @relation(fields: [childId], references: [id])
+  batch    Batch                   @relation(fields: [batchId], references: [id])
+  coach    Coach                   @relation(fields: [coachId], references: [id])
+  reviewer User?                   @relation("ObservationReviewer", fields: [reviewedBy], references: [id])
+  scores   ChildObservationScore[]
+
+  @@index([childId, status])
+  @@index([status, submittedAt])
+  @@index([coachId])
+  @@map("child_observations")
+}
+
+model ChildObservationScore {
+  observationId String @map("observation_id") @db.Uuid
+  dimensionId   String @map("dimension_id") @db.Uuid
+  /// 0 to 100 in steps of 5.
+  score         Int
+
+  observation ChildObservation     @relation(fields: [observationId], references: [id], onDelete: Cascade)
+  dimension   DevelopmentDimension @relation(fields: [dimensionId], references: [id])
+
+  @@id([observationId, dimensionId])
+  @@map("child_observation_scores")
 }

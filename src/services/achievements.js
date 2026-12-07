@@ -24,3 +24,15 @@ export const listAchievements = async (params = {}) => (await request('GET', `/a
 export const submitAchievement = (body) => request('POST', '/achievements', body);
 /** Body: { decision: 'CONFIRM' | 'RETURN' | 'REJECT', note? }. */
 export const decideAchievement = (id, body) => request('POST', `/achievements/${id}/decide`, body);
+
+// ---- Development observations (the radar) ----
+export const listDevelopmentDimensions = async (activeOnly = true) => (await request('GET', `/development-dimensions${activeOnly ? '?activeOnly=true' : ''}`)).items;
+export const listObservationPoints = async (activeOnly = true) => (await request('GET', `/observation-points${activeOnly ? '?activeOnly=true' : ''}`)).items;
+/** The latest confirmed observation of the child and the one before it. */
+export const developmentProfile = (childId) => request('GET', `/children/${childId}/development-profile`);
+/** Params: status, childId. A coach gets their own. */
+export const listObservations = async (params = {}) => (await request('GET', `/observations${query(params)}`)).items;
+/** Body: { childId, batchId, scores: [{ dimensionId, score }], keyObservations?, coachNotes? }. */
+export const submitObservation = (body) => request('POST', '/observations', body);
+/** Body: { decision: 'CONFIRM' | 'RETURN' | 'REJECT', note? }. */
+export const decideObservation = (id, body) => request('POST', `/observations/${id}/decide`, body);
