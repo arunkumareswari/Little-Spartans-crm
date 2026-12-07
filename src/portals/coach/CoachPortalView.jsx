@@ -77,6 +77,7 @@ import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 import CoachDemoAttendanceList from './CoachDemoAttendanceList';
 import CoachClassesOverview from './CoachClassesOverview';
+import CoachMyProfile from './CoachMyProfile';
 
 export default function CoachPortalView() {
   const { 
@@ -1950,95 +1951,13 @@ export default function CoachPortalView() {
 
       {/* 9. MY WORKSPACE (Profile, Credentials, Circulars & Leave Management) */}
       {(currentView === 'workspace' || currentView === 'profile' || currentView === 'announcements' || currentView === 'performance') && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                My Coach Workspace
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Faculty profile, credentials, leave application & academy circulars
-              </p>
-            </div>
-
-            <button
-              onClick={() => setIsLeaveOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all self-start sm:self-auto cursor-pointer"
-            >
-              <CalendarOff className="w-4 h-4" />
-              <span>Apply Coach Leave</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Profile Card */}
-            <div className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-4 text-xs">
-              <div className="flex items-center gap-4 pb-4 border-b border-[#172B5015]">
-                <div className="w-16 h-16 rounded-2xl bg-[#172B50] flex items-center justify-center text-white text-xl font-bold">
-                  {(coachProfile.name || 'C').charAt(0)}
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-[#172B50]">{coachProfile.name}</h3>
-                  <p className="text-xs text-[#172B50] opacity-75">{coachProfile.email}</p>
-                  <span className="text-[10px] font-bold text-[#F4510B]">{coachProfile.certification}</span>
-                </div>
-              </div>
-              <div className="space-y-2 text-[#172B50]">
-                <p><span className="font-bold">Specialization:</span> {coachProfile.specialization}</p>
-                <p><span className="font-bold">Experience:</span> {coachProfile.experience}</p>
-                <p><span className="font-bold">Training Facility:</span> {coachProfile.center}</p>
-                <p><span className="font-bold">Faculty Rating:</span> {coachProfile.rating} / 5.0 (5 Star)</p>
-              </div>
-            </div>
-
-            {/* Leave Status Card */}
-            <div className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-4 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-[#172B5015]">
-                <h4 className="font-black text-[#172B50]">Leave Overview</h4>
-                <span className="text-xs text-[#F4510B] font-bold">
-                  {(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile.id && (r.status === 'Pending Super Coach Review' || r.status === 'Pending Admin Final Approval')).length} Pending
-                </span>
-              </div>
-              <div className="space-y-2 max-h-36 overflow-y-auto">
-                {(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile.id).slice(0, 2).map((lr) => (
-                  <div key={lr.id} className="p-2.5 bg-[#FFF4E8] rounded-xl border border-[#172B5015]">
-                    <div className="flex justify-between items-start">
-                      <span className="text-xs font-bold text-[#172B50] truncate max-w-[140px]">{lr.reason || lr.leaveType}</span>
-                      <span className="px-2 py-0.5 rounded text-[9.5px] font-bold bg-[#172B50] text-white whitespace-nowrap">
-                        {lr.status}
-                      </span>
-                    </div>
-                    <p className="text-[10.5px] text-[#172B50] opacity-75 mt-0.5">{lr.startDate} to {lr.endDate}</p>
-                  </div>
-                ))}
-                {(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile.id).length === 0 && (
-                  <p className="text-slate-400 text-center py-4">No leave requests logged</p>
-                )}
-              </div>
-            </div>
-
-            {/* Circulars & Notices Card */}
-            <div className="bg-white rounded-2xl p-6 border border-[#172B501A] shadow-card space-y-4 text-xs">
-              <div className="flex justify-between items-center pb-2 border-b border-[#172B5015]">
-                <h4 className="font-black text-[#172B50]">Faculty Circulars</h4>
-                <Bell className="w-4 h-4 text-[#F4510B]" />
-              </div>
-              <div className="space-y-2">
-                {data.announcements.slice(0, 2).map(ann => (
-                  <div key={ann.id} className="p-2.5 rounded-lg border border-[#172B5010] hover:bg-[#FFF4E8]/30">
-                    <span className="text-[10px] font-bold text-[#F4510B]">{ann.date}</span>
-                    <h5 className="font-bold text-[#172B50] text-[11px] mt-0.5">{ann.title}</h5>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Embedded Leave Applications Register */}
-          <div className="pt-2">
-            <CoachLeaveRequestsManager mode="coach" coachProfile={coachProfile} />
-          </div>
-        </div>
+        <CoachMyProfile
+          coachProfile={coachProfile}
+          myClasses={myClasses}
+          myStudents={myStudents}
+          mySchedules={mySchedules}
+          onNavigateView={setCurrentView}
+        />
       )}
 
       {/* Apply Leave Modal */}
