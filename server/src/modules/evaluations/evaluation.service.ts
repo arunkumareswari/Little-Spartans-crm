@@ -6,7 +6,7 @@ import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import type { EvaluationFilter, EvaluationTexts, EvaluationView, MyPerformance, SkillView } from './evaluation.types.js';
 
-export type EvaluationRepos = Pick<Repositories, 'evaluations' | 'coaches' | 'audit'>;
+export type EvaluationRepos = Pick<Repositories, 'evaluations' | 'coaches' | 'family' | 'audit'>;
 
 export interface SaveInput {
   childId: string;
@@ -94,7 +94,12 @@ export class EvaluationService {
       if (!coach) throw new ForbiddenError();
       return this.repos.evaluations.list({ ...filter, coachId: coach.id });
     }
-    if (actor.role === 'PARENT') throw new ForbiddenError();
+    if (actor.role === 'PARENT') {
+      // EV-10: own child, confirmed only; the coach's own ratings and the review note stay internal.
+      if (!filter.childId || !(await this.repos.family.isGuardian(actor.userId, filter.childId))) throw new ForbiddenError();
+      const rows = await this.repos.evaluations.list({ childId: filter.childId, period: filter.period, status: 'CONFIRMED' });
+      return rows.map((e) => ({ ...e, reviewNote: null, scores: e.scores.map((s) => ({ ...s, coachRating: s.finalRating, notes: null })) }));
+    }
     return this.repos.evaluations.list(filter);
   }
 

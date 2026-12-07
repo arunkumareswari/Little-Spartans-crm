@@ -21,10 +21,11 @@ const achievementSchema = z.object({
   item: z.object({ id: uuid, name: z.string(), category: z.string() }),
   sessionDate: z.string(), evidenceNotes: z.string().nullable(), demonstrated: z.array(z.string()), submittedAt: z.date(), reviewedAt: z.date().nullable(), reviewedByName: z.string().nullable(), reviewNote: z.string().nullable(),
 });
+const confirmation = z.object({ coachName: z.string(), verifiedByName: z.string().nullable(), demonstrated: z.array(z.string()) }).nullable();
 const pathwaySchema = z.object({
   child: z.object({ id: uuid, code: z.string(), name: z.string() }),
-  badges: z.array(badgeSchema.extend({ state: z.enum(['LOCKED', 'IN_PROGRESS', 'READY_FOR_ASSESSMENT', 'COMPLETED']), progressPct: z.number().int(), completedAt: z.date().nullable() })),
-  milestones: z.array(milestoneSchema.extend({ achieved: z.boolean(), pending: z.boolean(), achievedAt: z.date().nullable() })),
+  badges: z.array(badgeSchema.extend({ state: z.enum(['LOCKED', 'IN_PROGRESS', 'READY_FOR_ASSESSMENT', 'COMPLETED']), progressPct: z.number().int(), completedAt: z.date().nullable(), confirmation })),
+  milestones: z.array(milestoneSchema.extend({ achieved: z.boolean(), pending: z.boolean(), achievedAt: z.date().nullable(), confirmation })),
   overallPct: z.number().int().nullable(),
 });
 const active = z.object({ programId: uuid.optional(), activeOnly: z.enum(['true', 'false']).optional() });

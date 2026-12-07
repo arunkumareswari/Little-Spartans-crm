@@ -31,7 +31,7 @@ export interface AchievementRepository {
   setProgress(childId: string, badgeId: string, progressPct: number, by: string): Promise<void>;
 
   /** Submissions of the child that count: open or confirmed. */
-  standingFor(childId: string): Promise<Array<{ kind: AchievementKind; badgeId: string | null; milestoneId: string | null; status: AchievementStatus; reviewedAt: Date | null; submittedAt: Date }>>;
+  standingFor(childId: string): Promise<Array<{ kind: AchievementKind; badgeId: string | null; milestoneId: string | null; status: AchievementStatus; reviewedAt: Date | null; submittedAt: Date; demonstrated: string[]; coachName: string; reviewerName: string | null }>>;
   hasStanding(childId: string, kind: AchievementKind, itemId: string, status: AchievementStatus): Promise<boolean>;
   create(input: { kind: AchievementKind; childId: string; badgeId: string | null; milestoneId: string | null; batchId: string; coachId: string; sessionDate: string; evidenceNotes: string | null; demonstrated: string[]; submittedAt: Date }): Promise<string>;
   findAchievement(id: string): Promise<AchievementView | null>;
@@ -147,7 +147,11 @@ export class PrismaAchievementRepository implements AchievementRepository {
   }
 
   async standingFor(childId: string) {
-    return this.db.childAchievement.findMany({ where: { childId, status: { in: ['SUBMITTED', 'CONFIRMED'] } }, select: { kind: true, badgeId: true, milestoneId: true, status: true, reviewedAt: true, submittedAt: true } });
+    const rows = await this.db.childAchievement.findMany({
+      where: { childId, status: { in: ['SUBMITTED', 'CONFIRMED'] } },
+      select: { kind: true, badgeId: true, milestoneId: true, status: true, reviewedAt: true, submittedAt: true, demonstrated: true, coach: { select: { user: { select: { fullName: true } } } }, reviewer: { select: { fullName: true } } },
+    });
+    return rows.map(({ coach, reviewer, ...r }) => ({ ...r, coachName: coach.user.fullName, reviewerName: reviewer?.fullName ?? null }));
   }
 
   async hasStanding(childId: string, kind: AchievementKind, itemId: string, status: AchievementStatus): Promise<boolean> {

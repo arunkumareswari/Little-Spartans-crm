@@ -951,8 +951,8 @@ export const INITIAL_DEVELOPMENT_SUBMISSIONS = [
 /**
  * Calculates SVG Radar Chart coordinates (polygon points and radial web lines)
  */
-export function getRadarCoordinates(dimensions, centerX = 100, centerY = 100, maxRadius = 70) {
-  const keys = RADAR_DIMENSIONS.map((d) => d.key);
+export function getRadarCoordinates(dimensions, centerX = 100, centerY = 100, maxRadius = 70, defs = RADAR_DIMENSIONS, missing = 70) {
+  const keys = defs.map((d) => d.key);
   const total = keys.length;
   const angleStep = (Math.PI * 2) / total;
   // Rotate so first dimension is at top (-PI / 2)
@@ -965,7 +965,7 @@ export function getRadarCoordinates(dimensions, centerX = 100, centerY = 100, ma
     const yOuter = centerY + Math.sin(angle) * maxRadius;
     const xLabel = centerX + Math.cos(angle) * (maxRadius + 16);
     const yLabel = centerY + Math.sin(angle) * (maxRadius + 16);
-    const def = RADAR_DIMENSIONS.find((d) => d.key === key);
+    const def = defs.find((d) => d.key === key);
     return {
       key,
       label: def?.label || key,
@@ -996,7 +996,7 @@ export function getRadarCoordinates(dimensions, centerX = 100, centerY = 100, ma
     return keys
       .map((key, i) => {
         const angle = startAngle + i * angleStep;
-        const val = Math.max(0, Math.min(100, scores[key] ?? 70));
+        const val = Math.max(0, Math.min(100, scores[key] ?? missing));
         const r = (val / 100) * maxRadius;
         const x = centerX + Math.cos(angle) * r;
         const y = centerY + Math.sin(angle) * r;

@@ -75,10 +75,18 @@ export interface AchievementFilter {
   coachId?: string | undefined;
 }
 
+/** Who confirmed a badge or milestone, and what the coach saw (null until confirmed). */
+export interface Confirmation {
+  coachName: string;
+  verifiedByName: string | null;
+  demonstrated: string[];
+}
+
 export interface PathwayBadge extends BadgeView {
   state: BadgeStatusView;
   progressPct: number;
   completedAt: Date | null;
+  confirmation: Confirmation | null;
 }
 
 export interface PathwayMilestone extends MilestoneView {
@@ -86,6 +94,7 @@ export interface PathwayMilestone extends MilestoneView {
   /** A submission is waiting for the Super Coach. */
   pending: boolean;
   achievedAt: Date | null;
+  confirmation: Confirmation | null;
 }
 
 export interface ChildPathway {

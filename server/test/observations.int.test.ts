@@ -104,7 +104,7 @@ describe('decisions and the profile (OB-04, OB-05)', () => {
     expect(p.latest.scores.map((s: { dimensionName: string; score: number }) => [s.dimensionName, s.score])).toEqual([['Balance', 90], ['Focus', 70]]);
     expect(p.previous.scores[0].score).toBe(80);
     expect(p.latest.keyObservations).toEqual(['Shows great teamwork']);
-    expect((await profile('PARENT')).statusCode).toBe(403);
+    expect((await profile('PARENT')).statusCode).toBe(403); // not their child
   });
 
   it('return and reject need a note and count for nothing; the coach may observe again', async () => {

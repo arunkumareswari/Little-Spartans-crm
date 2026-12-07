@@ -1,4 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { listMyChildren } from '../../services/family';
+import { toPortalChild } from '../../features/parent/parentProgressAdapter';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { 
   GraduationCap, 
   Calendar, 
@@ -136,58 +140,9 @@ export default function ParentPortalView() {
     return (data.parents || [])[0] || currentUser || { id: '', name: 'Parent', email: '' };
   }, [currentUser, data.parents]);
 
-  const myChildren = useMemo(() => {
-    let kids = [];
-    if (parentProfile?.id || parentProfile?.email) {
-      kids = (data.students || []).filter(s => 
-        (parentProfile.id && (s.parentId === parentProfile.id || s.id === parentProfile.id)) ||
-        (parentProfile.email && s.parentEmail && s.parentEmail.toLowerCase().trim() === parentProfile.email.toLowerCase().trim()) ||
-        (parentProfile.phone && s.parentPhone && s.parentPhone.replace(/\D/g, '') === (parentProfile.phone || '').replace(/\D/g, '')) ||
-        (parentProfile.name && s.parentName && s.parentName.toLowerCase().trim() === parentProfile.name.toLowerCase().trim()) ||
-        (Array.isArray(parentProfile.children) && parentProfile.children.includes(s.name)) ||
-        (Array.isArray(parentProfile.linkedStudents) && parentProfile.linkedStudents.includes(s.name))
-      );
-    }
-    if (kids.length > 0) return kids;
-
-    const fallbackChildNames = Array.isArray(parentProfile?.linkedStudents) && parentProfile.linkedStudents.length > 0
-      ? parentProfile.linkedStudents
-      : Array.isArray(parentProfile?.children) && parentProfile.children.length > 0
-        ? parentProfile.children
-        : ['Aarav K', 'Diya K'];
-
-    return fallbackChildNames.map((childName, idx) => ({
-      id: `STU-PAR-${parentProfile?.id || '002'}-${idx + 1}`,
-      name: childName,
-      age: idx === 0 ? 8 : 6,
-      gender: idx === 0 ? 'Male' : 'Female',
-      parentId: parentProfile?.id || 'PAR-002',
-      parentName: parentProfile?.name || 'Karthik K',
-      parentEmail: parentProfile?.email || 'parent.aarav@littlespartans.co.in',
-      parentPhone: parentProfile?.phone || '+91 98765 00002',
-      program: idx === 0 ? 'Athletics' : 'Foundational Movement',
-      batch: idx === 0 ? 'LE - B1' : 'LE - A1',
-      batchName: idx === 0 ? 'LE - B1' : 'LE - A1',
-      center: parentProfile?.center || 'KK NAGAR',
-      locationName: parentProfile?.center || 'KK NAGAR',
-      status: 'Active',
-      attendanceRate: 94,
-      attendedClasses: 18,
-      rank: idx === 0 ? 'Spartan Junior Sprinter' : 'Spartan Active Explorer',
-      avatar: idx === 0
-        ? 'https://images.unsplash.com/photo-1543610892-0b1f7e6d8ac1?w=150&auto=format&fit=crop&q=80'
-        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      evaluations: {
-        agility: 9,
-        balance: 8,
-        discipline: 9,
-        jumping: 85,
-        throwing: 80,
-        running: 90,
-        overall: 92
-      }
-    }));
-  }, [parentProfile, data.students]);
+  // The signed-in parent's own children (GET /family/children).
+  const childrenQuery = useQuery({ queryKey: ['family', 'children'], queryFn: listMyChildren });
+  const myChildren = useMemo(() => (childrenQuery.data || []).map((c) => toPortalChild(c, todayLocalIso())), [childrenQuery.data]);
 
   // Dynamic breadcrumb for Parent Portal navigation
   const currentViewBreadcrumb = useMemo(() => {

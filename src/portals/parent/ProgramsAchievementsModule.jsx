@@ -59,13 +59,25 @@ import {
   FocusStarBadge,
   TeamPlayerBadge,
 } from '../../components/common/BadgeIllustrations';
-import {
-  INITIAL_CHILD_JOURNEYS,
-  BADGE_STATUSES,
-  RADAR_DIMENSIONS,
-  PROGRAM_BADGE_CATALOG,
-  getRadarCoordinates,
-} from '../../services/childDevelopmentService';
+import { BADGE_STATUSES, getRadarCoordinates } from '../../services/childDevelopmentService';
+import { useParentProgressApi } from '../../features/parent/useParentProgressApi';
+import { recentPeriods, periodLabel } from '../../features/coach/useChildEvaluationsApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+
+// Where the first five badges sit on the trail illustration.
+const TRAIL_SPOTS = [{ left: 70, top: 75 }, { left: 225, top: 60 }, { left: 440, top: 95 }, { left: 565, top: 75 }, { left: 670, top: 85 }];
+// 'Oct – Dec 2026' for '2026-Q4'.
+const quarterRangeLabel = (period) => periodLabel(period).replace(/^Quarter \d \((.*)\)$/, '$1');
+
+/** Week of the current quarter, for the trail's pin. */
+function weekOfQuarter(todayIso) {
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const start = Date.UTC(y, Math.floor((m - 1) / 3) * 3, 1);
+  const end = Date.UTC(y, Math.floor((m - 1) / 3) * 3 + 3, 1);
+  const now = Date.UTC(y, m - 1, d);
+  const today = new Date(now).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return { week: Math.floor((now - start) / (7 * 86400000)) + 1, total: Math.ceil((end - start) / (7 * 86400000)), today };
+}
 
 export default function ProgramsAchievementsModule({
   parentProfile = null,
@@ -75,7 +87,7 @@ export default function ProgramsAchievementsModule({
   onSelectChild = null,
   initialTab = 'journey', // 'journey' | 'milestones' | 'profile' | 'certificates' | 'evaluations' | 'explore'
 }) {
-  const { data, currentUser, addEnquiry, addDemo, addToast } = useCrm();
+  const { addEnquiry, addDemo, addToast } = useCrm();
 
   // Active Main Sub-Tab: 'journey' (Development Journey) | 'milestones' | 'profile' | 'certificates' | 'evaluations' | 'explore'
   const [activeSubTab, setActiveSubTab] = useState(initialTab || 'journey');
@@ -96,73 +108,17 @@ export default function ProgramsAchievementsModule({
       }
       return myChildren[0];
     }
-    return (data.students || [])[0] || {
-      id: '',
-      rollNo: '',
-      name: 'Athlete',
-      age: 0,
-      gender: '',
-      center: 'Academy',
-      program: 'General Program',
-      batch: 'General',
-      avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=120&auto=format&fit=crop&q=80',
-    };
-  }, [propActiveChild, myChildren, selectedChildId, data.students]);
+    return { id: '', rollNo: '', name: 'Athlete', age: 0, center: '', program: '', batch: '' };
+  }, [propActiveChild, myChildren, selectedChildId]);
 
   // Declared alias to ensure safe access throughout the component
   const selectedChild = activeChild;
 
-  // Resolve child's development journey from centralized CRM context
-  const childJourney = useMemo(() => {
-    const journeys = data.childJourneys || INITIAL_CHILD_JOURNEYS || {};
-    if (!activeChild) {
-      return Object.values(journeys)[0] || INITIAL_CHILD_JOURNEYS['STU-LS-002'];
-    }
-
-    // 1. Direct ID match
-    if (activeChild.id && journeys[activeChild.id]) {
-      return journeys[activeChild.id];
-    }
-    // 2. Unified ID match
-    if (activeChild.unifiedJourneyId && journeys[activeChild.unifiedJourneyId]) {
-      return journeys[activeChild.unifiedJourneyId];
-    }
-    // 3. Match by childId property inside journey
-    const byChildId = Object.values(journeys).find(
-      (j) => (activeChild.id && j.childId === activeChild.id) ||
-             (activeChild.unifiedJourneyId && j.childId === activeChild.unifiedJourneyId)
-    );
-    if (byChildId) return byChildId;
-
-    // 4. Match by child name (e.g. "Aarav K" or "Diya K")
-    if (activeChild.name) {
-      const normActiveName = activeChild.name.toLowerCase().trim();
-      const byName = Object.values(journeys).find((j) => {
-        if (!j?.name) return false;
-        const normJName = j.name.toLowerCase().trim();
-        return normJName === normActiveName ||
-               normJName.startsWith(normActiveName.split(' ')[0]) ||
-               normActiveName.startsWith(normJName.split(' ')[0]);
-      });
-      if (byName) return byName;
-    }
-
-    // 5. Fallback: Return first available journey customized for the active child so it NEVER crashes
-    const fallbackJourney = Object.values(journeys)[0] || INITIAL_CHILD_JOURNEYS['STU-LS-002'];
-    if (fallbackJourney) {
-      return {
-        ...fallbackJourney,
-        childId: activeChild.id || fallbackJourney.childId,
-        unifiedJourneyId: activeChild.unifiedJourneyId || activeChild.id,
-        name: activeChild.name || fallbackJourney.name,
-        age: activeChild.age || fallbackJourney.age,
-        program: activeChild.program || fallbackJourney.program,
-        batch: activeChild.batch || fallbackJourney.batch,
-        center: activeChild.center || fallbackJourney.center
-      };
-    }
-    return INITIAL_CHILD_JOURNEYS['STU-LS-002'];
-  }, [data.childJourneys, activeChild]);
+  // The child's journey: only what the Super Coach confirmed (GET /children/:id/achievements, /evaluations, /development-profile).
+  const { journey: childJourney, publishedEvaluations, dimensions: radarDefs } = useParentProgressApi(activeChild?.id ? activeChild : null);
+  const trailBadges = useMemo(() => (childJourney?.pathwayBadges || []).slice(0, TRAIL_SPOTS.length), [childJourney]);
+  const quarterWeek = useMemo(() => weekOfQuarter(todayLocalIso()), []);
+  const periodOptions = useMemo(() => recentPeriods(todayLocalIso(), 3).map(quarterRangeLabel), []);
 
   // Badge Details Modal State (Centered Popup Modal)
   const [selectedBadgeModal, setSelectedBadgeModal] = useState(null);
@@ -195,47 +151,26 @@ export default function ProgramsAchievementsModule({
       return;
     }
 
-    // Dynamic resolution from catalog or pathway if extra details are needed
-    let catalogMatch = null;
-    try {
-      const programBadges = (PROGRAM_BADGE_CATALOG && PROGRAM_BADGE_CATALOG[childJourney?.program]) || [];
-      catalogMatch = programBadges.find((b) => b.id === badge.badgeId || b.id === badge.id || b.name === badge.name);
-      if (!catalogMatch && PROGRAM_BADGE_CATALOG) {
-        Object.values(PROGRAM_BADGE_CATALOG).forEach((list) => {
-          if (!catalogMatch && Array.isArray(list)) {
-            const found = list.find((b) => b.id === badge.badgeId || b.id === badge.id || b.name === badge.name);
-            if (found) catalogMatch = found;
-          }
-        });
-      }
-    } catch (e) {}
-
     const resolvedBadge = {
       ...badge,
       badgeId: badge.badgeId || badge.id,
       name: badge.name,
-      category: badge.category || catalogMatch?.category || 'Skill Development',
+      category: badge.category || '',
       status: badge.status || BADGE_STATUSES.COMPLETED,
-      completedDate: badge.completedDate || badge.date || 'Oct 31, 2026',
-      progress: badge.progress ?? (badge.status === BADGE_STATUSES.COMPLETED ? 100 : 60),
-      description: badge.description || catalogMatch?.description || `Demonstrated high proficiency in ${badge.name}.`,
-      whatChildDid: (badge.whatChildDid && badge.whatChildDid.length > 0)
-        ? badge.whatChildDid
-        : (catalogMatch?.whatChildDid || [
-            `Mastered key ${badge.name} technique with confidence`,
-            'Showed active listening and positive effort in all drills',
-            'Demonstrated teamwork and sportsmanship with peers',
-          ]),
-      iconType: badge.iconType || catalogMatch?.iconType || 'star',
-      program: selectedChild?.program || childJourney?.program || activeChild?.program || 'Active Program',
-      batch: selectedChild?.batch || childJourney?.batch || activeChild?.batch || 'General',
-      location: selectedChild?.location || childJourney?.center || activeChild?.center || 'Academy',
-      coachName: badge.coachName || childJourney?.coachName || activeChild?.coachName || 'Assigned Coach',
-      coachTitle: badge.coachTitle || childJourney?.coachTitle || 'Primary Coach',
-      coachAvatar: badge.coachAvatar || childJourney?.coachAvatar || 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
-      verified: badge.verified ?? true,
-      verifiedBy: badge.verifiedBy || 'Super Coach Alex',
-      verifiedDate: badge.verifiedDate || badge.completedDate || 'Oct 31, 2026',
+      completedDate: badge.completedDate || '',
+      progress: badge.progress ?? 0,
+      description: badge.description || '',
+      whatChildDid: badge.whatChildDid || [],
+      iconType: badge.iconType || 'star',
+      program: selectedChild?.program || childJourney?.program || '',
+      batch: selectedChild?.batch || childJourney?.batch || '',
+      location: selectedChild?.center || childJourney?.center || '',
+      coachName: badge.coachName || childJourney?.coachName || '',
+      coachTitle: 'Primary Coach',
+      coachAvatar: badge.coachAvatar || 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
+      verified: Boolean(badge.verified),
+      verifiedBy: badge.verifiedBy || '',
+      verifiedDate: badge.verifiedDate || badge.completedDate || '',
     };
 
     setSelectedBadgeModal(resolvedBadge);
@@ -279,14 +214,14 @@ export default function ProgramsAchievementsModule({
   const [isAllBadgesModalOpen, setIsAllBadgesModalOpen] = useState(false);
   const [isAllMilestonesModalOpen, setIsAllMilestonesModalOpen] = useState(false);
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState(false);
-  const [selectedPeriod, setSelectedPeriod] = useState(childJourney?.trailPeriod || 'Oct – Dec 2026');
+  const [selectedPeriod, setSelectedPeriod] = useState(() => quarterRangeLabel(recentPeriods(todayLocalIso(), 1)[0]));
 
   // KPI calculations derived from real child journey records
   const kpiStats = useMemo(() => {
-    const badgesCount = childJourney?.earnedBadges?.length ?? activeChild?.badgesCount ?? 0;
-    const milestonesCount = childJourney?.milestones?.length ?? activeChild?.milestonesCount ?? 0;
-    const certificatesCount = childJourney?.certificates?.length ?? activeChild?.certificatesCount ?? 0;
-    const progress = childJourney?.overallProgress ?? activeChild?.overallProgress ?? 0;
+    const badgesCount = childJourney?.earnedBadges?.length ?? 0;
+    const milestonesCount = childJourney?.milestones?.length ?? 0;
+    const certificatesCount = childJourney?.certificates?.length ?? 0;
+    const progress = childJourney?.overallProgress ?? 0;
     return {
       badges: badgesCount,
       milestones: milestonesCount,
@@ -297,23 +232,14 @@ export default function ProgramsAchievementsModule({
 
   // Radar chart coordinates computed dynamically from active child's development profile
   const radarData = useMemo(() => {
-    const dims = childJourney?.developmentProfile?.dimensions || {
-      balance: 82,
-      coordination: 78,
-      agility: 80,
-      strength: 70,
-      flexibility: 75,
-      stamina: 65,
-      focus: 85,
-      confidence: 82,
-      instructions: 88,
-    };
+    // No confirmed observation yet: every spoke at zero.
+    const dims = childJourney?.developmentProfile?.dimensions || {};
     const prevDims = childJourney?.developmentProfile?.previousDimensions || {};
-    const { spokes, webLevels, getPolygonPoints } = getRadarCoordinates(dims, 120, 110, 80);
+    const { spokes, webLevels, getPolygonPoints } = getRadarCoordinates(dims, 120, 110, 80, radarDefs, 0);
     const activePolygon = getPolygonPoints(dims);
     const previousPolygon = getPolygonPoints(prevDims);
     return { spokes, webLevels, activePolygon, previousPolygon, dims };
-  }, [childJourney]);
+  }, [childJourney, radarDefs]);
 
   // Handle Child Switch
   const handleSelectChild = (child) => {
@@ -529,7 +455,7 @@ export default function ProgramsAchievementsModule({
                 </button>
                 {isPeriodDropdownOpen && (
                   <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl shadow-lg border border-slate-100 py-1 z-30">
-                    {['Oct – Dec 2026', 'Jul – Sep 2026', 'Apr – Jun 2026'].map((period) => (
+                    {periodOptions.map((period) => (
                       <button
                         key={period}
                         type="button"
@@ -616,172 +542,75 @@ export default function ProgramsAchievementsModule({
                   />
                 </svg>
 
-                {/* BADGE 1: JUMPING (Locomotor) - COMPLETED */}
-                <div
-                  onClick={() => {
-                    const b = childJourney?.pathwayBadges?.[0] || {
-                      badgeId: 'BADGE-FM-JUMP',
-                      name: 'Jumping',
-                      category: 'Locomotor',
-                      iconType: 'rabbit',
-                      status: BADGE_STATUSES.COMPLETED,
-                      completedDate: 'Oct 10, 2026',
-                    };
-                    handleBadgeClick(b);
-                  }}
-                  className="absolute left-[70px] top-[75px] flex flex-col items-center cursor-pointer group"
-                >
-                  <div className="relative">
-                    <div className="p-1 rounded-full transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg">
-                      <RabbitJumpingBadge size={72} status={BADGE_STATUSES.COMPLETED} />
-                    </div>
-                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center border-2 border-white shadow-xs">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </div>
+                {/* The program's badges along the trail (the first five), as the Super Coach confirmed them */}
+                {trailBadges.length === 0 && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="px-3 py-1.5 rounded-full bg-white/90 text-xs font-bold text-slate-500 border border-slate-200">No badges in this program yet</span>
                   </div>
-                  <span className="text-xs font-black text-[#172B50] mt-1.5 group-hover:text-emerald-600 transition-colors">
-                    Jumping
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-500">Locomotor</span>
-                  <div className="mt-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-black border border-emerald-200">
-                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    <span>Completed</span>
-                  </div>
-                  <span className="text-[9.5px] font-bold text-slate-400 mt-0.5">Oct 10</span>
-                </div>
+                )}
+                {trailBadges.map((b, i) => {
+                  const spot = TRAIL_SPOTS[i];
+                  const done = b.status === BADGE_STATUSES.COMPLETED;
+                  const locked = b.status === BADGE_STATUSES.LOCKED;
+                  return (
+                    <div
+                      key={b.badgeId}
+                      onClick={() => handleBadgeClick(b)}
+                      style={{ left: spot.left, top: spot.top }}
+                      className={`absolute flex flex-col items-center cursor-pointer group ${locked ? 'opacity-75 hover:opacity-100' : ''}`}
+                    >
+                      <div className="relative">
+                        <div className={`p-1 rounded-full transition-all duration-300 ${locked ? 'group-hover:scale-105' : 'group-hover:scale-110 group-hover:shadow-lg'}`}>
+                          <DynamicBadgeIcon iconType={b.iconType} size={72} status={b.status} />
+                        </div>
+                        {done && (
+                          <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center border-2 border-white shadow-xs">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
+                        {!done && !locked && (
+                          <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center border-2 border-white shadow-xs">
+                            <Sparkles className="w-3 h-3" />
+                          </div>
+                        )}
+                      </div>
+                      <span className={`text-xs font-black mt-1.5 transition-colors ${locked ? 'text-slate-700' : 'text-[#172B50] group-hover:text-[#F4510B]'}`}>{b.name}</span>
+                      <span className={`text-[10px] font-semibold ${locked ? 'text-slate-400' : 'text-slate-500'}`}>{b.category}</span>
+                      {done && (
+                        <>
+                          <div className="mt-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-black border border-emerald-200">
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            <span>Completed</span>
+                          </div>
+                          <span className="text-[9.5px] font-bold text-slate-400 mt-0.5">{b.completedDateShort}</span>
+                        </>
+                      )}
+                      {!done && !locked && (
+                        <>
+                          <div className="mt-1 text-[10.5px] font-black text-[#F4510B]">In Progress</div>
+                          <div className="w-16 bg-slate-200 h-1.5 rounded-full overflow-hidden mt-1">
+                            <div className="bg-[#F4510B] h-full rounded-full" style={{ width: `${b.progress}%` }}></div>
+                          </div>
+                          <span className="text-[9.5px] font-black text-[#F4510B] mt-0.5">{b.progress}%</span>
+                        </>
+                      )}
+                      {locked && (
+                        <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                          <Lock className="w-2.5 h-2.5" />
+                          <span>Locked</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
 
-                {/* BADGE 2: TAKING TURNS (Social & Emotional) - COMPLETED */}
-                <div
-                  onClick={() => {
-                    const b = childJourney?.pathwayBadges?.[1] || {
-                      badgeId: 'BADGE-FM-TURNS',
-                      name: 'Taking Turns',
-                      category: 'Social & Emotional',
-                      iconType: 'fox_bear',
-                      status: BADGE_STATUSES.COMPLETED,
-                      completedDate: 'Oct 31, 2026',
-                    };
-                    handleBadgeClick(b);
-                  }}
-                  className="absolute left-[225px] top-[60px] flex flex-col items-center cursor-pointer group z-20"
-                >
-                  <div className="relative">
-                    <div className="p-1 rounded-full transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg">
-                      <FoxBearTurnsBadge size={80} status={BADGE_STATUSES.COMPLETED} />
-                    </div>
-                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center border-2 border-white shadow-xs">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </div>
-                  </div>
-                  <span className="text-xs font-black text-[#172B50] mt-1.5 group-hover:text-[#F4510B] transition-colors">
-                    Taking Turns
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-500">Social &amp; Emotional</span>
-                  <div className="mt-1 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-black border border-emerald-200">
-                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    <span>Completed</span>
-                  </div>
-                  <span className="text-[9.5px] font-bold text-slate-400 mt-0.5">Oct 31</span>
-                </div>
-
-                {/* CURRENT PROGRESS PIN: Week 6 of 12 • Nov 12 (Directly between Badge 2 & 3) */}
+                {/* CURRENT PROGRESS PIN: the week of the quarter */}
                 <div className="absolute left-[340px] top-[182px] z-20 flex flex-col items-center">
                   <div className="px-3 py-1 rounded-full bg-[#172B50] text-white text-[10px] font-black shadow-md border border-white/20 flex items-center gap-1.5 tracking-tight animate-bounce">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#F4510B] animate-pulse"></span>
-                    <span>Week 6 of 12 &bull; Nov 12</span>
+                    <span>Week {quarterWeek.week} of {quarterWeek.total} &bull; {quarterWeek.today}</span>
                   </div>
                   <div className="w-0 h-0 border-l-4 border-l-transparent border-r-4 border-r-transparent border-t-5 border-t-[#172B50] -mt-0.5"></div>
-                </div>
-
-                {/* BADGE 3: HOPPING (Locomotor) - IN PROGRESS 60% */}
-                <div
-                  onClick={() => {
-                    const b = childJourney?.pathwayBadges?.[2] || {
-                      badgeId: 'BADGE-FM-HOP',
-                      name: 'Hopping',
-                      category: 'Locomotor',
-                      iconType: 'duck',
-                      status: BADGE_STATUSES.IN_PROGRESS,
-                      progress: 60,
-                    };
-                    handleBadgeClick(b);
-                  }}
-                  className="absolute left-[440px] top-[95px] flex flex-col items-center cursor-pointer group"
-                >
-                  <div className="relative">
-                    <div className="p-1 rounded-full transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg">
-                      <DuckHoppingBadge size={72} status={BADGE_STATUSES.IN_PROGRESS} />
-                    </div>
-                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center border-2 border-white shadow-xs" title="Currently Practising">
-                      <Sparkles className="w-3 h-3" />
-                    </div>
-                  </div>
-                  <span className="text-xs font-black text-[#172B50] mt-1.5 group-hover:text-[#0284C7] transition-colors">
-                    Hopping
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-500">Locomotor</span>
-                  <div className="mt-1 text-[10.5px] font-black text-[#F4510B]">
-                    In Progress
-                  </div>
-                  {/* Orange Progress Bar */}
-                  <div className="w-16 bg-slate-200 h-1.5 rounded-full overflow-hidden mt-1">
-                    <div className="bg-[#F4510B] h-full rounded-full" style={{ width: '60%' }}></div>
-                  </div>
-                  <span className="text-[9.5px] font-black text-[#F4510B] mt-0.5">60%</span>
-                </div>
-
-                {/* BADGE 4: BALANCING (Stability) - LOCKED */}
-                <div
-                  onClick={() => {
-                    const b = childJourney?.pathwayBadges?.[3] || {
-                      badgeId: 'BADGE-FM-BAL',
-                      name: 'Balancing',
-                      category: 'Stability',
-                      iconType: 'beam_girl',
-                      status: BADGE_STATUSES.LOCKED,
-                    };
-                    handleBadgeClick(b);
-                  }}
-                  className="absolute left-[565px] top-[75px] flex flex-col items-center cursor-pointer group opacity-75 hover:opacity-100"
-                >
-                  <div className="relative">
-                    <div className="p-1 rounded-full transition-all duration-300 group-hover:scale-105">
-                      <BeamBalancingBadge size={72} status={BADGE_STATUSES.LOCKED} />
-                    </div>
-                  </div>
-                  <span className="text-xs font-black text-slate-700 mt-1.5">Balancing</span>
-                  <span className="text-[10px] font-semibold text-slate-400">Stability</span>
-                  <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-slate-400">
-                    <Lock className="w-2.5 h-2.5" />
-                    <span>Locked</span>
-                  </div>
-                </div>
-
-                {/* BADGE 5: THROWING (Object Control) - LOCKED */}
-                <div
-                  onClick={() => {
-                    const b = childJourney?.pathwayBadges?.[4] || {
-                      badgeId: 'BADGE-FM-THROW',
-                      name: 'Throwing',
-                      category: 'Object Control',
-                      iconType: 'target',
-                      status: BADGE_STATUSES.LOCKED,
-                    };
-                    handleBadgeClick(b);
-                  }}
-                  className="absolute left-[670px] top-[85px] flex flex-col items-center cursor-pointer group opacity-75 hover:opacity-100"
-                >
-                  <div className="relative">
-                    <div className="p-1 rounded-full transition-all duration-300 group-hover:scale-105">
-                      <TargetThrowingBadge size={72} status={BADGE_STATUSES.LOCKED} />
-                    </div>
-                  </div>
-                  <span className="text-xs font-black text-slate-700 mt-1.5">Throwing</span>
-                  <span className="text-[10px] font-semibold text-slate-400">Object Control</span>
-                  <div className="mt-1 flex items-center gap-1 text-[10px] font-bold text-slate-400">
-                    <Lock className="w-2.5 h-2.5" />
-                    <span>Locked</span>
-                  </div>
                 </div>
               </div>
             </div>
@@ -791,12 +620,12 @@ export default function ProgramsAchievementsModule({
               <div className="flex items-center gap-2">
                 <span className="flex items-center gap-1 text-[#172B50] font-black">
                   <Trophy className="w-3.5 h-3.5 text-[#F59E0B]" />
-                  2 of 5 badges earned
+                  {kpiStats.badges} of {(childJourney?.pathwayBadges || []).length} badges earned
                 </span>
                 <span className="text-slate-300">|</span>
                 <span className="flex items-center gap-1 text-[#172B50] font-black">
                   <Flag className="w-3.5 h-3.5 text-purple-600" />
-                  3 milestones achieved
+                  {kpiStats.milestones} milestones achieved
                 </span>
               </div>
 
@@ -841,14 +670,7 @@ export default function ProgramsAchievementsModule({
 
                 {/* 3x2 Grid of Badges */}
                 <div className="grid grid-cols-3 gap-3 my-4">
-                  {(childJourney?.earnedBadges || [
-                    { id: 'BADGE-FM-JUMP', name: 'Jumping', iconType: 'rabbit', category: 'Locomotor', date: 'Oct 10, 2026' },
-                    { id: 'BADGE-FM-TURNS', name: 'Taking Turns', iconType: 'fox_bear', category: 'Social & Emotional', date: 'Oct 31, 2026' },
-                    { id: 'BADGE-FM-RUN', name: 'Running', iconType: 'sprinter', category: 'Locomotor', date: 'Sep 15, 2026' },
-                    { id: 'BADGE-FM-SKIP', name: 'Skipping', iconType: 'rope_kid', category: 'Locomotor', date: 'Sep 28, 2026' },
-                    { id: 'BADGE-FM-STAR', name: 'Focus Star', iconType: 'star', category: 'Cognitive & Focus', date: 'Oct 15, 2026' },
-                    { id: 'BADGE-FM-TEAM', name: 'Team Player', iconType: 'friends', category: 'Social & Emotional', date: 'Nov 02, 2026' },
-                  ]).slice(0, 6).map((eb) => (
+                  {(childJourney?.earnedBadges || []).slice(0, 6).map((eb) => (
                     <div
                       key={eb.id}
                       onClick={() => {
@@ -902,29 +724,7 @@ export default function ProgramsAchievementsModule({
 
                 {/* List of 3 Milestones */}
                 <div className="space-y-3.5 my-3.5">
-                  {(childJourney?.milestones || [
-                    {
-                      id: 'm1',
-                      title: 'Level 1 Foundational Movement Complete',
-                      description: 'Successfully mastered basic motor skills.',
-                      achievedDate: 'Nov 15, 2026',
-                      iconType: 'trophy',
-                    },
-                    {
-                      id: 'm2',
-                      title: '25 Training Sessions Milestone',
-                      description: 'Showed consistent attendance and effort.',
-                      achievedDate: 'Nov 02, 2026',
-                      iconType: 'star',
-                    },
-                    {
-                      id: 'm3',
-                      title: 'First Solo Agility Drill',
-                      description: 'Completed the agility circuit independently.',
-                      achievedDate: 'Oct 18, 2026',
-                      iconType: 'flag',
-                    },
-                  ]).slice(0, 3).map((ms) => (
+                  {(childJourney?.milestones || []).slice(0, 3).map((ms) => (
                     <div key={ms.id} className="flex items-start gap-3 p-2 rounded-2xl hover:bg-slate-50 transition-colors">
                       <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
                         {ms.iconType === 'trophy' ? (
@@ -965,7 +765,7 @@ export default function ProgramsAchievementsModule({
                   <div>
                     <h4 className="text-sm font-black text-[#172B50]">Development Profile</h4>
                     <p className="text-[10px] font-bold text-slate-400">
-                      Latest Assessment &bull; {childJourney?.developmentProfile?.assessmentDate || 'Nov 10, 2026'}
+                      Latest Assessment &bull; {childJourney?.developmentProfile?.assessmentDate || '—'}
                     </p>
                   </div>
                   <button
@@ -1041,12 +841,7 @@ export default function ProgramsAchievementsModule({
                 {/* Key Observations Checklist */}
                 <div className="space-y-1.5 pt-1">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Key Observations</span>
-                  {(childJourney?.developmentProfile?.keyObservations || [
-                    'Good balance and body control',
-                    'Improved coordination and agility',
-                    'Shows great teamwork',
-                    'Needs a little more endurance',
-                  ]).map((obs, idx) => (
+                  {(childJourney?.developmentProfile?.keyObservations || []).map((obs, idx) => (
                     <div key={idx} className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                       <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0 stroke-[2.5]" />
                       <span className="truncate">{obs}</span>
@@ -1056,7 +851,7 @@ export default function ProgramsAchievementsModule({
               </div>
 
               <div className="pt-2 text-[10.5px] font-bold text-slate-400 border-t border-slate-100 flex items-center justify-between">
-                <span>Assessed by {childJourney?.coachName || activeChild?.coachName || 'Academy Coach'}</span>
+                <span>Assessed by {childJourney?.coachName || '—'}</span>
                 <span className="text-emerald-600 font-black">Official Rubric</span>
               </div>
             </div>
@@ -1101,7 +896,7 @@ export default function ProgramsAchievementsModule({
                   <div className="flex items-center gap-3 mt-3 text-[11px] font-bold text-slate-400">
                     <span>Achieved: {ms.achievedDate}</span>
                     <span>&bull;</span>
-                    <span>Coach: {ms.coach || childJourney?.coachName || 'Academy Coach'}</span>
+                    <span>Coach: {ms.coach || '—'}</span>
                   </div>
                 </div>
               </div>
@@ -1128,7 +923,7 @@ export default function ProgramsAchievementsModule({
             <div className="text-right">
               <span className="text-xs font-bold text-slate-400 block">Assessment Date</span>
               <span className="text-xs font-black text-[#172B50]">
-                {childJourney?.developmentProfile?.assessmentDate || 'Nov 10, 2026'}
+                {childJourney?.developmentProfile?.assessmentDate || '—'}
               </span>
             </div>
           </div>
@@ -1190,8 +985,8 @@ export default function ProgramsAchievementsModule({
             <div className="lg:col-span-6 space-y-4">
               <h4 className="text-sm font-black text-[#172B50] uppercase tracking-wider">Dimension Scores (100-Point Scale)</h4>
               <div className="space-y-2.5">
-                {RADAR_DIMENSIONS.map((dim) => {
-                  const score = radarData.dims[dim.key] ?? 75;
+                {radarDefs.map((dim) => {
+                  const score = radarData.dims[dim.key] ?? 0;
                   return (
                     <div key={dim.key}>
                       <div className="flex items-center justify-between text-xs font-bold mb-1">
@@ -1213,12 +1008,10 @@ export default function ProgramsAchievementsModule({
               <div className="p-4 rounded-2xl bg-[#FFF9F3] border border-[#F4510B]/20 mt-4">
                 <span className="text-[11px] font-black text-[#F4510B] uppercase tracking-wider">Coach Observation Notes</span>
                 <p className="text-xs font-semibold text-slate-700 mt-1 leading-relaxed">
-                  {childJourney?.developmentProfile?.coachNotes ||
-                    activeChild?.evaluations?.remark ||
-                    `${activeChild?.name || 'Athlete'} demonstrates excellent dedication and motor skill progression during training.`}
+                  {childJourney?.developmentProfile?.coachNotes || '—'}
                 </p>
                 <span className="text-[10px] font-bold text-slate-400 mt-2 block">
-                  Recorded by {childJourney?.coachName || activeChild?.coachName || 'Academy Coach'} &bull; Verified by Academy Super Coach
+                  Recorded by {childJourney?.coachName || '—'} &bull; Verified by Academy Super Coach
                 </span>
               </div>
             </div>
@@ -1374,27 +1167,34 @@ export default function ProgramsAchievementsModule({
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl border border-slate-200 bg-[#FAFBFD] space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-bold text-[#F4510B] uppercase tracking-wider">Quarter 4 Evaluation</span>
-                <h4 className="text-sm font-black text-[#172B50]">
-                  Foundational Movement Mastery &bull; Oct – Dec 2026
-                </h4>
+          {publishedEvaluations.length === 0 && (
+            <p className="text-xs font-semibold text-slate-500">No published evaluations yet.</p>
+          )}
+          {publishedEvaluations.map((ev) => (
+            <div key={ev.id} className="p-5 rounded-2xl border border-slate-200 bg-[#FAFBFD] space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-[#F4510B] uppercase tracking-wider">{ev.quarterLabel}</span>
+                  <h4 className="text-sm font-black text-[#172B50]">
+                    {ev.program} &bull; {ev.periodLabel}
+                  </h4>
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  Approved &bull; {ev.approvedOn}
+                </span>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Approved &bull; Nov 10, 2026
-              </span>
+              {ev.remark && (
+                <p className="text-xs font-medium text-slate-600 leading-relaxed">
+                  &quot;{ev.remark}&quot;
+                </p>
+              )}
+              <div className="flex items-center gap-4 text-xs font-bold text-slate-400 pt-2 border-t border-slate-200/60">
+                <span>Evaluated by: {ev.coachName}</span>
+                <span>&bull;</span>
+                <span>Super Coach Reviewer: {ev.reviewerName || '—'}</span>
+              </div>
             </div>
-            <p className="text-xs font-medium text-slate-600 leading-relaxed">
-              &quot;{activeChild?.evaluations?.remark || `${activeChild?.name || 'Athlete'} demonstrates superior gross motor stability and listens with great concentration during training drills.`}&quot;
-            </p>
-            <div className="flex items-center gap-4 text-xs font-bold text-slate-400 pt-2 border-t border-slate-200/60">
-              <span>Evaluated by: {childJourney?.coachName || activeChild?.coachName || 'Academy Coach'}</span>
-              <span>&bull;</span>
-              <span>Super Coach Reviewer: Super Coach Alex</span>
-            </div>
-          </div>
+          ))}
         </div>
       )}
 
@@ -1420,7 +1220,7 @@ export default function ProgramsAchievementsModule({
                   coach={{
                     name: selectedCertModal.issuedBy?.includes('Coach')
                       ? selectedCertModal.issuedBy
-                      : childJourney?.coachName || activeChild?.coachName || 'Academy Coach',
+                      : childJourney?.coachName || '—',
                     title: 'Primary Coach',
                   }}
                   academyName="Little Spartans Sports Academy"
@@ -1513,7 +1313,7 @@ export default function ProgramsAchievementsModule({
                   <h4 className="text-xs font-black text-[#172B50]">{m.title}</h4>
                   <p className="text-xs font-medium text-slate-600 mt-0.5">{m.description}</p>
                   <span className="text-[10px] font-bold text-slate-400 mt-1 block">
-                    Achieved {m.achievedDate} &bull; Verified by {m.coach || childJourney?.coachName || 'Academy Coach'}
+                    Achieved {m.achievedDate} &bull; Verified by {m.verifiedBy || '—'}
                   </span>
                 </div>
               </div>
@@ -1572,7 +1372,7 @@ export default function ProgramsAchievementsModule({
                   <>
                     <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-black border border-emerald-200 shadow-2xs">
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
-                      <span>Completed &bull; {selectedBadgeModal.completedDate || selectedBadgeModal.date || 'Oct 31, 2026'}</span>
+                      <span>Completed &bull; {selectedBadgeModal.completedDate || selectedBadgeModal.date || '—'}</span>
                     </span>
                     {selectedBadgeModal.verified && (
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold border border-blue-200">
@@ -1585,12 +1385,12 @@ export default function ProgramsAchievementsModule({
                   <div className="flex flex-col items-center">
                     <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-black border border-amber-200 shadow-2xs">
                       <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                      <span>In Progress ({selectedBadgeModal.progress || 60}%)</span>
+                      <span>In Progress ({selectedBadgeModal.progress ?? 0}%)</span>
                     </span>
                     <div className="w-48 bg-slate-200 h-2 rounded-full overflow-hidden mt-2">
                       <div
                         className="bg-[#F4510B] h-full rounded-full transition-all duration-500"
-                        style={{ width: `${selectedBadgeModal.progress || 60}%` }}
+                        style={{ width: `${selectedBadgeModal.progress ?? 0}%` }}
                       />
                     </div>
                   </div>

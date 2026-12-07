@@ -6,7 +6,7 @@ import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import type { AchievementFilter, AchievementKind, AchievementView, BadgeInput, BadgeView, ChildPathway, MilestoneInput, MilestoneView } from './achievement.types.js';
 
-export type AchievementRepos = Pick<Repositories, 'achievements' | 'evaluations' | 'coaches' | 'audit'>;
+export type AchievementRepos = Pick<Repositories, 'achievements' | 'evaluations' | 'coaches' | 'family' | 'audit'>;
 
 export interface SubmitInput {
   kind: AchievementKind;
@@ -35,6 +35,9 @@ const clean = (v: string | null | undefined): string | null => v?.trim() || null
  *  BM-07 A confirmed badge is Completed; Ready for Review while a submission is open; In Progress above 0 percent; else Locked.
  *  BM-08 Admin and Super Coach read every child, a coach the children they teach. Every change is audited.
  */
+const confirmationOf = (row: { demonstrated: string[]; coachName: string; reviewerName: string | null } | undefined) =>
+  row ? { coachName: row.coachName, verifiedByName: row.reviewerName, demonstrated: row.demonstrated } : null;
+
 export class AchievementService {
   constructor(private readonly deps: { uow: UnitOfWork<AchievementRepos>; clock: Clock }) {}
 
@@ -120,6 +123,10 @@ export class AchievementService {
   /** BM-08. A coach sees the children of a batch they teach this quarter. */
   private async assertMayRead(actor: ActorContext, childId: string): Promise<void> {
     if (actor.role === 'ADMIN' || actor.role === 'SUPER_COACH') return;
+    if (actor.role === 'PARENT') {
+      if (await this.repos.family.isGuardian(actor.userId, childId)) return; // BM-09
+      throw new ForbiddenError();
+    }
     if (actor.role !== 'COACH') throw new ForbiddenError();
     const coach = await this.coachOf(actor);
     const range = this.thisQuarter();
@@ -134,6 +141,7 @@ export class AchievementService {
     const child = await achievements.child(childId);
     if (!child) throw new NotFoundError('Child', childId);
     await this.assertMayRead(actor, childId);
+    const forParent = actor.role === 'PARENT';
     const programIds = [...new Set((await achievements.activeBatches(childId)).map((b) => b.programId))];
     const [progress, standing] = await Promise.all([achievements.progressOf(childId), achievements.standingFor(childId)]);
     const pct = new Map(progress.map((p) => [p.badgeId, p.progressPct]));
@@ -141,17 +149,17 @@ export class AchievementService {
     const badges = (await Promise.all(programIds.map((programId) => achievements.listBadges({ programId, activeOnly: true })))).flat().map((b) => {
       const mine = standing.filter((s) => s.badgeId === b.id);
       const done = mine.find((s) => s.status === 'CONFIRMED');
-      const open = mine.some((s) => s.status === 'SUBMITTED');
+      const open = !forParent && mine.some((s) => s.status === 'SUBMITTED'); // BM-09: a parent sees only what is confirmed
       const progressPct = done ? 100 : (pct.get(b.id) ?? 0);
       const state = done ? 'COMPLETED' : open ? 'READY_FOR_ASSESSMENT' : progressPct > 0 ? 'IN_PROGRESS' : 'LOCKED'; // BM-07
-      return { ...b, state, progressPct, completedAt: done?.reviewedAt ?? null } as const;
+      return { ...b, state, progressPct, completedAt: done?.reviewedAt ?? null, confirmation: confirmationOf(done) } as const;
     });
     const milestoneLists = await Promise.all(programIds.map((programId) => achievements.listMilestones({ programId, activeOnly: true })));
     const seen = new Set<string>();
     const milestones = milestoneLists.flat().filter((m) => !seen.has(m.id) && seen.add(m.id)).map((m) => {
       const mine = standing.filter((s) => s.milestoneId === m.id);
       const done = mine.find((s) => s.status === 'CONFIRMED');
-      return { ...m, achieved: Boolean(done), pending: mine.some((s) => s.status === 'SUBMITTED'), achievedAt: done?.reviewedAt ?? null };
+      return { ...m, achieved: Boolean(done), pending: !forParent && mine.some((s) => s.status === 'SUBMITTED'), achievedAt: done?.reviewedAt ?? null, confirmation: confirmationOf(done) };
     });
     return {
       child, badges, milestones,

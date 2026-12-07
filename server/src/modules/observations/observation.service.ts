@@ -6,7 +6,7 @@ import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import type { DevelopmentProfile, DimensionView, ObservationFilter, ObservationView, PointView } from './observation.types.js';
 
-export type ObservationRepos = Pick<Repositories, 'observations' | 'achievements' | 'evaluations' | 'coaches' | 'audit'>;
+export type ObservationRepos = Pick<Repositories, 'observations' | 'achievements' | 'evaluations' | 'coaches' | 'family' | 'audit'>;
 
 export interface SubmitObservation {
   childId: string;
@@ -110,7 +110,7 @@ export class ObservationService {
       for (const b of await this.repos.achievements.activeBatches(childId)) teaches ||= await this.repos.evaluations.teachesBatch(coach.id, b.batchId, range.start, range.end);
       if (!teaches) throw new ForbiddenError();
     } else if (actor.role === 'PARENT') {
-      throw new ForbiddenError();
+      if (!(await this.repos.family.isGuardian(actor.userId, childId))) throw new ForbiddenError(); // OB-06
     }
     const [latest = null, previous = null] = await this.repos.observations.confirmedOf(childId, 2);
     return { child, latest, previous };

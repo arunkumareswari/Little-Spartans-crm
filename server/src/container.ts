@@ -36,6 +36,7 @@ import { LocalFileStore, type FileStore } from './integrations/file-store.js';
 import { CoachAttendanceService } from './modules/coach-attendance/coach-attendance.service.js';
 import { CoachRatingService } from './modules/coach-ratings/coach-rating.service.js';
 import { ObservationService } from './modules/observations/observation.service.js';
+import { FamilyService } from './modules/family/family.service.js';
 import { AchievementService } from './modules/achievements/achievement.service.js';
 import { EvaluationService } from './modules/evaluations/evaluation.service.js';
 import { LeaveService } from './modules/leave/leave.service.js';
@@ -90,6 +91,7 @@ export interface Container {
   evaluationService: EvaluationService;
   achievementService: AchievementService;
   observationService: ObservationService;
+  familyService: FamilyService;
   coachAttendanceService: CoachAttendanceService;
   compensationService: CompensationService;
   coachSensitiveService: CoachSensitiveService;
@@ -164,6 +166,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     evaluationService: new EvaluationService({ uow, clock }),
     achievementService: new AchievementService({ uow, clock }),
     observationService: new ObservationService({ uow, clock }),
+    familyService: new FamilyService({ uow }),
     coachAttendanceService: new CoachAttendanceService({ uow, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir) }),
     compensationService: new CompensationService({ uow, clock }),
     coachSensitiveService: new CoachSensitiveService({ uow, cipher }),

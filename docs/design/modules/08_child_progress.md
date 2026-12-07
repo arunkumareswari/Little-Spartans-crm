@@ -134,3 +134,30 @@ Following LLD BR-29 and that label, an observation goes to the Super Coach befor
 - Coach tab: sliders and lines come from the API; sliders start at the child's latest confirmed scores, or 75 when there is none (the old screen's fallback value). The button now submits for review: label "Submit to Development Profile", and "Awaiting Super Coach Review" (disabled) while one is open. The header's "9 developmental dimensions" now counts the active list.
 - Super Coach queue: observations are merged in with the badge and milestone submissions; the checklist shows each dimension's score and the ticked lines. The detail pane's sample fallbacks (three made-up checklist lines, a made-up coach note) were removed: it shows the real data or "—".
 - Not yet: the parent portal's radar (slice 4); a screen to manage dimensions and lines.
+
+## Slice 4: the parent's view (2026-12-07)
+
+### What the screen did
+The parent portal read everything from the in-memory context: the children were matched by name, email or phone against sample students (and two made-up children when none matched), and Programs & Achievements showed a sample journey: a hard-coded trail of five badges ("Jumping" completed, "Week 6 of 12"), six sample badges, three sample milestones, a sample radar and one sample evaluation card.
+
+### Rules
+- FM-01: `GET /family/children` lists the children the signed-in parent is guardian of (a `guardianships` row), with their active enrolments. Other roles are refused.
+- EV-10: a parent may list evaluations of their own child only (`childId` required), confirmed only. They see the final ratings (the coach's own rating is replaced by it), and neither the per-skill coach notes nor the Super Coach's review note.
+- BM-09: a parent may read their own child's pathway. Open submissions are hidden (a badge waiting for review shows its progress state; a milestone is not "pending").
+- OB-06: a parent may read their own child's development profile (confirmed observations only).
+- The pathway now carries, for a confirmed badge or milestone, who submitted it, who confirmed it and what the coach ticked (`confirmation`), so the badge details show real names instead of sample ones.
+
+### Built in slice 4
+- Backend module `server/src/modules/family`; parent checks in the evaluation, achievement and observation services; tests `test/family.int.test.ts` (3).
+- Parent portal: the children come from `GET /family/children` (age from the date of birth; program, batch and centre from the first active enrolment).
+- Programs & Achievements:
+  - The trail shows the program's first five badges in the same five places and styles, with their real state. The pin shows the week of the current quarter. The counters are real.
+  - The badge, milestone and observation cards, the radar (spokes from the active dimensions) and the profile tab read the confirmed data. Without a confirmed observation the radar is at zero, and dates and notes show "—".
+  - The evaluation tab lists the confirmed evaluations, newest quarter first.
+  - The sample fallbacks were removed, including "Super Coach Alex", "Oct 31, 2026", made-up "what the child did" lines and the 60% default.
+- Not built, flagged:
+  - Certificates have no backend, so the list is empty.
+  - The quarter dropdown on the trail lists the last three quarters but does not filter anything: badges are not per quarter.
+  - The green "completed" stretch of the trail path is fixed art.
+  - Child and coach photos are still the stock fallback images.
+  - The parent's other tabs (dashboard cards, attendance, fees, schedule) still read sample data. With real children they show empty values until those are wired.
