@@ -143,7 +143,6 @@ export default function Sidebar() {
       icon: Users,
       children: [
         { id: 'students', label: 'Kids', view: 'people', subTab: 'students' },
-        { id: 'parents', label: 'Parents', view: 'people', subTab: 'parents' },
         { id: 'coaches', label: 'Coaches', view: 'people', subTab: 'coaches' },
       ],
     },

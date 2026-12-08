@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { 
-  Users, 
   GraduationCap, 
   UserCheck,
   ChevronRight
@@ -10,7 +9,6 @@ import { useCrm } from '../../context/CrmContext';
 import { listAllKids } from '../../services/kids';
 import { listAllCoaches } from '../../services/coaches';
 import StudentManagement from './StudentManagement';
-import ParentManagement from './ParentManagement';
 import CoachManagement from './CoachManagement';
 
 export default function PeopleManagementModule() {
@@ -26,13 +24,9 @@ export default function PeopleManagementModule() {
   const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids });
   const coachesQuery = useQuery({ queryKey: ['coaches'], queryFn: listAllCoaches });
 
-  // Active tab: 'students' | 'parents' | 'coaches'
-  const currentTab = 
-    currentView === 'coaches' || activeSubTab === 'coaches'
-      ? 'coaches'
-      : currentView === 'parents' || activeSubTab === 'parents'
-      ? 'parents'
-      : 'students';
+  // Active tab: 'students' | 'coaches'. People Management is Kids and Coaches only (owner decision);
+  // an old 'parents' link lands on Kids.
+  const currentTab = currentView === 'coaches' || activeSubTab === 'coaches' ? 'coaches' : 'students';
 
   // Synchronize activeSubTab if it got desynchronized
   useEffect(() => {
@@ -50,15 +44,6 @@ export default function PeopleManagementModule() {
       subtitle: 'Manage enrolled student athletes, admission profiles, batch allocations and attendance',
       icon: GraduationCap,
       count: kidsQuery.data?.length || 0,
-    },
-    parents: {
-      id: 'parents',
-      label: 'Parents',
-      breadcrumb: 'Parents',
-      title: 'Parents Management',
-      subtitle: 'Admin oversight for Spartan families, fee schedules, linked children, credentials and communications',
-      icon: Users,
-      count: data.parents?.length || 0,
     },
     coaches: {
       id: 'coaches',
@@ -122,7 +107,7 @@ export default function PeopleManagementModule() {
           </div>
         </div>
 
-        {/* Tab Switcher: 3 clean tabs (Kids, Parents, Coaches) */}
+        {/* Tab Switcher: Kids, Coaches */}
         <div className="flex items-center gap-2 self-start lg:self-auto overflow-x-auto max-w-full bg-white/80 p-1 rounded-full border border-[#172B5018] shadow-2xs">
           <button
             type="button"
@@ -135,19 +120,6 @@ export default function PeopleManagementModule() {
           >
             <GraduationCap className="w-4 h-4" />
             <span>Kids ({tabConfigs.students.count})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectTab('parents')}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-full transition-all cursor-pointer shadow-2xs ${
-              currentTab === 'parents'
-                ? 'bg-[#F4510B] text-white shadow-xs'
-                : 'bg-transparent text-[#172B50] hover:bg-[#FFF4E8]'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Parents ({data.parents?.length || 0})</span>
           </button>
 
           <button
@@ -167,7 +139,6 @@ export default function PeopleManagementModule() {
 
       {/* Render Active Subtab Content */}
       {currentTab === 'students' && <StudentManagement />}
-      {currentTab === 'parents' && <ParentManagement />}
       {currentTab === 'coaches' && <CoachManagement />}
     </div>
   );

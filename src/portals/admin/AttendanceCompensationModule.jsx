@@ -349,8 +349,8 @@ export default function AttendanceCompensationModule() {
 
   return (
     <div className="space-y-6">
-      {/* Module Navigation Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+      {/* Module Navigation Tabs: five tabs do not fit beside the title below 2xl, so they wrap under it */}
+      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4 pb-2">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B20] flex items-center justify-center shrink-0 shadow-2xs">
             <Calendar className="w-5 h-5 text-[#F4510B]" />
@@ -363,7 +363,7 @@ export default function AttendanceCompensationModule() {
         </div>
 
         {/* Tab Switcher: 4 Tabs for Admin Attendance Management */}
-        <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start sm:self-auto overflow-x-auto max-w-full">
+        <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start 2xl:self-auto overflow-x-auto max-w-full">
           {[
             { id: 'student_attendance', label: 'Student Register' },
             { id: 'coach_attendance', label: 'Coach Attendance' },
