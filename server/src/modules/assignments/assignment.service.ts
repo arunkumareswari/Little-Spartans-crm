@@ -10,7 +10,7 @@ import type { SessionMoveListener } from '../scheduling/enrolment-listener.js';
 import type { SessionWithCentre } from '../scheduling/scheduling.types.js';
 import { SLOT_ROLES, type AssignmentFilter, type AssignmentRole, type AssignmentView, type Clash, type TimeSlot } from './assignment.types.js';
 
-export type AssignmentRepos = Pick<Repositories, 'assignments' | 'classSessions' | 'coaches' | 'audit' | 'events'>;
+export type AssignmentRepos = Pick<Repositories, 'locks' | 'assignments' | 'classSessions' | 'coaches' | 'audit' | 'events'>;
 
 /** BR-24: coaches on approved leave are not selectable. The leave module plugs in here; until then nobody is on leave. */
 export interface CoachLeaveChecker {
@@ -142,7 +142,7 @@ export class AssignmentService implements SessionMoveListener {
   /** CLS-04 / UC-20. Atomic: either every session gets the coach or none does. */
   async assign(actor: ActorContext, input: AssignInput): Promise<AssignResult> {
     if (actor.role !== 'SUPER_COACH') throw new ForbiddenError('Only a Super Coach can assign coaches'); // BR-23
-    return this.deps.uow.run(async ({ assignments, classSessions, coaches, audit, events }) => {
+    return this.deps.uow.run(async ({ locks, assignments, classSessions, coaches, audit, events }) => {
       const coach = await this.requireAssignable(coaches, input.coachId);
       const now = this.deps.clock.now();
 
@@ -191,6 +191,7 @@ export class AssignmentService implements SessionMoveListener {
       const leaveDays = new Set(await this.leave.onLeave(coach.id, [...new Set(todo.map((s) => s.sessionDate))]));
       if (leaveDays.size > 0) throw new BusinessRuleError('COACH_ON_LEAVE', `${coach.fullName} is on approved leave on ${[...leaveDays].sort().join(', ')}.`, { dates: [...leaveDays] }); // BR-24
 
+      await locks.coaches([coach.id]); // CC-01: clash check and insert happen under the coach lock
       const clashes = await assignments.clashes(coach.id, todo.map(toSlot));
       if (clashes.length > 0) throw clashError(coach, clashes);
 
@@ -210,7 +211,7 @@ export class AssignmentService implements SessionMoveListener {
   /** Swap the coach or change the role on one session (ad hoc cover). Needs a reason. */
   async change(actor: ActorContext, id: string, patch: { coachId?: string | undefined; role?: AssignmentRole | undefined }, change: ConfirmedChange): Promise<void> {
     if (actor.role !== 'SUPER_COACH') throw new ForbiddenError('Only a Super Coach can assign coaches');
-    await this.deps.uow.run(async ({ assignments, classSessions, coaches, audit, events }) => {
+    await this.deps.uow.run(async ({ locks, assignments, classSessions, coaches, audit, events }) => {
       const current = await assignments.findLive(id);
       if (!current) throw new NotFoundError('Assignment', id);
       const session = await this.requireOpenSession(classSessions, current.sessionId);
@@ -224,6 +225,7 @@ export class AssignmentService implements SessionMoveListener {
       if (SLOT_ROLES.includes(role) && here.some((l) => l.role === role)) throw new BusinessRuleError('ROLE_TAKEN', `${role.replace('_', ' ')} is already filled on this session.`, { sessionIds: [session.id] });
       if (coachId !== current.coachId) {
         if ((await this.leave.onLeave(coachId, [session.sessionDate])).length > 0) throw new BusinessRuleError('COACH_ON_LEAVE', `${coach.fullName} is on approved leave that day.`, { dates: [session.sessionDate] });
+        await locks.coaches([coachId]); // CC-01
         const clashes = await assignments.clashes(coachId, [toSlot(session)], id);
         if (clashes.length > 0) throw clashError(coach, clashes);
       }
@@ -251,8 +253,9 @@ export class AssignmentService implements SessionMoveListener {
 
   /** A moved session keeps its coaches, except any who are already busy at the new time (they are reported, not double booked). */
   async sessionRescheduled(repos: unknown, actor: ActorContext, move: { fromSessionId: string; toSessionId: string; startAt: Date; endAt: Date }): Promise<{ carried: number; dropped: string[] }> {
-    const { assignments } = repos as { assignments: AssignmentRepos['assignments'] };
+    const { assignments, locks } = repos as Pick<AssignmentRepos, 'assignments' | 'locks'>;
     const live = await assignments.liveForSessions([move.fromSessionId]);
+    await locks.coaches(live.map((a) => a.coachId)); // CC-01
     const kept = [];
     const dropped: string[] = [];
     for (const a of live) {

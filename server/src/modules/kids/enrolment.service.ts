@@ -17,7 +17,7 @@ import { resolveParent } from './parent-resolver.js';
 import { formatKidCode, kidSequenceName, kidYear } from './kid-code.js';
 import type { Gender, ParentRecord } from './kid.types.js';
 
-export type EnrolRepos = Pick<Repositories, 'leads' | 'demos' | 'kids' | 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'centers' | 'programs' | 'users' | 'sessions' | 'audit' | 'events'>;
+export type EnrolRepos = Pick<Repositories, 'locks' | 'leads' | 'demos' | 'kids' | 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'centers' | 'programs' | 'users' | 'sessions' | 'audit' | 'events'>;
 type CalendarListenerRepos = Pick<Repositories, 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'audit'>;
 
 /** Paper consent forms are the only method until the parent portal exists; the form version is fixed. */
@@ -91,6 +91,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
 
     return this.deps.uow.run(async (repos) => {
       const lead = input.leadId ? await this.requireConvertibleLead(repos, input.leadId) : null; // L-12
+      await repos.locks.batch(input.enrolment.batchId); // CC-01: seat count and insert happen under the batch lock
       const plan = await this.plan(repos, { ...input.enrolment, dob: input.child.dob });
       this.assertAllowed(plan, input.enrolment.ageBandOverrideReason);
 
@@ -148,6 +149,8 @@ export class EnrolmentService implements EnrolmentCalendarListener {
   /** Renew a term (K-28) or add another program for a kid who is already known. */
   addEnrolment(actor: ActorContext, childId: string, input: AddEnrolmentInput): Promise<{ enrolmentId: string }> {
     return this.deps.uow.run(async (repos) => {
+      await repos.locks.child(childId); // CC-01: one enrolment change per kid at a time (K-25, K-26)
+      await repos.locks.batch(input.batchId); // CC-01: seat count and insert happen under the batch lock
       const child = await this.requireChild(repos, childId);
       let previous = null;
       if (input.renewalOfId) {

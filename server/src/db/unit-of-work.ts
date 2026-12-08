@@ -3,6 +3,7 @@ import { PrismaCompensationSlotRepository, type CompensationSlotRepository } fro
 import { PrismaSettingsRepository, type SettingsRepository } from '../modules/settings/settings.repository.js';
 import { PrismaClassPlanRepository, type ClassPlanRepository } from '../modules/scheduling/class-plan.repository.js';
 import type { DbClient } from '../lib/prisma.js';
+import { PrismaRowLockRepository, type RowLockRepository } from './row-locks.js';
 import { PrismaReportsRepository, type ReportsRepository } from '../modules/reports/reports.repository.js';
 import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
 import { PrismaCenterRepository, type CenterRepository } from '../modules/centers/center.repository.js';
@@ -36,6 +37,7 @@ import { PrismaSessionRepository as PrismaScheduleSessionRepository, type Sessio
 
 /** Every repository available inside a transaction. */
 export interface Repositories {
+  locks: RowLockRepository;
   audit: AuditRepository;
   auditLog: AuditReadRepository;
   centers: CenterRepository;
@@ -83,6 +85,7 @@ export interface UnitOfWork<R = Repositories> {
 
 export function createRepositories(db: DbClient): Repositories {
   return {
+    locks: new PrismaRowLockRepository(db),
     audit: new PrismaAuditRepository(db),
     auditLog: new PrismaAuditReadRepository(db),
     centers: new PrismaCenterRepository(db),

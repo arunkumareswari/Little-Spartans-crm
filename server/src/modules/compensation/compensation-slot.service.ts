@@ -7,7 +7,7 @@ import { auditFrom } from '../audit/audit.repository.js';
 import { ageInMonths, inAgeBand } from '../kids/age.js';
 import type { NewSlot, SlotView } from './compensation-slot.repository.js';
 
-export type SlotRepos = Pick<Repositories, 'compensationSlots' | 'compensation' | 'centers' | 'audit' | 'events'>;
+export type SlotRepos = Pick<Repositories, 'locks' | 'compensationSlots' | 'compensation' | 'centers' | 'audit' | 'events'>;
 
 const LEAD_HOURS = 24;
 const startOf = (date: string, time: string) => new Date(`${date}T${time}:00+05:30`);
@@ -39,7 +39,8 @@ export class CompensationSlotService {
   }
 
   allocate(actor: ActorContext, slotId: string, childId: string, note?: string): Promise<{ id: string }> {
-    return this.deps.uow.run(async ({ compensationSlots, compensation, audit, events }) => {
+    return this.deps.uow.run(async ({ locks, compensationSlots, compensation, audit, events }) => {
+      await locks.compensationSlot(slotId); // CC-01: the seat count below sees every committed booking
       const slot = await compensationSlots.find(slotId);
       if (!slot) throw new NotFoundError('Compensation slot', slotId);
       const kid = await compensation.child(childId);

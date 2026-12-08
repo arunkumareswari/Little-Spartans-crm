@@ -6,7 +6,7 @@ import { auditFrom } from '../audit/audit.repository.js';
 import { ageInMonths, inAgeBand } from '../kids/age.js';
 import type { BookingView, Candidate, CompBookingStatus, CompCreditStatus, CompensationCenterSummary, CreditView } from './compensation.repository.js';
 
-export type CompensationRepos = Pick<Repositories, 'compensation' | 'audit' | 'events'>;
+export type CompensationRepos = Pick<Repositories, 'locks' | 'compensation' | 'audit' | 'events'>;
 
 const DAY_MS = 86_400_000;
 const LEAD_HOURS = 24;
@@ -93,9 +93,12 @@ export class CompensationService {
 
   /** CP-02..CP-06: the Admin books a make-up session for a kid. */
   assign(actor: ActorContext, childId: string, sessionId: string): Promise<{ id: string }> {
-    return this.deps.uow.run(async ({ compensation, audit, events }) => {
+    return this.deps.uow.run(async ({ locks, compensation, audit, events }) => {
       const kid = await compensation.child(childId);
       if (!kid) throw new NotFoundError('Kid', childId);
+      const found = await compensation.candidate(sessionId);
+      if (!found) throw new BusinessRuleError('SESSION_NOT_AVAILABLE', 'That session is not open for bookings.');
+      await locks.batch(found.batch.id); // CC-01: then count again, so a seat taken meanwhile is seen
       const candidate = await compensation.candidate(sessionId);
       if (!candidate) throw new BusinessRuleError('SESSION_NOT_AVAILABLE', 'That session is not open for bookings.');
       const credits = (await compensation.spendable(childId, this.today())).filter((c) => c.expiresOn >= candidate.sessionDate);
