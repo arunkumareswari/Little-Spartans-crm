@@ -948,6 +948,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {activeTab === 'reports' && (
         <SuperCoachReportsModule
+          data={data}
           assignedLocations={assignedLocations}
           onNavigateTab={setActiveTab}
         />

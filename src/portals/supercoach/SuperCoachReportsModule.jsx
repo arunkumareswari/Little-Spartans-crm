@@ -20,14 +20,47 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
+import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { addDaysIso, mondayOf } from '../../features/scheduling/sessionAdapter';
 
 export default function SuperCoachReportsModule({
+  data: dataProp = null,
   assignedLocations = [],
   onNavigateTab,
 }) {
-  const { data, addToast } = useCrm();
+  const crm = useCrm();
+  const { addToast } = crm;
+  // The portal passes server data; marks and the kids seen in them come from the attendance API (view only).
+  const onApi = Boolean(dataProp);
+  const attendanceApi = useAttendanceApi(onApi, { viewOnly: true });
   const [reportingPeriod, setReportingPeriod] = useState('This Week');
-  const [customDate, setCustomDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [customDate, setCustomDate] = useState(() => todayLocalIso());
+
+  // The chosen period as [from, to] (calendar dates). Classes are loaded for this month; marks for the last six weeks.
+  const period = useMemo(() => {
+    const today = todayLocalIso();
+    if (reportingPeriod === 'Custom Date') return { from: customDate, to: customDate };
+    if (reportingPeriod === 'This Month') {
+      const [y, m] = today.split('-').map(Number);
+      const last = new Date(Date.UTC(y, m, 0)).getUTCDate(); // day 0 of next month
+      return { from: `${today.slice(0, 8)}01`, to: `${today.slice(0, 8)}${String(last).padStart(2, '0')}` };
+    }
+    const monday = mondayOf(today);
+    return { from: monday, to: addDaysIso(monday, 6) };
+  }, [reportingPeriod, customDate]);
+  const inPeriod = (date) => !onApi || (Boolean(date) && date >= period.from && date <= period.to);
+
+  const data = useMemo(() => {
+    if (!onApi) return crm.data;
+    const a = attendanceApi.data;
+    return {
+      ...dataProp,
+      students: a.students,
+      attendanceRecords: a.attendanceRecords,
+      equipment: (dataProp.equipment || []).map((eq) => ({ ...eq, totalQuantity: eq.totalQty, availableQuantity: eq.availableQty, damagedQuantity: eq.damagedQty })),
+    };
+  }, [onApi, crm.data, dataProp, attendanceApi.data]);
   const [insightFilter, setInsightFilter] = useState('Location Overview');
   const [previewReport, setPreviewReport] = useState(null);
 
@@ -38,8 +71,8 @@ export default function SuperCoachReportsModule({
   };
 
   const scopedSchedules = useMemo(
-    () => (data.classSchedules || []).filter((s) => s.status !== 'Cancelled' && isAuthorizedLoc(s.location || s.center)),
-    [data.classSchedules, assignedLocations]
+    () => (data.classSchedules || []).filter((s) => s.status !== 'Cancelled' && isAuthorizedLoc(s.location || s.center) && inPeriod(s.date)),
+    [data.classSchedules, assignedLocations, period, onApi]
   );
 
   const scopedStudents = useMemo(
@@ -48,7 +81,7 @@ export default function SuperCoachReportsModule({
   );
 
   const scopedCoaches = useMemo(
-    () => (data.coaches || []).filter((c) => c.status !== 'Inactive' && isAuthorizedLoc(c.center)),
+    () => (data.coaches || []).filter((c) => c.status !== 'Inactive' && (onApi || isAuthorizedLoc(c.center))),
     [data.coaches, assignedLocations]
   );
 
@@ -58,8 +91,8 @@ export default function SuperCoachReportsModule({
   );
 
   const scopedAttendance = useMemo(
-    () => (data.attendanceRecords || []).filter((r) => isAuthorizedLoc(r.location || r.center)),
-    [data.attendanceRecords, assignedLocations]
+    () => (data.attendanceRecords || []).filter((r) => isAuthorizedLoc(r.location || r.center) && inPeriod(r.date)),
+    [data.attendanceRecords, assignedLocations, period, onApi]
   );
 
   const scopedEvaluations = useMemo(
@@ -67,13 +100,25 @@ export default function SuperCoachReportsModule({
     [data.evaluations, assignedLocations]
   );
 
-  // Compliance Rate from approved attendance
+  // Register compliance: classes that have started in the period with at least one mark.
+  const registerCompliance = (schedules) => {
+    const now = new Date();
+    const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const today = todayLocalIso();
+    const due = schedules.filter((s) => s.date < today || (s.date === today && s.startTime <= nowHm));
+    if (due.length === 0) return null;
+    const marked = new Set(scopedAttendance.map((r) => r.sessionId));
+    return Math.round((due.filter((s) => marked.has(s.id)).length / due.length) * 100);
+  };
+
+  // Compliance Rate from approved attendance (sample); on the API, register compliance
   const complianceRate = useMemo(() => {
+    if (onApi) return registerCompliance(scopedSchedules);
     const approved = scopedAttendance.filter((r) => r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED);
     if (approved.length === 0) return 100;
     const present = approved.filter((r) => r.status === ATTENDANCE_STATUSES.PRESENT).length;
     return Math.round((present / approved.length) * 100);
-  }, [scopedAttendance]);
+  }, [scopedAttendance, scopedSchedules, onApi]);
 
   // Weekly Summary counts
   const upcomingCount = scopedSchedules.filter((s) => !s.status || s.status === 'Scheduled' || s.status === 'Upcoming').length;
@@ -88,7 +133,9 @@ export default function SuperCoachReportsModule({
       );
       const present = locAtt.filter((r) => r.status === ATTENDANCE_STATUSES.PRESENT).length;
       const attPct = locAtt.length > 0 ? Math.round((present / locAtt.length) * 100) : 0;
-      const compPct = locAtt.length > 0 ? 100 : classesCount > 0 ? 100 : 0;
+      const compPct = onApi
+        ? registerCompliance(scopedSchedules.filter((s) => normLoc(s.location || s.center) === normLoc(loc))) ?? 0
+        : locAtt.length > 0 ? 100 : classesCount > 0 ? 100 : 0;
       return {
         location: loc,
         classes: classesCount,
@@ -96,7 +143,7 @@ export default function SuperCoachReportsModule({
         compliancePct: compPct,
       };
     });
-  }, [assignedLocations, scopedSchedules, scopedAttendance]);
+  }, [assignedLocations, scopedSchedules, scopedAttendance, onApi]);
 
   const maxChartVal = Math.max(10, ...chartRows.map((r) => Math.max(r.classes, r.attendancePct, r.compliancePct)));
 
@@ -141,7 +188,9 @@ export default function SuperCoachReportsModule({
       rows: chartRows.map((r) => [
         r.location,
         r.classes,
-        scopedStudents.filter((s) => normLoc(s.center) === normLoc(r.location)).length,
+        onApi
+          ? (data.locations || []).find((l) => normLoc(l.name) === normLoc(r.location))?.athletes ?? 0
+          : scopedStudents.filter((s) => normLoc(s.center) === normLoc(r.location)).length,
         `${r.attendancePct}%`,
       ]),
       filename: `location-performance-${customDate}.csv`,
@@ -156,9 +205,11 @@ export default function SuperCoachReportsModule({
       headers: ['Coach Name', 'Assigned Location', 'Specialization', 'Classes Conducted', 'Status'],
       rows: scopedCoaches.map((c) => [
         c.name,
-        c.center || '—',
-        c.specialization || 'Academy Coach',
-        scopedSchedules.filter((s) => s.coachId === c.id || normLoc(s.coachName) === normLoc(c.name)).length,
+        (c.centerNames && c.centerNames.length ? c.centerNames.join(', ') : c.center) || '—',
+        c.specialization || (onApi ? '—' : 'Academy Coach'),
+        onApi
+          ? scopedSchedules.filter((s) => (s.coachIds || []).includes(c.uuid) && (data.coachAttendanceRecords || []).some((r) => r.sessionId === s.id && r.coachId === c.uuid)).length
+          : scopedSchedules.filter((s) => s.coachId === c.id || normLoc(s.coachName) === normLoc(c.name)).length,
         c.status || 'Active',
       ]),
       filename: `coach-performance-audit-${customDate}.csv`,
@@ -269,7 +320,7 @@ export default function SuperCoachReportsModule({
         {[
           { label: 'Audit Reports', value: '4 Available', icon: FileText, bg: 'from-[#FFF4E8] to-white border-[#F4510B]/20', iconBg: 'bg-[#FFF4E8] text-[#F4510B]' },
           { label: 'Reporting Centers', value: `${assignedLocations.length} Centers`, icon: MapPin, bg: 'from-[#E8F8F0] to-white border-emerald-200', iconBg: 'bg-emerald-50 text-emerald-600' },
-          { label: 'Compliance Rate', value: `${complianceRate}%`, icon: ShieldCheck, bg: 'from-[#E8F4FF] to-white border-sky-200', iconBg: 'bg-sky-50 text-sky-600' },
+          { label: 'Compliance Rate', value: complianceRate === null ? '—' : `${complianceRate}%`, icon: ShieldCheck, bg: 'from-[#E8F4FF] to-white border-sky-200', iconBg: 'bg-sky-50 text-sky-600' },
           { label: 'Cadence', value: 'Weekly Sync', icon: Clock, bg: 'from-[#F3EAFE] to-white border-purple-200', iconBg: 'bg-purple-50 text-purple-600' },
         ].map((kpi) => {
           const Icon = kpi.icon;

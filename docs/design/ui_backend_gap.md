@@ -214,3 +214,11 @@ All five Attendance views read the API; none of them writes.
 - Courts: the centre's court names; capacity and maintenance are not recorded ("—"), status "Listed" (was "16 athletes", "Available", "Operational").
 - Equipment: the centre's stock (total, available, damaged, condition).
 - Compensation: counts from `GET /compensations/summary` (new, `comp:summary`, no kid named). The credit, booking and slot lists stay Admin-only.
+
+### Super Coach portal: reports (2026-12-08)
+
+`SuperCoachReportsModule` gets the portal's server data plus the attendance API (view only).
+- The period picker now filters: This Week (Monday to Sunday), This Month (calendar month), Custom Date (that day). It used to change nothing. Classes are loaded for this month (plus this week), marks for the last six weeks, so a custom date outside those shows no data.
+- Compliance Rate and the chart's Compliance %: classes in the period that have started and have at least one mark (register compliance). They were approved-present % and a flat 100%. "—" when no class has started.
+- Location Performance: enrolled students are active enrolments; Coach Performance Audit: every centre of the coach, "Classes Conducted" = classes in the period they checked in to; Equipment: the stock with its real counts; Student Progress Ledger: kids seen in the marks.
+- Still static labels: "4 Available", "Weekly Sync", "This Week Summary".
