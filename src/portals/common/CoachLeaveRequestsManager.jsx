@@ -62,8 +62,8 @@ export default function CoachLeaveRequestsManager({
     currentPortal,
   } = useCrm();
 
-  // Admin and coach work on the server; the Super Coach view keeps what it had until it is wired.
-  const isApi = mode === 'admin' || mode === 'coach';
+  // Every view works on the server (GET /coach-leaves gives each role what it may see).
+  const isApi = mode === 'admin' || mode === 'coach' || mode === 'super_coach';
   const api = useCoachLeaveApi(isApi);
   const reviewCoachLeave = isApi ? api.decide : reviewLocalLeave;
 
@@ -231,7 +231,7 @@ export default function CoachLeaveRequestsManager({
   };
 
   // Execute Super Coach Review Action
-  const handleExecuteSuperCoachReview = (e) => {
+  const handleExecuteSuperCoachReview = async (e) => {
     e.preventDefault();
     if (!superCoachActionTarget) return;
 
@@ -257,16 +257,19 @@ export default function CoachLeaveRequestsManager({
       defaultNote = 'Declined by Super Coach based on training schedule and batch commitments.';
     }
 
-    const res = reviewCoachLeave(superCoachActionTarget.id, {
-      status: targetStatus,
-      reviewerId,
-      reviewedBy: reviewerName,
-      reviewedRole: 'super_coach',
-      reviewNotes: superCoachNotes.trim() || defaultNote,
-    });
+    const res = isApi
+      ? await api.review(superCoachActionTarget.id, { decision: superCoachActionType, comment: superCoachNotes.trim() })
+      : reviewCoachLeave(superCoachActionTarget.id, {
+          status: targetStatus,
+          reviewerId,
+          reviewedBy: reviewerName,
+          reviewedRole: 'super_coach',
+          reviewNotes: superCoachNotes.trim() || defaultNote,
+        });
 
     if (res.success) {
       if (selectedDetailRequest?.id === superCoachActionTarget.id) {
+        // The list reloads from the server; the detail view closes rather than show the old state.
         setSelectedDetailRequest(res.request);
       }
       setSuperCoachActionTarget(null);
@@ -319,11 +322,12 @@ export default function CoachLeaveRequestsManager({
           (r.coachName && coachProfile.name && r.coachName.toLowerCase() === coachProfile.name.toLowerCase())
       );
     }
-    if (allowedLocations && allowedLocations.length > 0 && !allowedLocations.includes('All')) {
+    // Leave requests carry no centre; the server decides who sees which.
+    if (!isApi && allowedLocations && allowedLocations.length > 0 && !allowedLocations.includes('All')) {
       return allRequests.filter((r) => allowedLocations.includes(r.location || r.center));
     }
     return allRequests;
-  }, [allRequests, mode, coachProfile, allowedLocations]);
+  }, [allRequests, mode, coachProfile, allowedLocations, isApi]);
 
   // Metrics summary
   const metrics = useMemo(() => {
@@ -780,7 +784,7 @@ export default function CoachLeaveRequestsManager({
                                 onClick={() => {
                                   setSuperCoachActionTarget(req);
                                   setSuperCoachActionType('RECOMMEND');
-                                  setSuperCoachNotes('Recommended approval. Coaching roster and replacement covered.');
+                                  setSuperCoachNotes('');
                                 }}
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-all cursor-pointer"
                                 title="Recommend Approval to Admin"

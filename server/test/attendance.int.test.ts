@@ -182,6 +182,13 @@ describe('attendance list', () => {
     expect((await api('GET', '/attendance', await as('COACH'))).json().items).toHaveLength(1);
     expect((await api('GET', '/attendance', await as('PARENT'))).statusCode).toBe(403);
   });
+
+  it('gives the age in months and the gender, never the date of birth (Super Coach register)', async () => {
+    await ctx.prisma.child.update({ where: { id: aarav }, data: { gender: 'MALE' } });
+    await mark('COACH', tue, [{ childId: aarav, status: 'PRESENT' }]);
+    const [row] = (await api('GET', `/attendance?childId=${aarav}`, await as('SUPER_COACH'))).json().items;
+    expect(row.child).toEqual({ id: aarav, code: 'LS-2026-0001', name: expect.any(String), ageMonths: 59, gender: 'MALE' });
+  });
 });
 
 describe('attendance overview', () => {

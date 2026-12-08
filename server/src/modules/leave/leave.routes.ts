@@ -23,7 +23,7 @@ const body = z.object({
 });
 const leaveSchema = z.object({
   id: uuid, dateFrom: isoDate, dateTo: isoDate, leaveType: z.enum(['FULL_DAY', 'HALF_DAY']), half: z.enum(['MORNING', 'EVENING']).nullable(), reason: z.string(),
-  status: z.enum(LEAVE_STATUSES), scComment: z.string().nullable(), scAt: z.date().nullable(), adminComment: z.string().nullable(), adminAt: z.date().nullable(), createdAt: z.date(),
+  status: z.enum(LEAVE_STATUSES), scComment: z.string().nullable(), scAt: z.date().nullable(), scByName: z.string().nullable(), adminComment: z.string().nullable(), adminAt: z.date().nullable(), adminByName: z.string().nullable(), createdAt: z.date(),
   coach: z.object({ id: uuid, code: z.string(), name: z.string() }),
 });
 const ok = z.object({ ok: z.literal(true) });

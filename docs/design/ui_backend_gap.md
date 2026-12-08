@@ -65,7 +65,7 @@ Attendance approval and make-up slots were built because the new screens need th
 
 ## Phase 5: Location Inventory and Condition Reports (wired)
 
-The Admin uses `common/EquipmentManagementModule`; coach and Super Coach views keep their earlier data until their portals are wired. Requests are approved by the Super Coach only (EQP-03), so the Admin can only mark them fulfilled. The history tab lists stock changes of items still in the inventory. The image is a web link, not an upload.
+The Admin, coach and Super Coach all use `common/EquipmentManagementModule` on the API. Requests are approved by the Super Coach only (EQP-03), so the Admin can only mark them fulfilled. The history tab lists stock changes of items still in the inventory. The image is a web link, not an upload.
 
 ## Phase 6: Dashboard (wired)
 
@@ -119,7 +119,7 @@ Open points:
 
 - Evaluations: the Observations (radar) tab is live (Module 8, slice 3); the parent portal Programs & Achievements is live (slice 4); the parent's other tabs are still sample data. Badges and milestones are live but nothing creates them from a screen (API and a dev import job only).
 - Dashboard (2026-12-07): all four figures are live and follow the period dropdown (This Month, Last Month, This Quarter). Attendance: own check-ins against classes due. Session Completion: classes due (dated before today, or already completed) that were marked completed; cancelled, holiday and moved classes do not count. Evaluation Submission and Athlete Progress (average confirmed stars as a percentage) use the quarter of the period. Owner to confirm these definitions. Each shows "—" when there is nothing to count.
-- Super Coach leave review screen still uses mock data; Faculty Circulars are empty (Announcements held for the WhatsApp provider).
+- Faculty Circulars are empty (Announcements held for the WhatsApp provider).
 - The camera "Admin-authorized exception" cannot be verified by the server: the reason, approver name and notes are kept as text.
 - Held: Announcements.
 
@@ -145,3 +145,30 @@ Merged upstream `main` (8 commits): new My Classes overview, My Profile page, De
 - Not wired:
   - "Add Session" in Quick Actions only opens the schedule view: coaches cannot create classes.
   - "Create Makeup" opens the compensation view as before.
+
+### Super Coach portal: coach leave review (2026-12-07)
+
+- The Leave Management tab and the Attendance > Coach Leave Requests view now use `GET /coach-leaves` and `POST /coach-leaves/:id/review` (LV-03: Recommend sends it to the Admin; Return and Reject need a comment).
+- The request list names the real reviewer and decider (`scByName`, `adminByName`, new on the API); it showed "Super Coach" and "Admin".
+- The Recommend form no longer starts with a made-up note ("Coaching roster and replacement covered"). An empty note is sent as no comment, not as a stock sentence.
+- Leave requests carry no centre, so the screen's location filter is not applied; the server decides who sees which.
+- The tab's pending count reads the API.
+- Still sample data: the Coaches tab's "on leave" badge (`CoachManagementModule`).
+
+### Super Coach portal: equipment (2026-12-08)
+
+- The Equipment tab reads and writes the API like the Admin's: Location Inventory, stock edits and removal (`equipment:master`), history, and the request list.
+- Review: the form's Approved and Rejected call `POST /equipment-requests/:id/review` (EQP-03) with the notes. "Reviewed (Pending Procurement)" and "Fulfilled" have no server state; choosing them shows a warning. The Fulfill button shows a warning too: the Admin fulfils.
+- Add Equipment works only for item types already in the Admin's equipment list, and an edit cannot rename an item or change its category (`master:write` is the Admin's).
+- The tab shows every centre. It used to filter by `currentUser.assignedLocations`, which falls back to four hard-coded names; the server has no per-Super-Coach location scope.
+
+### Super Coach portal: attendance (2026-12-08)
+
+All five Attendance views read the API; none of them writes.
+
+- **Coach Calendar / Coach Register** (`common/CoachAttendanceCalendar`): the Admin's data (`GET /coach-attendance`, coaches, centres, leave), every centre and coach.
+- **Student Attendance** (`admin/AttendanceManagement`, `portalRole="super_coach"`): `useAttendanceApi(…, { viewOnly: true })`. The Super Coach has no `customer:list`, so the kid list (with parent contacts) is not read; the students come from the marks. Approve, return and edit show a warning: the Admin does them.
+- `GET /attendance` now gives each kid's `ageMonths` and `gender` (never the date of birth), so the register shows a real age instead of its "5 yrs" fallback.
+- **Overview** (`SuperCoachAttendanceOverview`): centres from the server instead of five hard-coded names; the date starts at today, not 2026-11-22; enrolled counts are the batches' active enrolments; a batch counts as "missing" only when it had a class that day; the audit list is the ten latest marks instead of two sample entries. Leave and Compensation columns stay 0: marks are Present or Absent only.
+- **Student Progression**: average attendance rate (Present / (Present + Absent), last six weeks), register compliance today (classes that have started and were not cancelled, with at least one mark), each kid's attendance rate and latest confirmed evaluation rating (`overall`), instead of 94.2%, 100%, "100%" and "4.8 / 5.0". "Zero missed attendance submissions today" now shows the real count.
+- The six-week window is the attendance screens' `/sessions` limit (62 days).

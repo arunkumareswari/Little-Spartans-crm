@@ -18,14 +18,15 @@ export interface LeaveRepository extends CoachLeaveChecker {
 }
 
 const select = {
-  id: true, dateFrom: true, dateTo: true, leaveType: true, half: true, reason: true, status: true, scComment: true, scAt: true, adminComment: true, adminAt: true, createdAt: true,
+  id: true, dateFrom: true, dateTo: true, leaveType: true, half: true, reason: true, status: true, scComment: true, scAt: true, scActorId: true, adminComment: true, adminAt: true, adminActorId: true, createdAt: true,
   coach: { select: { id: true, code: true, user: { select: { fullName: true } } } },
 } as const satisfies Prisma.CoachLeaveSelect;
 
 type Row = Prisma.CoachLeaveGetPayload<{ select: typeof select }>;
-const toView = (r: Row): LeaveView => ({
+const toView = (r: Row, names: Map<string, string>): LeaveView => ({
   id: r.id, dateFrom: dateToIso(r.dateFrom), dateTo: dateToIso(r.dateTo), leaveType: r.leaveType, half: r.half, reason: r.reason, status: r.status,
-  scComment: r.scComment, scAt: r.scAt, adminComment: r.adminComment, adminAt: r.adminAt, createdAt: r.createdAt,
+  scComment: r.scComment, scAt: r.scAt, scByName: r.scActorId ? (names.get(r.scActorId) ?? null) : null,
+  adminComment: r.adminComment, adminAt: r.adminAt, adminByName: r.adminActorId ? (names.get(r.adminActorId) ?? null) : null, createdAt: r.createdAt,
   coach: { id: r.coach.id, code: r.coach.code, name: r.coach.user.fullName },
 });
 
@@ -57,7 +58,11 @@ export class PrismaLeaveRepository implements LeaveRepository {
       orderBy: [{ createdAt: 'desc' }],
       take: 500,
     });
-    return rows.map(toView);
+    // The reviewers' names, in one query.
+    const ids = [...new Set(rows.flatMap((r) => [r.scActorId, r.adminActorId]).filter((x): x is string => Boolean(x)))];
+    const users = ids.length ? await this.db.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } }) : [];
+    const names = new Map(users.map((u) => [u.id, u.fullName]));
+    return rows.map((r) => toView(r, names));
   }
 
   overlapping(coachId: string, from: string, to: string, excludeId?: string): Promise<number> {

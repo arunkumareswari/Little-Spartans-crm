@@ -249,6 +249,6 @@ export class AttendanceService {
   /** Marks for reports and a kid's history. A coach sees only sessions they are assigned to. */
   async list(actor: ActorContext, filter: AttendanceFilter): Promise<AttendanceView[]> {
     const coachId = await this.coachIdOf(this.repos, actor);
-    return this.repos.attendance.list({ ...filter, ...(coachId ? { coachId } : {}) });
+    return this.repos.attendance.list({ ...filter, ...(coachId ? { coachId } : {}) }, todayIst(this.deps.clock.now()));
   }
 }

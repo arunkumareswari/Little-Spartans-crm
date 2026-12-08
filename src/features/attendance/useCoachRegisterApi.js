@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { coachPhotoUrl, coachRegister } from '../../services/coachAttendance';
-import { cancelCoachLeave, decideCoachLeave, listCoachLeaves, requestCoachLeave, resubmitCoachLeave } from '../../services/coachLeaves';
+import { cancelCoachLeave, decideCoachLeave, listCoachLeaves, requestCoachLeave, resubmitCoachLeave, reviewCoachLeave } from '../../services/coachLeaves';
 import { listAllCoaches } from '../../services/coaches';
 import { listAllCenters } from '../../services/masterData';
 import { todayLocalIso } from '../scheduling/batchAdapter';
@@ -36,10 +36,10 @@ export function toUiLeave(l) {
     appliedOn: l.createdAt,
     attachmentName: '',
     superCoachReview: l.scAt
-      ? { decision: l.status === 'RETURNED' ? 'Returned' : l.status === 'REJECTED_BY_SUPER_COACH' ? 'Rejected' : 'Recommended', timestamp: l.scAt, reviewerName: 'Super Coach', comments: l.scComment || '' }
+      ? { decision: l.status === 'RETURNED' ? 'Returned' : l.status === 'REJECTED_BY_SUPER_COACH' ? 'Rejected' : 'Recommended', timestamp: l.scAt, reviewerName: l.scByName || 'Super Coach', comments: l.scComment || '' }
       : null,
     adminReview: l.adminAt
-      ? { decision: STATUS[l.status], timestamp: l.adminAt, reviewerName: 'Admin', comments: l.adminComment || '' }
+      ? { decision: STATUS[l.status], timestamp: l.adminAt, reviewerName: l.adminByName || 'Admin', comments: l.adminComment || '' }
       : null,
   };
 }
@@ -75,6 +75,19 @@ export function useCoachLeaveApi(enabled = true) {
     }
   };
 
+  /** LV-03, the Super Coach: decision RECOMMEND | RETURN | REJECT; return and reject need a comment. */
+  const review = async (id, { decision, comment }) => {
+    try {
+      await reviewCoachLeave(id, { decision, ...(comment ? { comment } : {}) });
+      addToast(decision === 'RECOMMEND' ? 'Recommended. The request is now with the Admin.' : decision === 'RETURN' ? 'Returned to the coach for correction.' : 'Leave request rejected.', 'success');
+      await qc.invalidateQueries({ queryKey: ['coach-leaves'] });
+      return { success: true, request: null };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false };
+    }
+  };
+
   // The coach's own actions. `payload` is the form of the leave screen.
   const run = async (call, message) => {
     try {
@@ -91,7 +104,7 @@ export function useCoachLeaveApi(enabled = true) {
   const resubmit = (id, payload) => run(() => resubmitCoachLeave(id, toLeaveBody(payload)), 'Leave request corrected and resubmitted.');
   const withdraw = (id) => run(() => cancelCoachLeave(id), 'Leave request withdrawn.');
 
-  return { requests, loadError: query.error || null, decide, apply, resubmit, withdraw };
+  return { requests, loadError: query.error || null, decide, review, apply, resubmit, withdraw };
 }
 
 /** Check-ins of the last 46 days and next two weeks, approved leave, coaches and centres. */

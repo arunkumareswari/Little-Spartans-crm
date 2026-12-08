@@ -11,6 +11,7 @@ import {
   listEquipmentRequests,
   raiseEquipmentRequest,
   listEquipmentStock,
+  reviewEquipmentRequest as reviewRequest,
   removeEquipmentStock,
   setEquipmentStock,
   updateEquipmentItem,
@@ -32,9 +33,13 @@ const ROLE = { ADMIN: 'Admin', SUPER_COACH: 'Super Coach', COACH: 'Coach' };
 const day = (value) => (value ? String(value).slice(0, 10) : '');
 const short = (id) => id.slice(-4).toUpperCase();
 
-/** `role`: 'admin' (everything) or 'coach' (own centre's stock and own requests). */
+/**
+ * `role`: 'admin' (everything, fulfils requests), 'super_coach' (all stock, reviews requests; new item types and
+ * fulfilment stay with the Admin) or 'coach' (own centre's stock and own requests).
+ */
 export function useEquipmentModuleApi(enabled, role = 'admin') {
   const isCoach = role === 'coach';
+  const isSuperCoach = role === 'super_coach';
   const portal = useCoachPortalApi(enabled && isCoach);
   const qc = useQueryClient();
   const { addToast } = useCrm();
@@ -150,6 +155,7 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
         const target = centerId(form.location);
         const name = form.name.trim();
         let item = (itemsQuery.data || []).find((i) => i.name.toLowerCase() === name.toLowerCase());
+        if (!item && isSuperCoach) throw new Error(`${name} is not in the equipment list yet. Ask the Admin to add it first.`);
         if (!item) item = await createEquipmentItem({ name, category: form.category });
         if (data.equipment.some((e) => e.centerId === target && e.itemId === item.id)) {
           throw new Error(`${item.name} is already in this location. Edit that row instead.`);
@@ -162,6 +168,7 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
         if (form.location !== row.location) throw new Error('Stock cannot move between locations here. Remove it and add it at the other location.');
         const body = stockBody(form, reason);
         if (form.name.trim() !== row.name || form.category !== row.category) {
+          if (isSuperCoach) throw new Error('Only the Admin can rename an equipment item or change its category.');
           await updateEquipmentItem(row.itemId, { name: form.name.trim(), category: form.category });
         }
         await setEquipmentStock(row.centerId, row.itemId, body);
@@ -169,7 +176,7 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
     },
     deleteEquipmentItem: (id) => {
       const row = data.equipment.find((e) => e.id === id);
-      return run(() => removeEquipmentStock(row.centerId, row.itemId, { confirm: true, reason: 'Removed by the Admin' }), `${row.name} removed from ${row.location}.`);
+      return run(() => removeEquipmentStock(row.centerId, row.itemId, { confirm: true, reason: isSuperCoach ? 'Removed by the Super Coach' : 'Removed by the Admin' }), `${row.name} removed from ${row.location}.`);
     },
     /** Coach: a requirement or damage report from the request form. */
     submitEquipmentRequest: (payload) => {
@@ -192,11 +199,29 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
         await confirmCenterCheck(center.id);
       }, `Equipment check confirmed for ${center?.name || 'your centre'}.`);
     },
-    reviewEquipmentRequest: () => {
-      addToast('Equipment requests are approved or rejected by the Super Coach.', 'warning');
-      return { success: false };
+    /** Super Coach: the review form's Approved or Rejected (the note is kept with the request). */
+    reviewEquipmentRequest: (id, review) => {
+      if (!isSuperCoach) {
+        addToast('Equipment requests are approved or rejected by the Super Coach.', 'warning');
+        return { success: false };
+      }
+      const request = data.equipmentReports.find((r) => r.id === id);
+      const decision = { Approved: 'APPROVE', Rejected: 'REJECT' }[review.status];
+      if (!decision) {
+        addToast('Choose Approved or Rejected. The Admin marks requests as fulfilled.', 'warning');
+        return { success: false };
+      }
+      const note = review.notes?.trim();
+      return run(
+        () => reviewRequest(request.uuid, { decision, ...(note ? { note } : {}) }),
+        decision === 'APPROVE' ? `Request for ${request.equipmentName} approved.` : `Request for ${request.equipmentName} rejected.`,
+      );
     },
     fulfillEquipmentRequest: (id) => {
+      if (isSuperCoach) {
+        addToast('The Admin marks requests as fulfilled once the equipment reaches the centre.', 'warning');
+        return { success: false };
+      }
       const request = data.equipmentReports.find((r) => r.id === id);
       return run(() => fulfilEquipmentRequest(request.uuid), `${request.equipmentName} fulfilled. Stock at ${request.location} updated.`);
     },

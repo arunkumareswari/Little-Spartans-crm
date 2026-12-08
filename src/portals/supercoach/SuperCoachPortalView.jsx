@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import {
   Shield,
   MapPin,
@@ -59,6 +60,7 @@ import SuperCoachReportsModule from './SuperCoachReportsModule';
 import CoachManagementModule from './CoachManagementModule';
 import SuperCoachDashboardView from './SuperCoachDashboardView';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
+import { useStudentProgressionApi } from '../../features/attendance/useStudentProgressionApi';
 
 export default function SuperCoachPortalView() {
   const {
@@ -75,6 +77,10 @@ export default function SuperCoachPortalView() {
   } = useCrm();
 
   // Super Coach assigned locations (Admin-granted access)
+  // Requests waiting for this Super Coach (GET /coach-leaves).
+  const leaveApi = useCoachLeaveApi(true);
+  const scPendingLeaves = leaveApi.requests.filter((r) => r.status === 'Pending Super Coach Review').length;
+
   const assignedLocations = useMemo(() => {
     if (Array.isArray(currentUser?.assignedLocations) && currentUser.assignedLocations.length > 0) {
       return currentUser.assignedLocations;
@@ -109,6 +115,7 @@ export default function SuperCoachPortalView() {
 
   // Attendance sub-view toggle: Coach Attendance Register vs Student Progression
   const [attendanceSubView, setAttendanceSubView] = useState('coach_calendar');
+  const progression = useStudentProgressionApi(activeTab === 'attendance' && attendanceSubView === 'student_progression');
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -745,11 +752,9 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 5. TAB 4: EQUIPMENT MANAGEMENT MODULE                         */}
       {/* ============================================================ */}
+      {/* Every centre: the server has no per-Super-Coach location scope. */}
       {activeTab === 'equipment' && (
-        <EquipmentManagementModule
-          role="super_coach"
-          allowedLocations={assignedLocations}
-        />
+        <EquipmentManagementModule role="super_coach" />
       )}
 
       {/* ============================================================ */}
@@ -815,7 +820,7 @@ export default function SuperCoachPortalView() {
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
               }`}
             >
-              Coach Leave Requests{(data.coachLeaveRequests || []).filter(r => r.status === 'Pending').length > 0 ? ` (${(data.coachLeaveRequests || []).filter(r => r.status === 'Pending').length})` : ''}
+              Coach Leave Requests{scPendingLeaves > 0 ? ` (${scPendingLeaves})` : ''}
             </button>
 
             <button
@@ -832,16 +837,11 @@ export default function SuperCoachPortalView() {
           </div>
 
           {attendanceSubView === 'attendance_overview' && (
-            <SuperCoachAttendanceOverview
-              allowedLocations={assignedLocations}
-            />
+            <SuperCoachAttendanceOverview />
           )}
 
           {attendanceSubView === 'student_attendance' && (
-            <AttendanceManagement
-              allowedLocations={assignedLocations}
-              portalRole="super_coach"
-            />
+            <AttendanceManagement portalRole="super_coach" />
           )}
 
           {attendanceSubView === 'coach_leaves' && (
@@ -851,42 +851,33 @@ export default function SuperCoachPortalView() {
             />
           )}
 
-          {attendanceSubView === 'coach_calendar' && (
-            <CoachAttendanceCalendar
-              allowedLocations={assignedLocations}
-              allowedCoaches={scopedCoaches}
-            />
-          )}
+          {/* Coach calendar and register: every centre and coach from the server (no per-Super-Coach location scope). */}
+          {attendanceSubView === 'coach_calendar' && <CoachAttendanceCalendar />}
 
-          {attendanceSubView === 'coach_register' && (
-            <CoachAttendanceRegister 
-              currentPortal="super_coach" 
-              allowedCoaches={scopedCoaches} 
-            />
-          )}
+          {attendanceSubView === 'coach_register' && <CoachAttendanceRegister currentPortal="super_coach" />}
 
           {attendanceSubView === 'student_progression' && (
             <>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-white rounded-2xl p-5 border border-[#172B5014] shadow-card">
                   <span className="text-xs font-bold uppercase opacity-70 block">Average Attendance Rate</span>
-                  <p className="text-3xl font-black text-emerald-700 mt-1">94.2%</p>
+                  <p className="text-3xl font-black text-emerald-700 mt-1">{progression.averageRate === null ? '—' : `${progression.averageRate}%`}</p>
                   <span className="text-xs text-emerald-600 font-semibold mt-1 block">
-                    Consistent across {assignedLocations.length} locations
+                    Consistent across {progression.centerCount} locations
                   </span>
                 </div>
                 <div className="bg-white rounded-2xl p-5 border border-[#172B5014] shadow-card">
                   <span className="text-xs font-bold uppercase opacity-70 block">Submitted Register Compliance</span>
-                  <p className="text-3xl font-black text-blue-700 mt-1">100%</p>
+                  <p className="text-3xl font-black text-blue-700 mt-1">{progression.compliancePct === null ? '—' : `${progression.compliancePct}%`}</p>
                   <span className="text-xs text-blue-600 font-semibold mt-1 block">
-                    Zero missed attendance submissions today
+                    {progression.missedToday === 0 ? 'Zero' : progression.missedToday} missed attendance submission{progression.missedToday === 1 ? '' : 's'} today
                   </span>
                 </div>
                 <div className="bg-white rounded-2xl p-5 border border-[#172B5014] shadow-card">
                   <span className="text-xs font-bold uppercase opacity-70 block">Active Student Athletes</span>
-                  <p className="text-3xl font-black text-[#172B50] mt-1">{scopedStudents.length}</p>
+                  <p className="text-3xl font-black text-[#172B50] mt-1">{progression.students.length}</p>
                   <span className="text-xs text-[#172B50] opacity-60 font-semibold mt-1 block">
-                    Across {scopedLocations.length} assigned centers
+                    Across {progression.centerCount} assigned centers
                   </span>
                 </div>
               </div>
@@ -912,23 +903,23 @@ export default function SuperCoachPortalView() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#172B5010]">
-                      {scopedStudents.length === 0 ? (
+                      {progression.students.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="py-8 text-center text-xs opacity-60">
                             No students enrolled in your assigned locations yet.
                           </td>
                         </tr>
                       ) : (
-                        scopedStudents.map((st) => (
+                        progression.students.map((st) => (
                           <tr key={st.id} className="hover:bg-[#FFF4E8]/40">
                             <td className="py-3 px-4 font-bold">{st.name}</td>
                             <td className="py-3 px-3 font-bold text-[#F4510B]">{st.center}</td>
-                            <td className="py-3 px-3">{st.program || 'Junior Athletics'}</td>
-                            <td className="py-3 px-3 font-semibold">{st.coachName || 'Assigned Coach'}</td>
-                            <td className="py-3 px-3 text-center font-bold text-emerald-700">100%</td>
+                            <td className="py-3 px-3">{st.program || '—'}</td>
+                            <td className="py-3 px-3 font-semibold">{st.coachName || 'Unassigned'}</td>
+                            <td className="py-3 px-3 text-center font-bold text-emerald-700">{st.attendancePct === null ? '—' : `${st.attendancePct}%`}</td>
                             <td className="py-3 px-3 text-center">
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#FFF5ED] text-[#F4510B]">
-                                4.8 / 5.0
+                                {st.rating === null ? 'Not rated' : `${Number(st.rating).toFixed(1)} / 5.0`}
                               </span>
                             </td>
                           </tr>

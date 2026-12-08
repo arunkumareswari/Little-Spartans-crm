@@ -16,8 +16,11 @@ import { toUiSchedule } from '../programs/scheduleAdapter';
 const APPROVAL = { PENDING: 'Pending Admin Approval', APPROVED: 'Approved', REJECTED: 'Rejected' };
 const MARK = { PRESENT: 'Present', ABSENT: 'Absent' };
 
-/** Admin only for now: with `enabled` false (Super Coach view) the screen keeps what it had. */
-export function useAttendanceApi(enabled = true) {
+/**
+ * `viewOnly` (Super Coach): no kid list (it carries parent contacts and needs `customer:list`); the students come
+ * from the marks themselves, and approve, return and edit stay with the Admin.
+ */
+export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
   const qc = useQueryClient();
   const crm = useCrm();
   const { addToast } = crm;
@@ -28,7 +31,7 @@ export function useAttendanceApi(enabled = true) {
   const marksQuery = useQuery({ queryKey: ['attendance', 'marks', from, to], queryFn: () => listAttendance({ from, to }), enabled });
   const sessionsQuery = useQuery({ queryKey: ['sessions', from, to], queryFn: () => listSessions(from, to), enabled });
   const batchesQuery = useQuery({ queryKey: ['batches', 'all'], queryFn: listAllBatches, enabled });
-  const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids, enabled });
+  const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids, enabled: enabled && !viewOnly });
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters, enabled });
   const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms, enabled });
 
@@ -54,6 +57,29 @@ export function useAttendanceApi(enabled = true) {
         parentPhone: k.primaryGuardian?.phoneE164 || '',
         status: 'Active',
       }));
+    if (viewOnly) {
+      // Newest mark first, so each kid shows their current batch.
+      const seen = new Map();
+      (marksQuery.data || []).forEach((a) => {
+        if (seen.has(a.child.id)) return;
+        seen.set(a.child.id, {
+          id: a.child.code,
+          uuid: a.child.id,
+          name: a.child.name,
+          center: a.session.center.name,
+          age: Math.floor(a.child.ageMonths / 12),
+          gender: a.child.gender === 'MALE' ? 'Male' : a.child.gender === 'FEMALE' ? 'Female' : '',
+          program: a.session.program.name,
+          batch: a.session.batch.name,
+          batchId: a.session.batch.id,
+          enrolledClasses: [a.session.batch.id],
+          parentName: '',
+          parentPhone: '',
+          status: 'Active',
+        });
+      });
+      students.push(...seen.values());
+    }
     const studentOf = new Map(students.map((s) => [s.uuid, s]));
     const attendanceRecords = (marksQuery.data || []).map((a) => {
       const student = studentOf.get(a.child.id);
@@ -93,7 +119,7 @@ export function useAttendanceApi(enabled = true) {
       parents: [],
       userAccounts: [],
     };
-  }, [marksQuery.data, sessionsQuery.data, batchesQuery.data, kidsQuery.data, centersQuery.data, programsQuery.data]);
+  }, [marksQuery.data, sessionsQuery.data, batchesQuery.data, kidsQuery.data, centersQuery.data, programsQuery.data, viewOnly]);
 
   const run = async (call, message) => {
     try {
@@ -127,6 +153,21 @@ export function useAttendanceApi(enabled = true) {
   if (!enabled) {
     const { data: local, approveAttendanceBatch, approveAttendanceRecordsByIds, rejectAttendanceBatch, editSingleStudentAttendanceRecord } = crm;
     return { data: local, loadError: null, approveAttendanceBatch, approveAttendanceRecordsByIds, rejectAttendanceBatch, editSingleStudentAttendanceRecord };
+  }
+
+  if (viewOnly) {
+    const adminOnly = () => {
+      addToast('Attendance is approved, returned and corrected by the Admin.', 'warning');
+      return Promise.resolve({ success: false });
+    };
+    return {
+      data,
+      loadError: marksQuery.error || sessionsQuery.error || batchesQuery.error || null,
+      approveAttendanceBatch: adminOnly,
+      approveAttendanceRecordsByIds: adminOnly,
+      rejectAttendanceBatch: adminOnly,
+      editSingleStudentAttendanceRecord: adminOnly,
+    };
   }
 
   return {

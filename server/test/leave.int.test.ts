@@ -81,6 +81,10 @@ describe('two-step approval', () => {
     expect(await statusOf(id)).toBe('APPROVED');
     const audit = await ctx.prisma.auditLog.findMany({ where: { entityId: id }, orderBy: { createdAt: 'asc' } });
     expect(audit.map((a) => a.action)).toEqual(['coach_leave.request', 'coach_leave.recommend', 'coach_leave.approve']);
+    // The list names who reviewed and who decided.
+    const [sc, admin] = await Promise.all(['super_coach@test.local', 'admin@test.local'].map((email) => ctx.prisma.user.findUniqueOrThrow({ where: { email } })));
+    const row = ((await api('GET', '/coach-leaves', await as('SUPER_COACH'))).json().items as Array<{ id: string; scByName: string; adminByName: string }>).find((l) => l.id === id)!;
+    expect(row).toMatchObject({ scByName: sc!.fullName, adminByName: admin!.fullName });
   });
 
   it('order is enforced: the Admin cannot decide before the Super Coach, nor the Super Coach twice', async () => {

@@ -100,7 +100,8 @@ export interface AttendanceView {
   reviewNote: string | null;
   /** Coaches assigned to the session. */
   coachName: string | null;
-  child: { id: string; code: string; name: string };
+  /** Age on the day of the request, in months; no date of birth leaves this module. */
+  child: { id: string; code: string; name: string; ageMonths: number; gender: 'MALE' | 'FEMALE' | 'OTHER' | null };
   session: { id: string; sessionDate: string; startAt: Date; batch: { id: string; name: string }; center: { id: string; name: string }; program: { id: string; name: string } };
 }
 

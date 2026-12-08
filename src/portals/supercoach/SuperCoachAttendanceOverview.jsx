@@ -18,19 +18,26 @@ import {
   History,
   Check
 } from 'lucide-react';
-import { useCrm } from '../../context/CrmContext';
+import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 
 export default function SuperCoachAttendanceOverview({
   allowedLocations = []
 }) {
-  const { data } = useCrm();
+  // Marks, classes and centres of the last six weeks from the server (view only).
+  const { data: apiData } = useAttendanceApi(true, { viewOnly: true });
+  const data = useMemo(() => {
+    // Coaches named on the marks; the coach filter matches on the name.
+    const coachNames = [...new Set(apiData.attendanceRecords.map((r) => r.coachName).filter((n) => n && n !== 'Unassigned'))].sort();
+    return { ...apiData, coaches: coachNames.map((name) => ({ id: name, name })) };
+  }, [apiData]);
 
   // Filters state
   const [selectedLocation, setSelectedLocation] = useState('All');
   const [selectedProgram, setSelectedProgram] = useState('All');
   const [selectedBatchId, setSelectedBatchId] = useState('All');
   const [selectedCoachId, setSelectedCoachId] = useState('All');
-  const [selectedDate, setSelectedDate] = useState('2026-11-22');
+  const [selectedDate, setSelectedDate] = useState(todayLocalIso);
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -39,12 +46,12 @@ export default function SuperCoachAttendanceOverview({
 
   // Locations authorized for this Super Coach
   const effectiveLocations = useMemo(() => {
-    const all = ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'];
+    const all = (data.locations || []).map((l) => l.name);
     if (allowedLocations && allowedLocations.length > 0) {
       return all.filter(loc => allowedLocations.includes(loc));
     }
     return all;
-  }, [allowedLocations]);
+  }, [allowedLocations, data.locations]);
 
   // Scoped attendance records
   const scopedAttendance = useMemo(() => {
@@ -98,16 +105,6 @@ export default function SuperCoachAttendanceOverview({
     searchTerm
   ]);
 
-  // Scoped students count
-  const scopedStudents = useMemo(() => {
-    return (data.students || []).filter(s => {
-      if (effectiveLocations.length > 0 && !effectiveLocations.includes(s.center)) return false;
-      if (selectedLocation !== 'All' && s.center !== selectedLocation) return false;
-      if (selectedProgram !== 'All' && s.program !== selectedProgram) return false;
-      return true;
-    });
-  }, [data.students, effectiveLocations, selectedLocation, selectedProgram]);
-
   // KPI Calculations
   const kpis = useMemo(() => {
     const present = scopedAttendance.filter(r => r.status === 'Present').length;
@@ -120,14 +117,17 @@ export default function SuperCoachAttendanceOverview({
     const attendancePct = denominator > 0 ? Math.round((present / denominator) * 100) : 100;
 
     return {
-      totalStudents: scopedStudents.length,
+      // Active enrolments of the batches in scope.
+      totalStudents: (data.classes || [])
+        .filter((c) => effectiveLocations.includes(c.center) && (selectedLocation === 'All' || c.center === selectedLocation) && (selectedProgram === 'All' || c.program === selectedProgram))
+        .reduce((sum, c) => sum + (c.enrolled || 0), 0),
       present,
       absent,
       leave,
       compensation,
       attendancePct
     };
-  }, [scopedAttendance, scopedStudents]);
+  }, [scopedAttendance, data.classes, effectiveLocations, selectedLocation, selectedProgram]);
 
   // Location-wise breakdown table
   const locationBreakdown = useMemo(() => {
@@ -136,7 +136,7 @@ export default function SuperCoachAttendanceOverview({
       const records = (data.attendanceRecords || []).filter(r =>
         r.location === loc && (!selectedDate || r.date === selectedDate || r.sessionDate === selectedDate)
       );
-      const locStudents = (data.students || []).filter(s => s.center === loc);
+      const locEnrolled = (data.classes || []).filter((c) => c.center === loc).reduce((sum, c) => sum + (c.enrolled || 0), 0);
       const present = records.filter(r => r.status === 'Present').length;
       const absent = records.filter(r => r.status === 'Absent').length;
       const leave = records.filter(r => r.status === 'Leave').length;
@@ -146,7 +146,7 @@ export default function SuperCoachAttendanceOverview({
 
       return {
         location: loc,
-        totalEnrolled: locStudents.length,
+        totalEnrolled: locEnrolled,
         markedRecords: records.length,
         present,
         absent,
@@ -155,11 +155,14 @@ export default function SuperCoachAttendanceOverview({
         pct
       };
     });
-  }, [selectedLocation, effectiveLocations, data.attendanceRecords, data.students, selectedDate]);
+  }, [selectedLocation, effectiveLocations, data.attendanceRecords, data.classes, selectedDate]);
 
   // Batch-wise breakdown table
   const batchBreakdown = useMemo(() => {
+    // Only batches with a class on the chosen date can be missing a register.
+    const classOn = new Set((data.classSchedules || []).filter((s) => s.date === selectedDate && s.status !== 'Cancelled').map((s) => s.batchId));
     const batches = (data.classes || []).filter(c =>
+      classOn.has(c.id) &&
       effectiveLocations.includes(c.center) &&
       (selectedLocation === 'All' || c.center === selectedLocation) &&
       (selectedProgram === 'All' || c.program === selectedProgram)
@@ -179,8 +182,8 @@ export default function SuperCoachAttendanceOverview({
         batchName: batch.name,
         location: batch.center,
         program: batch.program,
-        coachName: batch.coach || 'Assigned Coach',
-        timing: batch.timing || '08:00 AM – 09:00 AM',
+        coachName: records[0]?.coachName || 'Not marked yet',
+        timing: `${batch.startTime} – ${batch.endTime}`,
         hasSubmitted: records.length > 0,
         markedCount: records.length,
         present,
@@ -189,42 +192,31 @@ export default function SuperCoachAttendanceOverview({
         comp
       };
     });
-  }, [data.classes, effectiveLocations, selectedLocation, selectedProgram, data.attendanceRecords, selectedDate]);
+  }, [data.classes, data.classSchedules, effectiveLocations, selectedLocation, selectedProgram, data.attendanceRecords, selectedDate]);
 
   // Missing Attendance Detector (Batches with 0 submitted records for selectedDate)
   const missingBatches = useMemo(() => {
     return batchBreakdown.filter(b => !b.hasSubmitted);
   }, [batchBreakdown]);
 
-  // Audit history: recently edited or submitted records
+  // Audit history: the ten most recent marks and their approval.
   const auditLogs = useMemo(() => {
-    const historyLogs = data.compensationHistory || [];
-    if (historyLogs.length > 0) return historyLogs.slice(0, 10);
-    return [
-      {
-        id: '1',
-        timestamp: '2026-11-24T10:15:00Z',
+    return [...(data.attendanceRecords || [])]
+      .filter((r) => effectiveLocations.includes(r.location))
+      .sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)))
+      .slice(0, 10)
+      .map((r) => ({
+        id: r.id,
+        timestamp: r.submittedAt,
         type: 'Attendance Marked',
-        studentName: 'Aarav K',
-        location: 'KK NAGAR',
-        date: '2026-11-24',
-        details: 'Approved – Family Function recorded as Leave',
-        actor: 'Admin',
-        status: 'Leave'
-      },
-      {
-        id: '2',
-        timestamp: '2026-11-22T09:00:00Z',
-        type: 'Compensation Completed',
-        studentName: 'Aarav K',
-        location: 'KK NAGAR',
-        date: '2026-11-22',
-        details: 'Compensation session marked Present under Coach Sam',
-        actor: 'Coach Sam',
-        status: 'Compensation'
-      }
-    ];
-  }, [data.compensationHistory]);
+        studentName: r.studentName,
+        location: r.location,
+        date: r.date,
+        details: `${r.status} · ${r.approvalStatus}${r.adminNotes ? ` – ${r.adminNotes}` : ''}`,
+        actor: r.coachName,
+        status: r.status
+      }));
+  }, [data.attendanceRecords, effectiveLocations]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">

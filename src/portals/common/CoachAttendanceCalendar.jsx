@@ -119,9 +119,10 @@ export default function CoachAttendanceCalendar({
   defaultCoachId = null
 }) {
   const { data: crmData, currentPortal, addToast } = useCrm();
-  // Admin reads the server; the other portals keep what they had until they are wired.
-  const api = useCoachCalendarApi(portalRole === 'admin');
-  const data = portalRole === 'admin' ? api.data : crmData;
+  // Admin and Super Coach read the server; the other portals keep what they had until they are wired.
+  const onApi = portalRole === 'admin' || portalRole === 'super_coach';
+  const api = useCoachCalendarApi(onApi);
+  const data = onApi ? api.data : crmData;
   const effectiveRole = portalRole || currentPortal || 'admin';
   const isSuperCoach = effectiveRole === 'super_coach';
 

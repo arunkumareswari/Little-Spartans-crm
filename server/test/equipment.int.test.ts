@@ -186,6 +186,15 @@ describe('inventory details, removal and history (E-07)', () => {
     expect(history.map((h: { action: string }) => h.action)).toEqual(['equipment_stock.remove', 'equipment_stock.update', 'equipment_stock.update']);
   });
 
+  it('the Super Coach reads the history and removes a row, and the removal names them', async () => {
+    await api('PUT', url(), await as('ADMIN'), { ...confirm, ...stock });
+    const sc = await as('SUPER_COACH');
+    expect((await api('DELETE', url(), sc, confirm)).statusCode).toBe(200);
+    const history = await api('GET', '/equipment-stock/history', sc);
+    expect(history.statusCode).toBe(200);
+    expect(history.json().items[0]).toMatchObject({ action: 'equipment_stock.remove', userRole: 'SUPER_COACH' });
+  });
+
   it('coaches and parents cannot remove stock or read the history', async () => {
     for (const role of ['COACH', 'PARENT'] as const) {
       expect((await api('DELETE', url(), await as(role), confirm)).statusCode, role).toBe(403);

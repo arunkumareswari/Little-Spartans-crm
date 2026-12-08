@@ -16,8 +16,12 @@ export interface LeaveView {
   status: LeaveStatus;
   scComment: string | null;
   scAt: Date | null;
+  /** Who reviewed it as Super Coach; null until reviewed. */
+  scByName: string | null;
   adminComment: string | null;
   adminAt: Date | null;
+  /** Who decided it as Admin; null until decided. */
+  adminByName: string | null;
   createdAt: Date;
   coach: { id: string; code: string; name: string };
 }

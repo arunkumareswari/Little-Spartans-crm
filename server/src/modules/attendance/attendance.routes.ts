@@ -40,7 +40,7 @@ const rosterSchema = z.object({
 
 const viewSchema = z.object({
   id: uuid, status: mark, markedAt: z.date(), overridden: z.boolean(), approvalStatus: z.enum(APPROVALS), reviewNote: z.string().nullable(), coachName: z.string().nullable(),
-  child: z.object({ id: uuid, code: z.string(), name: z.string() }),
+  child: z.object({ id: uuid, code: z.string(), name: z.string(), ageMonths: z.number().int(), gender: z.enum(['MALE', 'FEMALE', 'OTHER']).nullable() }),
   session: z.object({ id: uuid, sessionDate: isoDate, startAt: z.date(), batch: named, center: centre, program: named }),
 });
 

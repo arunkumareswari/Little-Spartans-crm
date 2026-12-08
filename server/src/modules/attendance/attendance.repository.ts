@@ -1,5 +1,6 @@
 import type { DbClient } from '../../lib/prisma.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+import { ageInMonths } from '../kids/age.js';
 import type { SessionDependencies } from '../scheduling/session-dependencies.js';
 import type { Approval, AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, RosterProfile, SummaryData } from './attendance.types.js';
 
@@ -10,7 +11,7 @@ export interface AttendanceRepository extends SessionDependencies {
   forSession(sessionId: string): Promise<AttendanceRecord[]>;
   /** Creates the mark or changes it (version + 1); returns the stored row. */
   upsert(mark: NewMark): Promise<AttendanceRecord>;
-  list(filter: AttendanceFilter): Promise<AttendanceView[]>;
+  list(filter: AttendanceFilter, today: string): Promise<AttendanceView[]>;
   byIds(ids: string[]): Promise<AttendanceRecord[]>;
   setReview(id: string, review: { status: Approval; by: string; at: Date; note: string | null }): Promise<void>;
   /** Sessions of the range with enrolments, marks and make-up bookings, for the overview. */
@@ -68,7 +69,7 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
     await this.db.attendance.update({ where: { id }, data: { approvalStatus: r.status, reviewedBy: r.by, reviewedAt: r.at, reviewNote: r.note, version: { increment: 1 } } });
   }
 
-  async list(f: AttendanceFilter): Promise<AttendanceView[]> {
+  async list(f: AttendanceFilter, today: string): Promise<AttendanceView[]> {
     const rows = await this.db.attendance.findMany({
       where: {
         ...(f.sessionId ? { sessionId: f.sessionId } : {}),
@@ -82,7 +83,7 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
       },
       select: {
         id: true, status: true, markedAt: true, overrideReason: true, approvalStatus: true, reviewNote: true,
-        child: { select: { id: true, code: true, firstName: true, lastName: true } },
+        child: { select: { id: true, code: true, firstName: true, lastName: true, dob: true, gender: true } },
         session: { select: { id: true, sessionDate: true, startAt: true, assignments: { where: { status: 'ACTIVE' }, select: { coach: { select: { user: { select: { fullName: true } } } } } }, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
       },
       orderBy: [{ session: { sessionDate: 'desc' } }, { child: { firstName: 'asc' } }],
@@ -92,7 +93,7 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
       id: r.id, status: r.status, markedAt: r.markedAt, overridden: r.overrideReason !== null,
       approvalStatus: r.approvalStatus, reviewNote: r.reviewNote,
       coachName: r.session.assignments.map((a) => a.coach.user.fullName).join(', ') || null,
-      child: { id: r.child.id, code: r.child.code, name: fullName(r.child) },
+      child: { id: r.child.id, code: r.child.code, name: fullName(r.child), ageMonths: ageInMonths(dateToIso(r.child.dob), today), gender: r.child.gender },
       session: { id: r.session.id, sessionDate: dateToIso(r.session.sessionDate), startAt: r.session.startAt, batch: { id: r.session.batch.id, name: r.session.batch.name }, center: r.session.batch.center, program: r.session.batch.program },
     }));
   }
