@@ -58,7 +58,8 @@ export interface AchievementView {
   child: { id: string; code: string; name: string };
   batch: { id: string; name: string; centerName: string; programName: string };
   coach: { id: string; name: string };
-  item: { id: string; name: string; category: string };
+  /** iconType picks the badge illustration in the web app (BadgeIllustrations). */
+  item: { id: string; name: string; category: string; iconType: string };
   sessionDate: string;
   evidenceNotes: string | null;
   demonstrated: string[];

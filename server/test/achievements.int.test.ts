@@ -150,7 +150,7 @@ describe('the Super Coach decides (BM-06)', () => {
     expect((await api('GET', '/achievements?status=SUBMITTED', await as('SUPER_COACH'))).json().items).toHaveLength(1);
     expect((await api('GET', '/achievements', await as('ADMIN'))).json().items).toHaveLength(1);
     const mine = (await api('GET', '/achievements', await as('COACH'))).json().items[0];
-    expect(mine).toMatchObject({ kind: 'BADGE', status: 'SUBMITTED', child: { name: 'Aarav' }, item: { name: 'Jumping' }, batch: { centerName: 'KK Nagar', programName: 'Movers' } });
+    expect(mine).toMatchObject({ kind: 'BADGE', status: 'SUBMITTED', child: { name: 'Aarav' }, item: { name: 'Jumping', iconType: 'rabbit' }, batch: { centerName: 'KK Nagar', programName: 'Movers' } });
     expect((await api('GET', '/achievements', await as('PARENT'))).statusCode).toBe(403);
     expect((await api('GET', '/achievements', {})).statusCode).toBe(401);
   });

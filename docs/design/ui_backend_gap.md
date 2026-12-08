@@ -233,3 +233,7 @@ offline `addCoach`, and the unused `FullLoginScreen.jsx` (pre-filled password). 
 `little_spartans_shared_user_identities_v1` is deleted on start. No screen text changed. Kept: the password-strength meter
 and the temporary-password generator in Access Management (display only; the API sends links, never passwords).
 Still mock, parent side (deferred): `generateParentPassword` / `tempPasswordDisplay` in the parent enrolment mock.
+
+## Achievement queue: badge illustration (2026-12-08)
+`GET /achievements` items now carry `item.iconType` (badge or milestone), so Evaluation Review draws each submission
+with its own illustration (`DynamicBadgeIcon iconType`) instead of the default star. No screen text changed.

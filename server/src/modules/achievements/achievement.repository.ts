@@ -60,8 +60,8 @@ const achievementSelect = {
   child: { select: { id: true, code: true, firstName: true, lastName: true } },
   batch: { select: { id: true, name: true, center: { select: { name: true } }, program: { select: { name: true } } } },
   coach: { select: { id: true, user: { select: { fullName: true } } } },
-  badge: { select: { id: true, name: true, category: true } },
-  milestone: { select: { id: true, title: true, category: true } },
+  badge: { select: { id: true, name: true, category: true, iconType: true } },
+  milestone: { select: { id: true, title: true, category: true, iconType: true } },
   reviewer: { select: { fullName: true } },
 } as const satisfies Prisma.ChildAchievementSelect;
 const toAchievement = (r: Prisma.ChildAchievementGetPayload<{ select: typeof achievementSelect }>): AchievementView => ({
@@ -69,7 +69,7 @@ const toAchievement = (r: Prisma.ChildAchievementGetPayload<{ select: typeof ach
   child: { id: r.child.id, code: r.child.code, name: [r.child.firstName, r.child.lastName].filter(Boolean).join(' ') },
   batch: { id: r.batch.id, name: r.batch.name, centerName: r.batch.center.name, programName: r.batch.program.name },
   coach: { id: r.coach.id, name: r.coach.user.fullName },
-  item: r.badge ? { id: r.badge.id, name: r.badge.name, category: r.badge.category } : { id: r.milestone!.id, name: r.milestone!.title, category: r.milestone!.category },
+  item: r.badge ? { id: r.badge.id, name: r.badge.name, category: r.badge.category, iconType: r.badge.iconType } : { id: r.milestone!.id, name: r.milestone!.title, category: r.milestone!.category, iconType: r.milestone!.iconType },
   sessionDate: dateToIso(r.sessionDate), evidenceNotes: r.evidenceNotes, demonstrated: r.demonstrated, submittedAt: r.submittedAt, reviewedAt: r.reviewedAt,
   reviewedByName: r.reviewer?.fullName ?? null, reviewNote: r.reviewNote,
 });

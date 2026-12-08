@@ -18,7 +18,7 @@ const achievementSchema = z.object({
   child: z.object({ id: uuid, code: z.string(), name: z.string() }),
   batch: z.object({ id: uuid, name: z.string(), centerName: z.string(), programName: z.string() }),
   coach: z.object({ id: uuid, name: z.string() }),
-  item: z.object({ id: uuid, name: z.string(), category: z.string() }),
+  item: z.object({ id: uuid, name: z.string(), category: z.string(), iconType: z.string() }),
   sessionDate: z.string(), evidenceNotes: z.string().nullable(), demonstrated: z.array(z.string()), submittedAt: z.date(), reviewedAt: z.date().nullable(), reviewedByName: z.string().nullable(), reviewNote: z.string().nullable(),
 });
 const confirmation = z.object({ coachName: z.string(), verifiedByName: z.string().nullable(), demonstrated: z.array(z.string()) }).nullable();

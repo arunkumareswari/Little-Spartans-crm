@@ -15,7 +15,7 @@ export const toPathwayBadge = (b) => ({
 /** A submission as the pipeline lists read it. */
 export const toSubmission = (a) => ({
   id: a.id, type: a.kind.toLowerCase(), apiStatus: a.status, status: SUBMISSION_STATUS[a.status],
-  badgeName: a.kind === 'BADGE' ? a.item.name : undefined, milestoneTitle: a.kind === 'MILESTONE' ? a.item.name : undefined, category: a.item.category,
+  badgeName: a.kind === 'BADGE' ? a.item.name : undefined, milestoneTitle: a.kind === 'MILESTONE' ? a.item.name : undefined, category: a.item.category, iconType: a.item.iconType,
   childId: a.child.code, childUuid: a.child.id, childName: a.child.name, program: a.batch.programName, batch: a.batch.name, location: a.batch.centerName,
   coachName: a.coach.name, sessionDate: a.sessionDate, submittedAt: a.submittedAt, evidenceNotes: a.evidenceNotes || '', whatChildDemonstrated: a.demonstrated,
   reviewNotes: a.reviewNote || '', reviewedBy: a.reviewedByName || '', reviewedAt: a.reviewedAt,
