@@ -196,3 +196,11 @@ All five Attendance views read the API; none of them writes.
 - Add Coach, Edit and Activate/Deactivate show a warning: `coach:write` is the Admin's.
 - The history tab is empty: `GET /coaches/:id/audit` needs `audit:read`, which the Super Coach does not have. Documents have no backend and show "Pending Upload".
 - Still static: the "Coach Alerts & Updates" pop-up text.
+
+### Super Coach portal: locations (2026-12-08)
+
+- Every active centre from the server, with its address and courts (`centers.courts`).
+- Enrolled Athletes: active enrolments of the centre's batches (was the sample student list).
+- Coaches: coaches assigned at that centre in the next four weeks (a coach working at two centres counts at both; was only their first centre).
+- Equipment Types: item types stocked there. Active Schedules: this month's classes there that are not cancelled.
+- "Inspect Operations" no longer falls back to the made-up "KK NAGAR" when no centre is chosen.

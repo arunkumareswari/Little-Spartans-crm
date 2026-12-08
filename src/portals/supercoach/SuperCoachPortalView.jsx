@@ -228,14 +228,6 @@ export default function SuperCoachPortalView() {
     });
   }, [scopedCoaches, selectedLocation, coachSearch, isLocationAuthorized]);
 
-  // Scoped Students
-  const scopedStudents = useMemo(() => {
-    return (data.students || []).filter((student) => {
-      if (!student.center) return true;
-      return isLocationAuthorized(student.center);
-    });
-  }, [data.students, isLocationAuthorized]);
-
   // Scoped Schedules (case-insensitive location match across Admin & Super Coach)
   const scopedSchedules = useMemo(() => {
     return (data.classSchedules || []).filter((s) => isLocationAuthorized(s.location));
@@ -562,7 +554,6 @@ export default function SuperCoachPortalView() {
           data={data}
           kpis={kpis}
           scopedLocations={scopedLocations}
-          scopedStudents={scopedStudents}
           scopedCoaches={scopedCoaches}
           locationFilteredCoaches={locationFilteredCoaches}
           todayClasses={todayClasses}
@@ -635,17 +626,18 @@ export default function SuperCoachPortalView() {
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Enrolled Athletes</div>
                 <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
-                  {scopedStudents.length}
+                  {scopedLocations.reduce((sum, l) => sum + (l.athletes || 0), 0)}
                 </div>
               </div>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {scopedLocations.map((loc) => {
-              const locStudents = scopedStudents.filter((s) => s.center === loc.name);
-              const locCoaches = scopedCoaches.filter((c) => c.center === loc.name);
+              // Active enrolments, coaches assigned there (next four weeks), stocked item types, this month's classes.
+              const locAthletes = loc.athletes || 0;
+              const locCoaches = scopedCoaches.filter((c) => (c.centerNames || [c.center]).includes(loc.name));
               const locEq = scopedEquipment.filter((i) => i.location === loc.name);
-              const locSchedules = scopedSchedules.filter((s) => s.location === loc.name);
+              const locSchedules = scopedSchedules.filter((s) => s.location === loc.name && s.status !== 'Cancelled');
 
               return (
                 <FloatingCard
@@ -696,7 +688,7 @@ export default function SuperCoachPortalView() {
                     <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
                       <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Athletes</span>
                       <strong className="text-lg font-black text-[#172B50]">
-                        <AnimatedCounter value={locStudents.length} />
+                        <AnimatedCounter value={locAthletes} />
                       </strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
@@ -738,7 +730,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {activeTab === 'inspect_operations' && (
         <SuperCoachInspectOperations
-          locationName={selectedLocation === 'All' ? (assignedLocations[0] || 'KK NAGAR') : selectedLocation}
+          locationName={selectedLocation === 'All' ? (assignedLocations[0] || '') : selectedLocation}
           locationObj={selectedLocationDetail}
           superCoachProfile={currentUser}
           onBackToHub={() => setActiveTab('locations')}
