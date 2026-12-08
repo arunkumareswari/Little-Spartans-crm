@@ -1150,6 +1150,9 @@ Demo attendance is marked through `PUT /attendance/batch` (Coach) or `PATCH /att
 | POST | `/coach-leaves/:id/cancel` | C (own, before start) | Cancel |
 | GET | `/coach-ratings` | A, SC, C (own, once visible) | Ratings |
 | POST | `/coach-ratings` | SC | Enter a rating (COACH-03) |
+| GET | `/coach-issues?status&coachId` | A, SC | Faculty issues, newest first (CI-03) |
+| POST | `/coach-issues` | SC | Report a faculty issue (CI-01, CI-02) |
+| POST | `/coach-issues/:id/resolve` | A | `{note}`; open issues only (CI-04) |
 | GET | `/dossier-documents` | C, SC, A | List with own `last_opened_at` and `acknowledged_at` |
 | POST | `/dossier-documents` | A | Publish a document or new version |
 | POST | `/dossier-documents/:id/open` | C | Stamp last accessed |
@@ -1539,6 +1542,9 @@ stateDiagram-v2
 | `coach:write` | ✔ | — | — | — |
 | `coach_sensitive:read` | ✔ (audited reveal) | **—** (BR-26) | self (masked) | — |
 | `coach_rating:write` | — | ✔ | read own | — |
+| `coach_issue:report` | — | ✔ | — | — |
+| `coach_issue:read` | ✔ | ✔ | — | — |
+| `coach_issue:resolve` | ✔ | — | — | — |
 | `leave:request` | — | — | ✔ | — |
 | `leave:review` (initial) | — | ✔ | — | — |
 | `leave:decide` (final) | ✔ | — | — | — |

@@ -29,6 +29,8 @@ enum UserStatus {
 model User {
   id                   String               @id @default(uuid(7)) @db.Uuid
   coachRatingsGiven    CoachRating[]
+  coachIssuesReported  CoachIssue[]         @relation("CoachIssueReporter")
+  coachIssuesResolved  CoachIssue[]         @relation("CoachIssueResolver")
   evaluationsReviewed  ChildEvaluation[]
   achievementsReviewed ChildAchievement[]   @relation("AchievementReviewer")
   badgeProgressSet     ChildBadgeProgress[]
@@ -228,6 +230,7 @@ model Center {
   demos             DemoBooking[]
   equipment         CenterEquipment[]
   equipmentRequests EquipmentRequest[]
+  coachIssues       CoachIssue[]
 
   @@map("centers")
 }
@@ -925,6 +928,7 @@ model Coach {
   leaves       CoachLeave[]
   attendance   CoachAttendance[]
   ratings      CoachRating[]
+  issues       CoachIssue[]
   evaluations  ChildEvaluation[]
   achievements ChildAchievement[]
   observations ChildObservation[]
@@ -1484,4 +1488,51 @@ model ChildObservationScore {
 
   @@id([observationId, dimensionId])
   @@map("child_observation_scores")
+}
+
+enum CoachIssueType {
+  PUNCTUALITY
+  CURRICULUM
+  PARENT_INTERACTION
+  EQUIPMENT
+  OTHER
+}
+
+enum CoachIssuePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CoachIssueStatus {
+  OPEN
+  RESOLVED
+}
+
+/// A faculty issue the Super Coach reports about a coach (CI-01..CI-05); the Admin resolves it. Never shown to the coach.
+model CoachIssue {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  coachId        String             @map("coach_id") @db.Uuid
+  /// The centre it happened at, when known.
+  centerId       String?            @map("center_id") @db.Uuid
+  type           CoachIssueType
+  priority       CoachIssuePriority
+  description    String
+  status         CoachIssueStatus   @default(OPEN)
+  reportedBy     String             @map("reported_by") @db.Uuid
+  resolvedBy     String?            @map("resolved_by") @db.Uuid
+  resolvedAt     DateTime?          @map("resolved_at") @db.Timestamptz(3)
+  resolutionNote String?            @map("resolution_note")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  coach    Coach   @relation(fields: [coachId], references: [id])
+  center   Center? @relation(fields: [centerId], references: [id])
+  reporter User    @relation("CoachIssueReporter", fields: [reportedBy], references: [id])
+  resolver User?   @relation("CoachIssueResolver", fields: [resolvedBy], references: [id])
+
+  @@index([status, createdAt])
+  @@index([coachId])
+  @@map("coach_issues")
 }

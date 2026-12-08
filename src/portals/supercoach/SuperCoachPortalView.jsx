@@ -61,32 +61,42 @@ import CoachManagementModule from './CoachManagementModule';
 import SuperCoachDashboardView from './SuperCoachDashboardView';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
 import { useStudentProgressionApi } from '../../features/attendance/useStudentProgressionApi';
+import { useSuperCoachPortalApi } from '../../features/supercoach/useSuperCoachPortalApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { reportCoachIssue } from '../../services/coachIssues';
+
+// The issue form's types, as the server names them.
+const ISSUE_TYPE = {
+  'Punctuality & Attendance': 'PUNCTUALITY',
+  'Curriculum Non-Compliance': 'CURRICULUM',
+  'Parent Interaction Matter': 'PARENT_INTERACTION',
+  'Equipment Mishandling': 'EQUIPMENT',
+  'Other Operational Incident': 'OTHER',
+};
 
 export default function SuperCoachPortalView() {
   const {
-    data,
+    data: crmData,
     currentView,
     setCurrentView,
     currentUser,
     reassignScheduleCoach,
-    reportCoachIssue,
     createClassSchedule,
     updateClassSchedule,
     cancelClassSchedule,
     addToast
   } = useCrm();
+  // Centres, coaches, classes, evaluations and equipment come from the server; the rest of `data` is still the sample.
+  const scApi = useSuperCoachPortalApi();
+  const data = useMemo(() => ({ ...crmData, ...scApi.data }), [crmData, scApi.data]);
 
   // Super Coach assigned locations (Admin-granted access)
   // Requests waiting for this Super Coach (GET /coach-leaves).
   const leaveApi = useCoachLeaveApi(true);
   const scPendingLeaves = leaveApi.requests.filter((r) => r.status === 'Pending Super Coach Review').length;
 
-  const assignedLocations = useMemo(() => {
-    if (Array.isArray(currentUser?.assignedLocations) && currentUser.assignedLocations.length > 0) {
-      return currentUser.assignedLocations;
-    }
-    return ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR'];
-  }, [currentUser]);
+  // Every active centre: the server has no per-Super-Coach location scope.
+  const assignedLocations = useMemo(() => data.locations.map((l) => l.name), [data.locations]);
 
   // Normalized location matcher for case-insensitive cross-portal sync
   const assignedLocationsNormalized = useMemo(() => {
@@ -200,6 +210,7 @@ export default function SuperCoachPortalView() {
   // Scoped Coaches (operating in assigned locations)
   const scopedCoaches = useMemo(() => {
     return (data.coaches || []).filter((coach) => {
+      if (coach.status !== 'Active') return false;
       if (!coach.center) return true;
       return isLocationAuthorized(coach.center);
     });
@@ -231,7 +242,7 @@ export default function SuperCoachPortalView() {
   }, [data.classSchedules, isLocationAuthorized]);
 
   // Today's classes
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = todayLocalIso();
   const todayClasses = useMemo(() => {
     return scopedSchedules.filter((s) => {
       const matchDate = s.date === todayYmd;
@@ -256,9 +267,10 @@ export default function SuperCoachPortalView() {
       ? scopedSchedules 
       : scopedSchedules.filter(s => s.location === selectedLocation);
 
-    const locFilteredStudents = selectedLocation === 'All'
-      ? scopedStudents
-      : scopedStudents.filter(s => s.center === selectedLocation);
+    // Active enrolments of the centres in view.
+    const locFilteredAthletes = scopedLocations
+      .filter((l) => selectedLocation === 'All' || l.name === selectedLocation)
+      .reduce((n, l) => n + (l.athletes || 0), 0);
 
     const locFilteredCoaches = selectedLocation === 'All'
       ? scopedCoaches
@@ -278,10 +290,9 @@ export default function SuperCoachPortalView() {
     return {
       assignedLocationsCount: assignedLocations.length,
       totalCoaches: locFilteredCoaches.length,
-      totalStudents: locFilteredStudents.length,
+      totalStudents: locFilteredAthletes,
       totalClasses: locFilteredSchedules.length,
       todayClassesCount: todayClasses.length,
-      attendanceRate: 92,
       equipmentHealth: eqHealth,
       pendingEquipmentReports: pendingEqReports
     };
@@ -289,7 +300,7 @@ export default function SuperCoachPortalView() {
     assignedLocations,
     selectedLocation,
     scopedSchedules,
-    scopedStudents,
+    scopedLocations,
     scopedCoaches,
     scopedReports,
     scopedEquipment,
@@ -341,23 +352,26 @@ export default function SuperCoachPortalView() {
     setIsIssueModalOpen(true);
   };
 
-  const handleSaveIssue = (e) => {
+  const handleSaveIssue = async (e) => {
     e.preventDefault();
     if (!selectedCoachForIssue || !issueForm.description.trim()) {
       addToast('Please provide a description of the issue.', 'error');
       return;
     }
 
-    reportCoachIssue({
-      coachId: selectedCoachForIssue.id,
-      coachName: selectedCoachForIssue.name,
-      location: selectedCoachForIssue.center || assignedLocations[0],
-      issueType: issueForm.issueType,
-      priority: issueForm.priority,
-      description: issueForm.description,
-      reportedBy: currentUser?.name || 'Super Coach'
-    });
-
+    try {
+      await reportCoachIssue({
+        coachId: selectedCoachForIssue.uuid,
+        centerId: data.locations.find((l) => l.name === selectedCoachForIssue.center)?.id ?? null,
+        type: ISSUE_TYPE[issueForm.issueType] || 'OTHER',
+        priority: issueForm.priority.toUpperCase(),
+        description: issueForm.description.trim(),
+      });
+    } catch (error) {
+      addToast(error.message, 'error');
+      return;
+    }
+    addToast(`Issue about ${selectedCoachForIssue.name} sent to the Admin.`, 'success');
     setIsIssueModalOpen(false);
     setSelectedCoachForIssue(null);
   };
@@ -525,7 +539,7 @@ export default function SuperCoachPortalView() {
             {/* 4. Action */}
             <button
               type="button"
-              onClick={() => setIsCreateScheduleModalOpen(true)}
+              onClick={() => handleTabChange('schedules')}
               className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
               title="Create Class"
             >
@@ -545,6 +559,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {activeTab === 'dashboard' && (
         <SuperCoachDashboardView
+          data={data}
           kpis={kpis}
           scopedLocations={scopedLocations}
           scopedStudents={scopedStudents}
@@ -554,9 +569,10 @@ export default function SuperCoachPortalView() {
           assignedLocations={assignedLocations}
           setSelectedLocation={setSelectedLocation}
           setActiveTab={handleTabChange}
-          setIsCreateScheduleModalOpen={setIsCreateScheduleModalOpen}
+          /* Classes are created and coaches reassigned on the Class & Schedule page (API). */
+          setIsCreateScheduleModalOpen={() => handleTabChange('schedules')}
           handleOpenIssueModal={handleOpenIssueModal}
-          handleOpenReassign={handleOpenReassign}
+          handleOpenReassign={() => handleTabChange('schedules')}
         />
       )}
 
@@ -734,7 +750,7 @@ export default function SuperCoachPortalView() {
       {/* 4. TAB 3: COACH MANAGEMENT                                    */}
       {/* ============================================================ */}
       {activeTab === 'coaches' && (
-        <CoachManagementModule onNavigateToEvaluations={() => setActiveTab('evaluations')} />
+        <CoachManagementModule data={data} onNavigateToEvaluations={() => setActiveTab('evaluations')} />
       )}
 
       {/* ============================================================ */}

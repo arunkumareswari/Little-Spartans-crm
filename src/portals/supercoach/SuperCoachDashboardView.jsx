@@ -19,8 +19,10 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 
 export default function SuperCoachDashboardView({
+  data: dataProp = null,
   kpis,
   scopedLocations,
   scopedStudents,
@@ -34,10 +36,18 @@ export default function SuperCoachDashboardView({
   handleOpenIssueModal,
   handleOpenReassign
 }) {
-  const { data, currentUser, checkInCoach, checkOutCoach, hasSavedStudentAttendanceToday, addToast } = useCrm();
+  const crm = useCrm();
+  const { currentUser, addToast } = crm;
+  // The portal passes server data; check-in and check-out belong to the coach portal (the Super Coach has no coach_attendance:self).
+  const data = dataProp || crm.data;
+  const onApi = Boolean(dataProp);
+  const fromCoachPortal = () => addToast('Check-in and check-out are done from the Coach portal.', 'warning');
+  const checkInCoach = onApi ? fromCoachPortal : crm.checkInCoach;
+  const checkOutCoach = onApi ? fromCoachPortal : crm.checkOutCoach;
+  const hasSavedStudentAttendanceToday = onApi ? null : crm.hasSavedStudentAttendanceToday;
   const [selectedSession, setSelectedSession] = useState(null);
   const [myClassesTab, setMyClassesTab] = useState('conducting');
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = todayLocalIso();
 
   const allLocSchedules = (data.classSchedules || []).filter((s) => {
     if (s.status === 'Cancelled') return false;
@@ -325,7 +335,7 @@ export default function SuperCoachDashboardView({
                         {c.name}
                       </p>
                       <p className="text-[10px] font-medium text-[#172B50]/60 mt-0.5 truncate leading-tight">
-                        {c.center} • {c.specialization} ({c.rating}★)
+                        {c.center || 'No class yet'} • {c.specialization || 'Coach'} ({c.rating ?? '–'}★)
                       </p>
                     </div>
                     <button

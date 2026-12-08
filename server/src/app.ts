@@ -19,6 +19,7 @@ import { assignmentRoutes } from './modules/assignments/assignment.routes.js';
 import { compensationRoutes } from './modules/compensation/compensation.routes.js';
 import { coachAttendanceRoutes } from './modules/coach-attendance/coach-attendance.routes.js';
 import { coachRatingRoutes } from './modules/coach-ratings/coach-rating.routes.js';
+import { coachIssueRoutes } from './modules/coach-issues/coach-issue.routes.js';
 import { observationRoutes } from './modules/observations/observation.routes.js';
 import { familyRoutes } from './modules/family/family.routes.js';
 import { achievementRoutes } from './modules/achievements/achievement.routes.js';
@@ -100,6 +101,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(attendanceRoutes, { attendanceService: container.attendanceService });
       await api.register(leaveRoutes, { leaveService: container.leaveService });
       await api.register(coachRatingRoutes, { coachRatingService: container.coachRatingService });
+      await api.register(coachIssueRoutes, { coachIssueService: container.coachIssueService });
       await api.register(evaluationRoutes, { evaluationService: container.evaluationService });
       await api.register(achievementRoutes, { achievementService: container.achievementService });
       await api.register(observationRoutes, { observationService: container.observationService });

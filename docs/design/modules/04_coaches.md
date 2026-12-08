@@ -64,3 +64,14 @@ Table `coach_leaves` (statuses PENDING_SUPER_COACH, RETURNED, REJECTED_BY_SUPER_
 API: `GET /coach-leaves`, `GET /coach-leaves/calendar`, `POST /coach-leaves`, `PATCH /coach-leaves/:id`, `POST /coach-leaves/:id/review`, `POST /coach-leaves/:id/decision`, `POST /coach-leaves/:id/cancel`.
 Not built: student leave, notification delivery of the alert (only the event), an attachment on the request.
 Screens: one shared `portals/common/CoachLeaveRequestsManager.jsx` with `mode` coach / super_coach / admin (the old 1731-line mock version is replaced).
+
+## Addendum: Faculty issues (2026-12-08)
+Table `coach_issues` (types PUNCTUALITY, CURRICULUM, PARENT_INTERACTION, EQUIPMENT, OTHER; priorities LOW to CRITICAL; statuses OPEN, RESOLVED). Migration `20261220100000_coach_issues`, module `server/src/modules/coach-issues/`.
+- CI-01 Only the Super Coach reports an issue (`coach_issue:report`), about an existing coach who has not left (`COACH_LEFT`).
+- CI-02 A description is required; the centre is optional and must exist when given.
+- CI-03 The Admin and the Super Coach read every issue (`coach_issue:read`); a coach never sees issues about them.
+- CI-04 Only the Admin resolves an open issue, with a note (`coach_issue:resolve`); a second resolve is `ISSUE_NOT_OPEN`.
+- CI-05 Reporting and resolving are audited (`coach_issue.report`, `coach_issue.resolve`).
+
+API: `GET /coach-issues?status&coachId`, `POST /coach-issues`, `POST /coach-issues/:id/resolve`.
+Screens: the Super Coach's "Report Faculty Issue" form (dashboard coach rows). Not built: an Admin screen to list and resolve them (the API is ready), notifying the Admin.

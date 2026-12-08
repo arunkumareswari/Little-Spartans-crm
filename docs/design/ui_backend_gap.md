@@ -172,3 +172,27 @@ All five Attendance views read the API; none of them writes.
 - **Overview** (`SuperCoachAttendanceOverview`): centres from the server instead of five hard-coded names; the date starts at today, not 2026-11-22; enrolled counts are the batches' active enrolments; a batch counts as "missing" only when it had a class that day; the audit list is the ten latest marks instead of two sample entries. Leave and Compensation columns stay 0: marks are Present or Absent only.
 - **Student Progression**: average attendance rate (Present / (Present + Absent), last six weeks), register compliance today (classes that have started and were not cancelled, with at least one mark), each kid's attendance rate and latest confirmed evaluation rating (`overall`), instead of 94.2%, 100%, "100%" and "4.8 / 5.0". "Zero missed attendance submissions today" now shows the real count.
 - The six-week window is the attendance screens' `/sessions` limit (62 days).
+
+### Super Coach portal: dashboard (2026-12-08)
+
+- `useSuperCoachPortalApi` feeds the portal's `data`: active centres (with active enrolments and coaches), active coaches (centre from their assignments in the next four weeks, latest Super Coach rating), this month's classes with their coaches, evaluations, equipment and coach check-ins. Programs and the other sample lists still come from `CrmContext`.
+- "Authorized Locations" and every location list are the server's active centres; the four hard-coded names are gone.
+- Student counts are active enrolments per centre (the Super Coach has no `customer:list`). The unused `attendanceRate: 92` KPI is removed.
+- Evaluation Review card: Pending = SUBMITTED, Completed = CONFIRMED, Avg Score = mean `overall` of confirmed ones.
+- The class pop-up shows real check-in and check-out times. Its Check-in / Check-out buttons only show a warning: the Super Coach has no `coach_attendance:self`, a coach checks in from the Coach portal.
+- The "+" (create class) and "Reassign" buttons open the Class & Schedule tab, which is on the API; the old modals wrote to sample data.
+- Coach rows show "–★" when the coach has no rating yet and "No class yet" when they have no assignment.
+- "Report Faculty Issue" saves to `POST /coach-issues` (new, see `modules/04_coaches.md`). The Admin has no screen for these yet.
+
+### Super Coach portal: coaches (2026-12-08)
+
+`CoachManagementModule` gets the portal's server data (`data` prop); without it (no other caller today) it keeps the sample.
+- Every coach, with status from the server (Active, On Leave, Inactive = LEFT) and "On Leave" also when an approved leave covers today. New joins: joined in the last 60 days.
+- Batches and programs: the coach's assignments in the next four weeks. Filters list only these (no sample batch, program or specialization names).
+- Total Sessions / Attendance Rate: this month's classes of the coach that have started, and the share they checked in to. "Recent Coaching Sessions" lists the last five of them instead of two sample rows.
+- Rating and the observation note: the coach's latest Super Coach rating; "—" and "No observation note yet." when there is none. Avg Rating counts rated coaches only.
+- Pending Reviews: the coach's SUBMITTED evaluations.
+- Date of birth and address are not given to the Super Coach (BR-26): "Not shared with Super Coach". Other empty fields show "—" instead of made-up values.
+- Add Coach, Edit and Activate/Deactivate show a warning: `coach:write` is the Admin's.
+- The history tab is empty: `GET /coaches/:id/audit` needs `audit:read`, which the Super Coach does not have. Documents have no backend and show "Pending Upload".
+- Still static: the "Coach Alerts & Updates" pop-up text.

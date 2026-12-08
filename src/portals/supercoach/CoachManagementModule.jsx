@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 
 // Spartan Helmet Logo
 const SpartanHelmetIcon = ({ className = "w-5 h-5 text-[#F4510B]" }) => (
@@ -73,23 +74,24 @@ const PERMITTED_DOCUMENT_KEYS = [
   { key: 'photo', label: 'Passport Photo', icon: ImageIcon, hint: 'JPG/PNG with clear background' }
 ];
 
-export default function CoachManagementModule({ onNavigateToEvaluations }) {
-  const {
-    data,
-    currentUser,
-    addCoach,
-    updateCoach,
-    reassignScheduleCoach,
-    addToast
-  } = useCrm();
+export default function CoachManagementModule({ data: dataProp = null, onNavigateToEvaluations }) {
+  const crm = useCrm();
+  const { currentUser, addToast } = crm;
+  // The portal passes server data. Coaches are added, edited and (de)activated by the Admin only (`coach:write`).
+  const data = dataProp || crm.data;
+  const onApi = Boolean(dataProp);
+  const adminOnly = () => addToast('Coaches are added, edited and activated by the Admin.', 'warning');
+  const addCoach = onApi ? adminOnly : crm.addCoach;
+  const updateCoach = onApi ? adminOnly : crm.updateCoach;
 
-  // Super Coach authorized locations
+  // Super Coach authorized locations (every active centre on the server: there is no per-Super-Coach scope)
   const assignedLocations = useMemo(() => {
+    if (onApi) return (data.locations || []).map((l) => l.name);
     if (Array.isArray(currentUser?.assignedLocations) && currentUser.assignedLocations.length > 0) {
       return currentUser.assignedLocations;
     }
     return ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR'];
-  }, [currentUser]);
+  }, [currentUser, onApi, data.locations]);
 
   const assignedLocationsNormalized = useMemo(() => {
     return assignedLocations.map((l) => (l || '').toLowerCase().trim());
@@ -143,20 +145,21 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
 
   // Master Data Sources
   const rawCoaches = useMemo(() => data.coaches || [], [data.coaches]);
-  const rawClasses = useMemo(() => data.classes || [], [data.classes]);
-  const rawPrograms = useMemo(() => data.programs || [], [data.programs]);
+  // On the API the batch and program filters list what the coaches actually teach (the sample lists stay off).
+  const rawClasses = useMemo(() => (onApi ? [] : data.classes || []), [onApi, data.classes]);
+  const rawPrograms = useMemo(() => (onApi ? [] : data.programs || []), [onApi, data.programs]);
   const rawLocations = useMemo(() => data.locations || [], [data.locations]);
   const rawEvaluations = useMemo(() => data.evaluations || [], [data.evaluations]);
   const rawLeaveRequests = useMemo(() => data.coachLeaveRequests || [], [data.coachLeaveRequests]);
 
   // Today YMD for checking active leaves
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = todayLocalIso();
 
   // Helper to determine if coach is on leave
   const isCoachOnLeave = (coach) => {
     if (coach.status?.toLowerCase() === 'on leave' || coach.onLeave === true) return true;
     const activeLeave = rawLeaveRequests.find(
-      (r) => (r.coachId === coach.id || r.coachName === coach.name) &&
+      (r) => (onApi ? r.coachId === coach.uuid : (r.coachId === coach.id || r.coachName === coach.name)) &&
              r.status === 'Approved' &&
              r.startDate <= todayYmd &&
              r.endDate >= todayYmd
@@ -166,6 +169,7 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
 
   // Helper to determine if coach is a new join (last 60 days or sequence)
   const isCoachNewJoin = (coach) => {
+    if (onApi) return Boolean(coach.joinedOn) && (Date.parse(todayYmd) - Date.parse(coach.joinedOn)) / 86400000 <= 60;
     if (coach.isNew || coach.newJoin) return true;
     if (coach.createdAt) {
       const createdDate = new Date(coach.createdAt);
@@ -191,6 +195,40 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
 
   // Enriched coaches with live batches, programs, ratings and leaves
   const enrichedCoaches = useMemo(() => {
+    if (onApi) {
+      const now = new Date();
+      const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      return scopedCoaches.map((coach) => {
+        // This month's classes of the coach that have started, and the ones they checked in to.
+        const past = (data.classSchedules || [])
+          .filter((s) => s.status !== 'Cancelled' && (s.coachIds || []).includes(coach.uuid) && (s.date < todayYmd || (s.date === todayYmd && s.startTime <= nowHm)))
+          .sort((a, b) => `${b.date}${b.startTime}`.localeCompare(`${a.date}${a.startTime}`));
+        const checkedIn = new Set((data.coachAttendanceRecords || []).filter((r) => r.coachId === coach.uuid).map((r) => r.sessionId));
+        const onLeave = isCoachOnLeave(coach);
+        const isInactive = coach.status === 'Inactive';
+        return {
+          ...coach,
+          effectiveStatus: isInactive ? 'Inactive' : onLeave ? 'On Leave' : 'Active',
+          isOnLeave: onLeave,
+          isNewJoin: isCoachNewJoin(coach),
+          assignedBatchesList: coach.batchesList.map((b) => b.name),
+          programsList: [...new Set(coach.batchesList.map((b) => b.program).filter(Boolean))],
+          sessionsCount: past.length,
+          attendancePct: past.length ? Math.round((past.filter((s) => checkedIn.has(s.id)).length / past.length) * 100) : null,
+          recentSessions: past.slice(0, 5).map((s) => ({
+            id: s.id,
+            label: `${s.className} • ${s.location}`,
+            outcome: checkedIn.has(s.id) ? `Checked in (${s.date})` : `${s.status}, no check-in (${s.date})`,
+          })),
+          ratingNum: coach.rating,
+          ratingDisplay: coach.rating === null ? '—' : Number(coach.rating).toFixed(1),
+          pendingEvaluationsCount: rawEvaluations.filter((ev) => ev.coachId === coach.uuid && ev.status === 'Pending Review').length,
+          experienceDisplay: coach.experience || '—',
+          specializationDisplay: coach.specialization || '—',
+          auditLog: [],
+        };
+      });
+    }
     return scopedCoaches.map((coach) => {
       // Find batches taught by this coach
       const coachBatches = rawClasses.filter(
@@ -232,7 +270,7 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
         specializationDisplay: coach.specialization || 'Foundational Movement'
       };
     });
-  }, [scopedCoaches, rawClasses, rawEvaluations, rawLeaveRequests, todayYmd, assignedLocationsNormalized]);
+  }, [scopedCoaches, rawClasses, rawEvaluations, rawLeaveRequests, todayYmd, assignedLocationsNormalized, onApi, data.classSchedules, data.coachAttendanceRecords]);
 
   // 2. DYNAMIC KPI COUNTS (SECTION 3)
   const kpiCounts = useMemo(() => {
@@ -241,6 +279,12 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
     const inactive = enrichedCoaches.filter((c) => c.effectiveStatus === 'Inactive').length;
     const onLeave = enrichedCoaches.filter((c) => c.effectiveStatus === 'On Leave').length;
     const newJoins = enrichedCoaches.filter((c) => c.isNewJoin).length;
+
+    if (onApi) {
+      const rated = enrichedCoaches.filter((c) => c.ratingNum !== null);
+      const avg = rated.length ? (rated.reduce((acc, c) => acc + Number(c.ratingNum), 0) / rated.length).toFixed(1) : null;
+      return { total, active, inactive, onLeave, newJoins, avgRating: avg === null ? '—' : `${avg} ★` };
+    }
 
     let avgRating = 4.9;
     if (total > 0) {
@@ -336,12 +380,12 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
   }, [assignedLocations, rawLocations]);
 
   const availableSpecializations = useMemo(() => {
-    const specSet = new Set(SPECIALIZATION_OPTIONS);
+    const specSet = new Set(onApi ? [] : SPECIALIZATION_OPTIONS);
     enrichedCoaches.forEach((c) => {
       if (c.specialization) specSet.add(c.specialization);
     });
     return Array.from(specSet);
-  }, [enrichedCoaches]);
+  }, [enrichedCoaches, onApi]);
 
   const availablePrograms = useMemo(() => {
     const progSet = new Set();
@@ -382,6 +426,11 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
 
   // Toggle Coach Status (Activate / Deactivate)
   const handleToggleCoachStatus = (coach) => {
+    if (onApi) {
+      adminOnly();
+      setActiveMenuCoachId(null);
+      return;
+    }
     const newStatus = coach.effectiveStatus === 'Active' ? 'Inactive' : 'Active';
     updateCoach(coach.id, {
       status: newStatus,
@@ -425,6 +474,7 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
   });
 
   const handleOpenAddModal = () => {
+    if (onApi) return adminOnly();
     setEditingCoach(null);
     setCoachFormData({
       name: '',
@@ -454,6 +504,11 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
   };
 
   const handleOpenEditModal = (coach) => {
+    if (onApi) {
+      adminOnly();
+      setActiveMenuCoachId(null);
+      return;
+    }
     setEditingCoach(coach);
     setCoachFormData({
       name: coach.name || '',
@@ -1319,19 +1374,19 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
                     </div>
                     <div>
                       <span className="text-[#172B50]/60 font-semibold block">Date of Birth</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.dob || '12 May 1994'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.dob || (onApi ? 'Not shared with Super Coach' : '12 May 1994')}</strong>
                     </div>
                     <div>
                       <span className="text-[#172B50]/60 font-semibold block">Phone Number</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.phone || '+91 98401 11223'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.phone || (onApi ? '—' : '+91 98401 11223')}</strong>
                     </div>
                     <div>
                       <span className="text-[#172B50]/60 font-semibold block">Email Address</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.email || 'coach@littlespartans.co.in'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.email || (onApi ? '—' : 'coach@littlespartans.co.in')}</strong>
                     </div>
                     <div className="sm:col-span-2">
                       <span className="text-[#172B50]/60 font-semibold block">Residential Address</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.address || 'Chennai, Tamil Nadu - 600040'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.address || (onApi ? 'Not shared with Super Coach' : 'Chennai, Tamil Nadu - 600040')}</strong>
                     </div>
                   </div>
                 </div>
@@ -1353,15 +1408,15 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
                     </div>
                     <div className="sm:col-span-2">
                       <span className="text-[#172B50]/60 font-semibold block">Certification</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.certification || 'NIS Certified Youth Movement Specialist (Level 2)'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.certification || (onApi ? '—' : 'NIS Certified Youth Movement Specialist (Level 2)')}</strong>
                     </div>
                     <div className="sm:col-span-2">
                       <span className="text-[#172B50]/60 font-semibold block">Sports Qualifications</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.sportsQualifications || 'B.P.Ed / State Championship Gold Medalist'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.sportsQualifications || (onApi ? '—' : 'B.P.Ed / State Championship Gold Medalist')}</strong>
                     </div>
                     <div className="sm:col-span-2">
                       <span className="text-[#172B50]/60 font-semibold block">Skills & Coaching Core</span>
-                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.skills || 'Agility Drills, Youth Biomechanics, Strength Conditioning, Injury Prevention'}</strong>
+                      <strong className="text-[#172B50] font-bold">{viewDetailCoach.skills || (onApi ? '—' : 'Agility Drills, Youth Biomechanics, Strength Conditioning, Injury Prevention')}</strong>
                     </div>
                   </div>
                 </div>
@@ -1427,7 +1482,7 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
                   </div>
                   <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#16A34A20] text-center">
                     <span className="text-[10px] font-bold text-[#16A34A] uppercase">Attendance Rate</span>
-                    <strong className="text-xl font-black text-[#16A34A] block mt-1">{viewDetailCoach.attendancePct}%</strong>
+                    <strong className="text-xl font-black text-[#16A34A] block mt-1">{viewDetailCoach.attendancePct === null ? '—' : `${viewDetailCoach.attendancePct}%`}</strong>
                   </div>
                   <div className="p-3 rounded-xl bg-[#FFF9F5] border border-[#F4510B20] text-center col-span-2 sm:col-span-1">
                     <span className="text-[10px] font-bold text-[#F4510B] uppercase">Pending Reviews</span>
@@ -1438,14 +1493,29 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
                 <div className="p-3.5 rounded-xl bg-white border border-[#172B5012] space-y-2">
                   <h5 className="font-black text-[#172B50] text-xs">Recent Coaching Sessions</h5>
                   <div className="space-y-1.5 text-[11px]">
-                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-                      <span>Foundational Movement • Training Court A</span>
-                      <span className="font-bold text-emerald-700">Completed (15/15 Athletes)</span>
-                    </div>
-                    <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-                      <span>Agility Drills & Biomechanics • Main Turf</span>
-                      <span className="font-bold text-emerald-700">Completed (14/15 Athletes)</span>
-                    </div>
+                    {onApi ? (
+                      viewDetailCoach.recentSessions.length === 0 ? (
+                        <p className="p-2 text-[#172B50]/60">No classes this month yet.</p>
+                      ) : (
+                        viewDetailCoach.recentSessions.map((s) => (
+                          <div key={s.id} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span>{s.label}</span>
+                            <span className="font-bold text-emerald-700">{s.outcome}</span>
+                          </div>
+                        ))
+                      )
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                          <span>Foundational Movement • Training Court A</span>
+                          <span className="font-bold text-emerald-700">Completed (15/15 Athletes)</span>
+                        </div>
+                        <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
+                          <span>Agility Drills & Biomechanics • Main Turf</span>
+                          <span className="font-bold text-emerald-700">Completed (14/15 Athletes)</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1468,7 +1538,9 @@ export default function CoachManagementModule({ onNavigateToEvaluations }) {
                 <div className="p-3.5 rounded-xl bg-white border border-[#172B5012] space-y-2">
                   <h5 className="font-black text-[#172B50] text-xs">Super Coach Observation Note</h5>
                   <p className="text-[11.5px] text-[#172B50]/70 italic">
-                    "Demonstrates exceptional patience with 4-6 age groups. Clear cues during agility ladder drills and meticulous adherence to safety protocols."
+                    {onApi
+                      ? (viewDetailCoach.ratingNote ? `"${viewDetailCoach.ratingNote}"` : 'No observation note yet.')
+                      : '"Demonstrates exceptional patience with 4-6 age groups. Clear cues during agility ladder drills and meticulous adherence to safety protocols."'}
                   </p>
                 </div>
               </div>
