@@ -62,7 +62,9 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
   const app = Fastify({
     ...(logger ? { loggerInstance: logger } : { logger: false }),
     genReqId: (req) => (req.headers['x-request-id'] as string | undefined)?.slice(0, 64) || randomUUID(),
-    trustProxy: true, // behind Caddy on the VPS
+    // Behind Caddy on the VPS. X-Forwarded-For is believed only from loopback or a private network (Caddy on the
+    // Docker network); from any other address request.ip is the socket peer, so a forged header cannot dodge the per-IP limits.
+    trustProxy: ['loopback', 'uniquelocal'],
     bodyLimit: 1_048_576,
   }).withTypeProvider<ZodTypeProvider>();
 
@@ -95,6 +97,9 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);
+    // API answers hold personal data (kids' medical notes, coach KYC): never kept in a browser or shared cache.
+    // A route that sets its own Cache-Control (for example the check-in photo) keeps it.
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
 
   await app.register(

@@ -1,0 +1,51 @@
+// GW-01: which proxy headers the API believes, and API responses never cached.
+import { afterEach, describe, expect, it } from 'vitest';
+import { createTestContext, loginAs, resetDatabase, type TestContext } from './helpers.js';
+
+const open: TestContext[] = [];
+async function context(env: Record<string, string> = {}): Promise<TestContext> {
+  const ctx = await createTestContext(env);
+  open.push(ctx);
+  return ctx;
+}
+afterEach(async () => {
+  for (const ctx of open.splice(0)) {
+    await ctx.app.close();
+    await ctx.prisma.$disconnect();
+  }
+});
+
+const health = (ctx: TestContext, remoteAddress: string, forwardedFor: string) =>
+  ctx.app.inject({ method: 'GET', url: '/api/v1/health', remoteAddress, headers: { 'x-forwarded-for': forwardedFor } });
+
+describe('GW-01 X-Forwarded-For trust', () => {
+  it('ignores a forged header from a public address, so it cannot dodge the per-IP limit', async () => {
+    const ctx = await context({ RATE_LIMIT_PER_USER_PER_MINUTE: '2', RATE_LIMIT_PER_IP_PER_MINUTE: '100' });
+    expect((await health(ctx, '203.0.113.20', '198.51.100.1')).statusCode).toBe(200);
+    expect((await health(ctx, '203.0.113.20', '198.51.100.2')).statusCode).toBe(200);
+    expect((await health(ctx, '203.0.113.20', '198.51.100.3')).statusCode).toBe(429);
+  });
+
+  it('believes the header from Caddy on the private Docker network, so each client is counted on its own', async () => {
+    const ctx = await context({ RATE_LIMIT_PER_USER_PER_MINUTE: '2', RATE_LIMIT_PER_IP_PER_MINUTE: '100' });
+    const caddy = '172.18.0.5';
+    expect((await health(ctx, caddy, '198.51.100.1')).statusCode).toBe(200);
+    expect((await health(ctx, caddy, '198.51.100.1')).statusCode).toBe(200);
+    expect((await health(ctx, caddy, '198.51.100.1')).statusCode).toBe(429);
+    expect((await health(ctx, caddy, '198.51.100.2')).statusCode).toBe(200);
+  });
+});
+
+describe('GW-01 caching', () => {
+  it('marks API answers no-store, error answers included', async () => {
+    const ctx = await context();
+    await resetDatabase(ctx.prisma);
+    const admin = await loginAs(ctx, 'ADMIN');
+    const me = await ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie: admin } });
+    expect(me.statusCode).toBe(200);
+    expect(me.headers['cache-control']).toBe('no-store');
+    const anonymous = await ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me' });
+    expect(anonymous.statusCode).toBe(401);
+    expect(anonymous.headers['cache-control']).toBe('no-store');
+  });
+});
