@@ -33,6 +33,8 @@ import StudentCompensationManager from './StudentCompensationManager';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import AdminLeaveManagementTab from './AdminLeaveManagementTab';
 import AdminCompensationSlotManager from './AdminCompensationSlotManager';
+import AdminFacultyIssuesTab from './AdminFacultyIssuesTab';
+import { useCoachIssuesApi } from '../../features/people/useCoachIssuesApi';
 import Modal from '../../components/common/Modal';
 
 const STATUS_BADGE_MAP = {
@@ -62,6 +64,7 @@ export default function AttendanceCompensationModule() {
   } = useCrm();
 
   const coachLeave = useCoachLeaveApi();
+  const facultyIssues = useCoachIssuesApi();
   const compensation = useCompensationSlotApi();
   const activeLocations = getCommonLocations(data);
   const todayYmd = new Date().toISOString().split('T')[0];
@@ -72,6 +75,7 @@ export default function AttendanceCompensationModule() {
     if (tab === 'coach_att' || tab === 'coach_attendance') return 'coach_attendance';
     if (tab === 'leave_requests' || tab === 'leaves' || tab === 'coach_leaves' || tab === 'student_leaves') return 'leave_requests';
     if (tab === 'compensation_management' || tab === 'student_compensation' || tab === 'compensation' || tab === 'slots') return 'compensation_management';
+    if (tab === 'faculty_issues') return 'faculty_issues';
     if (currentView === 'leaves' || currentView === 'coach_leaves') return 'leave_requests';
     return 'student_attendance';
   };
@@ -371,6 +375,10 @@ export default function AttendanceCompensationModule() {
               id: 'compensation_management', 
               label: `Compensation Management${pendingCompCount > 0 ? ` (${pendingCompCount})` : ''}` 
             },
+            {
+              id: 'faculty_issues',
+              label: `Faculty Issues${facultyIssues.openCount > 0 ? ` (${facultyIssues.openCount})` : ''}`
+            },
           ].map(tab => (
             <button
               key={tab.id}
@@ -401,6 +409,11 @@ export default function AttendanceCompensationModule() {
       {/* SUBTAB 5: Leave Requests (Centralized Student Leaves & Coach Leaves) */}
       {currentTab === 'leave_requests' && (
         <AdminLeaveManagementTab />
+      )}
+
+      {/* SUBTAB 7: Faculty issues reported by the Super Coach */}
+      {currentTab === 'faculty_issues' && (
+        <AdminFacultyIssuesTab />
       )}
 
       {/* SUBTAB 6: Compensation Class Management */}

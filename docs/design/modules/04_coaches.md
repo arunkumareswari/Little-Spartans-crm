@@ -74,4 +74,4 @@ Table `coach_issues` (types PUNCTUALITY, CURRICULUM, PARENT_INTERACTION, EQUIPME
 - CI-05 Reporting and resolving are audited (`coach_issue.report`, `coach_issue.resolve`).
 
 API: `GET /coach-issues?status&coachId`, `POST /coach-issues`, `POST /coach-issues/:id/resolve`.
-Screens: the Super Coach's "Report Faculty Issue" form (dashboard coach rows). Not built: an Admin screen to list and resolve them (the API is ready), notifying the Admin.
+Screens: the Super Coach's "Report Faculty Issue" form (dashboard coach rows); Admin > Attendance Management > Faculty Issues (`AdminFacultyIssuesTab`, added 2026-12-08, owner decision): Open / Resolved / All, search, Resolve with a required note. Not built: notifying the Admin.

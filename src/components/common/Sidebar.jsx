@@ -167,6 +167,7 @@ export default function Sidebar() {
         { id: 'coach_attendance', label: 'Coach Attendance', view: 'attendance_compensation', subTab: 'coach_attendance' },
         { id: 'leave_requests', label: 'Leave Requests', view: 'attendance_compensation', subTab: 'leave_requests' },
         { id: 'compensation_management', label: 'Compensation Classes', view: 'attendance_compensation', subTab: 'compensation_management' },
+        { id: 'faculty_issues', label: 'Faculty Issues', view: 'attendance_compensation', subTab: 'faculty_issues' },
       ],
     },
     {
@@ -260,7 +261,7 @@ export default function Sidebar() {
     if (child.view === 'programs' && ['batches', 'schedules', 'enrollment_requests'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
-    if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation'].includes(currentView)) {
+    if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation', 'faculty_issues'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
     if (child.view === 'settings' || child.view === 'terms_policies') {

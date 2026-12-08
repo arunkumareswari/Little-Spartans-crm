@@ -182,7 +182,7 @@ All five Attendance views read the API; none of them writes.
 - The class pop-up shows real check-in and check-out times. Its Check-in / Check-out buttons only show a warning: the Super Coach has no `coach_attendance:self`, a coach checks in from the Coach portal.
 - The "+" (create class) and "Reassign" buttons open the Class & Schedule tab, which is on the API; the old modals wrote to sample data.
 - Coach rows show "–★" when the coach has no rating yet and "No class yet" when they have no assignment.
-- "Report Faculty Issue" saves to `POST /coach-issues` (new, see `modules/04_coaches.md`). The Admin has no screen for these yet.
+- "Report Faculty Issue" saves to `POST /coach-issues` (new, see `modules/04_coaches.md`). The Admin lists and resolves them under Attendance Management > Faculty Issues (new tab and sidebar item, not in the co-developer's design).
 
 ### Super Coach portal: coaches (2026-12-08)
 
