@@ -5,6 +5,7 @@ import { settingsRoutes } from './modules/settings/settings.routes.js';
 import { classPlanRoutes } from './modules/scheduling/class-plan.routes.js';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import { Redis } from 'ioredis';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { randomUUID } from 'node:crypto';
@@ -41,6 +42,21 @@ import { registerOriginCheck } from './plugins/origin-check.js';
 
 export const API_PREFIX = '/api/v1';
 
+/**
+ * CC-02: with REDIS_URL every API process shares one set of counters (global, sign-in and enquiry limits).
+ * Without it each process counts in memory, which is right for one process (dev, tests, a single VPS).
+ * If Redis is unreachable, requests are let through and the error is logged, so a Redis outage never takes the API down.
+ */
+function rateLimitStore(app: FastifyInstance, config: AppConfig) {
+  if (!config.redisUrl) return {};
+  const redis = new Redis(config.redisUrl, { connectTimeout: 1000, maxRetriesPerRequest: 1, enableOfflineQueue: false });
+  redis.on('error', (error) => app.log.warn({ err: error }, 'rate-limit redis error'));
+  app.addHook('onClose', async () => {
+    await redis.quit().catch(() => redis.disconnect());
+  });
+  return { redis, nameSpace: 'ls-rl:', skipOnError: true };
+}
+
 /** Builds the HTTP application. No side effects (no listen) so tests can use `app.inject`. */
 export async function buildApp(config: AppConfig, container: Container, logger?: FastifyBaseLogger): Promise<FastifyInstance> {
   const app = Fastify({
@@ -56,7 +72,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
 
   await app.register(helmet, { contentSecurityPolicy: false }); // API only; the web app sets its own CSP
   await app.register(cookie);
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
+  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute', ...rateLimitStore(app, config) });
   registerOriginCheck(app, config.webOrigins);
   await app.register(authPlugin, { authService: container.authService });
 

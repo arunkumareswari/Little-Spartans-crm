@@ -32,6 +32,8 @@ const envSchema = z.object({
   COOKIE_SECURE: booleanString.optional(),
   /** Folder for uploaded files (check-in photos). Keep it outside the web root and back it up. */
   UPLOAD_DIR: z.string().default('./uploads'),
+  /** Shared rate-limit counters (CC-02). Set it when more than one API process runs; without it each process counts on its own. */
+  REDIS_URL: z.string().url().optional(),
 });
 
 export type AppConfig = {
@@ -51,6 +53,7 @@ export type AppConfig = {
   loginRateLimitPerMinute: number;
   cookieSecure: boolean;
   uploadDir: string;
+  redisUrl: string | null;
 };
 
 /** Parses and validates process.env once at startup. Fails fast on bad config. */
@@ -82,5 +85,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     // Secure cookies by default in production; can be overridden explicitly.
     cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
     uploadDir: e.UPLOAD_DIR,
+    redisUrl: e.REDIS_URL ?? null,
   };
 }

@@ -12,7 +12,7 @@ SEED_ADMIN_EMAIL=you@example.com SEED_ADMIN_PASSWORD='<8+ chars>' npm run db:see
 npm run dev                                              # http://localhost:3000/api/v1/health
 ```
 
-Tests (uses the `ls_test` database, never `ls_dev`): `npm test`
+Tests (uses the `ls_test` database, never `ls_dev`): `npm test`. The Redis rate-limit test (`test/rate-limit-redis.int.test.ts`) runs only when `TEST_REDIS_URL` is set, e.g. `docker run -d --name ls-redis -p 127.0.0.1:6380:6379 redis:7-alpine` and `TEST_REDIS_URL=redis://localhost:6380/15`.
 
 ## Architecture
 ```

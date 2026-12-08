@@ -33,6 +33,7 @@
     "fastify": "^5.12.8",
     "fastify-plugin": "^5.1.0",
     "fastify-type-provider-zod": "^4.0.2",
+    "ioredis": "^5.11.1",
     "pino": "^9.14.0",
     "prisma": "^6.19.3",
     "tsx": "^4.23.15",
