@@ -25,6 +25,8 @@ RUN npx prisma generate
 COPY --from=build /app/dist ./dist
 # The seed script imports a few source files; they are tiny and only used by the one-off seed command.
 COPY src ./src
+# Coach check-in photos (UPLOAD_DIR); a volume is mounted here in production and must be writable by node.
+RUN mkdir -p /app/uploads && chown node:node /app/uploads
 USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]

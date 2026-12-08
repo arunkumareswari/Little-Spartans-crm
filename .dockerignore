@@ -1,0 +1,10 @@
+# Context for infra/web.Dockerfile (repository root). The API image builds from server/.
+node_modules
+dist
+server
+docs
+.claude
+.git
+.env
+.env.*
+*.log

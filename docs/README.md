@@ -8,6 +8,7 @@
 | Use cases / sequences for a flow | `design/03_use_cases.md`, `design/04_sequence_diagrams.md` | search by UC-ID |
 | Worked examples of a module plan (rules with IDs, API, task order) | `design/modules/NN_*.md` | examples from the first build; the code is on the fork branch `reference/backend-and-new-web` |
 | **How to build it** (SOLID, DB rules, ACID, API, security, testing) | `engineering/` | short: read before writing code |
+| **How to run it in production** (VPS, Caddy, secrets, backups, monitoring checklist) | `deployment.md` | before the first deploy |
 | Requirement coverage | `analysis/01_requirements_traceability.md` | |
 
 **Superseded, do not read for decisions:** `requirements/03_architecture.md` (Next.js / Razorpay era; the stack and data model in
