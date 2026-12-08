@@ -100,19 +100,6 @@ import {
   getSessionExceptions,
 } from '../services/attendanceStorageService';
 import {
-  validatePassword,
-  generateSecureTemporaryPassword,
-  hashPassword,
-  verifyPassword,
-} from '../services/passwordService';
-import {
-  saveUserIdentity,
-  findUserIdentity,
-  getAllUserIdentities,
-  removeUserIdentity,
-  SEED_IDENTITY_ACCOUNTS,
-} from '../services/authIdentityService';
-import {
   INITIAL_CHILD_JOURNEYS,
   INITIAL_DEVELOPMENT_SUBMISSIONS,
   SUBMISSION_STATUSES,
@@ -134,7 +121,9 @@ const LEGACY_STORAGE_KEYS = [
   'little_spartans_crm_v4_clean',
   'little_spartans_crm_v5_clean',
   'little_spartans_crm_backup',
-  'little_spartans_lead_automation_logs'
+  'little_spartans_lead_automation_logs',
+  // Old browser-side account store (fake password hashes); accounts live on the server now.
+  'little_spartans_shared_user_identities_v1'
 ];
 
 // Clean out legacy test/dummy data keys on startup
@@ -394,7 +383,6 @@ export function CrmProvider({ children }) {
               locations: c.assignedLocations || [c.center || 'KK NAGAR'],
               status: c.status || 'Active',
               isTemporaryPassword: false,
-              passwordHash: 'sha256_05cab6384fb0d7964a7a61ae557b8dce', // coach123
               createdAt: '2024-01-01',
               lastLogin: 'Never',
               permissions: ['MARK_CLASS_ATTENDANCE', 'UPDATE_STUDENT_PERFORMANCE', 'VIEW_ASSIGNED_CLASSES'],
@@ -416,7 +404,6 @@ export function CrmProvider({ children }) {
               locations: sc.assignedLocations || ['KK NAGAR', 'ANNA NAGAR', 'KILPAUK', 'MAHALINGAPURAM'],
               status: 'Active',
               isTemporaryPassword: false,
-              passwordHash: 'sha256_83654a202232f6e1a157bcc1a5984101', // supercoach123
               createdAt: '2024-01-01',
               lastLogin: 'Never',
               permissions: ['OPERATIONS_OVERSIGHT', 'EVALUATION_REVIEW', 'BATCH_MANAGEMENT', 'FACULTY_SCHEDULES'],
@@ -424,24 +411,6 @@ export function CrmProvider({ children }) {
           }
         });
 
-        // Auto-sync shared database user identities into userAccounts
-        try {
-          const sharedIdentities = getAllUserIdentities();
-          sharedIdentities.forEach((ident) => {
-            const normEmail = (ident.email || '').toLowerCase().trim();
-            const existingIdx = mergedAccounts.findIndex(a => 
-              (a.email && a.email.toLowerCase().trim() === normEmail) ||
-              (a.id && ident.id && a.id === ident.id)
-            );
-            if (existingIdx >= 0) {
-              mergedAccounts[existingIdx] = { ...mergedAccounts[existingIdx], ...ident };
-            } else {
-              mergedAccounts.push(ident);
-            }
-          });
-        } catch (e) {
-          console.warn('[CrmContext] Error loading shared user identities:', e);
-        }
 
         // Auto-sync parent accounts for all enrolled parents matching locations
         const parentAccounts = migratedParents.map((p) => {
@@ -461,7 +430,6 @@ export function CrmProvider({ children }) {
             status: 'Active',
             isTemporaryPassword: false,
             password: p.password,
-            passwordHash: 'sha256_7962bf5c1c713bb6651384ea95d3fb12', // parent123
             tempPasswordDisplay: p.password,
             createdAt: p.createdAt || 'Today',
             lastLogin: existingAcc?.lastLogin || 'Never',
@@ -4449,13 +4417,9 @@ export function CrmProvider({ children }) {
     const performer = currentUser?.name ? `${currentUser.name} (${currentUser.badge || currentUser.role || 'Admin'})` : (currentPortal === 'super_coach' ? 'Super Coach' : 'Admin (Super Admin)');
     const performerRole = currentUser?.badge || currentUser?.role || (currentPortal === 'super_coach' ? 'Super Coach' : 'Super Admin');
 
-    const rawPass = coachPayload.password || 'Spartan2026';
-    const pHash = coachPayload.passwordHash || hashPassword(rawPass);
-
     const newCoach = {
       ...coachPayload,
       id: coachId,
-      passwordHash: pHash,
       status: coachPayload.status || 'Active',
       rating: coachPayload.rating || '5.0',
       activeBatches: coachPayload.activeBatches || 0,
@@ -4485,20 +4449,12 @@ export function CrmProvider({ children }) {
       isTemporaryPassword: false,
       mustChangePassword: false,
       passwordStatus: 'Set',
-      passwordHash: pHash,
       createdAt: new Date().toISOString().split('T')[0],
       lastLogin: 'Never',
       permissions: ['MARK_CLASS_ATTENDANCE', 'UPDATE_STUDENT_PERFORMANCE', 'VIEW_ASSIGNED_CLASSES'],
       notes: newCoach.specialization || 'Academy Coach'
     };
 
-    if (newAccountForCoach.email) {
-      try {
-        saveUserIdentity(newAccountForCoach);
-      } catch (e) {
-        console.warn('[CrmContext] Error saving user identity for coach:', e);
-      }
-    }
 
     setData((prev) => {
       const existingAccounts = prev.userAccounts || [];
@@ -4593,395 +4549,6 @@ export function CrmProvider({ children }) {
     }
 
     return { success: true };
-  };
-
-  // Module 5: Account Management (Admin Creates Parent, Coach, Super Coach, Admin Accounts)
-  const createAccount = (accountData) => {
-    const normalizedEmail = (accountData.email || '').trim().toLowerCase();
-    if (!normalizedEmail) {
-      addToast('Email is required to create an account.', 'error');
-      return { success: false, error: 'Email is required' };
-    }
-
-    // Prevent duplicate email accounts
-    const exists = (data.userAccounts || []).some(
-      a => a.email && a.email.toLowerCase() === normalizedEmail
-    );
-    if (exists) {
-      const msg = `Error: An account with email "${accountData.email}" already exists.`;
-      addToast(msg, 'error');
-      return { success: false, error: msg };
-    }
-
-    const targetLoc = accountData.center || accountData.locations?.[0] || 'KK NAGAR';
-    const locs = accountData.locations?.length ? accountData.locations : [targetLoc];
-    const role = accountData.role || 'coach';
-
-    // Password Resolution & Hashing
-    let rawPassword = (accountData.password || '').trim();
-    let isTemporary = !!accountData.isTemporaryPassword;
-
-    if (!rawPassword) {
-      rawPassword = generateSecureTemporaryPassword();
-      isTemporary = true;
-    } else {
-      const passValidation = validatePassword(rawPassword);
-      if (!passValidation.isValid) {
-        addToast('Password does not meet Little Spartans security criteria.', 'error');
-        return { success: false, error: 'Password requirements not met' };
-      }
-    }
-
-    const pHash = hashPassword(rawPassword);
-
-    // Determine ID
-    const childrenNames = Array.isArray(accountData.linkedStudents) ? accountData.linkedStudents : [];
-    const matchedChild = (data.students || []).find(s => 
-      childrenNames.includes(s.name) ||
-      (s.parentEmail && s.parentEmail.toLowerCase() === normalizedEmail)
-    );
-
-    const commonMemberId = (matchedChild?.id && matchedChild.id.startsWith('LS-'))
-      ? matchedChild.id
-      : generateCommonMemberId(data.students || [], data.parents || [], targetLoc);
-
-    const accountId =
-      role === 'parent'
-        ? `ACC-${commonMemberId}`
-        : role === 'super_coach'
-        ? `SC-${String((data.superCoaches || []).length + 1).padStart(3, '0')}`
-        : role === 'coach'
-        ? `COA-${String((data.coaches || []).length + 1).padStart(3, '0')}`
-        : `USR-${String((data.userAccounts || []).length + 1).padStart(3, '0')}`;
-
-    const newAccount = {
-      id: accountId,
-      name: accountData.name.trim(),
-      email: normalizedEmail,
-      phone: accountData.phone?.trim() || '+91 98765 00000',
-      role,
-      center: targetLoc,
-      locations: locs,
-      status: 'Active',
-      isTemporaryPassword: isTemporary,
-      mustChangePassword: isTemporary,
-      passwordStatus: isTemporary ? 'Reset Required' : 'Set',
-      passwordHash: pHash,
-      createdAt: new Date().toISOString().split('T')[0],
-      lastLogin: 'Never',
-      permissions:
-        role === 'super_coach'
-          ? ['OPERATIONS_OVERSIGHT', 'EVALUATION_REVIEW', 'BATCH_MANAGEMENT', 'FACULTY_SCHEDULES']
-          : role === 'coach'
-          ? ['MARK_CLASS_ATTENDANCE', 'UPDATE_STUDENT_PERFORMANCE', 'VIEW_ASSIGNED_CLASSES']
-          : role === 'parent'
-          ? ['VIEW_OWN_CHILDREN', 'MAKE_PAYMENTS', 'REQUEST_COMPENSATION']
-          : ['ADMIN_FULL_ACCESS'],
-      notes: accountData.notes || `Assigned ${role.toUpperCase()} credentials`
-    };
-
-    setData(prev => {
-      let nextParents = prev.parents || [];
-      let nextStudents = prev.students || [];
-      let nextCoaches = prev.coaches || [];
-      let nextSuperCoaches = prev.superCoaches || [];
-
-      // Sync to data.parents if parent
-      if (
-        role === 'parent' &&
-        !nextParents.some(p => (p.email || '').toLowerCase() === normalizedEmail)
-      ) {
-        nextParents = [
-          {
-            id: commonMemberId,
-            name: newAccount.name,
-            phone: newAccount.phone,
-            email: normalizedEmail,
-            center: targetLoc,
-            address: `${targetLoc}, Chennai`,
-            children: childrenNames,
-            linkedStudentIds: matchedChild ? [matchedChild.id] : [],
-            totalFeesPaid: '₹0',
-            pendingDue: '₹0',
-            portalAccess: true,
-            status: 'Active',
-            passwordHash: pHash,
-            createdAt: newAccount.createdAt,
-          },
-          ...nextParents,
-        ];
-      }
-
-      // Sync to data.coaches if coach
-      if (
-        role === 'coach' &&
-        !nextCoaches.some(c => (c.email || '').toLowerCase() === normalizedEmail)
-      ) {
-        nextCoaches = [
-          {
-            id: accountId,
-            name: newAccount.name,
-            role: 'Academy Coach',
-            specialization: 'Multi-Sport Training',
-            phone: newAccount.phone,
-            email: normalizedEmail,
-            center: targetLoc,
-            assignedLocations: locs,
-            programs: ['Foundational Movement'],
-            assignedBatches: [],
-            rating: 5.0,
-            status: 'Active',
-            passwordHash: pHash,
-            avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          },
-          ...nextCoaches,
-        ];
-      }
-
-      // Sync to data.superCoaches if super coach
-      if (
-        role === 'super_coach' &&
-        !nextSuperCoaches.some(sc => (sc.email || '').toLowerCase() === normalizedEmail)
-      ) {
-        nextSuperCoaches = [
-          {
-            id: accountId,
-            name: newAccount.name,
-            title: 'Super Coach',
-            email: normalizedEmail,
-            phone: newAccount.phone,
-            assignedLocations: locs,
-            role: 'super_coach',
-            passwordHash: pHash,
-          },
-          ...nextSuperCoaches,
-        ];
-      }
-
-      return {
-        ...prev,
-        parents: nextParents,
-        students: nextStudents,
-        coaches: nextCoaches,
-        superCoaches: nextSuperCoaches,
-        userAccounts: [newAccount, ...(prev.userAccounts || [])]
-      };
-    });
-
-    // Persist new user identity into shared database (IndexedDB + memory cache)
-    try {
-      saveUserIdentity(newAccount);
-    } catch (e) {
-      console.warn('[CrmContext] Error saving user identity to shared DB:', e);
-    }
-
-    logSettingsAudit({
-      category: 'Access & Security',
-      action: 'Create User Account',
-      field: `${newAccount.name} (${newAccount.role})`,
-      oldValue: '—',
-      newValue: `Account created for ${newAccount.email} at ${locs.join(', ')}`
-    });
-
-    addToast(
-      isTemporary
-        ? `Account created for ${newAccount.name}! Temp password: ${rawPassword}`
-        : `Account created for ${newAccount.name} successfully!`,
-      'success'
-    );
-
-    return { success: true, account: newAccount, temporaryPassword: isTemporary ? rawPassword : null };
-  };
-
-  const resetAccountPassword = (accountId, newPassword = null, isTemporary = true) => {
-    let resolvedPassword = (newPassword || '').trim();
-    if (!resolvedPassword) {
-      resolvedPassword = generateSecureTemporaryPassword();
-      isTemporary = true;
-    } else {
-      const passValidation = validatePassword(resolvedPassword);
-      if (!passValidation.isValid) {
-        addToast('New password does not meet security requirements.', 'error');
-        return { success: false, error: 'Password requirements not met' };
-      }
-    }
-
-    const pHash = hashPassword(resolvedPassword);
-    const target = (data.userAccounts || []).find(a => 
-      a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())
-    );
-
-    if (target) {
-      try {
-        saveUserIdentity({
-          ...target,
-          passwordHash: pHash,
-          passwordStatus: isTemporary ? 'Reset Required' : 'Set',
-          isTemporaryPassword: !!isTemporary,
-          mustChangePassword: !!isTemporary,
-        });
-      } catch (e) {
-        console.warn('[CrmContext] Error updating reset password in shared DB:', e);
-      }
-    }
-
-    setData(prev => ({
-      ...prev,
-      userAccounts: (prev.userAccounts || []).map(a => 
-        (a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase()))
-          ? {
-              ...a,
-              passwordHash: pHash,
-              isTemporaryPassword: !!isTemporary,
-              mustChangePassword: !!isTemporary,
-              passwordStatus: isTemporary ? 'Reset Required' : 'Set',
-              lastPasswordReset: {
-                by: currentUser?.name || 'Administrator',
-                timestamp: new Date().toISOString(),
-              },
-            }
-          : a
-      ),
-      coaches: (prev.coaches || []).map(c => 
-        (c.id === accountId || (c.email && c.email.toLowerCase() === String(accountId).toLowerCase()))
-          ? { ...c, passwordHash: pHash }
-          : c
-      )
-    }));
-
-    logSettingsAudit({
-      category: 'Access & Security',
-      action: 'Reset Password',
-      field: `${target?.name || accountId} (${target?.role || 'User'})`,
-      oldValue: 'Active Password',
-      newValue: isTemporary ? 'Temporary Password Generated' : 'Password Reset By Administrator'
-    });
-
-    addToast(
-      isTemporary
-        ? `Temporary password for ${target?.name || 'user'}: ${resolvedPassword}`
-        : `Password for ${target?.name || 'user'} reset successfully!`,
-      'success'
-    );
-
-    return { success: true, temporaryPassword: isTemporary ? resolvedPassword : null };
-  };
-
-  const toggleAccountStatus = (accountId, newStatus = null, reason = '') => {
-    let nextStatus = newStatus;
-    const target = (data.userAccounts || []).find(a => 
-      a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())
-    );
-    if (target && !nextStatus) {
-      nextStatus = target.status === 'Active' ? 'Inactive' : 'Active';
-    }
-    if (!nextStatus) nextStatus = 'Active';
-
-    if (target) {
-      try {
-        saveUserIdentity({
-          ...target,
-          status: nextStatus,
-          statusReason: reason || target.statusReason
-        });
-      } catch (e) {
-        console.warn('[CrmContext] Error updating status in shared DB:', e);
-      }
-    }
-
-    setData(prev => ({
-      ...prev,
-      userAccounts: (prev.userAccounts || []).map(a => {
-        if (a.id === accountId || (a.email && a.email.toLowerCase() === String(accountId).toLowerCase())) {
-          return { ...a, status: nextStatus, statusReason: reason || a.statusReason };
-        }
-        return a;
-      }),
-      coaches: (prev.coaches || []).map(c => {
-        if (c.id === accountId || (c.email && c.email.toLowerCase() === String(accountId).toLowerCase())) {
-          return { ...c, status: nextStatus };
-        }
-        return c;
-      })
-    }));
-
-    logSettingsAudit({
-      category: 'Access & Security',
-      action: 'Toggle Account Status',
-      field: accountId,
-      oldValue: 'Status Changed',
-      newValue: nextStatus || 'Toggled'
-    });
-
-    addToast('Account status updated successfully.', 'success');
-  };
-
-  const updateAccount = (accountId, updates) => {
-    if (!accountId || !updates) return;
-
-    let updatedTarget = null;
-    setData(prev => {
-      const nextAccounts = (prev.userAccounts || []).map(a => {
-        if (a.id === accountId || (a.email && updates.email && a.email.toLowerCase() === updates.email.toLowerCase())) {
-          updatedTarget = { ...a, ...updates };
-          return updatedTarget;
-        }
-        return a;
-      });
-
-      const nextCoaches = (prev.coaches || []).map(c => {
-        if (c.id === accountId || (c.email && updates.email && c.email.toLowerCase() === updates.email.toLowerCase())) {
-          return { 
-            ...c, 
-            ...updates, 
-            name: updates.name || c.name, 
-            phone: updates.phone || c.phone, 
-            assignedLocations: updates.locations || c.assignedLocations 
-          };
-        }
-        return c;
-      });
-
-      return {
-        ...prev,
-        userAccounts: nextAccounts,
-        coaches: nextCoaches
-      };
-    });
-
-    if (updatedTarget) {
-      try {
-        saveUserIdentity(updatedTarget);
-      } catch (e) {
-        console.warn('[CrmContext] Error saving updated account to shared DB:', e);
-      }
-    }
-
-    addToast('Account updated successfully.', 'success');
-  };
-
-  const deleteAccount = (accountId, accountEmail) => {
-    try {
-      removeUserIdentity(accountId, accountEmail);
-    } catch (e) {
-      console.warn('[CrmContext] Error removing identity from shared DB:', e);
-    }
-
-    setData(prev => ({
-      ...prev,
-      userAccounts: (prev.userAccounts || []).filter(
-        a => a.id !== accountId && (!accountEmail || (a.email && a.email.toLowerCase() !== accountEmail.toLowerCase()))
-      ),
-      coaches: (prev.coaches || []).filter(
-        c => c.id !== accountId && (!accountEmail || (c.email && c.email.toLowerCase() !== accountEmail.toLowerCase()))
-      ),
-      parents: (prev.parents || []).map(p =>
-        (accountEmail && p.email && p.email.toLowerCase() === accountEmail.toLowerCase())
-          ? { ...p, portalAccess: false }
-          : p
-      )
-    }));
-    addToast('Account deleted permanently.', 'info');
   };
 
   // Module 4.9: Fee Structures & Assignments
@@ -9333,11 +8900,6 @@ export function CrmProvider({ children }) {
         addTicketReply,
         addFeedback,
         registerCompetition,
-        createAccount,
-        updateAccount,
-        resetAccountPassword,
-        toggleAccountStatus,
-        deleteAccount,
         createFeeStructure,
         assignStudentFee,
         submitCompensationRequest,

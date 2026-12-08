@@ -2,7 +2,7 @@
 
 **Status: not yet run on a real server.** Checked locally on 2026-12-08 with the real images and `DOMAIN=localhost`: both
 images build; the stack starts (migrations, API healthy); `https://localhost/api/v1/health` answers through Caddy; deep
-links return the app; security headers and cache headers are as below; the seed, `jobs.sh` and `backup.sh` run. The
+links return the app; security headers and cache headers are as below; the seed, `jobs.sh` and `backup.sh` run; an encrypted backup was decrypted with the private key and listed by `pg_restore`, and the script refuses to run without `BACKUP_AGE_RECIPIENT`. The
 GitHub workflows were not run (they run on the next push). Do the first deploy on a throw-away or staging VPS before real users.
 
 Decision (2026-12-08, owner): everything runs on one VPS. Caddy serves the web app and proxies `/api` to the API, so the
@@ -35,6 +35,10 @@ Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile
       a long random `POSTGRES_PASSWORD` (same value inside `DATABASE_URL`).
 - [ ] **Store `FIELD_ENCRYPTION_KEY` and the Postgres password outside the server** (password manager). Losing the key
       loses every encrypted field and everyone's 2FA.
+- [ ] **Backup key pair**, made on your own computer (not the server): `age-keygen -o little-spartans-backup.key`.
+      Put its `public key: age1…` value in `BACKUP_AGE_RECIPIENT`. Keep the `.key` file offline (password manager and a
+      paper copy). Without it no backup can be restored; with it, anyone can read every backup.
+- [ ] `sudo apt install age` on the server (the backup script encrypts with it and refuses to run unencrypted).
 - [ ] `DOMAIN`, `WEB_ORIGINS`, `APP_BASE_URL` all use the real `https://` domain (origin check and invite links depend on it).
 - [ ] `MFA_REQUIRED_ROLES` keeps `ADMIN` (the API refuses to start in production without it).
 - [ ] Rate limits: defaults are fine (sign-in 10/min per IP, 300/min per user, 1200/min per IP). `REDIS_URL` only if you
@@ -89,13 +93,17 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
 - [ ] A wrong password 11 times in a minute gives 429 (rate limit is live behind Caddy).
 
 ## 6. Backups (before real data)
-- [ ] `infra/backup.sh` nightly by cron: Postgres dump (custom format, checked with `pg_restore --list`) plus the uploads
-      volume, kept 14 days in `/opt/little-spartans/backups`.
+- [ ] `infra/backup.sh` nightly by cron: Postgres dump (custom format, checked with `pg_restore --list` before it is
+      encrypted) plus the uploads volume, each **encrypted with age** to `BACKUP_AGE_RECIPIENT` (`*.age`), kept 14 days
+      in `/opt/little-spartans/backups`. No plain copy stays on disk. The server holds only the public key, so a stolen
+      server or backup bucket does not expose kids' data.
       `15 2 * * * cd /opt/little-spartans && ./backup.sh >> backup.log 2>&1`
 - [ ] **Off-site copy**: sync `backups/` to storage at another provider or account (e.g. `rclone` to an S3 bucket with
       versioning). A backup only on the VPS is lost with the VPS.
-- [ ] **Restore drill** before go-live, then every quarter: restore the latest dump into a scratch database
-      (`pg_restore -d <scratch> db-<stamp>.dump`) and the uploads tar into a scratch volume; sign in against it.
+- [ ] **Restore drill** before go-live, then every quarter, on a machine that has the private key:
+      `age -d -i little-spartans-backup.key -o db.dump db-<stamp>.dump.age`, then `pg_restore -d <scratch db> db.dump`;
+      `age -d -i little-spartans-backup.key uploads-<stamp>.tar.gz.age | tar -xz -C <scratch dir>`. Sign in against it,
+      then delete the decrypted copies.
 - [ ] Later (HLD §5 target): WAL archiving for point-in-time recovery (RPO 15 min). Not set up.
 
 ## 7. Monitoring

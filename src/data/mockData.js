@@ -459,7 +459,6 @@ export const initialAcademyData = {
       isTemporaryPassword: false,
       lastLogin: "Today",
       createdAt: "2024-01-01",
-      passwordHash: "sha256_c9fc2a0877d22837be2e023f41ce523f", // admin123
       permissions: ["SUPER_ADMIN", "FULL_ACCESS"]
     },
     {
@@ -474,7 +473,6 @@ export const initialAcademyData = {
       isTemporaryPassword: false,
       lastLogin: "Today",
       createdAt: "2024-01-01",
-      passwordHash: "sha256_83654a202232f6e1a157bcc1a5984101", // supercoach123
       permissions: ["OPERATIONS_OVERSIGHT", "EVALUATION_REVIEW", "BATCH_MANAGEMENT", "FACULTY_SCHEDULES"]
     },
     {
@@ -489,7 +487,6 @@ export const initialAcademyData = {
       isTemporaryPassword: false,
       lastLogin: "Today",
       createdAt: "2024-01-01",
-      passwordHash: "sha256_05cab6384fb0d7964a7a61ae557b8dce", // coach123
       permissions: ["MARK_CLASS_ATTENDANCE", "UPDATE_STUDENT_PERFORMANCE", "VIEW_ASSIGNED_CLASSES"]
     },
     {
@@ -505,7 +502,6 @@ export const initialAcademyData = {
       isTemporaryPassword: false,
       lastLogin: "Today",
       createdAt: "2024-01-01",
-      passwordHash: "sha256_7962bf5c1c713bb6651384ea95d3fb12", // parent123
       permissions: ["VIEW_OWN_CHILDREN", "MAKE_PAYMENTS", "REQUEST_COMPENSATION"]
     }
   ],

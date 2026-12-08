@@ -222,3 +222,14 @@ All five Attendance views read the API; none of them writes.
 - Compliance Rate and the chart's Compliance %: classes in the period that have started and have at least one mark (register compliance). They were approved-present % and a flat 100%. "—" when no class has started.
 - Location Performance: enrolled students are active enrolments; Coach Performance Audit: every centre of the coach, "Classes Conducted" = classes in the period they checked in to; Equipment: the stock with its real counts; Student Progress Ledger: kids seen in the marks.
 - Still static labels: "4 Available", "Weekly Sync", "This Week Summary".
+
+## Removed: browser-side mock accounts (2026-12-08, owner decision)
+Sign-in, accounts and passwords live only on the server (Argon2id, sessions, links). Removed from the web app:
+`src/services/authIdentityService.js` (accounts kept in localStorage with fake password hashes), the fake `hashPassword` /
+`verifyPassword` in `passwordService.js`, the unused account functions in `CrmContext` (`createAccount`, `updateAccount`,
+`resetAccountPassword`, `toggleAccountStatus`, `deleteAccount`; Access Management uses the API), the demo accounts'
+password hashes with plain-text passwords in comments (`mockData.js`, `CrmContext.jsx`), the default coach password in the
+offline `addCoach`, and the unused `FullLoginScreen.jsx` (pre-filled password). The old localStorage key
+`little_spartans_shared_user_identities_v1` is deleted on start. No screen text changed. Kept: the password-strength meter
+and the temporary-password generator in Access Management (display only; the API sends links, never passwords).
+Still mock, parent side (deferred): `generateParentPassword` / `tempPasswordDisplay` in the parent enrolment mock.
