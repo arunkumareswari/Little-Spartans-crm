@@ -45,7 +45,7 @@ export interface AuthRoutesOptions {
 export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, opts) => {
   const { authService, otpLoginService, mfaService, accountService, cookieSecure } = opts;
   // Brute-force protection per IP on every unauthenticated auth endpoint, on top of per-account lockout.
-  const limited = { rateLimit: { max: opts.loginRateLimitPerMinute, timeWindow: '1 minute' } };
+  const limited = { rateLimit: { max: opts.loginRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (request: FastifyRequest) => request.ip } };
   const meta = (request: FastifyRequest) => ({ ip: request.ip, userAgent: request.headers['user-agent'], requestId: request.id });
 
   const startSession = async (request: FastifyRequest, reply: FastifyReply, session: IssuedSession) => {

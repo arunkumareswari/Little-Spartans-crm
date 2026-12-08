@@ -21,6 +21,8 @@ export interface TestContext {
 export async function createTestContext(env: Record<string, string> = {}, overrides: ContainerOverrides = {}): Promise<TestContext> {
   const config = loadConfig({
     LOGIN_RATE_LIMIT_PER_MINUTE: '1000',
+    RATE_LIMIT_PER_IP_PER_MINUTE: '100000',
+    RATE_LIMIT_PER_USER_PER_MINUTE: '100000',
     AUTH_SECRET: TEST_AUTH_SECRET,
     FIELD_ENCRYPTION_KEY: TEST_FIELD_KEY,
     APP_BASE_URL: 'http://localhost:5173',

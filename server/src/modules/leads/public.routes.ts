@@ -37,7 +37,7 @@ export const publicRoutes: FastifyPluginAsyncZod<PublicRoutesOptions> = async (a
   app.post(
     '/enquiries',
     {
-      config: { rateLimit: { max: opts.enquiryRateLimitPerMinute, timeWindow: '1 minute' } },
+      config: { rateLimit: { max: opts.enquiryRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (request) => request.ip } },
       schema: { body: webEnquiryInput, response: { 202: accepted } },
     },
     async (request, reply) => {

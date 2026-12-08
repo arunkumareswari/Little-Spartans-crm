@@ -29,6 +29,10 @@ const envSchema = z.object({
     .pipe(z.array(z.enum(ROLES))),
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(64).default(8),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(10),
+  /** CC-03: every request from one IP, checked before the session is looked up. High, because a centre's staff can share one IP. */
+  RATE_LIMIT_PER_IP_PER_MINUTE: z.coerce.number().int().min(1).default(1200),
+  /** CC-03: requests per signed-in user (anonymous requests: per IP). */
+  RATE_LIMIT_PER_USER_PER_MINUTE: z.coerce.number().int().min(1).default(300),
   COOKIE_SECURE: booleanString.optional(),
   /** Folder for uploaded files (check-in photos). Keep it outside the web root and back it up. */
   UPLOAD_DIR: z.string().default('./uploads'),
@@ -51,6 +55,8 @@ export type AppConfig = {
   mfaRequiredRoles: RoleName[];
   passwordMinLength: number;
   loginRateLimitPerMinute: number;
+  ipRateLimitPerMinute: number;
+  userRateLimitPerMinute: number;
   cookieSecure: boolean;
   uploadDir: string;
   redisUrl: string | null;
@@ -82,6 +88,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mfaRequiredRoles: e.MFA_REQUIRED_ROLES,
     passwordMinLength: e.PASSWORD_MIN_LENGTH,
     loginRateLimitPerMinute: e.LOGIN_RATE_LIMIT_PER_MINUTE,
+    ipRateLimitPerMinute: e.RATE_LIMIT_PER_IP_PER_MINUTE,
+    userRateLimitPerMinute: e.RATE_LIMIT_PER_USER_PER_MINUTE,
     // Secure cookies by default in production; can be overridden explicitly.
     cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
     uploadDir: e.UPLOAD_DIR,

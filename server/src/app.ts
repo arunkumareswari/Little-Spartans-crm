@@ -72,7 +72,24 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
 
   await app.register(helmet, { contentSecurityPolicy: false }); // API only; the web app sets its own CSP
   await app.register(cookie);
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute', ...rateLimitStore(app, config) });
+  // CC-03, two layers. Route limits run after the session is resolved, so they count per signed-in user
+  // (per IP when anonymous); sign-in and the enquiry form override this with a per-IP key.
+  await app.register(rateLimit, {
+    global: true,
+    max: config.userRateLimitPerMinute,
+    timeWindow: '1 minute',
+    keyGenerator: (request) => (request.auth ? `user:${request.auth.userId}` : `ip:${request.ip}`),
+    ...rateLimitStore(app, config),
+  });
+  // The per-IP layer runs before the session lookup, so a flood of requests never reaches the database.
+  // createRateLimit (not rateLimit): the plugin runs only one rateLimit hook per request, and the route limit must still run.
+  const perIp = app.createRateLimit({ max: config.ipRateLimitPerMinute, timeWindow: '1 minute', keyGenerator: (request) => `ipall:${request.ip}` });
+  app.addHook('onRequest', async (request, reply) => {
+    const result = await perIp(request);
+    if (result.isAllowed || !result.isExceeded) return; // isAllowed is true only for allow-listed keys
+    reply.header('retry-after', String(result.ttlInSeconds));
+    throw Object.assign(new Error('Too many requests'), { statusCode: 429 });
+  });
   registerOriginCheck(app, config.webOrigins);
   await app.register(authPlugin, { authService: container.authService });
 
