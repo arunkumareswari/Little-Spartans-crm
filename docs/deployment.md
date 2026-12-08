@@ -1,7 +1,9 @@
 # Deployment runbook and production checklist (VPS, Docker Compose, Caddy)
 
-**Status: not yet run on a real server.** Checked locally on 2026-12-08: `docker compose config`, `caddy validate`,
-`bash -n infra/backup.sh`. Image builds not yet checked. Do the first deploy on a throw-away or staging VPS before real users.
+**Status: not yet run on a real server.** Checked locally on 2026-12-08 with the real images and `DOMAIN=localhost`: both
+images build; the stack starts (migrations, API healthy); `https://localhost/api/v1/health` answers through Caddy; deep
+links return the app; security headers and cache headers are as below; the seed, `jobs.sh` and `backup.sh` run. The
+GitHub workflows were not run (they run on the next push). Do the first deploy on a throw-away or staging VPS before real users.
 
 Decision (2026-12-08, owner): everything runs on one VPS. Caddy serves the web app and proxies `/api` to the API, so the
 browser sees one origin (the web app calls same-origin `/api/v1` with a cookie session). `vercel.json` in the repo is
@@ -17,7 +19,7 @@ GitHub ──build──▶ ghcr.io (api + web images, tagged with the commit)
                               └─ web          (Caddy :80/:443: HTTPS, the web app, /api → api)
 ```
 Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile`, `server/Dockerfile`,
-`infra/.env.prod.example`, `infra/backup.sh`.
+`infra/.env.prod.example`, `infra/backup.sh`, `infra/jobs.sh`, `.github/workflows/{server,web,deploy}.yml`.
 
 ## 1. Server (once)
 - [ ] Ubuntu LTS VPS in an India region (Mumbai/Chennai: kids' data stays in India, DPDP). 2 vCPU / 4 GB is enough to start.
@@ -25,7 +27,7 @@ Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile
 - [ ] Firewall: only 22, 80, 443 open (`ufw allow OpenSSH 80/tcp 443/tcp 443/udp`). Postgres is never published.
 - [ ] Docker Engine + compose plugin. A `deploy` user in the `docker` group; SSH key login only, password login off.
 - [ ] Automatic security updates (`unattended-upgrades`).
-- [ ] `mkdir -p /opt/little-spartans`; copy `infra/docker-compose.prod.yml` and `infra/backup.sh` there.
+- [ ] `mkdir -p /opt/little-spartans` owned by `deploy`. The Deploy workflow copies the compose file and scripts there.
 
 ## 2. Secrets and settings (once)
 - [ ] Create `/opt/little-spartans/.env.prod` from `infra/.env.prod.example`; `chmod 600 .env.prod`.
@@ -38,8 +40,23 @@ Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile
 - [ ] Rate limits: defaults are fine (sign-in 10/min per IP, 300/min per user, 1200/min per IP). `REDIS_URL` only if you
       run more than one API process (then uncomment the `redis` service).
 
-## 3. Build and first start
-Images (from the repository root, or let CI do it once the workflow is restored, see "Not done yet"):
+## 3. CI/CD (GitHub Actions)
+- **Server** workflow (on push/PR touching `server/`): typecheck, all tests with Postgres and Redis, build, API image build.
+- **Web** workflow (on push/PR touching the web app): build, `caddy validate`, web image build. The web app has no tests yet.
+- **Deploy** workflow: manual only (Actions → Deploy → Run workflow, pick the branch/commit). It builds and pushes both
+  images to GHCR, waits for approval, backs up the database (from the second deploy on), copies the compose file and
+  scripts, pulls, restarts (migrations first) and waits for `/api/v1/health`.
+- Actions are pinned by commit SHA; Dependabot proposes updates weekly.
+
+GitHub settings, once:
+- [ ] **Environments → production**: *Required reviewers* = you. Variable `APP_DOMAIN` (e.g. `app.<domain>`).
+- [ ] **Secrets**: `VPS_HOST`, `VPS_USER` (`deploy`), `VPS_SSH_KEY` (that user's private key, made only for this),
+      `VPS_KNOWN_HOSTS` (`ssh-keyscan -t ed25519 <host>`, compared with the fingerprint shown on the VPS console),
+      `GHCR_PULL_USER` and `GHCR_PULL_TOKEN` (a token with only `read:packages`).
+- [ ] The Deploy input defaults to `main`; type `merge-upstream` (or a commit) while work is on that branch.
+
+## 4. First start
+The Deploy workflow does this. By hand instead (from the repository root):
 ```bash
 docker build -t ghcr.io/<owner>/little-spartans-api:<sha> server
 docker build -f infra/web.Dockerfile -t ghcr.io/<owner>/little-spartans-web:<sha> .
@@ -60,15 +77,18 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
 ```
   Type the password on the server only; do not keep it in shell history (`HISTCONTROL=ignorespace` and a leading space).
 - [ ] Open `https://<domain>`, sign in on *Coach / Staff*, set up 2FA, create the Super Coach and coaches.
+- [ ] **Daily jobs** by cron (until the scheduler exists): `infra/jobs.sh` extends every batch's sessions to 56 days
+      ahead and marks 30-day-silent enquiries as Lost. **Without it, classes stop appearing after 56 days.**
+      `30 0 * * * cd /opt/little-spartans && ./jobs.sh >> jobs.log 2>&1` (00:30 server time; safe to run again).
 
-## 4. Smoke test after every deploy
+## 5. Smoke test after every deploy
 - [ ] `https://<domain>/api/v1/health` → 200 with the database up.
 - [ ] Sign in as Admin, Super Coach and Coach; each portal loads its data.
 - [ ] On a phone: coach check-in asks for the camera and location and saves the photo (needs HTTPS; the Caddyfile allows
       camera and geolocation for this site only).
 - [ ] A wrong password 11 times in a minute gives 429 (rate limit is live behind Caddy).
 
-## 5. Backups (before real data)
+## 6. Backups (before real data)
 - [ ] `infra/backup.sh` nightly by cron: Postgres dump (custom format, checked with `pg_restore --list`) plus the uploads
       volume, kept 14 days in `/opt/little-spartans/backups`.
       `15 2 * * * cd /opt/little-spartans && ./backup.sh >> backup.log 2>&1`
@@ -78,7 +98,7 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
       (`pg_restore -d <scratch> db-<stamp>.dump`) and the uploads tar into a scratch volume; sign in against it.
 - [ ] Later (HLD §5 target): WAL archiving for point-in-time recovery (RPO 15 min). Not set up.
 
-## 6. Monitoring
+## 7. Monitoring
 - [ ] Uptime check on `https://<domain>/api/v1/health` every minute, alert to phone/WhatsApp/email.
 - [ ] Disk space alert (Postgres, uploads and backups share the disk): warn at 80 %.
 - [ ] Logs: `docker compose logs api` (JSON, pino). Docker log rotation: set `max-size`/`max-file` in
@@ -86,17 +106,16 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
 - [ ] Error tracking (Sentry or similar): not wired yet.
 
 ## Later deploys and rollback
-- Deploy = build and push new images, write the new sha to `.image-tag`, `docker compose ... up -d`. Migrations run first.
+- Deploy = run the Deploy workflow (or by hand: push new images, new sha in `.image-tag`, `docker compose ... up -d`). Migrations run first.
 - Rollback = the previous sha in `.image-tag` and `up -d`. **Migrations are not rolled back**: write them so the previous
   version still works (add columns first, remove them in a later release). Take a backup before a deploy with a migration.
 
 ## Known gaps before real users
-- **CI/CD workflows** (`.github/workflows`: tests on push, approval-gated deploy to GHCR + SSH) exist only on branch
-  `reference/backend-and-new-web` (commit 6e4fc10); they build the old `web/` folder and need updating for the current
-  layout (`infra/web.Dockerfile`). Until then, build and deploy by hand as above.
+- **Scheduler**: the daily jobs run from cron (`jobs.sh`), not pg-boss. Check `jobs.log` once a week.
+- **The web app has no automated tests**; CI only proves it builds.
 - **WhatsApp / email delivery** (Communication module, on hold): OTP codes and invite links are only written to the API log
   (masked in production). Parents cannot sign in by OTP, and invite links must be passed on by hand.
 - **Check-in photos on local disk** (`uploads` volume): fine for one server. More than one API server needs object storage.
 - **Stock images** from `images.unsplash.com` are loaded by the current UI (allowed in the CSP). Replace them with
   the academy's own photos, served from `/assets`, then remove that host from the CSP.
-- Off-site backup target, restore drill and uptime monitor are not set up (see 5 and 6).
+- Off-site backup target, restore drill and uptime monitor are not set up (see 6 and 7).
