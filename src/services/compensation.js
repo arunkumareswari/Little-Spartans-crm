@@ -15,3 +15,5 @@ export const listBookings = async (query = {}) => (await request('GET', '/compen
 /** Books a make-up session; the oldest valid credit is used. */
 export const bookMakeup = (childId, sessionId) => request('POST', '/compensations', { childId, sessionId });
 export const cancelBooking = (id, reason) => request('POST', `/compensations/${id}/cancel`, { reason });
+/** Admin and Super Coach: counts for one centre, no kid named. → { pendingAllocations, availableSlots, scheduled, completed } */
+export const compensationSummary = (centerId) => request('GET', '/compensations/summary' + qs({ centerId }));

@@ -38,6 +38,7 @@ export const PERMISSIONS = [
   'coach_attendance:read',
   'comp:request',
   'comp:decide',
+  'comp:summary',
   'break:request',
   'break:decide',
   'coach:read',
@@ -96,7 +97,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach_assignment:read', // BR-23: admin can view but never assign coaches
     'attendance:mark', 'attendance:override', 'attendance:read',
     'coach_attendance:read',
-    'comp:request', 'comp:decide', 'break:request', 'break:decide',
+    'comp:request', 'comp:decide', 'comp:summary', 'break:request', 'break:decide',
     'coach:read', 'coach:write', 'coach_rating:read', 'coach_sensitive:read', 'coach_sensitive:write',
     'coach_issue:read', 'coach_issue:resolve',
     'leave:decide',
@@ -117,6 +118,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach:read', // projection without KYC/pay (BR-26)
     'coach_rating:write', 'coach_rating:read',
     'coach_issue:report', 'coach_issue:read',
+    'comp:summary', // centre counts only, no kid named
     'leave:review',
     'training:write', 'lesson_plan:write',
     'evaluation:confirm', 'evaluation_skill:write', 'catalog:write', 'progress:read',

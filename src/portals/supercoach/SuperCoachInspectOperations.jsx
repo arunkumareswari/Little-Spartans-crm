@@ -18,6 +18,10 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { useQuery } from '@tanstack/react-query';
+import { compensationSummary } from '../../services/compensation';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 
 const INSPECT_TABS = [
@@ -31,15 +35,39 @@ const INSPECT_TABS = [
 ];
 
 export default function SuperCoachInspectOperations({
+  data: dataProp = null,
   locationName,
   locationObj,
   superCoachProfile,
   onBackToHub,
   onNavigatePortalTab,
 }) {
-  const { data } = useCrm();
+  const crm = useCrm();
+  // The portal passes server data; marks, batches and the kids seen in them come from the attendance API (view only).
+  const onApi = Boolean(dataProp);
+  const attendanceApi = useAttendanceApi(onApi, { viewOnly: true });
+  const data = useMemo(() => {
+    if (!onApi) return crm.data;
+    const a = attendanceApi.data;
+    return {
+      ...dataProp,
+      classes: a.classes,
+      students: a.students,
+      attendanceRecords: a.attendanceRecords,
+      // Compensation is the Admin's (no Super Coach read on the server).
+      compensationRequests: null,
+      compensationSlots: null,
+    };
+  }, [onApi, crm.data, dataProp, attendanceApi.data]);
+  // Compensation counts for this centre (no kid named; the lists stay the Admin's).
+  const summaryQuery = useQuery({
+    queryKey: ['compensations', 'summary', locationObj?.id],
+    queryFn: () => compensationSummary(locationObj.id),
+    enabled: onApi && Boolean(locationObj?.id),
+  });
+  const compSummary = summaryQuery.data || null;
   const [activeSubTab, setActiveSubTab] = useState('overview');
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(() => todayLocalIso());
   const [studentSearch, setStudentSearch] = useState('');
   const [programFilter, setProgramFilter] = useState('All');
 
@@ -48,7 +76,7 @@ export default function SuperCoachInspectOperations({
 
   // Scoped data for the selected location ONLY
   const locCoaches = useMemo(
-    () => (data.coaches || []).filter((c) => normLoc(c.center) === targetLoc && c.status !== 'Inactive'),
+    () => (data.coaches || []).filter((c) => (c.centerNames || [c.center]).some((n) => normLoc(n) === targetLoc) && c.status !== 'Inactive'),
     [data.coaches, targetLoc]
   );
 
@@ -75,12 +103,15 @@ export default function SuperCoachInspectOperations({
   const todaysLocSchedules = useMemo(
     () =>
       locSchedules
-        .filter((s) => s.date === selectedDate || s.weekday === selectedWeekday || s.dayOfWeek === selectedWeekday)
+        // A dated class matches its date only; undated sample rows match the weekday.
+        .filter((s) => (s.date ? s.date === selectedDate : s.weekday === selectedWeekday || s.dayOfWeek === selectedWeekday))
         .sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || ''))),
     [locSchedules, selectedDate, selectedWeekday]
   );
 
   const locCourts = useMemo(() => {
+    // Server courts are names only: no capacity or maintenance state is recorded.
+    if (onApi) return (locationObj?.courts || []).map((name) => ({ id: name, name, status: 'Listed', capacity: '—', maintenanceStatus: '—' }));
     if (Array.isArray(locationObj?.courts) && locationObj.courts.length > 0) return locationObj.courts;
     if (Array.isArray(locationObj?.arenas) && locationObj.arenas.length > 0) return locationObj.arenas;
     const uniqueVenues = Array.from(
@@ -98,11 +129,13 @@ export default function SuperCoachInspectOperations({
     return [
       { id: 'CRT-1', name: `${locationName} Main Arena`, capacity: 20, status: 'Available', maintenanceStatus: 'Operational' },
     ];
-  }, [locationObj, locSchedules, locationName]);
+  }, [locationObj, locSchedules, locationName, onApi]);
 
   const locEquipment = useMemo(
-    () => (data.equipment || []).filter((eq) => normLoc(eq.location || eq.center) === targetLoc),
-    [data.equipment, targetLoc]
+    () => (data.equipment || [])
+      .filter((eq) => normLoc(eq.location || eq.center) === targetLoc)
+      .map((eq) => (onApi ? { ...eq, totalQuantity: eq.totalQty, availableQuantity: eq.availableQty, damagedQuantity: eq.damagedQty } : eq)),
+    [data.equipment, targetLoc, onApi]
   );
 
   const locAttendanceRecords = useMemo(
@@ -119,7 +152,13 @@ export default function SuperCoachInspectOperations({
   const attendanceSummary = useMemo(() => {
     const present = locAttendanceRecords.filter((r) => r.status === ATTENDANCE_STATUSES.PRESENT).length;
     const absent = locAttendanceRecords.filter((r) => r.status === ATTENDANCE_STATUSES.ABSENT).length;
-    const notMarked = Math.max(0, locStudents.length - (present + absent));
+    // On the API: kids enrolled in the batches that had a class here that day.
+    const expected = onApi
+      ? (data.classes || [])
+          .filter((b) => todaysLocSchedules.some((s) => s.batchId === b.id))
+          .reduce((n, b) => n + (b.enrolled || 0), 0)
+      : locStudents.length;
+    const notMarked = Math.max(0, expected - (present + absent));
     const approvedPresent = locAttendanceRecords.filter(
       (r) => r.status === ATTENDANCE_STATUSES.PRESENT && r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
     ).length;
@@ -129,15 +168,15 @@ export default function SuperCoachInspectOperations({
     const approvedTotal = approvedPresent + approvedAbsent;
     const turnoutPct = approvedTotal > 0 ? Math.round((approvedPresent / approvedTotal) * 100) : 0;
     return { present, absent, notMarked, turnoutPct, approvedTotal };
-  }, [locAttendanceRecords, locStudents.length]);
+  }, [locAttendanceRecords, locStudents.length, onApi, data.classes, todaysLocSchedules]);
 
   const locCompRequests = useMemo(
-    () => (data.compensationRequests || []).filter((c) => normLoc(c.location || c.center) === targetLoc),
+    () => (data.compensationRequests === null ? null : (data.compensationRequests || []).filter((c) => normLoc(c.location || c.center) === targetLoc)),
     [data.compensationRequests, targetLoc]
   );
 
   const locCompSlots = useMemo(
-    () => (data.compensationSlots || []).filter((s) => normLoc(s.location || s.center) === targetLoc),
+    () => (data.compensationSlots === null ? null : (data.compensationSlots || []).filter((s) => normLoc(s.location || s.center) === targetLoc)),
     [data.compensationSlots, targetLoc]
   );
 
@@ -237,7 +276,7 @@ export default function SuperCoachInspectOperations({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
               { label: 'Coaches', value: locCoaches.length, sub: 'Assigned to location', icon: Users, bg: 'bg-[#FFF4E8]', iconColor: 'text-[#F4510B]' },
-              { label: 'Students', value: locStudents.length, sub: 'Active enrolled', icon: Users, bg: 'bg-emerald-50', iconColor: 'text-emerald-600' },
+              { label: 'Students', value: onApi ? (data.classes || []).filter((b) => normLoc(b.center) === targetLoc).reduce((n, b) => n + (b.enrolled || 0), 0) : locStudents.length, sub: 'Active enrolled', icon: Users, bg: 'bg-emerald-50', iconColor: 'text-emerald-600' },
               { label: 'Active Classes', value: locClasses.length || locSchedules.length, sub: 'Scheduled & active', icon: Calendar, bg: 'bg-sky-50', iconColor: 'text-sky-600' },
               { label: 'Courts & Arenas', value: locCourts.length, sub: 'Training areas', icon: Building2, bg: 'bg-purple-50', iconColor: 'text-purple-600' },
             ].map((k) => {
@@ -295,7 +334,7 @@ export default function SuperCoachInspectOperations({
                           <td className="py-2.5 pr-3 font-bold text-[#172B50] whitespace-nowrap">{cls.timingDisplay || cls.startTime || '—'}</td>
                           <td className="py-2.5 pr-3 font-bold text-[#172B50]">{cls.program} – {cls.batch || cls.className}</td>
                           <td className="py-2.5 pr-3 text-[#172B50]/80">{cls.coachName || 'Unassigned'}</td>
-                          <td className="py-2.5 pr-3 text-[#172B50]/80">{cls.venue || 'Main Court'}</td>
+                          <td className="py-2.5 pr-3 text-[#172B50]/80">{cls.venue || (onApi ? '—' : 'Main Court')}</td>
                           <td className="py-2.5">
                             <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">
                               {cls.status || 'Scheduled'}
@@ -478,7 +517,7 @@ export default function SuperCoachInspectOperations({
                       <td className="py-2.5 pr-3 font-bold text-[#172B50]">{cls.program}</td>
                       <td className="py-2.5 pr-3 text-[#172B50]/85">{cls.batch || cls.className}</td>
                       <td className="py-2.5 pr-3 text-[#172B50]/80">{cls.coachName || 'Unassigned'}</td>
-                      <td className="py-2.5 pr-3 text-[#172B50]/80">{cls.venue || 'Main Court'}</td>
+                      <td className="py-2.5 pr-3 text-[#172B50]/80">{cls.venue || (onApi ? '—' : 'Main Court')}</td>
                       <td className="py-2.5 pr-3 font-semibold text-[#172B50]">{cls.weekday || cls.date} • {cls.timingDisplay || cls.startTime}</td>
                       <td className="py-2.5">
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">
@@ -542,7 +581,7 @@ export default function SuperCoachInspectOperations({
                   {court.status || 'Available'}
                 </span>
               </div>
-              <p className="text-xs text-[#172B50]/70">Capacity: <strong>{court.capacity || 16}</strong> athletes</p>
+              <p className="text-xs text-[#172B50]/70">Capacity: <strong>{court.capacity || 16}</strong>{court.capacity === '—' ? '' : ' athletes'}</p>
               <p className="text-xs text-[#172B50]/70">Maintenance: <strong>{court.maintenanceStatus || 'Operational'}</strong></p>
             </div>
           ))}
@@ -594,10 +633,10 @@ export default function SuperCoachInspectOperations({
       {activeSubTab === 'compensation' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           {[
-            { label: 'Pending Student Allocations', value: locCompRequests.filter((r) => ['Pending Allocation', 'Pending', 'Approved'].includes(r.status)).length },
-            { label: 'Available Compensation Slots', value: locCompSlots.length },
-            { label: 'Scheduled Compensation', value: locCompRequests.filter((r) => r.status === 'Scheduled').length },
-            { label: 'Completed Compensation', value: locCompRequests.filter((r) => r.status === 'Completed').length },
+            { label: 'Pending Student Allocations', value: onApi ? (compSummary ? compSummary.pendingAllocations : '—') : locCompRequests.filter((r) => ['Pending Allocation', 'Pending', 'Approved'].includes(r.status)).length },
+            { label: 'Available Compensation Slots', value: onApi ? (compSummary ? compSummary.availableSlots : '—') : locCompSlots.length },
+            { label: 'Scheduled Compensation', value: onApi ? (compSummary ? compSummary.scheduled : '—') : locCompRequests.filter((r) => r.status === 'Scheduled').length },
+            { label: 'Completed Compensation', value: onApi ? (compSummary ? compSummary.completed : '—') : locCompRequests.filter((r) => r.status === 'Completed').length },
           ].map((item) => (
             <div key={item.label} className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs">
               <p className="text-xs font-bold text-[#172B50]/75">{item.label}</p>

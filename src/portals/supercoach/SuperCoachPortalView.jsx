@@ -730,6 +730,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {activeTab === 'inspect_operations' && (
         <SuperCoachInspectOperations
+          data={data}
           locationName={selectedLocation === 'All' ? (assignedLocations[0] || '') : selectedLocation}
           locationObj={selectedLocationDetail}
           superCoachProfile={currentUser}

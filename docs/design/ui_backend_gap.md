@@ -204,3 +204,13 @@ All five Attendance views read the API; none of them writes.
 - Coaches: coaches assigned at that centre in the next four weeks (a coach working at two centres counts at both; was only their first centre).
 - Equipment Types: item types stocked there. Active Schedules: this month's classes there that are not cancelled.
 - "Inspect Operations" no longer falls back to the made-up "KK NAGAR" when no centre is chosen.
+
+### Super Coach portal: inspect operations (2026-12-08)
+
+`SuperCoachInspectOperations` gets the portal's server data plus the attendance API (view only).
+- Overview / Classes: this month's classes at the centre; a dated class matches its own date only (it used to match every class on the same weekday). Venue shows "—" instead of "Main Court" (sessions carry no venue).
+- Students: KPI = active enrolments of the centre's batches; the list is the kids seen in the last six weeks of marks (no kid list for the Super Coach), without parent names.
+- Attendance: marks of the chosen day; "Not marked" = kids enrolled in batches that had a class that day, minus the marked ones. Coach check-ins of that day.
+- Courts: the centre's court names; capacity and maintenance are not recorded ("—"), status "Listed" (was "16 athletes", "Available", "Operational").
+- Equipment: the centre's stock (total, available, damaged, condition).
+- Compensation: counts from `GET /compensations/summary` (new, `comp:summary`, no kid named). The credit, booking and slot lists stay Admin-only.

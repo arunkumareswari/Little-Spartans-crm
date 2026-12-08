@@ -107,6 +107,20 @@ describe('make-up booking (CP-02..CP-06)', () => {
     expect(dates).not.toContain('Movers KK@2026-12-01'); // already started
   });
 
+  it('centre summary: counts only, for the Admin and the Super Coach (Inspect Operations)', async () => {
+    const centerA = (await ctx.prisma.batch.findUniqueOrThrow({ where: { id: batchA } })).centerId;
+    const summary = async (centerId: string, role: RoleName = 'SUPER_COACH') => api('GET', `/compensations/summary?centerId=${centerId}`, await as(role));
+    expect((await summary(centerA)).json()).toEqual({ pendingAllocations: 1, availableSlots: 0, scheduled: 0, completed: 0 });
+    const target = sessionOn(sessionsB, '2026-12-02');
+    await assign(aarav, target);
+    expect((await summary(centerA)).json().pendingAllocations).toBe(0);
+    expect((await summary(centerB, 'ADMIN')).json()).toEqual({ pendingAllocations: 0, availableSlots: 0, scheduled: 1, completed: 0 });
+    await mark(target, aarav, 'PRESENT');
+    expect((await summary(centerB)).json()).toMatchObject({ scheduled: 0, completed: 1 });
+    for (const role of ['COACH', 'PARENT'] as const) expect((await summary(centerA, role)).statusCode, role).toBe(403);
+    expect((await api('GET', '/compensation-credits', await as('SUPER_COACH'))).statusCode).toBe(403); // the lists stay the Admin's
+  });
+
   it('books a make-up: the credit is used and the kid joins that roster as COMPENSATION', async () => {
     const target = sessionOn(sessionsB, '2026-12-02');
     const res = await assign(aarav, target);
@@ -193,9 +207,12 @@ describe('make-up slots (CP-08..CP-10)', () => {
   it('CP-09 placing a kid spends the credit; CP-10 cancelling the slot returns it', async () => {
     const slotId = (await create()).json().id as string;
     expect((await place(slotId, aarav)).json().code).toBe('NO_CREDIT');
+    expect((await api('GET', `/compensations/summary?centerId=${await centre()}`, await as('SUPER_COACH'))).json().availableSlots).toBe(1);
     await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
     const placed = await place(slotId, aarav);
     expect(placed.statusCode, placed.body).toBe(201);
+    // A full slot is no longer "available"; the placement counts as scheduled.
+    expect((await api('GET', `/compensations/summary?centerId=${await centre()}`, await as('SUPER_COACH'))).json()).toMatchObject({ availableSlots: 0, scheduled: 1 });
     expect((await credits())[0]).toMatchObject({ status: 'USED' });
     expect((await place(slotId, aarav)).json().code).toBe('ALREADY_BOOKED');
     const diya = await kid('LS-2026-0009', 'Diya', batchA);

@@ -1094,6 +1094,7 @@ Demo attendance is marked through `PUT /attendance/batch` (Coach) or `PATCH /att
 | GET | `/children/:id/comp-balance` | P (own), A | Available credit count and expiry (the counter) |
 | GET | `/compensations/eligible-sessions?childId` | P (own), A | Sessions at any centre, same age group, at least 24 h ahead, before the end date, with capacity (BR-16..18) |
 | GET | `/compensations` | A (all), P (own) | Filters `status, childId, from, to` (COMP-07) |
+| GET | `/compensations/summary?centerId` | A, SC | Counts only (`comp:summary`): pending allocations, available slots, scheduled, completed |
 | POST | `/compensations` | P, A | Parent request (`REQUESTED`, holds a credit) or admin assign (`CONFIRMED` immediately) |
 | PATCH | `/compensations/:id/status` | A (`CONFIRMED`, `REJECTED`, `CANCELLED`), P (own: `CANCELLED` if at least 24 h ahead) | Decide or cancel ✎ (admin) |
 | GET | `/break-fee-slabs` | P, A | Pricing and duration table (info only, fee paid offline) |

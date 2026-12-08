@@ -24,3 +24,11 @@ Admin > Attendance and Compensation > Compensation Management: Credits and Booki
 
 ## Make-up slots (added 2026-12-04, owner decision)
 `/compensation-slots` (`comp:decide`): list, create, `/:id/allocate {childId, note}`, `/:id/cancel`. Rules CP-08..CP-10 in `compensation-slot.service.ts`. The `AdminCompensationSlotManager` screen is mounted again and uses these.
+
+## Centre summary (added 2026-12-08, owner decision: counts only for the Super Coach)
+`GET /compensations/summary?centerId` (`comp:summary`: Admin, Super Coach) → `{ pendingAllocations, availableSlots, scheduled, completed }`. No kid is named; credits, bookings and slots lists stay `comp:decide` (Admin).
+- pendingAllocations: AVAILABLE, unexpired credits earned in the centre's classes.
+- availableSlots: upcoming, not cancelled slots at the centre with a free seat.
+- scheduled: upcoming CONFIRMED make-up bookings at the centre plus unreleased slot placements there.
+- completed: ATTENDED make-up bookings at the centre.
+Screen: Super Coach > Locations > Inspect Operations > Compensation.

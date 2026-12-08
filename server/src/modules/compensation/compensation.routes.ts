@@ -26,6 +26,18 @@ const eligibleSchema = z.object({
 export const compensationRoutes: FastifyPluginAsyncZod<{ compensationService: CompensationService }> = async (app, { compensationService }) => {
   const admin = requirePermission('comp:decide');
 
+  app.get(
+    '/compensations/summary',
+    {
+      preHandler: requirePermission('comp:summary'),
+      schema: {
+        querystring: z.object({ centerId: uuid }),
+        response: { 200: z.object({ pendingAllocations: z.number().int(), availableSlots: z.number().int(), scheduled: z.number().int(), completed: z.number().int() }) },
+      },
+    },
+    async (request) => compensationService.centerSummary(request.query.centerId),
+  );
+
   app.get('/compensation-credits', { preHandler: admin, schema: { querystring: z.object({ childId: uuid.optional(), status: z.enum(CREDIT_STATUSES).optional() }), response: { 200: z.object({ items: z.array(creditSchema) }) } } },
     async (request) => ({ items: await compensationService.credits(request.query) }));
 

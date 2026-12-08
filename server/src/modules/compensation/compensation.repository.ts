@@ -62,7 +62,20 @@ export interface SessionBooking {
 }
 
 /** Persistence of compensation credits and bookings. Services depend on this interface, not on Prisma. */
+/** Counts for one centre; no kid is named (Super Coach oversight). */
+export interface CompensationCenterSummary {
+  /** Unspent, unexpired credits earned in this centre's classes. */
+  pendingAllocations: number;
+  /** Upcoming, not cancelled compensation slots here with a free seat. */
+  availableSlots: number;
+  /** Upcoming confirmed make-up bookings here, plus live slot allocations. */
+  scheduled: number;
+  /** Make-up bookings here the kid attended. */
+  completed: number;
+}
+
 export interface CompensationRepository {
+  centerSummary(centerId: string, today: string): Promise<CompensationCenterSummary>;
   creditOfAttendance(attendanceId: string): Promise<{ id: string; status: CompCreditStatus } | null>;
   createCredit(input: { childId: string; enrolmentId: string; attendanceId: string; expiresOn: string }): Promise<void>;
   /** Moves a credit from one of `from` to `to`; false when it was in another state. */
@@ -91,6 +104,27 @@ export interface CompensationRepository {
 
 export class PrismaCompensationRepository implements CompensationRepository {
   constructor(private readonly db: DbClient) {}
+
+  async centerSummary(centerId: string, today: string): Promise<CompensationCenterSummary> {
+    const day = isoToDate(today);
+    const atCenter = { batch: { centerId } };
+    const [pendingAllocations, slots, upcomingBookings, slotAllocations, completed] = await Promise.all([
+      this.db.compensationCredit.count({ where: { status: 'AVAILABLE', expiresOn: { gte: day }, sourceAttendance: { session: atCenter } } }),
+      this.db.compensationSlot.findMany({
+        where: { centerId, cancelledAt: null, slotDate: { gte: day } },
+        select: { capacity: true, _count: { select: { bookings: { where: { releasedAt: null } } } } },
+      }),
+      this.db.compensationBooking.count({ where: { status: 'CONFIRMED', targetSession: { ...atCenter, sessionDate: { gte: day } } } }),
+      this.db.compensationSlotBooking.count({ where: { releasedAt: null, slot: { centerId, cancelledAt: null, slotDate: { gte: day } } } }),
+      this.db.compensationBooking.count({ where: { status: 'ATTENDED', targetSession: atCenter } }),
+    ]);
+    return {
+      pendingAllocations,
+      availableSlots: slots.filter((s) => s._count.bookings < s.capacity).length,
+      scheduled: upcomingBookings + slotAllocations,
+      completed,
+    };
+  }
 
   creditOfAttendance(attendanceId: string) {
     return this.db.compensationCredit.findUnique({ where: { sourceAttendanceId: attendanceId }, select: { id: true, status: true } });

@@ -4,7 +4,7 @@ import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import { ageInMonths, inAgeBand } from '../kids/age.js';
-import type { BookingView, Candidate, CompBookingStatus, CompCreditStatus, CreditView } from './compensation.repository.js';
+import type { BookingView, Candidate, CompBookingStatus, CompCreditStatus, CompensationCenterSummary, CreditView } from './compensation.repository.js';
 
 export type CompensationRepos = Pick<Repositories, 'compensation' | 'audit' | 'events'>;
 
@@ -46,6 +46,11 @@ export class CompensationService {
   }
 
   /** Credits with the date rule applied: an AVAILABLE credit past its expiry is shown EXPIRED. */
+  /** Counts for one centre (Admin and Super Coach); no kid is named. */
+  centerSummary(centerId: string): Promise<CompensationCenterSummary> {
+    return this.repos.compensation.centerSummary(centerId, this.today());
+  }
+
   async credits(filter: { childId?: string | undefined; status?: CompCreditStatus | undefined }): Promise<Array<CreditView & { spendable: boolean }>> {
     const today = this.today();
     return (await this.repos.compensation.listCredits({ childId: filter.childId })).map((c) => {
