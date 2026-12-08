@@ -887,7 +887,7 @@ export function CrmProvider({ children }) {
         center: authenticatedUser.center || authenticatedUser.locations?.[0] || base.center,
         locations: authenticatedUser.locations || (authenticatedUser.center ? [authenticatedUser.center] : base.assignedLocations),
         assignedLocations: authenticatedUser.assignedLocations || authenticatedUser.locations || base.assignedLocations,
-        avatar: authenticatedUser.avatar || (resolvedRole === 'coach' ? null : base.avatar),
+        avatar: authenticatedUser.avatar || (resolvedRole === 'coach' || resolvedRole === 'super_coach' ? null : base.avatar),
       };
     }
     return base;

@@ -913,18 +913,21 @@ export default function Sidebar() {
               className="relative shrink-0 cursor-pointer group flex items-center justify-center"
               title={profileName}
             >
-              <img 
-                src={profilePhoto} 
-                alt={profileName}
-                className="w-10 h-10 rounded-full object-cover ring-2 ring-white/20 group-hover:ring-[#F4510B] transition-all"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none';
-                  const fallback = e.currentTarget.nextElementSibling;
-                  if (fallback) fallback.style.display = 'flex';
-                }}
-              />
-              <div 
-                className="hidden w-10 h-10 rounded-full bg-gradient-to-br from-[#082B49] to-[#064B68] border border-[#F4510B]/60 text-white font-bold text-xs items-center justify-center shadow-xs"
+              {/* No photo: show the initials straight away (an <img> without src fires no error, so it showed the alt text). */}
+              {profilePhoto && (
+                <img
+                  src={profilePhoto}
+                  alt={profileName}
+                  className="w-10 h-10 rounded-full object-cover ring-2 ring-white/20 group-hover:ring-[#F4510B] transition-all"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    const fallback = e.currentTarget.nextElementSibling;
+                    if (fallback) fallback.style.display = 'flex';
+                  }}
+                />
+              )}
+              <div
+                className={`${profilePhoto ? 'hidden' : 'flex'} w-10 h-10 rounded-full bg-gradient-to-br from-[#082B49] to-[#064B68] border border-[#F4510B]/60 text-white font-bold text-xs items-center justify-center shadow-xs`}
               >
                 {profileInitials}
               </div>

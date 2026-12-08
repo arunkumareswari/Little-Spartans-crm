@@ -64,6 +64,7 @@ import { useStudentProgressionApi } from '../../features/attendance/useStudentPr
 import { useSuperCoachPortalApi } from '../../features/supercoach/useSuperCoachPortalApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { reportCoachIssue } from '../../services/coachIssues';
+import { getTimeBasedGreeting } from '../../utils/greeting';
 
 // The issue form's types, as the server names them.
 const ISSUE_TYPE = {
@@ -482,7 +483,7 @@ export default function SuperCoachPortalView() {
           {/* Left: Heading & Subtitle */}
           <div className="text-left space-y-1">
             <h1 className="text-2xl sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-center gap-2">
-              <span>Good Morning, Super Coach!</span>
+              <span>{getTimeBasedGreeting()}, {currentUser?.name ? currentUser.name.split(' ')[0] : 'Super Coach'}!</span>
               <span className="inline-block transform origin-bottom hover:rotate-12 transition-transform cursor-default select-none">👋</span>
             </h1>
             <p className="text-xs sm:text-[13px] font-bold text-[#172B50]/65 tracking-tight text-left">
@@ -496,7 +497,7 @@ export default function SuperCoachPortalView() {
             <button
               type="button"
               onClick={() => addToast('Search active roster and coaches')}
-              className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
+              className="w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
               title="Search"
             >
               <Search className="w-4 h-4 text-[#172B50]" />
@@ -506,7 +507,7 @@ export default function SuperCoachPortalView() {
             <button
               type="button"
               onClick={() => addToast('Faculty and equipment alerts')}
-              className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer relative"
+              className="w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer relative"
               title="Notifications"
             >
               <Bell className="w-4 h-4 text-[#172B50]" />
@@ -518,21 +519,23 @@ export default function SuperCoachPortalView() {
             {/* 3. Profile */}
             <div 
               onClick={() => setActiveTab('coaches')}
-              className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full ring-2 ring-white shadow-2xs overflow-hidden cursor-pointer hover:ring-[#F4510B] transition-all" 
+              className="w-[34px] h-[34px] sm:w-9 sm:h-9 shrink-0 rounded-full ring-2 ring-white shadow-2xs overflow-hidden cursor-pointer hover:ring-[#F4510B] transition-all" 
               title="Super Coach Profile"
             >
-              <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80"
-                alt="Super Coach"
-                className="w-full h-full object-cover"
-              />
+              {currentUser?.avatar ? (
+                <img src={currentUser.avatar} alt="Super Coach" className="w-full h-full object-cover" />
+              ) : (
+                <span className="w-full h-full bg-[#172B50] text-white text-[11px] font-bold flex items-center justify-center">
+                  {(currentUser?.name || 'Super Coach').split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                </span>
+              )}
             </div>
 
             {/* 4. Action */}
             <button
               type="button"
               onClick={() => handleTabChange('schedules')}
-              className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
+              className="w-[34px] h-[34px] sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
               title="Create Class"
             >
               <Plus className="w-4 h-4 text-[#172B50]" />

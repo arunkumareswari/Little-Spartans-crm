@@ -519,13 +519,15 @@ export default function EvaluationReviewModule() {
 
           {/* Profile Pill */}
           <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#172B50]/15 shadow-2xs">
-            <img
-              src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=120&auto=format&fit=crop&q=80"
-              alt="Anita R."
-              className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F4510B]/30"
-            />
+            {currentUser?.avatar ? (
+              <img src={currentUser.avatar} alt={currentUser?.name || 'Super Coach'} className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F4510B]/30" />
+            ) : (
+              <span className="w-7 h-7 rounded-full bg-[#172B50] text-white text-[10px] font-bold flex items-center justify-center ring-1 ring-[#F4510B]/30">
+                {initialsOf(currentUser?.name || 'Super Coach')}
+              </span>
+            )}
             <div className="text-left hidden sm:block">
-              <div className="text-xs font-black text-[#172B50] leading-tight">Anita R.</div>
+              <div className="text-xs font-black text-[#172B50] leading-tight">{currentUser?.name || 'Super Coach'}</div>
               <div className="text-[10px] text-gray-500 font-semibold leading-tight">Super Coach</div>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
@@ -721,7 +723,7 @@ export default function EvaluationReviewModule() {
                         <div className="flex items-center gap-3">
                           <div className="w-12 h-12 rounded-xl bg-gray-50 flex items-center justify-center shrink-0 border border-gray-100 shadow-2xs overflow-hidden">
                             {sub.type === 'badge' ? (
-                              <DynamicBadgeIcon iconKey={sub.iconKey || sub.badgeId} size="w-10 h-10" />
+                              <DynamicBadgeIcon iconType={sub.iconType} size={40} />
                             ) : (
                               <Flag className="w-6 h-6 text-purple-600" />
                             )}
@@ -760,7 +762,7 @@ export default function EvaluationReviewModule() {
                     <div className="flex items-center gap-3.5">
                       <div className="w-16 h-16 rounded-2xl bg-white p-2 shadow-xs border border-gray-100 flex items-center justify-center shrink-0">
                         {selectedDevSubmission.type === 'badge' ? (
-                          <DynamicBadgeIcon iconKey={selectedDevSubmission.iconKey || selectedDevSubmission.badgeId} size="w-13 h-13" />
+                          <DynamicBadgeIcon iconType={selectedDevSubmission.iconType} size={52} />
                         ) : (
                           <Flag className="w-8 h-8 text-purple-600" />
                         )}
