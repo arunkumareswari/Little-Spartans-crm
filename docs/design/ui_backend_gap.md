@@ -253,3 +253,10 @@ with its own illustration (`DynamicBadgeIcon iconType`) instead of the default s
 - Still in localStorage (no personal data): current portal/screen/sub-tab, sidebar pinned, brand palette, daily-quote
   cache and rotation, parent onboarding flags.
 - Tests: `src/context/storage.test.jsx` (Vitest) and `e2e/admin.spec.js` (Playwright, also in CI).
+
+## Deep links under React StrictMode (2026-12-09)
+`CrmContext` reset the screen to the dashboard whenever the portal changed, using a "first mount" flag. React
+StrictMode (development builds) runs effects twice on mount, so every deep link (`/?view=people`) and every refresh
+in development landed on the dashboard. The effect now compares with the previous portal, so only a real portal switch
+opens the dashboard. Found by the CI e2e job, which had built a development bundle because the job set `NODE_ENV=test`;
+the job now builds the production bundle. Tests: `src/context/navigation.test.jsx`, `e2e/admin.spec.js`.

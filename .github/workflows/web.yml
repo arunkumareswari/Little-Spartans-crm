@@ -55,7 +55,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ls_e2e?schema=public
-      NODE_ENV: test
+      # No NODE_ENV here: Vite would build a development React bundle and the tests must run the production one.
       WEB_ORIGINS: http://localhost:4173
       APP_BASE_URL: http://localhost:4173
       # Sign-in by password only here; MFA has its own server tests.

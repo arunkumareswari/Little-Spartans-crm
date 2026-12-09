@@ -101,6 +101,8 @@ test('every admin screen opens without errors, on desktop and phone width', asyn
       await page.goto(`/?view=${view}`);
       await page.waitForLoadState('networkidle');
       await expect(page.locator('main').first(), `${view} @${width}`).not.toBeEmpty();
+      // The screen asked for is the one shown (a reset would rewrite ?view= to dashboard).
+      expect(new URL(page.url()).searchParams.get('view'), `${view} @${width}: screen changed by itself`).toBe(view);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `${view} @${width}: page wider than the screen`).toBeLessThanOrEqual(2);
     }

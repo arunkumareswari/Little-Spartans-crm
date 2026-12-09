@@ -701,15 +701,15 @@ export function CrmProvider({ children }) {
   // names and emails. It lives in memory for the open tab; real records come from the API.
 
   // Save current portal
-  const isPortalInitialMount = useRef(true);
+  // Compares with the previous portal instead of a first-mount flag: React StrictMode (development) runs
+  // effects twice on mount, and a flag then sent every deep link (?view=people) back to the dashboard.
+  const previousPortal = useRef(currentPortal);
   useEffect(() => {
     try {
       localStorage.setItem(CURRENT_ROLE_KEY, currentPortal);
     } catch (e) {}
-    if (isPortalInitialMount.current) {
-      isPortalInitialMount.current = false;
-      return;
-    }
+    if (previousPortal.current === currentPortal) return;
+    previousPortal.current = currentPortal;
     // Reset view to dashboard only when user explicitly switches portals
     setCurrentView('dashboard');
     setSidebarOpen(false);
