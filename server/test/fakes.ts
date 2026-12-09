@@ -15,6 +15,7 @@ import type {
   AuthTokenRepository,
   MfaState,
   NewSession,
+  FailedLoginRule,
   NewUser,
   PermissionRepository,
   SessionRecord,
@@ -109,8 +110,15 @@ export class InMemoryUsers implements UserRepository {
     this.users.push(record);
     return record;
   }
-  async recordFailedLogin(userId: string, failedLoginCount: number, lockedUntil: Date | null) {
-    Object.assign(this.get(userId), { failedLoginCount, lockedUntil });
+  async registerFailedLogin(userId: string, { now, maxAttempts, lockUntil }: FailedLoginRule) {
+    const user = this.get(userId);
+    const expired = user.lockedUntil !== null && user.lockedUntil <= now;
+    const failedLoginCount = expired ? 1 : user.failedLoginCount + 1;
+    const lockedUntil = failedLoginCount >= maxAttempts
+      ? new Date(Math.max(user.lockedUntil?.getTime() ?? 0, lockUntil.getTime()))
+      : expired ? null : user.lockedUntil;
+    Object.assign(user, { failedLoginCount, lockedUntil });
+    return { failedLoginCount, lockedUntil };
   }
   async recordSuccessfulLogin(userId: string, at: Date) {
     Object.assign(this.get(userId), { failedLoginCount: 0, lockedUntil: null, lastLoginAt: at });

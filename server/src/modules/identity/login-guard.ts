@@ -11,7 +11,8 @@ export interface RequestMeta {
 
 /**
  * Account lockout shared by every sign-in factor (password, OTP, TOTP):
- * N consecutive failures lock the account for a fixed period.
+ * N consecutive failures lock the account for a fixed period. The count is reset by a
+ * successful sign-in or a password change, and starts again at 1 once a lock has expired.
  */
 export class LoginGuard {
   private readonly maxFailedAttempts: number;
@@ -29,14 +30,18 @@ export class LoginGuard {
     if (user.lockedUntil && user.lockedUntil > this.deps.clock.now()) throw new AccountLockedError(user.lockedUntil);
   }
 
+  /** F-05: the count comes back from one atomic UPDATE, so parallel failures are never lost. */
   async registerFailure(user: UserRecord, factor: 'password' | 'otp' | 'totp', meta: RequestMeta): Promise<void> {
-    const failed = user.failedLoginCount + 1;
-    const lockedUntil = failed >= this.maxFailedAttempts ? new Date(this.deps.clock.now().getTime() + this.lockoutMs) : null;
-    await this.deps.users.recordFailedLogin(user.id, lockedUntil ? 0 : failed, lockedUntil);
-    user.failedLoginCount = lockedUntil ? 0 : failed;
-    user.lockedUntil = lockedUntil;
+    const now = this.deps.clock.now();
+    const state = await this.deps.users.registerFailedLogin(user.id, {
+      now, maxAttempts: this.maxFailedAttempts, lockUntil: new Date(now.getTime() + this.lockoutMs),
+    });
+    const failed = state.failedLoginCount;
+    user.failedLoginCount = failed;
+    user.lockedUntil = state.lockedUntil;
+    const justLocked = failed === this.maxFailedAttempts;
     await this.deps.audit.append({
-      actorUserId: user.id, actorRole: null, action: lockedUntil ? 'auth.locked' : 'auth.login_failed',
+      actorUserId: user.id, actorRole: null, action: justLocked ? 'auth.locked' : 'auth.login_failed',
       entityType: 'user', entityId: user.id, after: { factor, failedAttempts: failed },
       ip: meta.ip ?? null, requestId: meta.requestId ?? null,
     });

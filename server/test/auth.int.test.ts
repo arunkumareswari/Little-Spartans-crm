@@ -52,6 +52,23 @@ describe('POST /api/v1/auth/login', () => {
     expect(res.headers['retry-after']).toBeDefined();
   });
 
+  it('F-05 counts parallel wrong passwords atomically, so they lock the account', async () => {
+    await createUser(ctx.prisma, 'ADMIN', 'admin@test.local');
+    const attempts = await Promise.all(
+      Array.from({ length: 10 }, () => ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'admin@test.local', password: 'bad' } })),
+    );
+    const codes = attempts.map((r) => r.statusCode);
+    expect(codes.every((c) => c === 401 || c === 423)).toBe(true);
+    const user = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'admin@test.local' } });
+    // Every attempt that reached the password check is counted (a lost update would leave 1).
+    // Attempts that arrive once the account is already locked get 423 and are not counted.
+    expect(user.failedLoginCount).toBe(codes.filter((c) => c === 401).length);
+    expect(user.failedLoginCount).toBeGreaterThanOrEqual(5);
+    expect(user.lockedUntil?.getTime()).toBeGreaterThan(Date.now());
+    const right = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'admin@test.local', password: TEST_PASSWORD } });
+    expect(right.statusCode).toBe(423);
+  });
+
   it('validates the body (400 with field errors)', async () => {
     const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'not-an-email' } });
     expect(res.statusCode).toBe(400);

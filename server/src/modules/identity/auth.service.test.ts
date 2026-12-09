@@ -50,6 +50,16 @@ describe('AuthService: password login', () => {
     await expect(ctx.service.login('admin@example.com', PASSWORD, {})).resolves.toMatchObject({ status: 'AUTHENTICATED' });
   });
 
+  it('F-05 starts a fresh count once a lock has expired, so one more mistake does not re-lock', async () => {
+    for (let i = 0; i < 3; i++) {
+      await expect(ctx.service.login('admin@example.com', 'wrong', {})).rejects.toBeInstanceOf(InvalidCredentialsError);
+    }
+    ctx.clock.advanceMinutes(16);
+    await expect(ctx.service.login('admin@example.com', 'wrong', {})).rejects.toBeInstanceOf(InvalidCredentialsError);
+    expect(ctx.admin.failedLoginCount).toBe(1);
+    await expect(ctx.service.login('admin@example.com', PASSWORD, {})).resolves.toMatchObject({ status: 'AUTHENTICATED' });
+  });
+
   it('refuses suspended accounts even with the right password', async () => {
     ctx.admin.status = 'SUSPENDED';
     await expect(ctx.service.login('admin@example.com', PASSWORD, {})).rejects.toBeInstanceOf(ForbiddenError);
