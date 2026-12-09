@@ -42,6 +42,15 @@ export class LogNotifier implements Notifier {
   }
 }
 
+/**
+ * The notifier the server uses until real adapters exist. Codes, links and tokens (`secretParams`) are
+ * printed only outside production; in production they are written as [redacted].
+ */
+export function createLogNotifier(nodeEnv: 'development' | 'test' | 'production', logger: Pick<FastifyBaseLogger, 'info' | 'warn'>): LogNotifier {
+  if (nodeEnv === 'production') logger.warn('Notifier is the log adapter: OTPs and invite emails are not delivered yet');
+  return new LogNotifier(logger, nodeEnv !== 'production');
+}
+
 /** Test adapter: keeps messages in memory for assertions. */
 export class MemoryNotifier implements Notifier {
   readonly sent: OutboundMessage[] = [];
