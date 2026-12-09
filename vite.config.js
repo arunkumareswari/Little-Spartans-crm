@@ -10,7 +10,8 @@ export default defineConfig({
     allowedHosts: true,
     open: true,
     // Same-origin API in dev (cookies stay first-party), like production behind Caddy.
-    proxy: { '/api': 'http://localhost:3000' }
+    // 127.0.0.1, not localhost: on Linux Node may resolve localhost to ::1 while the API listens on IPv4.
+    proxy: { '/api': 'http://127.0.0.1:3000' }
   },
   // Unit and component tests (npm test). Browser end-to-end tests live in e2e/ (npm run test:e2e).
   test: {
