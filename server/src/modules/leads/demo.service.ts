@@ -254,7 +254,8 @@ export class DemoService {
         }),
       );
       await repos.events.append(target === 'ATTENDED' ? 'DEMO_ATTENDED' : 'DEMO_NO_SHOW', { demoId: id, leadId: lead.id, override: isOverride });
-      return marked;
+      // R2-01: the coach's copy carries the parent's number masked, as in the list and in GET /demos/:id.
+      return actor.role === 'COACH' ? { ...marked, phoneE164: maskPhone(marked.phoneE164) } : marked;
     });
   }
 

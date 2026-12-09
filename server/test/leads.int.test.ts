@@ -676,4 +676,15 @@ describe('R2-01 a coach reads only their own demo, with the number masked', () =
     }
     expect((await api('GET', `/demos/${demo.id}`, await as('PARENT'))).statusCode).toBe(403);
   });
+
+  it('POST /demos/:id/mark: the coach\'s answer has the parent phone masked; the Admin\'s is full', async () => {
+    const { admin, coachA, demo } = await demoForCoachA();
+    daysLater(4); // the demo day
+    const marked = await api('POST', `/demos/${demo.id}/mark`, coachA, { outcome: 'ATTENDED' });
+    expect(marked.statusCode, marked.body).toBe(200);
+    expect(marked.json().phoneE164).toMatch(MASK);
+    expect(marked.body).not.toContain('+919876543210');
+    const changed = await api('POST', `/demos/${demo.id}/mark`, admin, { outcome: 'NO_SHOW', confirm: true, reason: 'Mistake' });
+    expect(changed.json().phoneE164).toBe('+919876543210');
+  });
 });
