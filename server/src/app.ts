@@ -66,6 +66,10 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
     // Docker network); from any other address request.ip is the socket peer, so a forged header cannot dodge the per-IP limits.
     trustProxy: ['loopback', 'uniquelocal'],
     bodyLimit: 1_048_576,
+    // F-07: a client must send the whole request within 30 s, and a socket with no traffic for 60 s is closed.
+    // Slow handlers are bounded by Postgres statement_timeout (lib/prisma.ts) and Caddy's response_header_timeout.
+    requestTimeout: 30_000,
+    connectionTimeout: 60_000,
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);

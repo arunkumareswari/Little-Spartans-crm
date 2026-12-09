@@ -17,7 +17,14 @@
 
 	handle /api/* {
 		# Caddy sets X-Forwarded-For to the real client; the API trusts it (trustProxy) for per-IP rate limits.
-		reverse_proxy api:3000
+		reverse_proxy api:3000 {
+			# F-07: give up on an API that cannot be reached in 5 s or has not answered in 35 s
+			# (above the API's 15 s query and 30 s request limits), instead of holding the client for ever.
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 35s
+			}
+		}
 	}
 
 	handle {

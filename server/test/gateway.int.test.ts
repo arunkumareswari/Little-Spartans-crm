@@ -49,3 +49,12 @@ describe('GW-01 caching', () => {
     expect(anonymous.headers['cache-control']).toBe('no-store');
   });
 });
+
+describe('F-07 HTTP timeouts', () => {
+  it('gives a client 30 s to send a request and closes a socket idle for 60 s', async () => {
+    const ctx = await context();
+    expect(ctx.app.initialConfig.connectionTimeout).toBe(60_000);
+    expect(ctx.app.server.requestTimeout).toBe(30_000);
+    expect(ctx.app.server.timeout).toBe(60_000);
+  });
+});
