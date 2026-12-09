@@ -18,6 +18,30 @@ function watchErrors(page) {
   return errors;
 }
 
+// Diagnostics for CI-only failures: every in-page URL change (with the portal/view keys and the calling code)
+// and the page's console, so a failure message shows who changed the screen.
+test.beforeEach(async ({ page }) => {
+  page.__consoleLog = [];
+  page.on('console', (m) => page.__consoleLog.push(`${m.type()}: ${m.text().slice(0, 160)}`));
+  await page.addInitScript(() => {
+    window.__navLog = [];
+    for (const name of ['replaceState', 'pushState']) {
+      const original = history[name].bind(history);
+      history[name] = (state, title, url) => {
+        window.__navLog.push({
+          call: name,
+          url: String(url),
+          at: Math.round(performance.now()),
+          portal: localStorage.getItem('little_spartans_current_portal'),
+          view: localStorage.getItem('little_spartans_current_view'),
+          stack: new Error().stack.split('\n').slice(2, 8).map((l) => l.trim()),
+        });
+        return original(state, title, url);
+      };
+    }
+  });
+});
+
 async function signIn(page) {
   await page.goto('/');
   await page.getByPlaceholder('Enter your email or mobile number').fill(EMAIL);
@@ -37,7 +61,12 @@ async function pageState(page) {
     dialogs: [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].map((d) => d.textContent.trim().slice(0, 80)),
     text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
     storageKeys: Object.keys(localStorage),
+    portal: localStorage.getItem('little_spartans_current_portal'),
+    view: localStorage.getItem('little_spartans_current_view'),
+    sinceLoadMs: Math.round(performance.now()),
+    navLog: window.__navLog || [],
   }));
+  state.console = (page.__consoleLog || []).slice(-15);
   return JSON.stringify(state, null, 1);
 }
 
