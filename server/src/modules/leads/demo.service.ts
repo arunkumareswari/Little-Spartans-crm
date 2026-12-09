@@ -67,10 +67,17 @@ export class DemoService {
     return { ...page, items: page.items.map((d) => ({ ...d, phoneE164: maskPhone(d.phoneE164) })) };
   }
 
-  async get(id: string): Promise<DemoBooking> {
+  /**
+   * D-10, R2-01: a coach reads only a demo given to them, with the parent's number masked. Any other
+   * demo answers 404, exactly like an unknown id, so a coach cannot probe which ids exist.
+   * The Admin and the Super Coach see every demo in full.
+   */
+  async get(id: string, actor: ActorContext): Promise<DemoBooking> {
     const demo = await this.uow.repos.demos.findById(id);
     if (!demo) throw new NotFoundError('Demo', id);
-    return demo;
+    if (actor.role !== 'COACH') return demo;
+    if (demo.coachId !== actor.userId) throw new NotFoundError('Demo', id);
+    return { ...demo, phoneE164: maskPhone(demo.phoneE164) };
   }
 
   /** D-01, D-02. */

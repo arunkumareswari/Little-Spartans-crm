@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RoleName } from '../src/core/permissions.js';
 import { FakeClock } from './fakes.js';
-import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
+import { createTestContext, createUser, loginAs, resetDatabase, TEST_PASSWORD, WEB_ORIGIN, type TestContext } from './helpers.js';
 
 // "Now" = Tue 1 Dec 2026, 10:00 IST.
 const clock = new FakeClock(new Date('2026-12-01T04:30:00Z'));
@@ -628,5 +628,52 @@ describe('the coach marks their own demos (D-10)', () => {
     expect(res.statusCode, res.body).toBe(200);
     expect((await api('POST', `/demos/${mine.id}/mark`, coach, { outcome: 'NO_SHOW', confirm: true, reason: 'Mistake' })).json().code).toBe('ASK_ADMIN_TO_CHANGE');
     expect((await api('POST', `/demos/${mine.id}/mark`, admin, { outcome: 'NO_SHOW', confirm: true, reason: 'Mistake' })).statusCode).toBe(200);
+  });
+});
+
+describe('R2-01 a coach reads only their own demo, with the number masked', () => {
+  const MASK = /^\+91 ••••• •\d{4}$/;
+  async function coachBHeaders() {
+    await createUser(ctx.prisma, 'COACH', 'coach-b@test.local');
+    const res = await api('POST', '/auth/login', { origin: WEB_ORIGIN }, { email: 'coach-b@test.local', password: TEST_PASSWORD });
+    return { cookie: `ls_session=${res.cookies.find((c) => c.name === 'ls_session')!.value}`, origin: WEB_ORIGIN };
+  }
+  async function demoForCoachA() {
+    const admin = await as('ADMIN');
+    const coachA = await as('COACH');
+    const coachUser = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'coach@test.local' } });
+    const demo = (await bookDemo(admin, await newLeadViaForm())).json();
+    expect((await api('POST', `/demos/${demo.id}/coach`, admin, { coachId: coachUser.id })).statusCode).toBe(200);
+    return { admin, coachA, demo: demo as { id: string; phoneE164: string } };
+  }
+
+  it('GET /demos/:id: coach B gets 404 for coach A\'s demo, the same as for an unknown id', async () => {
+    const { demo } = await demoForCoachA();
+    const coachB = await coachBHeaders();
+    const res = await api('GET', `/demos/${demo.id}`, coachB);
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain('98765');
+    const unknown = await api('GET', `/demos/${crypto.randomUUID()}`, coachB);
+    expect(unknown.statusCode).toBe(404);
+    expect(res.json().code).toBe(unknown.json().code);
+  });
+
+  it('GET /demos/:id: coach A reads their own demo with the parent phone masked', async () => {
+    const { coachA, demo } = await demoForCoachA();
+    const res = await api('GET', `/demos/${demo.id}`, coachA);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().id).toBe(demo.id);
+    expect(res.json().phoneE164).toMatch(MASK);
+    expect(res.body).not.toContain('+919876543210');
+  });
+
+  it('GET /demos/:id: Admin and Super Coach read any demo with the full phone; Parent gets 403', async () => {
+    const { admin, demo } = await demoForCoachA();
+    for (const headers of [admin, await as('SUPER_COACH')]) {
+      const res = await api('GET', `/demos/${demo.id}`, headers);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().phoneE164).toBe('+919876543210');
+    }
+    expect((await api('GET', `/demos/${demo.id}`, await as('PARENT'))).statusCode).toBe(403);
   });
 });

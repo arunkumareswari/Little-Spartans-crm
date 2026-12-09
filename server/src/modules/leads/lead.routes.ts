@@ -95,7 +95,7 @@ export const demoRoutes: FastifyPluginAsyncZod<{ demoService: DemoService }> = a
   app.get(
     '/:id',
     { preHandler: requirePermission('demo:read'), schema: { params: idParams, response: { 200: demoSchema } } },
-    async (request) => demoService.get(request.params.id),
+    async (request) => demoService.get(request.params.id, getAuth(request)),
   );
 
   app.post(
