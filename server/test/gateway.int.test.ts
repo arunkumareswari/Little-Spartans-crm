@@ -49,3 +49,45 @@ describe('GW-01 caching', () => {
     expect(anonymous.headers['cache-control']).toBe('no-store');
   });
 });
+
+describe('F-07 HTTP timeouts', () => {
+  it('gives a client 30 s to send a request and closes a socket idle for 60 s', async () => {
+    const ctx = await context();
+    expect(ctx.app.initialConfig.connectionTimeout).toBe(60_000);
+    expect(ctx.app.server.requestTimeout).toBe(30_000);
+    expect(ctx.app.server.timeout).toBe(60_000);
+  });
+});
+
+describe('F-12 request id', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const withId = (ctx: TestContext, id?: string) =>
+    ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: id === undefined ? {} : { 'x-request-id': id } });
+
+  it('keeps a client x-request-id that is a valid UUID', async () => {
+    const ctx = await context();
+    const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+    const res = await withId(ctx, id);
+    expect(res.headers['x-request-id']).toBe(id);
+    expect(res.json().requestId).toBe(id);
+  });
+
+  it.each([
+    ['free text', 'hello-from-attacker'],
+    ['log injection', 'abc\nlevel=fatal msg=forged'],
+    ['UUID with extra text', '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b; drop'],
+    ['empty', ''],
+  ])('replaces a %s id with a fresh UUID', async (_name, id) => {
+    const ctx = await context();
+    const res = await withId(ctx, id);
+    const given = res.headers['x-request-id'] as string;
+    expect(given).toMatch(UUID);
+    expect(given).not.toBe(id);
+    expect(res.json().requestId).toBe(given);
+  });
+
+  it('generates a UUID when no id is sent', async () => {
+    const ctx = await context();
+    expect((await withId(ctx)).headers['x-request-id']).toMatch(UUID);
+  });
+});

@@ -57,15 +57,29 @@ function rateLimitStore(app: FastifyInstance, config: AppConfig) {
   return { redis, nameSpace: 'ls-rl:', skipOnError: true };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * F-12: a caller (or Caddy) may pass its own correlation id, but only a well-formed UUID is kept, so a
+ * client cannot inject arbitrary text into logs and error bodies. Anything else gets a fresh UUID.
+ */
+export function requestIdFrom(header: string | string[] | undefined): string {
+  return typeof header === 'string' && UUID.test(header) ? header.toLowerCase() : randomUUID();
+}
+
 /** Builds the HTTP application. No side effects (no listen) so tests can use `app.inject`. */
 export async function buildApp(config: AppConfig, container: Container, logger?: FastifyBaseLogger): Promise<FastifyInstance> {
   const app = Fastify({
     ...(logger ? { loggerInstance: logger } : { logger: false }),
-    genReqId: (req) => (req.headers['x-request-id'] as string | undefined)?.slice(0, 64) || randomUUID(),
+    genReqId: (req) => requestIdFrom(req.headers['x-request-id']),
     // Behind Caddy on the VPS. X-Forwarded-For is believed only from loopback or a private network (Caddy on the
     // Docker network); from any other address request.ip is the socket peer, so a forged header cannot dodge the per-IP limits.
     trustProxy: ['loopback', 'uniquelocal'],
     bodyLimit: 1_048_576,
+    // F-07: a client must send the whole request within 30 s, and a socket with no traffic for 60 s is closed.
+    // Slow handlers are bounded by Postgres statement_timeout (lib/prisma.ts) and Caddy's response_header_timeout.
+    requestTimeout: 30_000,
+    connectionTimeout: 60_000,
   }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);

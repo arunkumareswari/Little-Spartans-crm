@@ -73,13 +73,28 @@ export interface AuthTokenRecord {
 
 // ─── Contracts ──────────────────────────────────────────────────────
 
+export interface FailedLoginRule {
+  now: Date;
+  maxAttempts: number;
+  lockUntil: Date;
+}
+
+export interface FailedLoginState {
+  failedLoginCount: number;
+  lockedUntil: Date | null;
+}
+
 export interface UserRepository {
   findByEmail(email: string): Promise<UserRecord | null>;
   findByPhone(phoneE164: string): Promise<UserRecord | null>;
   findById(id: string): Promise<UserRecord | null>;
   list(filter: UserFilter): Promise<Page<UserRecord>>;
   create(user: NewUser): Promise<UserRecord>;
-  recordFailedLogin(userId: string, failedLoginCount: number, lockedUntil: Date | null): Promise<void>;
+  /**
+   * F-05: counts one failed sign-in atomically (one UPDATE … RETURNING, no read-modify-write).
+   * A lock that has already expired starts a fresh count at 1. Reaching `maxAttempts` sets `lockedUntil`.
+   */
+  registerFailedLogin(userId: string, rule: FailedLoginRule): Promise<FailedLoginState>;
   recordSuccessfulLogin(userId: string, at: Date): Promise<void>;
   setPassword(userId: string, passwordHash: string): Promise<void>;
   setStatus(userId: string, status: UserStatus): Promise<void>;
@@ -174,8 +189,24 @@ export class PrismaUserRepository implements UserRepository {
     return toUserRecord(row);
   }
 
-  async recordFailedLogin(userId: string, failedLoginCount: number, lockedUntil: Date | null): Promise<void> {
-    await this.db.user.update({ where: { id: userId }, data: { failedLoginCount, lockedUntil } });
+  async registerFailedLogin(userId: string, { now, maxAttempts, lockUntil }: FailedLoginRule): Promise<FailedLoginState> {
+    const at = now.toISOString();
+    const until = lockUntil.toISOString();
+    // The "lock expired" test is repeated because every SET expression sees the old row.
+    const rows = await this.db.$queryRaw<FailedLoginState[]>`
+      UPDATE users SET
+        failed_login_count = CASE WHEN locked_until <= ${at}::timestamptz THEN 1 ELSE failed_login_count + 1 END,
+        locked_until = CASE
+          WHEN (CASE WHEN locked_until <= ${at}::timestamptz THEN 1 ELSE failed_login_count + 1 END) >= ${maxAttempts}
+            THEN GREATEST(locked_until, ${until}::timestamptz)
+          WHEN locked_until <= ${at}::timestamptz THEN NULL
+          ELSE locked_until END,
+        updated_at = ${at}::timestamptz
+      WHERE id = ${userId}::uuid
+      RETURNING failed_login_count AS "failedLoginCount", locked_until AS "lockedUntil"`;
+    const row = rows[0];
+    if (!row) throw new Error(`User ${userId} not found`);
+    return row;
   }
 
   async recordSuccessfulLogin(userId: string, at: Date): Promise<void> {

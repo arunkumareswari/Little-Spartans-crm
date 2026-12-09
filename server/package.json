@@ -21,7 +21,8 @@
     "db:generate": "prisma generate",
     "job:leads": "tsx --env-file=.env src/jobs/age-leads.ts",
     "job:sessions": "tsx --env-file=.env src/jobs/generate-sessions.ts",
-    "job:badge-catalog": "tsx --env-file=.env src/jobs/import-badge-catalog.ts"
+    "job:badge-catalog": "tsx --env-file=.env src/jobs/import-badge-catalog.ts",
+    "job:purge-auth": "tsx --env-file=.env src/jobs/purge-auth.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
