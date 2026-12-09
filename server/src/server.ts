@@ -4,6 +4,7 @@ import { createContainer } from './container.js';
 import { LogNotifier } from './integrations/notifier.js';
 import { createLogger } from './lib/logger.js';
 import { createPrismaClient } from './lib/prisma.js';
+import { createShutdown, installProcessHandlers } from './lib/process-lifecycle.js';
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -16,14 +17,12 @@ async function main(): Promise<void> {
 
   const app = await buildApp(config, createContainer(config, prisma, notifier), logger);
 
-  const shutdown = async (signal: string) => {
-    app.log.info({ signal }, 'Shutting down');
-    await app.close();
-    await prisma.$disconnect();
-    process.exit(0);
-  };
-  process.on('SIGINT', () => void shutdown('SIGINT'));
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  const shutdown = createShutdown({
+    close: async () => { await app.close(); await prisma.$disconnect(); },
+    logger: app.log,
+    exit: (code) => process.exit(code),
+  });
+  installProcessHandlers(process, app.log, shutdown);
 
   await app.listen({ host: config.host, port: config.port });
 }
