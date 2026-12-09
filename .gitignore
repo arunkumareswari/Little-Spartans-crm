@@ -26,3 +26,7 @@ dist-ssr
 # Uploaded files (check-in photos)
 server/uploads/
 uploads/
+
+# Playwright
+/test-results/
+/playwright-report/

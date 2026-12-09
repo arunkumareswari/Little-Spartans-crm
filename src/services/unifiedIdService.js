@@ -1,3 +1,4 @@
+import { memoryStore } from './memoryStore';
 /**
  * Little Spartans ZenConnect CRM - Unified Journey ID System
  * 
@@ -93,7 +94,7 @@ class UnifiedIdRegistry {
   initFromStorage() {
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
-        const raw = localStorage.getItem(REGISTRY_STORAGE_KEY);
+        const raw = memoryStore.getItem(REGISTRY_STORAGE_KEY);
         if (raw) {
           const list = JSON.parse(raw);
           if (Array.isArray(list)) {
@@ -110,7 +111,7 @@ class UnifiedIdRegistry {
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
         const list = Array.from(this.idToJourney.values());
-        localStorage.setItem(REGISTRY_STORAGE_KEY, JSON.stringify(list));
+        memoryStore.setItem(REGISTRY_STORAGE_KEY, JSON.stringify(list));
       } catch (err) {
         console.warn('[UnifiedIdRegistry] Error saving registry to storage:', err);
       }
@@ -394,7 +395,7 @@ export function recordUnifiedJourneyActivity(unifiedJourneyId, activity = {}) {
     const storageKey = `${JOURNEY_ACTIVITY_PREFIX}${unifiedJourneyId}`;
     let current = [];
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = localStorage.getItem(storageKey);
+      const raw = memoryStore.getItem(storageKey);
       current = raw ? JSON.parse(raw) : [];
     } else {
       current = memoryActivityStore.get(storageKey) || [];
@@ -409,7 +410,7 @@ export function recordUnifiedJourneyActivity(unifiedJourneyId, activity = {}) {
 
     const updated = [newEntry, ...current];
     if (typeof window !== 'undefined' && window.localStorage) {
-      localStorage.setItem(storageKey, JSON.stringify(updated));
+      memoryStore.setItem(storageKey, JSON.stringify(updated));
     } else {
       memoryActivityStore.set(storageKey, updated);
     }
@@ -428,7 +429,7 @@ export function getUnifiedJourneyActivities(unifiedJourneyId) {
   try {
     const storageKey = `${JOURNEY_ACTIVITY_PREFIX}${unifiedJourneyId}`;
     if (typeof window !== 'undefined' && window.localStorage) {
-      const raw = localStorage.getItem(storageKey);
+      const raw = memoryStore.getItem(storageKey);
       return raw ? JSON.parse(raw) : [];
     }
     return memoryActivityStore.get(storageKey) || [];

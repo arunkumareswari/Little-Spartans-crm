@@ -1,3 +1,4 @@
+import { memoryStore } from './memoryStore';
 /**
  * Little Spartans CRM - Enquiry & Lead Funnel Service
  * Manages lead status resolution, dynamic funnel metrics, automatic status rules,
@@ -321,7 +322,7 @@ export function getDonutChartData(kpis) {
 }
 
 /**
- * Automation Logs Management (Stored in localStorage)
+ * Automation Logs Management (kept in memory for the open tab, see memoryStore.js)
  */
 const AUTOMATION_LOGS_STORAGE_KEY = 'little_spartans_lead_automation_logs';
 
@@ -331,7 +332,7 @@ const DUMMY_LOG_IDS = new Set(['LOG-001', 'LOG-002', 'LOG-003', 'LOG-004']);
 
 export function getStoredAutomationLogs() {
   try {
-    const raw = localStorage.getItem(AUTOMATION_LOGS_STORAGE_KEY);
+    const raw = memoryStore.getItem(AUTOMATION_LOGS_STORAGE_KEY);
     if (!raw) {
       return [];
     }
@@ -342,12 +343,17 @@ export function getStoredAutomationLogs() {
     // Filter out any legacy dummy logs
     const cleaned = parsed.filter((l) => l && l.id && !DUMMY_LOG_IDS.has(l.id));
     if (cleaned.length !== parsed.length) {
-      localStorage.setItem(AUTOMATION_LOGS_STORAGE_KEY, JSON.stringify(cleaned));
+      memoryStore.setItem(AUTOMATION_LOGS_STORAGE_KEY, JSON.stringify(cleaned));
     }
     return cleaned;
   } catch {
     return [];
   }
+}
+
+/** Empties the automation log (Clear Logs). */
+export function clearAutomationLogs() {
+  memoryStore.removeItem(AUTOMATION_LOGS_STORAGE_KEY);
 }
 
 export function saveAutomationLog(logEntry) {
@@ -359,7 +365,7 @@ export function saveAutomationLog(logEntry) {
       ...logEntry,
     };
     const updated = [newEntry, ...current].slice(0, 100); // keep last 100
-    localStorage.setItem(AUTOMATION_LOGS_STORAGE_KEY, JSON.stringify(updated));
+    memoryStore.setItem(AUTOMATION_LOGS_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   } catch (err) {
     console.error('Failed to save automation log:', err);
@@ -375,7 +381,7 @@ const ACTIVITY_STORAGE_PREFIX = 'little_spartans_enquiry_activities_';
 export function getEnquiryActivities(enquiryId) {
   if (!enquiryId) return [];
   try {
-    const raw = localStorage.getItem(`${ACTIVITY_STORAGE_PREFIX}${enquiryId}`);
+    const raw = memoryStore.getItem(`${ACTIVITY_STORAGE_PREFIX}${enquiryId}`);
     if (raw) return JSON.parse(raw);
   } catch {}
   return [];
@@ -392,7 +398,7 @@ export function addEnquiryActivity(enquiryId, activity) {
       ...activity,
     };
     const updated = [newEntry, ...current];
-    localStorage.setItem(`${ACTIVITY_STORAGE_PREFIX}${enquiryId}`, JSON.stringify(updated));
+    memoryStore.setItem(`${ACTIVITY_STORAGE_PREFIX}${enquiryId}`, JSON.stringify(updated));
     return updated;
   } catch (err) {
     console.error('Failed to save activity:', err);

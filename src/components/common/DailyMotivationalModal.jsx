@@ -27,7 +27,7 @@ export default function DailyMotivationalModal({ forceOpen = false, onCloseCallb
     }
 
     const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-    const userIdentifier = currentUser?.email || currentUser?.name || currentPortal || 'guest';
+    const userIdentifier = currentUser?.id || currentPortal || 'guest';
     const storageKey = `maxr_motivational_viewed_${todayStr}_${userIdentifier}`;
 
     const quoteInfo = getDailyMotivationalQuote();
@@ -62,7 +62,7 @@ export default function DailyMotivationalModal({ forceOpen = false, onCloseCallb
 
   const handleClose = () => {
     const todayStr = new Date().toISOString().split('T')[0];
-    const userIdentifier = currentUser?.email || currentUser?.name || currentPortal || 'guest';
+    const userIdentifier = currentUser?.id || currentPortal || 'guest';
     const storageKey = `maxr_motivational_viewed_${todayStr}_${userIdentifier}`;
 
     try {

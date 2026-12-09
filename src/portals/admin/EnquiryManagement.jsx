@@ -71,6 +71,7 @@ import {
   calculateLeadFunnel,
   getDonutChartData,
   getStoredAutomationLogs,
+  clearAutomationLogs,
   saveAutomationLog,
   parseCSVLeads,
   getSampleLeadsCSV,
@@ -2661,7 +2662,7 @@ export default function EnquiryManagement() {
             <button
               type="button"
               onClick={() => {
-                localStorage.removeItem('little_spartans_lead_automation_logs');
+                clearAutomationLogs();
                 setAutomationLogs([]);
                 addToast('Automation logs cleared.', 'info');
               }}

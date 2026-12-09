@@ -237,3 +237,19 @@ Still mock, parent side (deferred): `generateParentPassword` / `tempPasswordDisp
 ## Achievement queue: badge illustration (2026-12-08)
 `GET /achievements` items now carry `item.iconType` (badge or milestone), so Evaluation Review draws each submission
 with its own illustration (`DynamicBadgeIcon iconType`) instead of the default star. No screen text changed.
+
+## Browser storage: nothing personal on disk (2026-12-09)
+- The signed-in user (name, email, phone, role) is no longer written to localStorage. On every load the app asks
+  `GET /auth/me`; until it answers nothing is drawn (no login-page flash). 401 shows the login page; other errors
+  (429, 5xx, network) are retried up to three times first. A refresh stays on the same screen and does not reopen the
+  welcome quote.
+- The sample/working data blob (`little_spartans_crm_v6_clean`, which also collected account emails), lead activity
+  and automation logs, and the kid-journey ID registry (kids' names, parents' phones) now live in memory for the open
+  tab only (`src/services/memoryStore.js`). Edits to sample data therefore no longer survive a refresh; real records
+  come from the API.
+- The welcome-quote "seen today" flag is keyed by user id instead of email.
+- On start and on sign-out every old key that held personal data is removed (`purgeStoredPersonalData`). Sign-out
+  revokes the server session and reloads the page, so no in-memory data or API query cache of that user remains.
+- Still in localStorage (no personal data): current portal/screen/sub-tab, sidebar pinned, brand palette, daily-quote
+  cache and rotation, parent onboarding flags.
+- Tests: `src/context/storage.test.jsx` (Vitest) and `e2e/admin.spec.js` (Playwright, also in CI).

@@ -1,11 +1,12 @@
 name: Web
 
-# The web app lives at the repository root (Vite). It has no tests or typecheck yet: CI proves it builds.
+# The web app lives at the repository root (Vite). Unit tests (Vitest), a build, the Caddy config and the image;
+# then browser end-to-end tests (Playwright) against the real API and a fresh database. API changes run them too.
 on:
   push:
-    paths: ['src/**', 'public/**', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'infra/web.Dockerfile', 'infra/Caddyfile', '.github/workflows/web.yml']
+    paths: ['src/**', 'public/**', 'e2e/**', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'playwright.config.js', 'tailwind.config.js', 'postcss.config.js', 'infra/web.Dockerfile', 'infra/Caddyfile', 'server/src/**', 'server/prisma/**', '.github/workflows/web.yml']
   pull_request:
-    paths: ['src/**', 'public/**', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'tailwind.config.js', 'postcss.config.js', 'infra/web.Dockerfile', 'infra/Caddyfile', '.github/workflows/web.yml']
+    paths: ['src/**', 'public/**', 'e2e/**', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'playwright.config.js', 'tailwind.config.js', 'postcss.config.js', 'infra/web.Dockerfile', 'infra/Caddyfile', 'server/src/**', 'server/prisma/**', '.github/workflows/web.yml']
   workflow_dispatch:
 
 concurrency:
@@ -27,9 +28,86 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      - name: Unit tests
+        run: npm test
       - name: Build
         run: npm run build
       - name: Caddyfile is valid
         run: docker run --rm -e DOMAIN=app.example.com -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Production image builds
         run: docker build -f infra/web.Dockerfile -t ls-web:ci .
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ls_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ls_e2e?schema=public
+      NODE_ENV: test
+      WEB_ORIGINS: http://localhost:4173
+      APP_BASE_URL: http://localhost:4173
+      # Sign-in by password only here; MFA has its own server tests.
+      MFA_REQUIRED_ROLES: ''
+      # The suite loads every admin screen twice in a few seconds; real per-user limits have their own tests.
+      RATE_LIMIT_PER_USER_PER_MINUTE: '100000'
+      E2E_ADMIN_EMAIL: e2e-admin@example.test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - name: Throwaway secrets for this run
+        run: |
+          PASS="$(openssl rand -hex 16)"; echo "::add-mask::$PASS"
+          {
+            echo "AUTH_SECRET=$(openssl rand -hex 32)"
+            echo "FIELD_ENCRYPTION_KEY=$(openssl rand -base64 32)"
+            echo "E2E_ADMIN_PASSWORD=$PASS"
+            echo "SEED_ADMIN_PASSWORD=$PASS"
+          } >> "$GITHUB_ENV"
+      - name: API dependencies, migrations, seed
+        working-directory: server
+        env:
+          SEED_ADMIN_EMAIL: e2e-admin@example.test
+          SEED_ADMIN_NAME: E2E Admin
+        run: |
+          npm ci
+          npx prisma migrate deploy
+          npx tsx prisma/seed.ts
+      - name: Start the API
+        working-directory: server
+        run: |
+          nohup npx tsx src/server.ts > ../api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/api/v1/health && exit 0; sleep 2; done
+          cat ../api.log; exit 1
+      - run: npm ci
+      - name: Browser
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run test:e2e
+      - name: Report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            api.log
+          retention-days: 7

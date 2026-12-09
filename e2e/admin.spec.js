@@ -1,0 +1,81 @@
+// Admin sign-in, every admin screen, refresh and sign-out, against the real API and database.
+import { expect, test } from '@playwright/test';
+
+const EMAIL = process.env.E2E_ADMIN_EMAIL;
+const PASSWORD = process.env.E2E_ADMIN_PASSWORD;
+test.skip(!EMAIL || !PASSWORD, 'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD');
+
+// Admin sidebar screens (Sidebar.jsx `view` ids).
+const ADMIN_VIEWS = ['dashboard', 'enquiries', 'demos', 'people', 'programs', 'attendance_compensation', 'fees_payments', 'equipment', 'access_management', 'communication', 'reports_settings', 'settings'];
+
+/** Console errors and uncaught exceptions; a 401 from the logged-out session check is expected. */
+function watchErrors(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/status of 401/.test(m.text())) errors.push(m.text());
+  });
+  return errors;
+}
+
+async function signIn(page) {
+  await page.goto('/');
+  await page.getByPlaceholder('Enter your email or mobile number').fill(EMAIL);
+  await page.getByPlaceholder('Enter your password').fill(PASSWORD);
+  await page.locator('button[type="submit"]').first().click();
+  await expect(page.locator('aside').first()).toBeVisible();
+  const welcome = page.getByRole('button', { name: /Continue to Dashboard/ });
+  if (await welcome.isVisible({ timeout: 5000 }).catch(() => false)) await welcome.click();
+}
+
+const storedText = (page) => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
+
+test('a wrong password is refused and nobody is signed in', async ({ page }) => {
+  await page.goto('/');
+  await page.getByPlaceholder('Enter your email or mobile number').fill(EMAIL);
+  await page.getByPlaceholder('Enter your password').fill(`${PASSWORD}-wrong`);
+  await page.locator('button[type="submit"]').first().click();
+  await expect(page.getByPlaceholder('Enter your password')).toBeVisible();
+  await expect(page.locator('aside')).toHaveCount(0);
+  expect(await page.evaluate(async () => (await fetch('/api/v1/auth/me')).status)).toBe(401);
+});
+
+test('every admin screen opens without errors, on desktop and phone width', async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page);
+  for (const view of ADMIN_VIEWS) {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.goto(`/?view=${view}`);
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('main').first(), `${view} @${width}`).not.toBeEmpty();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${view} @${width}: page wider than the screen`).toBeLessThanOrEqual(2);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a refresh keeps the session and the screen; no personal data is kept in the browser', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/?view=people');
+  await expect(page.getByRole('heading', { name: 'Kids Management' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Kids Management' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Continue to Dashboard/ })).toHaveCount(0);
+  const stored = await storedText(page);
+  expect(stored).not.toContain(EMAIL);
+  expect(stored).not.toMatch(/"email"|"phone"|fullName/);
+});
+
+test('sign-out ends the server session and leaves nothing personal behind', async ({ page }) => {
+  await signIn(page);
+  const aside = page.locator('aside').first();
+  await aside.hover();
+  await aside.locator('.profile-section-container [title]').first().click();
+  // Sign-out reloads the page (no memory or query cache survives): wait for that load.
+  await Promise.all([page.waitForEvent('load'), page.getByText(/^Sign out$/i).first().click()]);
+  await expect(page.getByPlaceholder('Enter your password')).toBeVisible();
+  expect(await page.evaluate(async () => (await fetch('/api/v1/auth/me')).status)).toBe(401);
+  expect(await storedText(page)).not.toContain(EMAIL);
+});

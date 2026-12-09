@@ -46,21 +46,29 @@ export default function App() {
     currentUser,
     checkUserTermsAcceptance,
     login,
-    logout,
   } = useCrm();
 
-  // The server cookie session is the source of truth: restore it on load, drop a stale local login.
+  // The server cookie session is the source of truth: nothing about the user is kept in the browser,
+  // so every load asks the server who is signed in. Until it answers, nothing is drawn (no login-page flash).
+  const [sessionChecked, setSessionChecked] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetchMe()
-      .then((user) => {
-        if (cancelled) return;
-        const account = toUiAccount(user);
-        if (!isLoggedIn || currentUser?.id !== account.id) login(account.role, account);
-      })
-      .catch((err) => {
-        if (!cancelled && err.status === 401 && isLoggedIn) logout();
-      });
+    // 401 means signed out. Anything else (server busy, 429, network) is retried a few times before
+    // falling back to the login page, so a brief hiccup does not sign anyone out.
+    const check = (attempt) =>
+      fetchMe()
+        .then((user) => {
+          if (cancelled) return;
+          const account = toUiAccount(user);
+          login(account.role, account, { restored: true });
+          setSessionChecked(true);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          if (err.status !== 401 && attempt < 3) setTimeout(() => check(attempt + 1), 1000 * attempt);
+          else setSessionChecked(true);
+        });
+    check(1);
     return () => {
       cancelled = true;
     };
@@ -97,6 +105,8 @@ export default function App() {
       setCurrentPortal(expectedPortal);
     }
   }, [isLoggedIn, currentUser, currentPortal, setCurrentPortal]);
+
+  if (!sessionChecked && !isLoggedIn) return null;
 
   // If logged out, display exact Little Spartans Spartzen login screen matching reference
   if (!isLoggedIn) {

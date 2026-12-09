@@ -123,17 +123,31 @@ const LEGACY_STORAGE_KEYS = [
   'little_spartans_crm_backup',
   'little_spartans_lead_automation_logs',
   // Old browser-side account store (fake password hashes); accounts live on the server now.
-  'little_spartans_shared_user_identities_v1'
+  'little_spartans_shared_user_identities_v1',
+  // Kept in memory only now (they held names, emails, phones): removed from disk on every start.
+  'little_spartans_crm_v6_clean',
+  'little_spartans_auth_user',
+  'little_spartans_is_logged_in',
+  'little_spartans_unified_journey_registry_v1'
 ];
+// Key prefixes that held personal data (lead activity, kid journeys).
+const LEGACY_STORAGE_PREFIXES = ['little_spartans_enquiry_activities_', 'little_spartans_journey_activities_'];
+// The welcome-quote "seen today" flag is now keyed by user id; older keys carried the email or name.
+const isOldQuoteKey = (k) => k.startsWith('maxr_motivational_viewed_') && !/_[0-9a-f-]{36}$/.test(k);
+
+/** Removes every browser-stored key that held personal data. Runs on start and on logout. */
+export function purgeStoredPersonalData(storage = typeof window !== 'undefined' ? window.localStorage : null) {
+  if (!storage) return;
+  try {
+    LEGACY_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
+    const keys = [];
+    for (let i = 0; i < storage.length; i += 1) keys.push(storage.key(i));
+    keys.filter((k) => k && (LEGACY_STORAGE_PREFIXES.some((p) => k.startsWith(p)) || isOldQuoteKey(k))).forEach((k) => storage.removeItem(k));
+  } catch (e) {}
+}
 
 // Clean out legacy test/dummy data keys on startup
-if (typeof window !== 'undefined' && window.localStorage) {
-  LEGACY_STORAGE_KEYS.forEach((key) => {
-    try {
-      localStorage.removeItem(key);
-    } catch (e) {}
-  });
-}
+purgeStoredPersonalData();
 
 export function CrmProvider({ children }) {
   // Load data from localStorage or fallback to initial data
@@ -533,15 +547,8 @@ export function CrmProvider({ children }) {
   });
 
   // Authenticated user session account
-  const [authenticatedUser, setAuthenticatedUser] = useState(() => {
-    try {
-      const savedUserStr = localStorage.getItem('little_spartans_auth_user');
-      if (savedUserStr) {
-        return JSON.parse(savedUserStr);
-      }
-    } catch (e) {}
-    return null;
-  });
+  // Memory only: App restores it from the server session (GET /auth/me) on every load.
+  const [authenticatedUser, setAuthenticatedUser] = useState(null);
 
   // Current active portal: 'admin' | 'parent' | 'coach' | 'super_coach' | 'support'
   const [currentPortal, setCurrentPortalRaw] = useState(() => {
@@ -555,19 +562,6 @@ export function CrmProvider({ children }) {
       } catch (e) {}
     }
     try {
-      const savedUserStr = localStorage.getItem('little_spartans_auth_user');
-      if (savedUserStr) {
-        const parsedUser = JSON.parse(savedUserStr);
-        if (parsedUser && parsedUser.role) {
-          let roleKey = String(parsedUser.role).toLowerCase();
-          if (roleKey === 'super_coach' || roleKey === 'supercoach') roleKey = 'super_coach';
-          else if (roleKey === 'coach') roleKey = 'coach';
-          else if (roleKey === 'parent') roleKey = 'parent';
-          else if (roleKey === 'support') roleKey = 'support';
-          else if (roleKey === 'admin' || roleKey === 'super_admin') roleKey = 'admin';
-          return roleKey;
-        }
-      }
       const savedPortal = localStorage.getItem(CURRENT_ROLE_KEY);
       if (savedPortal && ['admin', 'parent', 'coach', 'super_coach', 'support'].includes(savedPortal)) {
         return savedPortal;
@@ -696,26 +690,15 @@ export function CrmProvider({ children }) {
   const enrollingIdsRef = useRef(new Set());
 
   // Authentication state (supports session persistence on refresh)
-  const [isLoggedIn, setIsLoggedIn] = useState(() => {
-    try {
-      const savedAuth = localStorage.getItem('little_spartans_is_logged_in');
-      if (savedAuth !== null) return savedAuth === 'true';
-    } catch (e) {}
-    return false;
-  });
+  // The server cookie session decides this; App sets it after GET /auth/me.
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showMotivationalModal, setShowMotivationalModal] = useState(false);
 
   // Active Toast notification
   const [toasts, setToasts] = useState([]);
 
-  // Save to localStorage whenever data changes
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
-    } catch (e) {
-      console.error('Error saving CRM data to localStorage', e);
-    }
-  }, [data]);
+  // `data` (sample and working data) is not written to localStorage any more: it carried account
+  // names and emails. It lives in memory for the open tab; real records come from the API.
 
   // Save current portal
   const isPortalInitialMount = useRef(true);
@@ -8778,7 +8761,7 @@ export function CrmProvider({ children }) {
         setFocusedRecord,
         navigateToPersonRecord,
         isLoggedIn,
-        login: (portalRole, userAccount = null) => {
+        login: (portalRole, userAccount = null, { restored = false } = {}) => {
           let resolvedRole = portalRole;
           if (userAccount && userAccount.role) {
             resolvedRole = userAccount.role;
@@ -8790,7 +8773,7 @@ export function CrmProvider({ children }) {
           else if (resolvedRole === 'SUPPORT') resolvedRole = 'support';
 
           setCurrentPortalRaw(resolvedRole);
-          setCurrentViewRaw('dashboard');
+          if (!restored) setCurrentViewRaw('dashboard'); // a page refresh stays on the screen it was on
           setIsLoggedIn(true);
 
           let userToStore = userAccount;
@@ -8824,23 +8807,25 @@ export function CrmProvider({ children }) {
           }
 
           try {
-            localStorage.setItem('little_spartans_is_logged_in', 'true');
             localStorage.setItem(CURRENT_ROLE_KEY, resolvedRole);
-            localStorage.setItem('little_spartans_current_view', 'dashboard');
-            localStorage.setItem('little_spartans_auth_user', JSON.stringify(userToStore));
+            if (!restored) localStorage.setItem('little_spartans_current_view', 'dashboard');
           } catch (e) {}
-          setShowMotivationalModal(true);
+          if (!restored) setShowMotivationalModal(true);
         },
         logout: () => {
-          logoutRequest().catch(() => {}); // revoke the server session; ignore errors (e.g. already expired)
+          // Revoke the server session (errors ignored, e.g. already expired), then reload the page so
+          // in-memory data and the API query cache of this user are gone before anyone else signs in.
+          const done = () => {
+            if (typeof window !== 'undefined' && window.location) window.location.replace('/');
+          };
+          logoutRequest().catch(() => {}).finally(done);
+          purgeStoredPersonalData();
           setIsLoggedIn(false);
           setAuthenticatedUser(null);
           setCurrentPortalRaw('admin');
           setCurrentViewRaw('dashboard');
           try {
-            localStorage.setItem('little_spartans_is_logged_in', 'false');
             localStorage.removeItem(CURRENT_ROLE_KEY);
-            localStorage.removeItem('little_spartans_auth_user');
             localStorage.removeItem('little_spartans_current_view');
             localStorage.removeItem('little_spartans_active_subtab');
           } catch (e) {}
