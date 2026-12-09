@@ -24,8 +24,9 @@ async function signIn(page) {
   await page.getByPlaceholder('Enter your password').fill(PASSWORD);
   await page.locator('button[type="submit"]').first().click();
   await expect(page.locator('aside').first()).toBeVisible();
-  const welcome = page.getByRole('button', { name: /Continue to Dashboard/ });
-  if (await welcome.isVisible({ timeout: 5000 }).catch(() => false)) await welcome.click();
+  // The welcome quote opens once a day per user, a moment after sign-in. isVisible() does not wait, so wait for it;
+  // left open, its aria-modal hides the page from role queries.
+  await page.getByRole('button', { name: /Continue to Dashboard/ }).click({ timeout: 10_000 }).catch(() => {});
 }
 
 const storedText = (page) => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
