@@ -29,6 +29,28 @@ async function signIn(page) {
   await page.getByRole('button', { name: /Continue to Dashboard/ }).click({ timeout: 10_000 }).catch(() => {});
 }
 
+/** What the page shows right now, added to a failure message so a CI failure can be read on the run page. */
+async function pageState(page) {
+  const state = await page.evaluate(() => ({
+    url: location.href,
+    headings: [...document.querySelectorAll('h1, h2')].map((h) => h.textContent.trim()).slice(0, 6),
+    dialogs: [...document.querySelectorAll('[role="dialog"], [aria-modal="true"]')].map((d) => d.textContent.trim().slice(0, 80)),
+    text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 300),
+    storageKeys: Object.keys(localStorage),
+  }));
+  return JSON.stringify(state, null, 1);
+}
+
+/** Waits for a screen heading; on failure the message carries the page state. */
+async function expectHeading(page, name) {
+  try {
+    await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 10_000 });
+  } catch (e) {
+    e.message += `\nPage state: ${await pageState(page)}`;
+    throw e;
+  }
+}
+
 const storedText = (page) => page.evaluate(() => JSON.stringify(Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)]))));
 
 test('a wrong password is refused and nobody is signed in', async ({ page }) => {
@@ -60,9 +82,9 @@ test('every admin screen opens without errors, on desktop and phone width', asyn
 test('a refresh keeps the session and the screen; no personal data is kept in the browser', async ({ page }) => {
   await signIn(page);
   await page.goto('/?view=people');
-  await expect(page.getByRole('heading', { name: 'Kids Management' })).toBeVisible();
+  await expectHeading(page, 'Kids Management');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Kids Management' })).toBeVisible();
+  await expectHeading(page, 'Kids Management');
   await expect(page.getByRole('button', { name: /Continue to Dashboard/ })).toHaveCount(0);
   const stored = await storedText(page);
   expect(stored).not.toContain(EMAIL);
