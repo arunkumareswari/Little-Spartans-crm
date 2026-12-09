@@ -23,6 +23,7 @@ import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../service
 import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { addDaysIso, mondayOf } from '../../features/scheduling/sessionAdapter';
+import { csvLine } from '../../features/reports/exportOptions';
 
 export default function SuperCoachReportsModule({
   data: dataProp = null,
@@ -152,17 +153,18 @@ export default function SuperCoachReportsModule({
       addToast(`No records available for ${reportTitle}.`, 'warning');
       return;
     }
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
     const meta = [
-      `"Report Title","${reportTitle}"`,
-      `"Reporting Period","${reportingPeriod === 'Custom Date' ? customDate : reportingPeriod}"`,
-      `"Generated At","${new Date().toLocaleString()}"`,
-      `"Authorized Locations","${assignedLocations.join('; ')}"`,
+      csvLine(['Report Title', reportTitle]),
+      csvLine(['Reporting Period', reportingPeriod === 'Custom Date' ? customDate : reportingPeriod]),
+      csvLine(['Generated At', new Date().toLocaleString()]),
+      csvLine(['Authorized Locations', assignedLocations.join('; ')]),
       '',
     ];
     const csvLines = [
       ...meta,
-      headers.map((h) => `"${h}"`).join(','),
-      ...rows.map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')),
+      csvLine(headers),
+      ...rows.map(csvLine),
     ];
     const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);

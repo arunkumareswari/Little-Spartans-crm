@@ -38,6 +38,7 @@ import {
   formatDisplayTime 
 } from '../../services/coachAttendanceService';
 import { getCoachApprovedLeaveForDate, LEAVE_TYPES } from '../../services/coachLeaveService';
+import { csvLine } from '../../features/reports/exportOptions';
 
 const TIME_SLOTS = [
   '6:00 am',
@@ -483,19 +484,20 @@ export default function CoachAttendanceCalendar({
     ];
 
     const rows = filteredEvents.map(ev => [
-      `"${ev.coachId}"`,
-      `"${ev.coachName}"`,
-      `"${ev.date}"`,
-      `"${ev.checkInLocation}"`,
-      `"${ev.checkInTime || '--'}"`,
-      `"${ev.checkOutTime || '--'}"`,
-      `"${ev.totalDuration}"`,
-      `"${ev.statusLabel}"`,
-      `"${ev.checkInPhoto ? 'YES' : 'NO'}"`,
-      `"${ev.checkOutPhoto ? 'YES' : 'NO'}"`
+      ev.coachId,
+      ev.coachName,
+      ev.date,
+      ev.checkInLocation,
+      ev.checkInTime || '--',
+      ev.checkOutTime || '--',
+      ev.totalDuration,
+      ev.statusLabel,
+      ev.checkInPhoto ? 'YES' : 'NO',
+      ev.checkOutPhoto ? 'YES' : 'NO'
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+    const csvContent = 'data:text/csv;charset=utf-8,' + [csvLine(headers), ...rows.map(csvLine)].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);

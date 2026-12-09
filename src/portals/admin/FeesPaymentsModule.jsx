@@ -48,6 +48,7 @@ import {
   PACKAGE_REMINDER_THRESHOLD
 } from '../../services/packageService';
 import { getCommonLocations } from '../../services/locationService';
+import { csvLine } from '../../features/reports/exportOptions';
 
 export default function FeesPaymentsModule() {
   const { 
@@ -310,24 +311,25 @@ export default function FeesPaymentsModule() {
     ];
 
     const rows = filteredPackages.map(({ student, pkg }) => [
-      `"${student.id}"`,
-      `"${student.name}"`,
-      `"${student.parentName || ''}"`,
-      `"${student.parentPhone || ''}"`,
-      `"${student.center || ''}"`,
-      `"${student.program || ''}"`,
-      `"${student.batchName || (student.enrolledClasses || []).join(', ')}"`,
-      `"${student.feeStatus || 'Pending'}"`,
-      `"${pkg.activationDate || 'N/A'}"`,
-      `"${pkg.expiryDate || 'N/A'}"`,
+      student.id,
+      student.name,
+      student.parentName || '',
+      student.parentPhone || '',
+      student.center || '',
+      student.program || '',
+      student.batchName || (student.enrolledClasses || []).join(', '),
+      student.feeStatus || 'Pending',
+      pkg.activationDate || 'N/A',
+      pkg.expiryDate || 'N/A',
       pkg.totalClasses,
       pkg.classesAttended,
       pkg.classesRemaining,
-      `"${pkg.status}"`,
-      `"${pkg.reminderStatus}"`
+      pkg.status,
+      pkg.reminderStatus
     ]);
 
-    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+    const csvContent = [csvLine(headers), ...rows.map(csvLine)].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

@@ -61,6 +61,7 @@ import {
   ENQUIRY_SOURCE_CONFIG,
   DEMO_STATUSES,
 } from '../../services/demoService';
+import { csvLine } from '../../features/reports/exportOptions';
 import {
   LEAD_STATUS,
   STATUS_COLORS,
@@ -801,19 +802,20 @@ export default function EnquiryManagement() {
     const rows = filteredEnquiries.map((e) => [
       e.id,
       e.enquiryDate || e.createdAt,
-      `"${e.childName || ''}"`,
+      e.childName || '',
       e.childAge || '',
       e.gender || '',
-      `"${e.parentName || ''}"`,
-      `"${e.phone || ''}"`,
-      `"${e.email || ''}"`,
-      `"${e.center || ''}"`,
-      `"${e.interestedProgram || ''}"`,
-      `"${e.resolvedStatus || ''}"`,
+      e.parentName || '',
+      e.phone || '',
+      e.email || '',
+      e.center || '',
+      e.interestedProgram || '',
+      e.resolvedStatus || '',
       e.lastParentResponse || e.enquiryDate,
       e.daysSinceResponse,
     ]);
-    const csvStr = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    // R2-03: names here come from the public enquiry form; csvLine stops them running as formulas.
+    const csvStr = [csvLine(headers), ...rows.map(csvLine)].join('\n');
     const blob = new Blob([csvStr], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

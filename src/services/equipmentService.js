@@ -1,3 +1,4 @@
+import { csvLine } from '../features/reports/exportOptions';
 /**
  * Little Spartans ZenConnect CRM - Sports Equipment & Multi-Location Inventory Service
  *
@@ -396,20 +397,21 @@ export function exportEquipmentToCsv(inventory = []) {
   ];
 
   const rows = inventory.map((item) => [
-    `"${item.id}"`,
-    `"${(item.name || '').replace(/"/g, '""')}"`,
-    `"${item.category || ''}"`,
-    `"${item.location || ''}"`,
+    item.id,
+    item.name || '',
+    item.category || '',
+    item.location || '',
     item.totalQty,
     item.availableQty,
     item.damagedQty,
     item.missingQty,
-    `"${item.condition || ''}"`,
-    `"${item.purchaseDate || ''}"`,
-    `"${item.lastInspectionDate || ''}"`,
-    `"${(item.lastUpdatedBy || '').replace(/"/g, '""')}"`,
-    `"${(item.remarks || '').replace(/"/g, '""')}"`
+    item.condition || '',
+    item.purchaseDate || '',
+    item.lastInspectionDate || '',
+    item.lastUpdatedBy || '',
+    item.remarks || ''
   ]);
 
-  return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+  return [csvLine(headers), ...rows.map(csvLine)].join('\n');
 }

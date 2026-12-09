@@ -45,6 +45,7 @@ import {
   formatScheduledSessionLabel
 } from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
+import { csvLine } from '../../features/reports/exportOptions';
 
 function formatReadableTimestamp(isoStr) {
   if (!isoStr) return '—';
@@ -875,18 +876,19 @@ export default function AttendanceManagement({
     }
     const headers = ['KID ID', 'KID NAME', 'PARENT NAME', 'PARENT PHONE', 'PROGRAM', 'LOCATION', 'BATCH', 'DATE', 'STATUS', 'APPROVAL STATUS'];
     const rows = sourceRows.map(r => [
-      `"${r.student.id}"`,
-      `"${r.student.name}"`,
-      `"${r.parentInfo.name}"`,
-      `"${r.parentInfo.phone}"`,
-      `"${r.student.program || r.batch?.program || ''}"`,
-      `"${r.student.center}"`,
-      `"${r.batch?.name || ''}"`,
-      `"${r.date || selectedDate}"`,
-      `"${r.currentStatus}"`,
-      `"${r.approvalStatus}"`
+      r.student.id,
+      r.student.name,
+      r.parentInfo.name,
+      r.parentInfo.phone,
+      r.student.program || r.batch?.program || '',
+      r.student.center,
+      r.batch?.name || '',
+      r.date || selectedDate,
+      r.currentStatus,
+      r.approvalStatus
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+    const csvContent = 'data:text/csv;charset=utf-8,' + [csvLine(headers), ...rows.map(csvLine)].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
