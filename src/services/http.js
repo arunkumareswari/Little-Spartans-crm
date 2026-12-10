@@ -9,6 +9,8 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.code = body?.code || null;
+    /** Field errors or rule details from the problem body (e.g. OUTSIDE_AGE_BAND numbers). */
+    this.errors = body?.errors ?? null;
   }
 }
 
