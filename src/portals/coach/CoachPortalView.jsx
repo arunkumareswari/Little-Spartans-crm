@@ -74,6 +74,7 @@ import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { useCoachMakeupsApi } from '../../features/coach/useCoachMakeupsApi';
 import { myEvaluationPerformance } from '../../services/evaluations';
 import { completeSession } from '../../services/classPlan';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,9 +96,6 @@ export default function CoachPortalView() {
     setCurrentView, 
     currentUser,
     data, 
-    saveBatchAttendance,
-    updateCompensationRequest,
-    updateCoachCompensation,
     addToast 
   } = useCrm();
 
@@ -245,7 +243,6 @@ export default function CoachPortalView() {
 
   // The coach's assigned batches (API)
   const coachAssignedBatches = myClasses;
-  const [coachAttDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [coachAttSubView, setCoachAttSubView] = useState('mark_session');
 
   // Dynamic Upcoming & Alerts calculation
@@ -332,48 +329,11 @@ export default function CoachPortalView() {
     }
   };
 
-  // Filter coach absence coverage + assigned student compensation replacement classes
-  const coachComps = (data.coachCompensationClasses || []).filter(
-    c =>
-      c.coachId === coachProfile.id ||
-      (coachFirstName && (c.coachName?.toLowerCase().includes(coachFirstName) || c.substituteCoach?.toLowerCase().includes(coachFirstName)))
-  );
-
-  const assignedStudentReplacements = (data.compensationRequests || []).filter(
-    r =>
-      (r.status === 'Scheduled' || r.status === 'Completed') &&
-      (r.replacementCoachId === coachProfile.id ||
-        (coachProfile.name && r.replacementCoach === coachProfile.name) ||
-        (coachFirstName && r.replacementCoach?.toLowerCase().includes(coachFirstName)))
-  );
-
-  const handleMarkReplacementAttendance = (repReq, attendanceStatus) => {
-    const repDate = repReq.replacementDate || coachAttDate;
-    const repLoc = repReq.replacementLocation || repReq.center || coachProfile.center;
-    if (repReq.studentId) {
-      saveBatchAttendance({
-        location: repLoc,
-        program: repReq.replacementProgram || repReq.program,
-        batchId: repReq.replacementBatchId || repReq.batchId || 'COMPENSATION',
-        batchName: repReq.replacementBatch || 'Compensation Replacement Session',
-        date: repDate,
-        markedBy: coachProfile.name,
-        entries: [
-          {
-            studentId: repReq.studentId,
-            studentName: repReq.studentName,
-            status: attendanceStatus,
-          },
-        ],
-      });
-    }
-    if (attendanceStatus === ATTENDANCE_STATUSES.PRESENT && repReq.status === 'Scheduled') {
-      updateCompensationRequest(repReq.id, {
-        status: 'Completed',
-        approvalNotes: `Attended replacement session with Coach ${coachProfile.name} on ${repDate}.`,
-      });
-    }
-  };
+  // Make-up kids booked into this coach's classes, from the session rosters (API). Read only while that view is open.
+  const makeupsApi = useCoachMakeupsApi(currentView === 'compensation');
+  const assignedStudentReplacements = makeupsApi.makeups;
+  // Substitute coverage has no record on the server yet (no endpoint), so the list stays empty rather than showing mock data.
+  const coachComps = [];
 
   // Filtered coach schedules
   const filteredMySchedules = mySchedules.filter(s => {
@@ -1622,17 +1582,19 @@ export default function CoachPortalView() {
                       <p className="text-[11px] text-[#172B50] opacity-80 mt-1">
                         Replacement Slot: <strong>{rep.replacementSlot}</strong> • Program: {rep.replacementProgram || rep.program}
                       </p>
-                      <p className="text-[11px] text-[#F4510B] font-semibold mt-0.5">
-                        Makeup for missed class on {rep.missedDate} ({rep.missedClass})
-                      </p>
+                      {rep.missedDate && (
+                        <p className="text-[11px] text-[#F4510B] font-semibold mt-0.5">
+                          Makeup for missed class on {rep.missedDate} ({rep.missedClass})
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 self-start sm:self-auto">
-                      {rep.status === 'Scheduled' ? (
+                      {rep.status !== 'Completed' ? (
                         <>
                           <button
                             type="button"
-                            onClick={() => handleMarkReplacementAttendance(rep, ATTENDANCE_STATUSES.PRESENT)}
+                            onClick={() => makeupsApi.mark(rep, 'PRESENT')}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -1640,7 +1602,7 @@ export default function CoachPortalView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleMarkReplacementAttendance(rep, ATTENDANCE_STATUSES.ABSENT)}
+                            onClick={() => makeupsApi.mark(rep, 'ABSENT')}
                             className="px-3 py-1.5 rounded-lg bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B30] text-xs font-bold cursor-pointer"
                           >
                             Absent
@@ -1670,52 +1632,9 @@ export default function CoachPortalView() {
             </div>
 
             <div className="divide-y divide-[#172B500C]">
-              {coachComps.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
-                  No substitute coverage sessions assigned today.
-                </div>
-              ) : (
-                coachComps.map(c => (
-                  <div key={c.id} className="p-4 hover:bg-[#FFF4E8]/20 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-black text-[#172B50]">{c.missedSession || c.program}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          c.status === 'Completed'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
-                        }`}>
-                          {c.status}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#172B50] opacity-75 mt-1">
-                        Schedule: <strong>{c.scheduledDate || c.schedule}</strong> • Center: {c.center || 'Main Center'}
-                      </p>
-                      <p className="text-[11px] text-[#F4510B] font-semibold mt-0.5">
-                        Coverage: {c.coverageType || 'Substitute'} • {c.substituteCoach || c.coachName}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      {c.status !== 'Completed' ? (
-                        <button
-                          type="button"
-                          onClick={() => updateCoachCompensation(c.id, 'Completed')}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Mark Session Completed</span>
-                        </button>
-                      ) : (
-                        <span className="flex items-center gap-1 text-emerald-700 font-bold text-xs">
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Verified</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
+              <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
+                No substitute coverage sessions assigned today.
+              </div>
             </div>
           </div>
         </div>

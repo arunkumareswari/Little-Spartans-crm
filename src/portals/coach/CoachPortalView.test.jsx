@@ -108,3 +108,58 @@ describe('CoachPortalView: pending leave count comes from the API', () => {
     expect(screen.getByText('Leave Requests')).toBeTruthy();
   });
 });
+
+describe('CoachPortalView: make-up kids come from the session rosters', () => {
+  const S2 = session('a0000000-0000-4000-8000-000000000002', -2);
+  beforeEach(() => setRoutes({
+    sessions: [S1, S2],
+    rosters: {
+      [S1.id]: [kidRow(1, 'Asha', 'REGULAR'), kidRow(2, 'Bala', 'COMPENSATION')],
+      [S2.id]: [kidRow(3, 'Chitra', 'COMPENSATION', 'PRESENT'), kidRow(4, 'Divya', 'COMPENSATION', 'ABSENT')],
+    },
+  }));
+  const card = (label) => screen.getByText(label).nextElementSibling.textContent.trim();
+
+  it('lists only COMPENSATION rows, with the KPI counts', async () => {
+    renderPortal('compensation');
+    expect(await screen.findByText('Bala')).toBeTruthy();
+    expect(screen.getByText('Chitra')).toBeTruthy();
+    expect(screen.getByText('Divya')).toBeTruthy();
+    expect(screen.queryByText('Asha')).toBeNull();
+    expect(card('Assigned Replacements')).toBe('3');
+    expect(card('Completed Sessions')).toBe('1');
+    expect(card('Pending Execution')).toBe('2');
+    expect(card('Substitute Coverage')).toBe('0');
+  });
+
+  it('marking a make-up kid Present sends that one kid to PUT /attendance/batch for that session', async () => {
+    renderPortal('compensation');
+    const row = (await screen.findByText('Bala')).closest('.p-4');
+    await act(async () => { row.querySelector('button').click(); });
+    const put = fetch.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(put[0]).toContain('/attendance/batch');
+    expect(JSON.parse(put[1].body)).toEqual({ sessionId: S1.id, entries: [{ childId: kidRow(2).childId, status: 'PRESENT' }] });
+  });
+
+  it('an absent make-up kid can still be marked; a present one shows Completed', async () => {
+    renderPortal('compensation');
+    const divya = (await screen.findByText('Divya')).closest('.p-4');
+    expect(divya.textContent).toContain('Absent');
+    expect(divya.querySelectorAll('button').length).toBe(2);
+    const chitra = screen.getByText('Chitra').closest('.p-4');
+    expect(chitra.querySelectorAll('button').length).toBe(0);
+  });
+
+  it('shows no missed-class line when the roster has no missed date', async () => {
+    renderPortal('compensation');
+    await screen.findByText('Bala');
+    expect(screen.queryByText(/Makeup for missed class on/)).toBeNull();
+  });
+
+  it('reads no rosters for make-ups while another view is open', async () => {
+    renderPortal('attendance');
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/coach-assignments?'), expect.anything()));
+    await act(async () => {});
+    expect(fetch.mock.calls.some(([u]) => String(u).includes(`/sessions/${S2.id}/roster`))).toBe(false);
+  });
+});
