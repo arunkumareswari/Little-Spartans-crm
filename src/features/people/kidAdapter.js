@@ -6,6 +6,7 @@ export const GENDER_TO_API = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
 
 /** Derived from the enrolment phase, never stored (K-40). */
 const PHASE_TO_STATUS = { UPCOMING: 'Active', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
+export const NOT_ENROLLED = 'Not enrolled';
 
 export const fullName = (kid) => [kid.firstName, kid.lastName].filter(Boolean).join(' ');
 
@@ -32,7 +33,8 @@ export function toUiStudent(kid) {
     batchName: current ? current.batch.name : '',
     parentName: kid.primaryGuardian ? kid.primaryGuardian.name : '',
     parentPhone: kid.primaryGuardian ? formatPhone(kid.primaryGuardian.phoneE164) : '',
-    status: current ? PHASE_TO_STATUS[current.phase] : 'Active',
+    // No current enrolment: shown as "Not enrolled" and counted with the inactive kids, never as Active.
+    status: current ? PHASE_TO_STATUS[current.phase] : NOT_ENROLLED,
     phase: current ? current.phase : null,
     joinDate: current ? current.startDate : '',
     sessionsLeft: current ? current.sessionsLeft : null,
