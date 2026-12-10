@@ -102,10 +102,10 @@ competitions are OUT) and the standing decisions (Parent portal deferred; admin 
 ### Files not routed anywhere (0 imports)
 
 `AdminCompensationPage`, `AdminEquipmentPage`, `CertificatesModule`, `CompetitionsModule`, `FeedbackModule`,
-`LeaveManagement`, `ParentManagement`, `PaymentsBilling`, `ProgramsClasses`, `programs/CoachAssignmentsPage`,
+`LeaveManagement`, `ParentManagement`, `PaymentsBilling`, `ProgramsClasses`,
 `coach/CoachEquipmentPage`, `coach/CoachTimeTrackerCard`, `common/SessionAttendancePage`,
-`supercoach/SuperCoachAssignmentsTab`, `SuperCoachCoachesTab`, `SuperCoachDashboard`, `SuperCoachEquipmentTab`,
-`SuperCoachLocationsTab`. Several of them are already API-wired (e.g. `SuperCoachCoachesTab`, `SuperCoachDashboard`,
+`supercoach/SuperCoachAssignmentsTab`, `SuperCoachCoachesTab`, `SuperCoachEquipmentTab`,
+`SuperCoachLocationsTab`. Several of them are already API-wired (e.g. `SuperCoachCoachesTab`,
 `AdminEquipmentPage`, `SessionAttendancePage`): useful as a reference when wiring the routed page, but never wire
 these instead of the routed one.
 
