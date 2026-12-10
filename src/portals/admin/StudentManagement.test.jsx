@@ -192,3 +192,41 @@ describe('StudentManagement: status and KPI counts', () => {
     expect(await screen.findByDisplayValue('Not enrolled')).toBeTruthy();
   });
 });
+
+describe('StudentManagement: search by centre name (no hard-coded centre codes)', () => {
+  const search = (q) => fireEvent.change(screen.getByPlaceholderText(/Search by Kid ID/), { target: { value: q } });
+  const shown = (name) => screen.queryAllByText(name).some((el) => el.closest('tr'));
+
+  beforeEach(() => {
+    kidRows = [kid('LS-2026-0001', 'Asha', 'RUNNING', 'Kilpauk'), kid('LS-2026-0002', 'Bala', 'RUNNING', 'Riverside Arena')];
+  });
+
+  it('finds the kid by the centre name from the API, case-insensitively', async () => {
+    renderPage();
+    await screen.findAllByText('Asha');
+    search('kilPAUK');
+    expect(shown('Asha')).toBe(true);
+    expect(shown('Bala')).toBe(false);
+    search('riverside');
+    expect(shown('Bala')).toBe(true);
+    expect(shown('Asha')).toBe(false);
+  });
+
+  it('a code from the old hard-coded centre map finds nothing new', async () => {
+    renderPage();
+    await screen.findAllByText('Asha');
+    search('KLP');
+    expect(shown('Asha')).toBe(false);
+    expect(shown('Bala')).toBe(false);
+  });
+
+  it('still finds by kid code, name and parent', async () => {
+    renderPage();
+    await screen.findAllByText('Asha');
+    search('2026-0002');
+    expect(shown('Bala')).toBe(true);
+    expect(shown('Asha')).toBe(false);
+    search('meera');
+    expect(shown('Asha') && shown('Bala')).toBe(true);
+  });
+});

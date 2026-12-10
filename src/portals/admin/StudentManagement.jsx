@@ -33,7 +33,6 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
-import { getLocationCode } from '../../services/enrollmentService';
 
 export default function StudentManagement() {
   const { data, focusedRecord, setFocusedRecord } = useCrm();
@@ -118,9 +117,8 @@ export default function StudentManagement() {
   const [ageBand, setAgeBand] = useState(null); // { message, ageMonths, minAgeMonths, maxAgeMonths }
   const [ageBandReason, setAgeBandReason] = useState('');
 
-  // Flexible Kid ID, Child, Parent, and Mobile Search
-  // Supports full Kid ID (e.g. LS-KKN-2026-001), partial year-sequence (e.g. 2026-001 across all locations),
-  // location prefix (e.g. LS-KKN, KKN), child name, parent name, and parent mobile number
+  // Flexible Kid ID, Child, Parent, Mobile and Centre Search
+  // Supports the full or partial kid code, child name, parent name, parent mobile number and centre name
   const filteredStudents = useMemo(() => {
     const rawQuery = searchTerm.trim().toLowerCase();
     const cleanQuery = rawQuery.replace(/[-\s]/g, '');
@@ -144,18 +142,13 @@ export default function StudentManagement() {
       const sParentName = (s.parentName || '').toLowerCase();
       const sPhone = (s.parentPhone || '');
       const sPhoneDigits = sPhone.replace(/\D/g, '');
+      // The centre name from the API (current.center.name). Centres are data: no hard-coded centre codes here.
       const sCenter = (s.center || '').toLowerCase();
-      const sLocCode = getLocationCode(s.center || '').toLowerCase();
 
-      // Check full or partial ID:
-      // - "LS-KKN-2026-001" (exact match)
-      // - "2026-001" (matches across every location)
-      // - "LS-KKN" or "KKN" (matches all KK Nagar students)
-      // - "001" (matches sequence)
+      // Check full or partial kid code (e.g. "LS-2026-0001", "2026-0001", "0001")
       const matchesId =
         sId.includes(rawQuery) ||
-        (cleanQuery && sIdClean.includes(cleanQuery)) ||
-        sLocCode.includes(rawQuery);
+        (cleanQuery && sIdClean.includes(cleanQuery));
 
       // Check child name
       const matchesChildName =
