@@ -15,7 +15,6 @@ import {
   Plus,
   CheckCircle2,
   Search,
-  Bell,
   ChevronDown,
   X,
   Target,
@@ -417,7 +416,7 @@ export default function AcademySettings() {
     <div className="space-y-6 animate-in fade-in duration-200 select-none pb-10">
       
       {/* ============================================================ */}
-      {/* 1. TOP HEADER: Title, Subtitle, Search, Bell & Admin Profile */}
+      {/* 1. TOP HEADER: Title, Subtitle, Search & Admin Profile */}
       {/* ============================================================ */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -441,27 +440,18 @@ export default function AcademySettings() {
             <Search className="w-4 h-4 text-[#172B50]" />
           </button>
 
-          {/* Notification Bell */}
-          <button
-            type="button"
-            onClick={() => addToast('1 pending setting verification alert', 'info')}
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer relative"
-            title="Notifications"
-          >
-            <Bell className="w-4 h-4 text-[#172B50]" />
-            <span className="w-2 h-2 rounded-full bg-[#F4510B] absolute top-2 right-2 ring-1 ring-white" />
-          </button>
-
           {/* Admin Profile Pill */}
           <div className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-white border border-[#172B5015] shadow-2xs">
-            <img
-              src={currentUser?.avatar || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80"}
-              alt="Admin"
-              className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F4510B]/30"
-            />
+            {currentUser?.avatar ? (
+              <img src={currentUser.avatar} alt="" className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F4510B]/30" />
+            ) : (
+              <span className="w-7 h-7 rounded-full bg-[#172B50] text-white text-[10px] font-black flex items-center justify-center ring-1 ring-[#F4510B]/30">
+                {(currentUser?.name || 'Admin').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+              </span>
+            )}
             <div className="text-left hidden md:block">
-              <p className="text-xs font-black text-[#172B50] leading-tight">Admin</p>
-              <p className="text-[10px] font-semibold text-[#172B50]/60 leading-tight">Super Admin</p>
+              <p className="text-xs font-black text-[#172B50] leading-tight">{currentUser?.name || 'Admin'}</p>
+              <p className="text-[10px] font-semibold text-[#172B50]/60 leading-tight">Admin</p>
             </div>
             <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60" />
           </div>
