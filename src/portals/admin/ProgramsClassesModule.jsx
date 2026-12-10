@@ -6,36 +6,27 @@ import {
   Bell, 
   Upload, 
   CalendarDays,
-  Award,
-  ClipboardList
+  Award
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import SportsProgramsPage from './programs/SportsProgramsPage';
 import TrainingBatchesPage from './programs/TrainingBatchesPage';
-import EnrollmentRequestsPage from './programs/EnrollmentRequestsPage';
 import ClassSchedulesPage from './programs/ClassSchedulesPage';
-import { ENROLLMENT_REQUEST_STATUSES } from '../../services/programCatalogService';
 
 const MODULE_TABS = [
   { id: 'programs', label: 'Programs', icon: Award },
   { id: 'batches', label: 'Training Batches', icon: Users },
-  { id: 'enrollment_requests', label: 'Enrollment Requests', icon: ClipboardList },
+  // Enrollment Requests (from parents) is hidden: the server has no such requests and the Parent portal comes later.
   { id: 'schedules', label: 'Class Schedules', icon: Calendar },
 ];
 
 export default function ProgramsClassesModule() {
-  const { data, currentView, activeSubTab, setActiveSubTab } = useCrm();
-
-  const pendingRequestsCount = (data.programEnrollmentRequests || []).filter(
-    (req) => req.status === ENROLLMENT_REQUEST_STATUSES.PENDING || req.status === 'Pending'
-  ).length;
+  const { currentView, activeSubTab, setActiveSubTab } = useCrm();
 
   const resolvedTab = MODULE_TABS.some((t) => t.id === activeSubTab)
     ? activeSubTab
     : currentView === 'batches'
     ? 'batches'
-    : currentView === 'enrollment_requests'
-    ? 'enrollment_requests'
     : currentView === 'schedules'
     ? 'schedules'
     : 'programs';
@@ -82,15 +73,6 @@ export default function ProgramsClassesModule() {
                 >
                   <Icon className="w-4 h-4" />
                   <span>{tab.label}</span>
-                  {tab.id === 'enrollment_requests' && pendingRequestsCount > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
-                        isActive ? 'bg-white text-[#F4510B]' : 'bg-[#F4510B] text-white'
-                      }`}
-                    >
-                      {pendingRequestsCount}
-                    </span>
-                  )}
                 </button>
               </React.Fragment>
             );
@@ -148,9 +130,6 @@ export default function ProgramsClassesModule() {
       )}
       {resolvedTab === 'batches' && (
         <TrainingBatchesPage onNavigateModule={(targetTab) => setActiveSubTab(targetTab)} />
-      )}
-      {resolvedTab === 'enrollment_requests' && (
-        <EnrollmentRequestsPage onNavigateModule={(targetTab) => setActiveSubTab(targetTab)} />
       )}
       {resolvedTab === 'schedules' && <ClassSchedulesPage />}
     </div>

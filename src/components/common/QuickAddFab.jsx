@@ -9,7 +9,7 @@ export default function QuickAddFab({
   onEnrollKid,
   onScheduleDemo,
 }) {
-  const { setCurrentView, setActiveSubTab } = useCrm();
+  const { setCurrentView } = useCrm();
   const [isOpen, setIsOpen] = useState(false);
 
   if (typeof document === 'undefined') return null;
@@ -54,10 +54,7 @@ export default function QuickAddFab({
               onClick={() => {
                 setIsOpen(false);
                 if (onEnrollKid) onEnrollKid();
-                else {
-                  setCurrentView('programs');
-                  if (setActiveSubTab) setActiveSubTab('enrollment_requests');
-                }
+                else setCurrentView('students'); // kids are enrolled on the Kids page
               }}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
             >

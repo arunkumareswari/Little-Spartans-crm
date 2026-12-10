@@ -153,7 +153,6 @@ export default function Sidebar() {
       children: [
         { id: 'programs', label: 'Programs', view: 'programs', subTab: 'programs' },
         { id: 'batches', label: 'Training Batches', view: 'programs', subTab: 'batches' },
-        { id: 'enrollment_requests', label: 'Enrollment Requests', view: 'programs', subTab: 'enrollment_requests' },
         { id: 'schedules', label: 'Class Schedule', view: 'programs', subTab: 'schedules' },
       ],
     },
@@ -235,7 +234,7 @@ export default function Sidebar() {
         }
       }
     }
-    if (child.view === 'programs' && ['batches', 'schedules', 'enrollment_requests'].includes(currentView)) {
+    if (child.view === 'programs' && ['batches', 'schedules'].includes(currentView)) {
       return (child.subTab || child.id) === currentView;
     }
     if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation', 'faculty_issues'].includes(currentView)) {
@@ -503,7 +502,7 @@ export default function Sidebar() {
       setSidebarOpen(false);
       return;
     } else if (itemId === 'programs' && setActiveSubTab) {
-      const validProgramTabs = ['programs', 'batches', 'enrollment_requests', 'schedules'];
+      const validProgramTabs = ['programs', 'batches', 'schedules'];
       if (!validProgramTabs.includes(activeSubTab)) {
         setActiveSubTab('batches');
       }
