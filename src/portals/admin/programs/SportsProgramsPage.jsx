@@ -9,7 +9,6 @@ import {
   Award,
   Search,
   Building2,
-  ClipboardList,
   Layers,
   Image as ImageIcon,
   Upload,
@@ -25,7 +24,6 @@ import {
   PROGRAM_CATEGORIES,
   PROGRAM_TYPES,
   SKILL_LEVELS,
-  ENROLLMENT_REQUEST_STATUSES,
   isProgramAvailableAtLocation,
   normalizeLoc,
 } from '../../../services/programCatalogService';
@@ -117,18 +115,14 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     const inactivePrograms = totalPrograms - activePrograms;
     const totalBatches = (data.classes || []).length;
     const totalEnrollments = data.totalEnrolled;
-    const pendingRequests = (data.programEnrollmentRequests || []).filter(
-      (r) => r.status === ENROLLMENT_REQUEST_STATUSES.PENDING || r.status === 'Pending'
-    ).length;
     return {
       totalPrograms,
       activePrograms,
       inactivePrograms,
       totalBatches,
       totalEnrollments,
-      pendingRequests,
     };
-  }, [programs, data.classes, data.totalEnrolled, data.programEnrollmentRequests]);
+  }, [programs, data.classes, data.totalEnrolled]);
 
   const filteredPrograms = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -368,18 +362,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                 >
                   <Layers className="w-4 h-4 text-[#F4510B]" /> Manage Training Batches
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateModule('enrollment_requests')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#172B50] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-                >
-                  <ClipboardList className="w-4 h-4 text-orange-300" /> View Enrollment Requests
-                  {dashboardMetrics.pendingRequests > 0 && (
-                    <span className="ml-1 px-1.5 py-0.5 rounded-full bg-[#F4510B] text-white text-[10px] font-extrabold">
-                      {dashboardMetrics.pendingRequests}
-                    </span>
-                  )}
-                </button>
               </>
             )}
             <button
@@ -396,7 +378,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
         </div>
 
         {/* 6 KPI Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-5 pt-4 border-t border-slate-100">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5 pt-4 border-t border-slate-100">
           <div className="bg-[#FFF4E8] rounded-xl p-3 border border-[#F5D5B8]">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Programs</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalPrograms}</p>
@@ -416,10 +398,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
           <div className="bg-orange-50/70 rounded-xl p-3 border border-[#F5D5B8]">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4510B]">Total Enrollments</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalEnrollments}</p>
-          </div>
-          <div className="bg-amber-50/70 rounded-xl p-3 border border-amber-200">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Pending Requests</p>
-            <p className="text-2xl font-black text-[#F4510B] mt-0.5">{dashboardMetrics.pendingRequests}</p>
           </div>
         </div>
       </div>

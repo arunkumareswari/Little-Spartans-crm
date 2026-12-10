@@ -83,7 +83,6 @@ export default function EnquiryManagement() {
     data,
     navigateToPersonRecord,
     setCurrentView,
-    setActiveSubTab,
     setFocusedRecord,
     addToast,
   } = useCrm();
@@ -3212,8 +3211,7 @@ export default function EnquiryManagement() {
                   type="button"
                   onClick={() => {
                     setIsQuickFabOpen(false);
-                    setCurrentView('programs');
-                    if (setActiveSubTab) setActiveSubTab('enrollment_requests');
+                    setCurrentView('students'); // kids are enrolled on the Kids page
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
                 >
