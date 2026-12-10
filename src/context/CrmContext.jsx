@@ -33,7 +33,6 @@ import {
   generateUniquePrefixedId,
   generateLocationKidId,
   generateCommonMemberId,
-  generateParentPassword,
   findExistingParent,
   normalizePhoneDigits,
 } from '../services/enrollmentService';
@@ -302,7 +301,7 @@ export function CrmProvider({ children }) {
         const rawParents = (Array.isArray(parsed.parents) ? parsed.parents : [])
           .filter(p => !isDummyParent(p));
 
-        // Migrate & harmonize One Common ID for Kid & Parent, Auto-generate passwords
+        // Migrate & harmonize One Common ID for Kid & Parent (no passwords: accounts live on the server)
         const migratedStudents = rawStudents.map((student) => ({
           ...student,
           parentId: student.parentId?.startsWith('LS-') ? student.parentId : (student.id?.startsWith('LS-') ? student.id : student.parentId || student.id),
@@ -347,14 +346,9 @@ export function CrmProvider({ children }) {
             matchingChild.parentName = matchingChild.parentName || parent.name;
           }
 
-          const autoPass = parent.password || parent.tempPassword || generateParentPassword(parent.phone);
-
           return {
             ...parent,
             id: commonId,
-            password: autoPass,
-            tempPassword: autoPass,
-            tempPasswordDisplay: autoPass,
             portalAccess: true,
             status: 'Active',
             children: matchingChild
@@ -443,8 +437,6 @@ export function CrmProvider({ children }) {
             linkedStudents: p.children || [],
             status: 'Active',
             isTemporaryPassword: false,
-            password: p.password,
-            tempPasswordDisplay: p.password,
             createdAt: p.createdAt || 'Today',
             lastLogin: existingAcc?.lastLogin || 'Never',
             permissions: ['VIEW_OWN_CHILDREN', 'MAKE_PAYMENTS', 'REQUEST_COMPENSATION'],
@@ -796,7 +788,7 @@ export function CrmProvider({ children }) {
       role: "admin",
       designation: "Academy Director",
       portalTitle: "Admin Portal",
-      email: (data.userAccounts && data.userAccounts.find(a => a.role === 'admin')?.email) || "admin@littlespartans.co.in",
+      email: (data.userAccounts && data.userAccounts.find(a => a.role === 'admin')?.email) || '',
       avatar: null,
       badge: "Super Admin"
     },
@@ -806,7 +798,7 @@ export function CrmProvider({ children }) {
       role: "parent",
       designation: data.parents[0]?.center ? `Parent (${data.parents[0].center})` : "Parent Portal",
       portalTitle: "Parent Portal",
-      email: data.parents[0]?.email || "parent.aarav@littlespartans.co.in",
+      email: data.parents[0]?.email || '',
       avatar: null,
       badge: "Verified Parent"
     },
@@ -816,7 +808,7 @@ export function CrmProvider({ children }) {
       role: "coach",
       designation: (data.coaches && data.coaches[0]?.specialization) || "Senior Coach",
       portalTitle: "Coach Portal",
-      email: (data.coaches && data.coaches[0]?.email) || "arun.prakash@littlespartans.co.in",
+      email: (data.coaches && data.coaches[0]?.email) || '',
       avatar: (data.coaches && data.coaches[0]?.avatar) || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
       center: (data.coaches && data.coaches[0]?.center) || "KK NAGAR",
       location: (data.coaches && data.coaches[0]?.center) || "KK NAGAR",
@@ -829,7 +821,7 @@ export function CrmProvider({ children }) {
       role: "super_coach",
       designation: (data.superCoaches && data.superCoaches[0]?.title) || "Super Coach",
       portalTitle: "Super Coach Portal",
-      email: (data.superCoaches && data.superCoaches[0]?.email) || "anita.r@littlespartans.co.in",
+      email: (data.superCoaches && data.superCoaches[0]?.email) || '',
       avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
       badge: "Super Coach",
       assignedLocations: (data.superCoaches && data.superCoaches[0]?.assignedLocations && data.superCoaches[0].assignedLocations.length > 0)
@@ -842,7 +834,7 @@ export function CrmProvider({ children }) {
       role: "support",
       designation: "Lead Relations Officer",
       portalTitle: "Customer Support Portal",
-      email: "support@littlespartans.co.in",
+      email: '',
       avatar: null,
       badge: "Support Lead"
     }
@@ -913,7 +905,6 @@ export function CrmProvider({ children }) {
     const parentName = studentData.parentName?.trim();
     const parentPhone = studentData.parentPhone?.trim();
     const parentEmail = studentData.parentEmail?.trim().toLowerCase();
-    const autoPassword = generateParentPassword(parentPhone);
 
     setData(prev => {
       let nextParents = prev.parents || [];
@@ -932,8 +923,6 @@ export function CrmProvider({ children }) {
             id: parentId, // Harmonize to One Common ID for Kid & Parent
             children: Array.from(new Set([...(ep.children || []), newStudent.name])),
             linkedStudentIds: Array.from(new Set([...(ep.linkedStudentIds || []), studentId])),
-            password: ep.password || autoPassword,
-            tempPasswordDisplay: ep.password || autoPassword,
           };
           nextParents = nextParents.map((p, idx) => idx === existingPIdx ? updatedP : p);
         } else {
@@ -950,9 +939,6 @@ export function CrmProvider({ children }) {
             pendingDue: '₹0',
             portalAccess: true,
             status: 'Active',
-            password: autoPassword,
-            tempPassword: autoPassword,
-            tempPasswordDisplay: autoPassword,
             createdAt: new Date().toISOString().split('T')[0],
           };
           nextParents = [newParent, ...nextParents];
@@ -975,8 +961,6 @@ export function CrmProvider({ children }) {
             center: studentData.center,
             locations: Array.from(new Set([...(existingAcc.locations || []), studentData.center])),
             linkedStudents: Array.from(new Set([...(existingAcc.linkedStudents || []), newStudent.name])),
-            password: existingAcc.password || autoPassword,
-            tempPasswordDisplay: existingAcc.tempPasswordDisplay || autoPassword,
             status: 'Active',
           };
           nextAccounts = nextAccounts.map((a, idx) => idx === existingAccIdx ? updatedAcc : a);
@@ -992,8 +976,6 @@ export function CrmProvider({ children }) {
             linkedStudents: [newStudent.name],
             status: 'Active',
             isTemporaryPassword: true,
-            password: autoPassword,
-            tempPasswordDisplay: autoPassword,
             createdAt: new Date().toISOString().split('T')[0],
             lastLogin: 'Never',
             permissions: ['VIEW_OWN_CHILDREN', 'MAKE_PAYMENTS', 'REQUEST_COMPENSATION'],
@@ -1901,7 +1883,6 @@ export function CrmProvider({ children }) {
 
     const studentId = unifiedJourneyId;
     const parentId = existingParent ? existingParent.id : `PAR-${phoneDigits.slice(-4) || '001'}`;
-    const parentPassword = generateParentPassword(parentPhone);
     const today = new Date().toISOString().split('T')[0];
     const nowIso = new Date().toISOString();
 
@@ -1935,9 +1916,6 @@ export function CrmProvider({ children }) {
         children: [childName],
         linkedStudentIds: [studentId],
         enquiryIds: demo.enquiryId ? [demo.enquiryId] : [],
-        password: parentPassword,
-        tempPassword: parentPassword,
-        tempPasswordDisplay: parentPassword,
         portalAccess: true,
         status: 'Active',
         notes: `Parent registered via Demo conversion (${demo.id})`,
@@ -4262,7 +4240,6 @@ export function CrmProvider({ children }) {
       generateCommonMemberId(data.students || [], existingParents, parentData.center);
     const linkedStudentNames = Array.isArray(parentData.children) ? parentData.children : [];
     const normalizedEmail = (parentData.email || '').trim().toLowerCase();
-    const tempPassword = generateParentPassword(parentData.phone);
 
     let createdAccountResult = null;
     let nextUserAccounts = data.userAccounts || [];
@@ -4291,14 +4268,12 @@ export function CrmProvider({ children }) {
         linkedStudents: linkedStudentNames,
         status: 'Active',
         isTemporaryPassword: true,
-        password: tempPassword,
-        tempPasswordDisplay: tempPassword,
         createdAt: new Date().toISOString().split('T')[0],
         lastLogin: 'Never',
         permissions: ['VIEW_OWN_CHILDREN', 'MAKE_PAYMENTS', 'REQUEST_COMPENSATION'],
       };
       nextUserAccounts = [newAccount, ...nextUserAccounts];
-      createdAccountResult = { account: newAccount, tempPassword };
+      createdAccountResult = { account: newAccount };
     }
 
     const newParent = {
@@ -4314,9 +4289,6 @@ export function CrmProvider({ children }) {
       pendingDue: '₹0',
       portalAccess: parentData.grantPortalAccess !== false,
       status: 'Active',
-      password: tempPassword,
-      tempPassword: tempPassword,
-      tempPasswordDisplay: tempPassword,
       createdAt: new Date().toISOString().split('T')[0],
     };
 
@@ -4348,7 +4320,7 @@ export function CrmProvider({ children }) {
 
     if (createdAccountResult) {
       addToast(
-        `Parent "${newParent.name}" (${newParent.id}) added & Portal activated! Password: ${createdAccountResult.tempPassword}`,
+        `Parent "${newParent.name}" (${newParent.id}) added & Portal activated!`,
         'success'
       );
     } else {

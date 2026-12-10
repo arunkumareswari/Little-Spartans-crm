@@ -10,7 +10,10 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import SportsBallsCorner from './SportsBallsCorner';
-import { loginWithPassword, forgotPassword, toUiAccount } from '../../services/authApi';
+import { loginWithPassword, verifyMfa, forgotPassword, toUiAccount } from '../../services/authApi';
+
+// One message for a wrong password and an unknown account, so the screen never reveals which accounts exist.
+export const SIGN_IN_FAILED = 'That email and password do not match. Please try again.';
 
 export default function SpartzenLoginPage() {
   const { login, addToast } = useCrm();
@@ -23,11 +26,45 @@ export default function SpartzenLoginPage() {
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
   const [forgotInput, setForgotInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The server asked for the authenticator code (MFA_REQUIRED): the password row becomes the code row.
+  const [mfaStep, setMfaStep] = useState(false);
+  const [mfaCode, setMfaCode] = useState('');
+
+  const finishSignIn = (user) => {
+    const account = toUiAccount(user);
+    login(account.role, account);
+    addToast(`Welcome back, ${account.name}! Signed in to ${account.role === 'super_coach' ? 'SUPER COACH' : account.role.toUpperCase()} Portal.`);
+  };
+
+  const handleVerifyCode = async () => {
+    const code = mfaCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setErrorMsg('Enter the 6-digit code from your authenticator app.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const result = await verifyMfa(code);
+      finishSignIn(result.user);
+    } catch (err) {
+      setErrorMsg(err.message);
+      if (err.status === 401 && /sign in again/i.test(err.message)) {
+        setMfaStep(false);
+        setMfaCode('');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleSignIn = async (e) => {
     e && e.preventDefault();
     if (isSubmitting) return;
     setErrorMsg('');
+    if (mfaStep) {
+      await handleVerifyCode();
+      return;
+    }
 
     const identifier = emailOrPhone.trim();
     if (!identifier) {
@@ -49,19 +86,18 @@ export default function SpartzenLoginPage() {
     setIsSubmitting(true);
     try {
       const result = await loginWithPassword(identifier.toLowerCase(), password);
-      if (result.status === 'MFA_REQUIRED') {
-        setErrorMsg('This account needs two-step verification, which is not available on this screen yet.');
+      if (result?.status === 'MFA_REQUIRED') {
+        setMfaStep(true);
+        setPassword('');
         return;
       }
-      const account = toUiAccount(result.user);
-      login(account.role, account);
-      addToast(`Welcome back, ${account.name}! Signed in to ${account.role === 'super_coach' ? 'SUPER COACH' : account.role.toUpperCase()} Portal.`);
+      if (result?.status !== 'AUTHENTICATED' || !result.user) {
+        setErrorMsg(SIGN_IN_FAILED);
+        return;
+      }
+      finishSignIn(result.user);
     } catch (err) {
-      setErrorMsg(
-        err.status === 401
-          ? 'That email and password do not match. Please try again.'
-          : err.message
-      );
+      setErrorMsg(err.status === 401 ? SIGN_IN_FAILED : err.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -72,12 +108,14 @@ export default function SpartzenLoginPage() {
     const email = forgotInput.trim().toLowerCase();
     if (!email) return;
     try {
-      await forgotPassword(email);
-      addToast(`If an account exists for ${email}, a password reset link is on its way.`);
+      const res = await forgotPassword(email);
+      addToast(res?.message || 'If an account exists for this email, a reset link is on its way.');
       setIsForgotPasswordOpen(false);
       setForgotInput('');
     } catch (err) {
-      addToast(err.message, 'error');
+      // The server's message, in the card's existing error style.
+      setIsForgotPasswordOpen(false);
+      setErrorMsg(err.message);
     }
   };
 
@@ -211,6 +249,22 @@ export default function SpartzenLoginPage() {
                 {/* Password Input */}
                 <div className="relative flex items-center bg-white border border-[#CBD5E1] rounded-xl px-3.5 py-2.5 focus-within:border-[#F4510B] focus-within:ring-1 focus-within:ring-[#F4510B] transition-all">
                   <Lock className="w-4 h-4 text-[#172B50] opacity-75 mr-2.5 shrink-0" />
+                  {mfaStep ? (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={mfaCode}
+                      onChange={(e) => {
+                        setMfaCode(e.target.value.replace(/\D/g, ''));
+                        setErrorMsg('');
+                      }}
+                      placeholder="Enter the 6-digit code from your authenticator app"
+                      className="w-full bg-transparent border-0 outline-none text-xs sm:text-[13px] text-[#172B50] font-normal placeholder-[#8A99AD] font-sans"
+                      autoComplete="one-time-code"
+                      autoFocus
+                    />
+                  ) : (
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
@@ -222,6 +276,8 @@ export default function SpartzenLoginPage() {
                     className="w-full bg-transparent border-0 outline-none text-xs sm:text-[13px] text-[#172B50] font-normal placeholder-[#8A99AD] font-sans"
                     autoComplete="current-password"
                   />
+                  )}
+                  {!mfaStep && (
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
@@ -230,6 +286,7 @@ export default function SpartzenLoginPage() {
                   >
                     {showPassword ? <EyeOff className="w-4 h-4 text-[#F4510B]" /> : <Eye className="w-4 h-4" />}
                   </button>
+                  )}
                 </div>
 
                 {/* Remember Me & Forgot Password Row */}
