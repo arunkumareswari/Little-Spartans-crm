@@ -256,11 +256,12 @@ export default function CoachPortalView() {
     return (mySchedules || []).filter(s => s.date === tomYmd || s.sessionDate === tomYmd).length;
   }, [mySchedules]);
 
-  const coachPendingLeavesCount = useMemo(() => {
-    return (data.coachLeaveRequests || []).filter(
-      l => l.coachId === coachProfile.id && (l.status === 'Pending' || l.status === 'pending')
-    ).length;
-  }, [data.coachLeaveRequests, coachProfile.id]);
+  // The coach's own leave requests (the API returns only theirs). Pending = waiting for the Super Coach or the Admin.
+  const leaveApi = useCoachLeaveApi(true);
+  const coachPendingLeavesCount = useMemo(
+    () => leaveApi.requests.filter((l) => String(l.status || '').startsWith('Pending')).length,
+    [leaveApi.requests]
+  );
 
   const totalAlertsCount = (upcomingTomorrowSessionsCount > 0 ? 1 : 0) + (coachPendingLeavesCount > 0 ? 1 : 0);
 
@@ -307,7 +308,6 @@ export default function CoachPortalView() {
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveAttachment, setLeaveAttachment] = useState('');
 
-  const leaveApi = useCoachLeaveApi(true);
   const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const handleApplyCoachLeave = async (e) => {
     e.preventDefault();
@@ -1484,7 +1484,7 @@ export default function CoachPortalView() {
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
               }`}
             >
-              Leave Requests{(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile?.id && r.status === 'Pending').length > 0 ? ` (${(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile?.id && r.status === 'Pending').length})` : ''}
+              Leave Requests{coachPendingLeavesCount > 0 ? ` (${coachPendingLeavesCount})` : ''}
             </button>
           </div>
 

@@ -91,3 +91,20 @@ describe('CoachPortalView: no CrmContext data actions', () => {
     expect(toast).not.toHaveBeenCalledWith(expect.anything(), 'error');
   });
 });
+
+describe('CoachPortalView: pending leave count comes from the API', () => {
+  beforeEach(() => setRoutes({ leaves: [leave(1, 'PENDING_SUPER_COACH'), leave(2, 'PENDING_ADMIN'), leave(3, 'APPROVED'), leave(4, 'REJECTED')] }));
+
+  it('counts the requests waiting for the Super Coach or the Admin on the Leave Requests tab', async () => {
+    renderPortal('attendance');
+    expect(await screen.findByText('Leave Requests (2)')).toBeTruthy();
+  });
+
+  it('shows no count when nothing is pending', async () => {
+    setRoutes({ leaves: [leave(3, 'APPROVED')] });
+    renderPortal('attendance');
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/coach-leaves'), expect.anything()));
+    await act(async () => {});
+    expect(screen.getByText('Leave Requests')).toBeTruthy();
+  });
+});
