@@ -3,7 +3,6 @@ import {
   Users, 
   Calendar, 
   Search, 
-  Bell, 
   Upload, 
   CalendarDays,
   Award
@@ -79,7 +78,7 @@ export default function ProgramsClassesModule() {
           })}
         </div>
 
-        {/* Right side: Action icons (Search, Notifications, Profile, Upload, Calendar) */}
+        {/* Right side: Action icons (Search, Upload, Calendar) */}
         <div className="flex items-center gap-2.5 self-end xl:self-center shrink-0">
           {/* Search Icon */}
           <button
@@ -89,20 +88,6 @@ export default function ProgramsClassesModule() {
           >
             <Search className="w-4 h-4 text-[#172B50]" />
           </button>
-
-          {/* Notifications Icon with Badge 17 */}
-          <div className="relative">
-            <button
-              type="button"
-              title="Notifications"
-              className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-            >
-              <Bell className="w-4 h-4 text-[#172B50]" />
-            </button>
-            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#F4510B] text-white text-[9px] font-black flex items-center justify-center shadow-xs pointer-events-none">
-              17
-            </span>
-          </div>
 
           {/* Upload Icon */}
           <button

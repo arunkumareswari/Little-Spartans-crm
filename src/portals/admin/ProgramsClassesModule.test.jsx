@@ -23,6 +23,12 @@ describe('Programs & Classes: Enrollment Requests hidden', () => {
     expect(screen.queryByText('Enrollment Requests')).toBeNull();
   });
 
+  it('shows no made-up notification count', () => {
+    render(<ProgramsClassesModule />);
+    expect(screen.queryByTitle('Notifications')).toBeNull();
+    expect(screen.queryByText('17')).toBeNull();
+  });
+
   it('a saved "enrollment_requests" tab opens Programs', () => {
     activeSubTab = 'enrollment_requests';
     render(<ProgramsClassesModule />);
