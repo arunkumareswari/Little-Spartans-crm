@@ -155,8 +155,60 @@ export default function AcademySettings() {
   const [auditSearch, setAuditSearch] = useState('');
   const auditApi = useSettingsAuditApi(activeTab === 'audit');
 
-  // Centers list from CRM data
+  // Centers list from the API
   const centersList = calendar.locations;
+
+  // Confirm-with-reason dialog for the sensitive changes the server only accepts with { confirm: true, reason }:
+  // activating/deactivating a centre and removing a holiday.
+  const [pendingChange, setPendingChange] = useState(null); // { kind: 'center' | 'holiday', id, title, message, confirmLabel }
+  const [changeReason, setChangeReason] = useState('');
+  const [changeError, setChangeError] = useState('');
+  const [isSubmittingChange, setIsSubmittingChange] = useState(false);
+
+  const openChange = (change) => {
+    setPendingChange(change);
+    setChangeReason('');
+    setChangeError('');
+  };
+  const askCenterStatusChange = (center) => {
+    const active = center.status !== 'Inactive';
+    openChange({
+      kind: 'center',
+      id: center.id,
+      title: `${active ? 'Deactivate' : 'Activate'} ${center.name}?`,
+      message: active
+        ? 'The centre can no longer be chosen for new batches. A centre that still has open batches cannot be deactivated.'
+        : 'The centre can be chosen for new batches again.',
+      confirmLabel: active ? 'Deactivate' : 'Activate',
+    });
+  };
+  const askHolidayRemoval = (holiday) =>
+    openChange({
+      kind: 'holiday',
+      id: holiday.id,
+      title: `Remove ${holiday.name}?`,
+      message: 'Remove this holiday? Upcoming classes it covered are restored.',
+      confirmLabel: 'Remove',
+    });
+  const executePendingChange = async () => {
+    if (!pendingChange || isSubmittingChange) return;
+    if (changeReason.trim().length < 3) {
+      setChangeError('Please give a reason (at least 3 characters).');
+      return;
+    }
+    setIsSubmittingChange(true);
+    const result =
+      pendingChange.kind === 'center'
+        ? await toggleLocationStatus(pendingChange.id, changeReason)
+        : await deleteAcademicHoliday(pendingChange.id, changeReason);
+    setIsSubmittingChange(false);
+    if (result?.success) {
+      setPendingChange(null);
+    } else {
+      // The server's message (e.g. a centre that still has open batches), in the page's error style.
+      setChangeError(result?.error || 'The change could not be saved.');
+    }
+  };
 
   // Open Add Center modal
   const handleOpenAddCenter = () => {
@@ -296,6 +348,13 @@ export default function AcademySettings() {
       // Close modal on successful creation
       setIsCenterModalOpen(false);
       setEditingCenter(null);
+      // The status switch in the form is a sensitive change: it goes through the confirm-with-reason dialog.
+      const wantedStatus = payload.status;
+      const savedCenterId = editingCenter ? editingCenter.id : result?.id;
+      const currentStatus = editingCenter ? editingCenter.status : 'Active';
+      if (savedCenterId && wantedStatus !== currentStatus) {
+        askCenterStatusChange({ id: savedCenterId, name: trimmedName, status: currentStatus });
+      }
     } catch (err) {
       console.error('Error saving academy center:', err);
       addToast('An error occurred while saving the center. Please try again.', 'error');
@@ -725,7 +784,7 @@ export default function AcademySettings() {
                     </span>
                   </div>
                   <span className="text-2xl font-black text-[#172B50]">
-                    {(data.programs || []).length}
+                    {calendar.activeProgramCount}
                   </span>
                 </div>
 
@@ -971,7 +1030,7 @@ export default function AcademySettings() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => toggleLocationStatus(center.id)}
+                            onClick={() => askCenterStatusChange(center)}
                             className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer border ${
                               center.status !== 'Inactive'
                                 ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border-amber-200'
@@ -1078,7 +1137,7 @@ export default function AcademySettings() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => deleteAcademicHoliday(h.id)}
+                      onClick={() => askHolidayRemoval(h)}
                       className="p-1 rounded text-[#172B50]/40 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                       title="Remove holiday"
                     >
@@ -1499,6 +1558,61 @@ export default function AcademySettings() {
                 className="px-5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black hover:brightness-110 active:scale-95 shadow-md shadow-[#F4510B]/25 cursor-pointer"
               >
                 Confirm &amp; Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingChange && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-amber-600">
+              <div className="p-2.5 rounded-xl bg-amber-100">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-black text-[#172B50]">
+                {pendingChange.title}
+              </h3>
+            </div>
+
+            <p className="text-xs text-[#172B50]/80 leading-relaxed">
+              {pendingChange.message}
+            </p>
+
+            <textarea
+              value={changeReason}
+              onChange={(e) => {
+                setChangeReason(e.target.value);
+                setChangeError('');
+              }}
+              rows={2}
+              maxLength={500}
+              placeholder="Reason (saved in the audit log)"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5E1] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+            />
+
+            {changeError && (
+              <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+                {changeError}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-[#172B5014] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingChange(null)}
+                className="px-4 py-2 text-xs font-bold text-[#172B50] hover:bg-gray-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executePendingChange}
+                disabled={isSubmittingChange}
+                className="px-5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black hover:brightness-110 active:scale-95 shadow-md shadow-[#F4510B]/25 cursor-pointer"
+              >
+                {pendingChange.confirmLabel}
               </button>
             </div>
           </div>

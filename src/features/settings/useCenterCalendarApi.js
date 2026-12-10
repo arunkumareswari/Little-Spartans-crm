@@ -3,9 +3,9 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { declareHoliday, getAcademicYear, listHolidays, removeHoliday, saveAcademicYear } from '../../services/academyCalendar';
+import { listPrograms } from '../../services/catalogue';
 import { activateCenter, createCenter, deactivateCenter, listAllCenters, updateCenter } from '../../services/masterData';
 
-const REASON = 'Changed from Academy Settings';
 const text = (v) => String(v ?? '').trim() || null;
 
 const toUiCenter = (c) => ({
@@ -50,6 +50,8 @@ export function useCenterCalendarApi() {
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
   const holidaysQuery = useQuery({ queryKey: ['holidays'], queryFn: listHolidays });
   const yearQuery = useQuery({ queryKey: ['settings', 'academic-year'], queryFn: getAcademicYear });
+  // The overview's "Active Programs" card.
+  const activeProgramsQuery = useQuery({ queryKey: ['programs', 'active'], queryFn: listPrograms });
 
   const locations = useMemo(() => (centersQuery.data || []).map(toUiCenter), [centersQuery.data]);
   const holidays = (holidaysQuery.data || [])
@@ -75,8 +77,21 @@ export function useCenterCalendarApi() {
     }
   };
 
+  /** For the confirm-with-reason dialog: the error comes back to the dialog instead of a toast. */
+  const runConfirmed = async (call, message) => {
+    try {
+      await call();
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+    await refresh();
+    addToast(message, 'success');
+    return { success: true };
+  };
+
   return {
     locations,
+    activeProgramCount: activeProgramsQuery.data?.length ?? 0,
     holidays,
     // Terms have no screen to create them and no backend yet.
     terms: [],
@@ -84,14 +99,15 @@ export function useCenterCalendarApi() {
     loadError: centersQuery.error || holidaysQuery.error || null,
     // A save error is shown by the form itself, so these two return it instead of raising a toast.
     addLocation: async (form) => {
+      let created;
       try {
-        await createCenter(toBody(form));
+        created = await createCenter(toBody(form));
       } catch (error) {
         return { success: false, error: error.message };
       }
       await refresh();
       addToast(`${form.name} added.`, 'success');
-      return { success: true };
+      return { success: true, id: created?.id };
     },
     updateLocation: async (id, form) => {
       try {
@@ -103,12 +119,12 @@ export function useCenterCalendarApi() {
       addToast(`${form.name} saved.`, 'success');
       return { success: true };
     },
-    toggleLocationStatus: (id) => {
+    /** Sensitive change: the page asks for confirmation and a reason first ({ confirm: true, reason }). */
+    toggleLocationStatus: (id, reason) => {
       const center = locations.find((c) => c.id === id);
       const active = center.status === 'Active';
-      if (!window.confirm(`${active ? 'Deactivate' : 'Activate'} ${center.name}?`)) return undefined;
-      const change = { confirm: true, reason: REASON };
-      return run(() => (active ? deactivateCenter(id, change) : activateCenter(id, change)), `${center.name} ${active ? 'deactivated' : 'activated'}.`);
+      const change = { confirm: true, reason: reason.trim() };
+      return runConfirmed(() => (active ? deactivateCenter(id, change) : activateCenter(id, change)), `${center.name} ${active ? 'deactivated' : 'activated'}.`);
     },
     updateAcademicYear: (year) => run(() => saveAcademicYear(year.trim()), 'Academic year saved.'),
     /** A holiday cancels that day's classes, so the Admin sees how many before confirming. */
@@ -123,9 +139,8 @@ export function useCenterCalendarApi() {
       }
       return run(() => declareHoliday(body), 'Holiday added.');
     },
-    deleteAcademicHoliday: (id) => {
-      if (!window.confirm('Remove this holiday? Upcoming classes it covered are restored.')) return undefined;
-      return run(() => removeHoliday(id, { confirm: true, reason: REASON }), 'Holiday removed.');
-    },
+    /** Sensitive change: the page asks for confirmation and a reason first. */
+    deleteAcademicHoliday: (id, reason) =>
+      runConfirmed(() => removeHoliday(id, { confirm: true, reason: reason.trim() }), 'Holiday removed.'),
   };
 }
