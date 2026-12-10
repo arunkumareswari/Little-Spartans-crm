@@ -40,7 +40,6 @@ import {
   CONVERSION_STAGES,
   CONVERSION_STAGE_CONFIG,
   calculateAgeFromDob,
-  filterCoachesForDemo,
   calculateDemoMetrics,
 } from '../../services/demoService';
 
@@ -62,7 +61,6 @@ const formatDateLabel = (ymdStr) => {
 
 export default function DemoManagementModule({ initialFilterLocation = 'All' }) {
   const {
-    data,
     navigateToPersonRecord,
     setCurrentView,
     addToast,
@@ -238,16 +236,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
   const [convertResult, setConvertResult] = useState(null);
   const [conversionError, setConversionError] = useState(null);
   const [isConverting, setIsConverting] = useState(false);
-
-  // Eligible coaches for reschedule modal
-  const eligibleCoachesForReschedule = useMemo(() => {
-    if (!rescheduleTarget) return data.coaches || [];
-    return filterCoachesForDemo({
-      coaches: data.coaches || [],
-      location: rescheduleForm.location || rescheduleTarget.location,
-      program: rescheduleTarget.program,
-    });
-  }, [data.coaches, rescheduleTarget, rescheduleForm.location]);
 
   // Filtered Demos
   const filteredDemos = useMemo(() => {
