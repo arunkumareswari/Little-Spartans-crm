@@ -34,8 +34,6 @@ import {
   Building,
 } from 'lucide-react';
 import { useSchedulePageApi } from '../../../features/programs/useSchedulePageApi';
-import { getCoachApprovedLeaveForDate } from '../../../services/coachLeaveService';
-import { checkScheduleConflict } from '../../../services/scheduleService';
 import Modal from '../../../components/common/Modal';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -81,8 +79,13 @@ export default function ClassSchedulesPage() {
   const [viewMode, setViewMode] = useState('daily');
   const [focusDate, setFocusDate] = useState(todayYmd);
 
+  // Emergency Coach Replacement Drawer: the class whose drawer is open (its coach availability comes from the API).
+  const [replacementDrawerSchedule, setReplacementDrawerSchedule] = useState(null);
+
   const {
     loadError,
+    isSuperCoach,
+    replacementAvailability,
     data,
     createClassSchedule,
     createRecurringClassSchedules,
@@ -95,7 +98,7 @@ export default function ClassSchedulesPage() {
     assignEmergencyCoachReplacement,
     revokeEmergencyCoachReplacement,
     addToast,
-  } = useSchedulePageApi(focusDate);
+  } = useSchedulePageApi(focusDate, replacementDrawerSchedule?.id || null);
   const activeLocations = data.locations.filter((l) => l.status === 'Active');
 
   // Reschedule Mode state for unified reschedule flow
@@ -152,8 +155,7 @@ export default function ClassSchedulesPage() {
     };
   }, [activeDropdownScheduleId]);
 
-  // Emergency Coach Replacement Drawer State
-  const [replacementDrawerSchedule, setReplacementDrawerSchedule] = useState(null);
+  // Emergency Coach Replacement Drawer State (the open drawer is declared above, next to the API hook)
   const [replacementCoachId, setReplacementCoachId] = useState('');
   const [replacementReason, setReplacementReason] = useState('');
   const [replacementError, setReplacementError] = useState('');
@@ -205,6 +207,9 @@ export default function ClassSchedulesPage() {
   // Cancel Modal
   const [cancellingSchedule, setCancellingSchedule] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
+  const [cancelGrantCredit, setCancelGrantCredit] = useState(false);
+  // Moving a class (or a Super Coach swapping its coach) is a sensitive change: the server needs a reason.
+  const [changeReason, setChangeReason] = useState('');
 
   // Available Venues for the selected Location
   const availableVenuesForLocation = useMemo(() => {
@@ -236,57 +241,32 @@ export default function ClassSchedulesPage() {
     return [...matched, ...others];
   }, [scheduleForm.location, data.coaches]);
 
-  // Eligible Replacement Coaches for the selected session
+  // Eligible Replacement Coaches for the selected session: the server's view (approved leave, clashes, current coach).
   const replacementCoachOptions = useMemo(() => {
     if (!replacementDrawerSchedule) return [];
-    const allCoaches = data.coaches || [];
-    const sessionDate = replacementDrawerSchedule.date;
-    const sessionStart = replacementDrawerSchedule.startTime;
-    const sessionEnd = replacementDrawerSchedule.endTime;
     const originalCoachId = replacementDrawerSchedule.coachId;
-
-    return allCoaches.map((coach) => {
-      const isOriginal = coach.id === originalCoachId;
-
-      const approvedLeave = getCoachApprovedLeaveForDate(
-        data.coachLeaveRequests || [],
-        coach.id,
-        sessionDate
-      );
-
-      const conflict = checkScheduleConflict(
-        {
-          coachId: coach.id,
-          coachName: coach.name,
-          date: sessionDate,
-          startTime: sessionStart,
-          endTime: sessionEnd,
-        },
-        data.classSchedules || [],
-        replacementDrawerSchedule.id
-      );
-
+    return replacementAvailability.items.map((item) => {
+      const coach = { id: item.coachId, name: item.name };
       let available = true;
       let reason = 'Available';
-
-      if (isOriginal) {
+      if (item.coachId === originalCoachId || item.role) {
         available = false;
         reason = 'Original Primary Coach';
-      } else if (approvedLeave) {
+      } else if (item.onLeave) {
         available = false;
-        reason = `On Leave (${approvedLeave.leaveType || 'Approved'})`;
-      } else if (conflict.hasConflict) {
+        reason = 'On Leave (Approved)';
+      } else if (!item.free) {
         available = false;
         reason = 'Schedule Conflict (Busy)';
       }
-
-      return {
-        coach,
-        available,
-        reason,
-      };
+      return { coach, available, reason };
     });
-  }, [replacementDrawerSchedule, data.coaches, data.coachLeaveRequests, data.classSchedules]);
+  }, [replacementDrawerSchedule, replacementAvailability.items]);
+
+  // Only the Super Coach may assign coaches: the Admin sees the server's refusal in the drawer's error style.
+  useEffect(() => {
+    if (replacementDrawerSchedule && replacementAvailability.error) setReplacementError(replacementAvailability.error.message);
+  }, [replacementDrawerSchedule, replacementAvailability.error]);
 
   const selectedReplacementCoachOption = useMemo(() => {
     if (!replacementCoachId) return null;
@@ -423,6 +403,7 @@ export default function ClassSchedulesPage() {
       notes: '',
       attachment: null,
     });
+    setChangeReason('');
     setIsScheduleModalOpen(true);
   };
 
@@ -449,6 +430,7 @@ export default function ClassSchedulesPage() {
       notes: sch.notes || '',
       attachment: sch.attachment || null,
     });
+    setChangeReason('');
     setIsScheduleModalOpen(true);
   };
 
@@ -475,6 +457,7 @@ export default function ClassSchedulesPage() {
       notes: sch.notes ? `[Rescheduled] ${sch.notes}` : 'Rescheduled session time/venue.',
       attachment: sch.attachment || null,
     });
+    setChangeReason('');
     setIsScheduleModalOpen(true);
   };
 
@@ -529,6 +512,14 @@ export default function ClassSchedulesPage() {
     });
   };
 
+  const needsChangeReason = Boolean(
+    editingSchedule &&
+      (scheduleForm.date !== editingSchedule.date ||
+        scheduleForm.startTime !== editingSchedule.startTime ||
+        scheduleForm.endTime !== editingSchedule.endTime ||
+        (isSuperCoach && editingSchedule.assignmentId && scheduleForm.coachId !== editingSchedule.coachId))
+  );
+
   const handleSaveSchedule = async (e) => {
     e.preventDefault();
 
@@ -577,7 +568,7 @@ export default function ClassSchedulesPage() {
     };
 
     if (editingSchedule) {
-      const res = await updateClassSchedule(editingSchedule.id, payload);
+      const res = await updateClassSchedule(editingSchedule.id, { ...payload, reason: changeReason });
       if (res.success) {
         setIsScheduleModalOpen(false);
         setEditingSchedule(null);
@@ -1117,6 +1108,7 @@ export default function ClassSchedulesPage() {
                                           setActiveDropdownScheduleId(null);
                                           setCancellingSchedule(sch);
                                           setCancelReason('');
+                                          setCancelGrantCredit(false);
                                         }}
                                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors text-left cursor-pointer border-t border-[#172B500C] mt-1 pt-2"
                                       >
@@ -1499,6 +1491,7 @@ export default function ClassSchedulesPage() {
                                           setActiveDropdownScheduleId(null);
                                           setCancellingSchedule(sch);
                                           setCancelReason('');
+                                          setCancelGrantCredit(false);
                                         }}
                                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors text-left cursor-pointer border-t border-[#172B500C] mt-1 pt-2"
                                       >
@@ -2098,6 +2091,23 @@ export default function ClassSchedulesPage() {
             />
           </div>
 
+          {/* Reason: moving a class (or swapping its coach) is recorded with a reason */}
+          {needsChangeReason && (
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">
+                Reason for this change *
+              </label>
+              <input
+                type="text"
+                value={changeReason}
+                maxLength={500}
+                onChange={(e) => setChangeReason(e.target.value)}
+                placeholder="Reason (saved in the audit log)"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-medium focus:outline-none focus:border-[#F4510B]"
+              />
+            </div>
+          )}
+
           {/* Submit Actions */}
           <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
             <button
@@ -2133,6 +2143,15 @@ export default function ClassSchedulesPage() {
             placeholder="Reason for cancellation (notifies Coach Portal automatically)..."
             className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] focus:outline-none focus:border-[#F4510B]"
           />
+          <label className="flex items-center gap-2 text-xs font-bold text-[#172B50] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={cancelGrantCredit}
+              onChange={(e) => setCancelGrantCredit(e.target.checked)}
+              className="w-3.5 h-3.5 accent-[#F4510B] cursor-pointer"
+            />
+            <span>Give enrolled kids a comp credit for this class</span>
+          </label>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -2143,11 +2162,11 @@ export default function ClassSchedulesPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (cancellingSchedule) {
-                  cancelClassSchedule(cancellingSchedule.id, cancelReason);
-                  setCancellingSchedule(null);
-                }
+              onClick={async () => {
+                if (!cancellingSchedule) return;
+                const res = await cancelClassSchedule(cancellingSchedule.id, cancelReason, cancelGrantCredit);
+                // On a refusal the server's message is shown (toast) and the dialog stays open.
+                if (res?.success) setCancellingSchedule(null);
               }}
               className="px-4 py-2 rounded-xl text-xs font-black bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
             >
