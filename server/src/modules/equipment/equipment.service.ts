@@ -4,6 +4,7 @@ import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError } 
 import type { ConfirmedChange } from '../../core/pagination.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import { auditFrom } from '../audit/audit.repository.js';
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { EquipmentItem, EquipmentRequestType, Quantities, RequestView, StockView } from './equipment.types.js';
 
 export type EquipmentRepos = Pick<Repositories, 'equipment' | 'coaches' | 'centers' | 'audit' | 'events'>;
@@ -122,7 +123,7 @@ export class EquipmentService {
   }
 
   /** E-01: a coach asks for equipment for a centre they are assigned to. */
-  async raise(actor: ActorContext, input: { centerId: string; itemId: string; type: EquipmentRequestType; qty: number; notes?: string | null | undefined }): Promise<string> {
+  async raise(actor: ActorContext, input: { centerId: string; itemId: string; type: EquipmentRequestType; qty: number; notes?: string | null | undefined }, idempotency?: IdempotencyRequest): Promise<string> {
     const viewer = await this.viewerOf(actor);
     if (viewer.all) throw new ForbiddenError(); // only a coach raises requests
     return this.deps.uow.run(async ({ equipment, centers, events, audit }) => {
@@ -139,7 +140,7 @@ export class EquipmentService {
         // R2-06: the coach's free-text notes stay out of the audit log.
         after: { centerId: input.centerId, itemId: input.itemId, type: input.type, qty: input.qty, notesGiven: Boolean(input.notes?.trim()) } }));
       return id;
-    });
+    }, idempotency);
   }
 
   /** E-02: a Super Coach approves (the quantity may change) or rejects (with a reason). */

@@ -20,7 +20,7 @@ const PLAN: Record<string, Grant[]> = {
   legal_documents: SI, lead_activities: SI, domain_events: SI, child_observation_scores: SI,
   user_roles: SID,
   auth_sessions: SIUD, auth_tokens: SIUD, sessions: SIUD, day_notes: SIUD, batch_waitlist: SIUD,
-  guardianships: SIUD, center_equipment: SIUD, child_evaluation_scores: SIUD,
+  guardianships: SIUD, center_equipment: SIUD, child_evaluation_scores: SIUD, idempotency_keys: SIUD,
   users: SIU, centers: SIU, programs: SIU, batches: SIU, coach_assignments: SIU, session_details: SIU, app_settings: SIU,
   compensation_slots: SIU, compensation_slot_bookings: SIU, compensation_credits: SIU, compensation_bookings: SIU,
   holidays: SIU, parents: SIU, children: SIU, consents: SIU, enrolments: SIU, id_sequences: SIU, leads: SIU,

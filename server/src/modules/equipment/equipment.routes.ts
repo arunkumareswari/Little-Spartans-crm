@@ -8,6 +8,7 @@ import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.j
 import { idParams, isoDate, uuid } from '../scheduling/scheduling.schemas.js';
 import type { EquipmentService } from './equipment.service.js';
 import { REQUEST_STATUSES, REQUEST_TYPES } from './equipment.types.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 
 const READERS: Permission[] = ['equipment:master', 'equipment_request:create', 'equipment_request:review', 'equipment_request:fulfil'];
 
@@ -150,7 +151,7 @@ export const equipmentRoutes: FastifyPluginAsyncZod<{ equipmentService: Equipmen
         response: { 201: z.object({ id: uuid }) },
       },
     },
-    async (request, reply) => reply.status(201).send({ id: await equipmentService.raise(getAuth(request), request.body) }),
+    async (request, reply) => reply.status(201).send({ id: await equipmentService.raise(getAuth(request), request.body, idempotencyOf(request)) }),
   );
 
   app.post(

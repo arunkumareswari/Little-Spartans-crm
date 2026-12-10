@@ -1,3 +1,4 @@
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError } from '../../core/errors.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
@@ -57,7 +58,7 @@ export class LeaveService {
   }
 
   /** LV-01, LV-02. */
-  request(actor: ActorContext, input: LeaveInput): Promise<string> {
+  request(actor: ActorContext, input: LeaveInput, idempotency?: IdempotencyRequest): Promise<string> {
     return this.deps.uow.run(async ({ leaves, coaches, audit, events }) => {
       const coach = await coaches.findByUserId(actor.userId);
       if (!coach) throw new ForbiddenError();
@@ -67,7 +68,7 @@ export class LeaveService {
       await audit.append(auditFrom(actor, { action: 'coach_leave.request', entityType: 'coach_leave', entityId: id, after: leaveAudit(input) }));
       await events.append('LEAVE_REQUESTED', { leaveId: id, coachId: coach.id, from: input.dateFrom, to: input.dateTo });
       return id;
-    });
+    }, idempotency);
   }
 
   private validate(input: LeaveInput): void {

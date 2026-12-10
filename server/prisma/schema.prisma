@@ -31,6 +31,7 @@ model User {
   coachRatingsGiven    CoachRating[]
   coachIssuesReported  CoachIssue[]         @relation("CoachIssueReporter")
   coachIssuesResolved  CoachIssue[]         @relation("CoachIssueResolver")
+  idempotencyKeys      IdempotencyKey[]
   evaluationsReviewed  ChildEvaluation[]
   achievementsReviewed ChildAchievement[]   @relation("AchievementReviewer")
   badgeProgressSet     ChildBadgeProgress[]
@@ -124,6 +125,29 @@ model AuthToken {
 
   @@index([userId, purpose])
   @@map("auth_tokens")
+}
+
+/// F-11: one row per Idempotency-Key a user sent to a create endpoint. Written in the same transaction as the
+/// create, so a retried or double-submitted request returns the first result instead of creating twice.
+/// Rows older than 48 hours are deleted by the nightly purge-idempotency job.
+model IdempotencyKey {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  key            String
+  userId         String   @map("user_id") @db.Uuid
+  /// SHA-256 of the method, route, path parameters and body: the same key with another request is refused.
+  requestHash    String   @map("request_hash")
+  /// Null only while the creating transaction is still running (never visible to another transaction).
+  responseStatus Int?     @map("response_status")
+  /// What the create returned (ids only); the route renders the response from it.
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([key, userId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("idempotency_keys")
 }
 
 enum LegalDocumentType {

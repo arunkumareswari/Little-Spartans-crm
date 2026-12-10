@@ -1,3 +1,4 @@
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, CodedConflictError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
@@ -82,7 +83,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     return this.plan(repos, { ...input, dob });
   }
 
-  enrolNewKid(actor: ActorContext, input: EnrolNewKidInput): Promise<{ childId: string; enrolmentId: string }> {
+  enrolNewKid(actor: ActorContext, input: EnrolNewKidInput, idempotency?: IdempotencyRequest): Promise<{ childId: string; enrolmentId: string }> {
     const now = this.deps.clock.now();
     const today = todayIst(now);
     if (!validDob(input.child.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'child/dob', message: 'Enter a date of birth in the past, for a child under 15' }]);
@@ -133,7 +134,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
         await repos.events.append('LEAD_CONVERTED', { leadId: lead.id, childId: child.id, enrolmentId: enrolment.id });
       }
       return { childId: child.id, enrolmentId: enrolment.id };
-    });
+    }, idempotency);
   }
 
   /** L-12: only an open lead without a booked demo can be enrolled; a lead converts once. */

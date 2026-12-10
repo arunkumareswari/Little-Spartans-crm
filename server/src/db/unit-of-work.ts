@@ -3,6 +3,7 @@ import { PrismaCompensationSlotRepository, type CompensationSlotRepository } fro
 import { PrismaSettingsRepository, type SettingsRepository } from '../modules/settings/settings.repository.js';
 import { PrismaClassPlanRepository, type ClassPlanRepository } from '../modules/scheduling/class-plan.repository.js';
 import type { DbClient } from '../lib/prisma.js';
+import { runIdempotent, type IdempotencyRequest } from './idempotency.js';
 import { PrismaRowLockRepository, type RowLockRepository } from './row-locks.js';
 import { PrismaReportsRepository, type ReportsRepository } from '../modules/reports/reports.repository.js';
 import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
@@ -80,7 +81,11 @@ export interface Repositories {
 export interface UnitOfWork<R = Repositories> {
   /** Non-transactional access for reads. */
   readonly repos: R;
-  run<T>(work: (repos: R) => Promise<T>): Promise<T>;
+  /**
+   * Runs `work` in one transaction. With `idempotency` (F-11), the key is claimed and the result stored in that
+   * same transaction; a repeat of the request returns the stored result without running `work` again.
+   */
+  run<T>(work: (repos: R) => Promise<T>, idempotency?: IdempotencyRequest): Promise<T>;
 }
 
 export function createRepositories(db: DbClient): Repositories {
@@ -127,7 +132,8 @@ export class PrismaUnitOfWork implements UnitOfWork<Repositories> {
     this.repos = createRepositories(prisma);
   }
 
-  run<T>(work: (repos: Repositories) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction((tx) => work(createRepositories(tx)));
+  run<T>(work: (repos: Repositories) => Promise<T>, idempotency?: IdempotencyRequest): Promise<T> {
+    return this.prisma.$transaction((tx) =>
+      idempotency ? runIdempotent(tx, idempotency, () => work(createRepositories(tx))) : work(createRepositories(tx)));
   }
 }
