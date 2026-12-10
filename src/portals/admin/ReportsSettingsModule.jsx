@@ -7,7 +7,6 @@ import {
   Settings, 
   Calendar, 
   Filter, 
-  FileSpreadsheet, 
   FileText, 
   RefreshCw, 
   CheckCircle2, 
@@ -56,10 +55,6 @@ export default function ReportsSettingsModule() {
   const [selectedBackupToRestore, setSelectedBackupToRestore] = useState(null);
 
   const handleExportData = async (entity = exportEntity, format = exportFormat) => {
-    if (entity === 'fees' || entity === 'payments') {
-      addToast('Fees and payments are not available yet.', 'warning');
-      return;
-    }
     setIsExporting(true);
     try {
       const rows = await exportRows(entity, { ...dateRange(exportDateRange), programId: exportProgram === 'all' ? '' : exportProgram });
@@ -191,8 +186,6 @@ export default function ReportsSettingsModule() {
                   <option value="coaches">Coaching Staff ({counts?.coaches ?? '…'})</option>
                   <option value="enquiries">Lead Enquiries ({counts?.leads.total ?? '…'})</option>
                   <option value="demos">Demo Class Bookings</option>
-                  <option value="fees">Fee Assignments & Dues (on hold)</option>
-                  <option value="payments">Payment Receipts (on hold)</option>
                   <option value="attendance">Attendance Records</option>
                 </select>
               </div>
@@ -275,26 +268,7 @@ export default function ReportsSettingsModule() {
           </div>
 
           {/* Quick Preset Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white rounded-2xl p-5 border border-[#172B5015] shadow-card">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <FileSpreadsheet className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-black text-[#172B50]">Financial Audit Pack</h4>
-                  <p className="text-[11px] text-[#172B50] opacity-70">Tuitions, invoices, receipts & dues</p>
-                </div>
-              </div>
-              <button
-                onClick={() => { setExportEntity('fees'); setExportFormat('csv'); handleExportData('fees', 'csv'); }}
-                className="w-full mt-4 py-2 px-3 rounded-lg border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] flex items-center justify-between transition-colors"
-              >
-                <span>Export Ledger CSV</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white rounded-2xl p-5 border border-[#172B5015] shadow-card">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">

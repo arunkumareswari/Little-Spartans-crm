@@ -766,9 +766,8 @@ export default function AccessManagementModule() {
               <div className="pt-3 mt-4 border-t border-[#172B500C] flex items-center justify-between text-xs text-[#172B50]/70 font-semibold">
                 <span className="flex items-center gap-1.5 text-emerald-700 font-bold">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Role isolation verified across all 5 centers
+                  Admin and Super Coach accounts cover all centers ({ACADEMY_CENTERS.length})
                 </span>
-                <span className="text-[11px] font-medium text-[#172B50]/50">Master Admin has global 5-center clearance</span>
               </div>
             </div>
           </div>
@@ -822,7 +821,7 @@ export default function AccessManagementModule() {
                         <div className="flex items-center gap-1 flex-wrap max-w-xs">
                           {u.locations.length === ACADEMY_CENTERS.length ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#FED7AA]">
-                              All Centers (5)
+                              All Centers ({ACADEMY_CENTERS.length})
                             </span>
                           ) : (
                             u.locations.map(loc => (
@@ -1024,7 +1023,7 @@ export default function AccessManagementModule() {
                           <div className="flex items-center gap-1 flex-wrap max-w-xs">
                             {u.locations.length === ACADEMY_CENTERS.length ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#FFF4E8] text-[#F4510B] border border-[#FED7AA]">
-                                All Centers (5)
+                                All Centers ({ACADEMY_CENTERS.length})
                               </span>
                             ) : (
                               u.locations.map(loc => (
@@ -1186,7 +1185,7 @@ export default function AccessManagementModule() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#FFF4E8] text-[#F4510B] border border-[#FED7AA]">
-                  5 Active Centers
+                  {ACADEMY_CENTERS.length} Active Center{ACADEMY_CENTERS.length === 1 ? '' : 's'}
                 </span>
               </div>
             </div>
