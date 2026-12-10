@@ -4,6 +4,7 @@ import { getAuth, requirePermission } from '../../plugins/auth.js';
 import { uuid } from '../scheduling/scheduling.schemas.js';
 import type { CoachIssueService } from './coach-issue.service.js';
 import { COACH_ISSUE_PRIORITIES, COACH_ISSUE_STATUSES, COACH_ISSUE_TYPES } from './coach-issue.types.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 
 const issueSchema = z.object({
   id: uuid, type: z.enum(COACH_ISSUE_TYPES), priority: z.enum(COACH_ISSUE_PRIORITIES), description: z.string(), status: z.enum(COACH_ISSUE_STATUSES), createdAt: z.date(),
@@ -35,7 +36,7 @@ export const coachIssueRoutes: FastifyPluginAsyncZod<{ coachIssueService: CoachI
         response: { 201: z.object({ id: uuid }) },
       },
     },
-    async (request, reply) => reply.status(201).send({ id: await coachIssueService.report(getAuth(request), request.body) }),
+    async (request, reply) => reply.status(201).send({ id: await coachIssueService.report(getAuth(request), request.body, idempotencyOf(request)) }),
   );
 
   app.post(

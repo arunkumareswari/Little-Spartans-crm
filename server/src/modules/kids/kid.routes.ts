@@ -2,6 +2,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requirePermission } from '../../plugins/auth.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 import { idParams } from '../scheduling/scheduling.schemas.js';
 import type { EnrolmentService } from './enrolment.service.js';
 import type { KidQueryService } from './kid-query.service.js';
@@ -44,7 +45,7 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
     '/kids',
     { preHandler: requirePermission('customer:list', 'customer:write', 'enrolment:write'), schema: { body: enrolNewKidBody, response: { 201: kidDetailSchema } } },
     async (request, reply) => {
-      const { childId } = await enrolmentService.enrolNewKid(getAuth(request), request.body);
+      const { childId } = await enrolmentService.enrolNewKid(getAuth(request), request.body, idempotencyOf(request));
       return reply.status(201).send(await detail(childId));
     },
   );

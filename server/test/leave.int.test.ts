@@ -110,6 +110,14 @@ describe('two-step approval', () => {
     expect(edit.statusCode, edit.body).toBe(200);
     const row = await ctx.prisma.coachLeave.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ status: 'PENDING_SUPER_COACH', reason: 'Corrected dates' });
+    // R2-06: the audit rows keep dates, type and reasonGiven, never the reason text.
+    const audit = await ctx.prisma.auditLog.findMany({ where: { entityId: id, action: { in: ['coach_leave.request', 'coach_leave.resubmit'] } }, orderBy: { createdAt: 'asc' } });
+    expect(audit.map((a) => a.after)).toEqual([
+      { dateFrom: '2026-12-08', dateTo: '2026-12-09', leaveType: 'FULL_DAY', half: null, reasonGiven: true },
+      { dateFrom: '2026-12-10', dateTo: '2026-12-10', leaveType: 'FULL_DAY', half: null, reasonGiven: true },
+    ]);
+    const text = JSON.stringify(audit);
+    for (const reason of ['Family function', 'Corrected dates']) expect(text).not.toContain(reason);
     expect((await api('PATCH', `/coach-leaves/${id}`, await as('COACH'), { dateFrom: '2026-12-10', dateTo: '2026-12-10', reason: 'Again' })).json().code).toBe('LEAVE_NOT_RETURNED');
   });
 

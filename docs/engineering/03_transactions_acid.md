@@ -36,6 +36,7 @@ PostgreSQL default is READ COMMITTED. That is fine for most reads, but two reque
 | Counters and codes | `INSERT … ON CONFLICT DO UPDATE … RETURNING` in one statement |
 | Capacity ("seats left"), "at most N" | Take a **transaction-scoped advisory lock** on the thing being filled before counting: `SELECT pg_advisory_xact_lock(hashtext('batch:' \|\| id))`. Without it two simultaneous enrolments can both see one free seat |
 | Idempotent jobs (generate sessions) | Unique key on the natural identity so running twice is harmless |
+| Double submit / retry of a create with no natural unique key (F-11) | **Idempotency-Key** header: the route passes `idempotencyOf(request)` to the service, which passes it to `uow.run(work, idempotency)`. The key is claimed (`INSERT … ON CONFLICT DO NOTHING` on `(key, user_id)`) as the first statement of the create's transaction and the result (ids only) stored in the same transaction; a parallel twin waits on the unique index, then replays. Same key, other body → `422 IDEMPOTENCY_KEY_REUSED`. Used by `POST /kids`, `/coach-leaves`, `/equipment-requests`, `/coach-issues`; keys are purged after 48 hours |
 
 > Known gap in the first build: the batch capacity check counts then inserts without a lock. Add the advisory lock before launch.
 

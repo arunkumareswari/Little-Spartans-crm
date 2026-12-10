@@ -6,6 +6,7 @@ import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.j
 import { idParams, isoDate, uuid } from '../scheduling/scheduling.schemas.js';
 import type { LeaveService } from './leave.service.js';
 import { LEAVE_STATUSES } from './leave.types.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 
 /** Coaches (own leave), the Super Coach and the Admin can look; a parent cannot. */
 async function requireLeaveReader(request: FastifyRequest): Promise<void> {
@@ -43,7 +44,7 @@ export const leaveRoutes: FastifyPluginAsyncZod<{ leaveService: LeaveService }> 
   );
 
   app.post('/coach-leaves', { preHandler: requirePermission('leave:request'), schema: { body, response: { 201: z.object({ id: uuid }) } } },
-    async (request, reply) => reply.status(201).send({ id: await leaveService.request(getAuth(request), request.body) }));
+    async (request, reply) => reply.status(201).send({ id: await leaveService.request(getAuth(request), request.body, idempotencyOf(request)) }));
 
   app.patch('/coach-leaves/:id', { preHandler: requirePermission('leave:request'), schema: { params: idParams, body, response: { 200: ok } } },
     async (request) => {

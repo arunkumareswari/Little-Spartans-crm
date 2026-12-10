@@ -2,6 +2,7 @@ import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, NotFoundError } from '../../core/errors.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import { auditFrom } from '../audit/audit.repository.js';
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { CoachIssueFilter, CoachIssuePriority, CoachIssueType, CoachIssueView } from './coach-issue.types.js';
 
 export type CoachIssueRepos = Pick<Repositories, 'coachIssues' | 'coaches' | 'centers' | 'audit'>;
@@ -29,7 +30,7 @@ export class CoachIssueService {
     return this.deps.uow.repos.coachIssues.list(filter); // CI-03 (the route admits staff only)
   }
 
-  report(actor: ActorContext, input: CoachIssueInput): Promise<string> {
+  report(actor: ActorContext, input: CoachIssueInput, idempotency?: IdempotencyRequest): Promise<string> {
     return this.deps.uow.run(async ({ coachIssues, coaches, centers, audit }) => {
       const coach = await coaches.findById(input.coachId);
       if (!coach) throw new NotFoundError('Coach', input.coachId);
@@ -41,7 +42,7 @@ export class CoachIssueService {
       const id = await coachIssues.create({ coachId: input.coachId, centerId, type: input.type, priority: input.priority, description, reportedBy: actor.userId });
       await audit.append(auditFrom(actor, { action: 'coach_issue.report', entityType: 'coach_issue', entityId: id, after: { coachId: input.coachId, centerId, type: input.type, priority: input.priority } })); // CI-05
       return id;
-    });
+    }, idempotency);
   }
 
   resolve(actor: ActorContext, id: string, note: string): Promise<void> {

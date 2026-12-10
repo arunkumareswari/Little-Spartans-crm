@@ -1,3 +1,4 @@
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError } from '../../core/errors.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
@@ -13,6 +14,11 @@ export interface LeaveInput {
   leaveType: LeaveType;
   half?: LeaveHalf | undefined;
   reason: string;
+}
+
+/** R2-06: what the audit log keeps of a leave: dates and type, and whether a reason was given, never its text. */
+function leaveAudit(leave: { dateFrom: string; dateTo: string; leaveType: LeaveType; half?: LeaveHalf | null | undefined; reason?: string | null | undefined }) {
+  return { dateFrom: leave.dateFrom, dateTo: leave.dateTo, leaveType: leave.leaveType, half: leave.half ?? null, reasonGiven: Boolean(leave.reason?.trim()) };
 }
 
 const NOT_PENDING = 'This leave request has already moved on. Refresh and check its status.';
@@ -52,17 +58,17 @@ export class LeaveService {
   }
 
   /** LV-01, LV-02. */
-  request(actor: ActorContext, input: LeaveInput): Promise<string> {
+  request(actor: ActorContext, input: LeaveInput, idempotency?: IdempotencyRequest): Promise<string> {
     return this.deps.uow.run(async ({ leaves, coaches, audit, events }) => {
       const coach = await coaches.findByUserId(actor.userId);
       if (!coach) throw new ForbiddenError();
       this.validate(input);
       if (await leaves.overlapping(coach.id, input.dateFrom, input.dateTo)) throw new CodedConflictError('LEAVE_OVERLAP', 'You already have leave on some of these days.');
       const id = await leaves.create({ coachId: coach.id, dateFrom: input.dateFrom, dateTo: input.dateTo, leaveType: input.leaveType, half: input.leaveType === 'HALF_DAY' ? (input.half ?? null) : null, reason: input.reason.trim() });
-      await audit.append(auditFrom(actor, { action: 'coach_leave.request', entityType: 'coach_leave', entityId: id, after: { ...input } }));
+      await audit.append(auditFrom(actor, { action: 'coach_leave.request', entityType: 'coach_leave', entityId: id, after: leaveAudit(input) }));
       await events.append('LEAVE_REQUESTED', { leaveId: id, coachId: coach.id, from: input.dateFrom, to: input.dateTo });
       return id;
-    });
+    }, idempotency);
   }
 
   private validate(input: LeaveInput): void {
@@ -82,7 +88,7 @@ export class LeaveService {
       if (await leaves.overlapping(leave.coachId, input.dateFrom, input.dateTo, id)) throw new CodedConflictError('LEAVE_OVERLAP', 'You already have leave on some of these days.');
       await leaves.rewrite(id, { dateFrom: input.dateFrom, dateTo: input.dateTo, leaveType: input.leaveType, half: input.leaveType === 'HALF_DAY' ? (input.half ?? null) : null, reason: input.reason.trim() });
       if (!(await leaves.transition(id, ['RETURNED'], { status: 'PENDING_SUPER_COACH' }))) throw new CodedConflictError('LEAVE_NOT_RETURNED', NOT_PENDING);
-      await audit.append(auditFrom(actor, { action: 'coach_leave.resubmit', entityType: 'coach_leave', entityId: id, before: { ...leave }, after: { ...input } }));
+      await audit.append(auditFrom(actor, { action: 'coach_leave.resubmit', entityType: 'coach_leave', entityId: id, before: { ...leaveAudit(leave), status: leave.status }, after: leaveAudit(input) }));
     });
   }
 

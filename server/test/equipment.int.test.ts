@@ -110,6 +110,10 @@ describe('equipment requests', () => {
     expect((await requestAs('COACH', { centerId: kkNagar, itemId: cones, ...ask })).json().code).toBe('ITEM_NOT_AVAILABLE');
     expect((await requestAs('COACH', { centerId: kkNagar, itemId: cones, ...ask, qty: 0 })).statusCode).toBe(400);
     expect(await ctx.prisma.domainEvent.count({ where: { type: 'EQUIPMENT_REQUESTED' } })).toBe(1);
+    // R2-06: the audit row says notes were given, without their text.
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'equipment_request.create' } });
+    expect(audit.after).toMatchObject({ qty: 6, type: 'NEW', notesGiven: true });
+    expect(JSON.stringify(audit)).not.toContain('Cones are worn out');
   });
 
   it('E-02 the Super Coach approves (qty may change) or rejects with a reason; Admin and coach cannot review', async () => {
