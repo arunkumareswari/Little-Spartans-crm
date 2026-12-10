@@ -38,6 +38,7 @@ import BrandIdentityPaletteSection from './BrandIdentityPaletteSection';
 import TermsManagementModule from './TermsManagementModule';
 import { useAcademyProfileApi } from '../../features/reports/useAcademyProfileApi';
 import { useSettingsAuditApi } from '../../features/access/useSettingsAuditApi';
+import { csvLine } from '../../features/reports/exportOptions';
 
 const SETTINGS_TABS = [
   { id: 'academy', label: 'Academy Settings', icon: Home },
@@ -338,9 +339,10 @@ export default function AcademySettings() {
       addToast('No audit entries recorded yet.', 'info');
       return;
     }
-    const headers = 'ID,Date & Time,Administrator,Role,Category,Action,Field,Old Value,New Value,Status,IP Address\n';
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+    const headers = csvLine(['ID', 'Date & Time', 'Administrator', 'Role', 'Category', 'Action', 'Field', 'Old Value', 'New Value', 'Status', 'IP Address']) + '\n';
     const rows = logs.map(l =>
-      `"${l.id}","${l.timestamp}","${l.user}","${l.role}","${l.category}","${l.action}","${l.field}","${l.oldValue}","${l.newValue}","${l.status}","${l.ipAddress}"`
+      csvLine([l.id, l.timestamp, l.user, l.role, l.category, l.action, l.field, l.oldValue, l.newValue, l.status, l.ipAddress])
     ).join('\n');
     const blob = new Blob([headers + rows], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);

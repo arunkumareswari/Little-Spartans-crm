@@ -10,7 +10,22 @@ export function dateRange(choice) {
   return {};
 }
 
-export const csvLine = (values) => values.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+/**
+ * R2-03: a text cell that starts with = + - @, a tab or a carriage return is opened by Excel and
+ * Sheets as a formula, so a name typed into the public enquiry form could run as one. Such text gets
+ * a leading ' (shown as text, not run). Real numbers are left alone, so -5 stays a number.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/** One CSV cell: neutralised against formulas, quoted, inner quotes doubled. */
+export function csvCell(value) {
+  const text = String(value ?? '');
+  const safe = typeof value === 'string' && FORMULA_START.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** One CSV line. Every CSV export in the app builds its lines with this. */
+export const csvLine = (values) => values.map(csvCell).join(',');
 
 export function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

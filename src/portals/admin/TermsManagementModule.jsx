@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useTermsApi } from '../../features/access/useTermsApi';
+import { csvLine } from '../../features/reports/exportOptions';
 
 export default function TermsManagementModule({ embedded = false }) {
   const { activeSubTab, setActiveSubTab, addToast } = useCrm();
@@ -165,9 +166,10 @@ export default function TermsManagementModule({ embedded = false }) {
       addToast('No acceptance records to export yet.', 'info');
       return;
     }
-    const headers = 'ID,Parent Name,Email,Role,Terms Version,Conduct Version,Accepted At,IP Address,Status\n';
-    const rows = termsAcceptances.map(a => 
-      `"${a.id}","${a.userName}","${a.userEmail}","${a.userRole}","${a.termsVersion}","${a.dosDontsVersion}","${a.termsAcceptedAt}","${a.ipAddress}","${a.status}"`
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+    const headers = csvLine(['ID', 'Parent Name', 'Email', 'Role', 'Terms Version', 'Conduct Version', 'Accepted At', 'IP Address', 'Status']) + '\n';
+    const rows = termsAcceptances.map(a =>
+      csvLine([a.id, a.userName, a.userEmail, a.userRole, a.termsVersion, a.dosDontsVersion, a.termsAcceptedAt, a.ipAddress, a.status])
     ).join('\n');
     const blob = new Blob([headers + rows], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);

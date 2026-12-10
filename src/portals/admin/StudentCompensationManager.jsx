@@ -32,6 +32,7 @@ import {
   formatReplacementSlotLabel
 } from '../../services/compensationService';
 import Modal from '../../components/common/Modal';
+import { csvLine } from '../../features/reports/exportOptions';
 
 export default function StudentCompensationManager() {
   const { 
@@ -347,48 +348,48 @@ export default function StudentCompensationManager() {
     if (activeTab === 'absent_students') {
       headers = ['KID ID', 'KID NAME', 'PARENT NAME', 'PROGRAM', 'LOCATION', 'ABSENCE DATE', 'STATUS'];
       rows = filteredAbsentStudents.map(r => [
-        `"${r.studentId}"`,
-        `"${r.studentName}"`,
-        `"${r.parentName}"`,
-        `"${r.program}"`,
-        `"${r.location}"`,
-        `"${r.absenceDate}"`,
-        `"${r.existingRequest ? r.existingRequest.status : 'Pending Allotment'}"`
+        r.studentId,
+        r.studentName,
+        r.parentName,
+        r.program,
+        r.location,
+        r.absenceDate,
+        r.existingRequest ? r.existingRequest.status : 'Pending Allotment'
       ]);
     } else if (activeTab === 'requests') {
       headers = ['REQUEST ID', 'STUDENT ID', 'STUDENT NAME', 'PARENT NAME', 'LOCATION', 'MISSED DATE', 'STATUS', 'REASON'];
       rows = compensationRequests.map(r => [
-        `"${r.id}"`,
-        `"${r.studentId}"`,
-        `"${r.studentName}"`,
-        `"${r.parentName}"`,
-        `"${r.center || r.location}"`,
-        `"${r.missedDate}"`,
-        `"${r.status}"`,
-        `"${r.reason || ''}"`
+        r.id,
+        r.studentId,
+        r.studentName,
+        r.parentName,
+        r.center || r.location,
+        r.missedDate,
+        r.status,
+        r.reason || ''
       ]);
     } else if (activeTab === 'allotments') {
       headers = ['ALLOTMENT ID', 'STUDENT NAME', 'ORIGINAL DATE', 'REPLACEMENT DATE', 'SLOT', 'LOCATION', 'COACH', 'STATUS'];
       rows = allotmentsList.map(r => [
-        `"${r.id}"`,
-        `"${r.studentName}"`,
-        `"${r.missedDate}"`,
-        `"${r.replacementDate}"`,
-        `"${r.replacementSlot || ''}"`,
-        `"${r.replacementLocation || r.center}"`,
-        `"${r.replacementCoach || ''}"`,
-        `"${r.status}"`
+        r.id,
+        r.studentName,
+        r.missedDate,
+        r.replacementDate,
+        r.replacementSlot || '',
+        r.replacementLocation || r.center,
+        r.replacementCoach || '',
+        r.status
       ]);
     } else {
       headers = ['TIMESTAMP', 'EVENT TYPE', 'STUDENT NAME', 'DETAILS', 'ACTOR', 'ROLE', 'STATUS'];
       rows = historyList.map(h => [
-        `"${h.timestamp}"`,
-        `"${h.type}"`,
-        `"${h.studentName || ''}"`,
-        `"${h.details || ''}"`,
-        `"${h.actor || ''}"`,
-        `"${h.role || ''}"`,
-        `"${h.status || ''}"`
+        h.timestamp,
+        h.type,
+        h.studentName || '',
+        h.details || '',
+        h.actor || '',
+        h.role || '',
+        h.status || ''
       ]);
     }
 
@@ -397,7 +398,8 @@ export default function StudentCompensationManager() {
       return;
     }
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    // R2-03: csvLine quotes each cell and stops text from running as a spreadsheet formula.
+    const csvContent = 'data:text/csv;charset=utf-8,' + [csvLine(headers), ...rows.map(csvLine)].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
