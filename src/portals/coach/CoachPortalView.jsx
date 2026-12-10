@@ -59,8 +59,6 @@ import { useCrm } from '../../context/CrmContext';
 import {
   ATTENDANCE_STATUSES,
   getCoachAssignedBatches,
-  filterStudentsForAttendance,
-  getSavedAttendanceRecord,
 } from '../../services/attendanceService';
 import { COACH_ATTENDANCE_STATUS } from '../../services/coachAttendanceService';
 import CameraCaptureModal from '../../components/common/CameraCaptureModal';
@@ -98,16 +96,8 @@ export default function CoachPortalView() {
     currentUser,
     data, 
     saveBatchAttendance,
-    applyLeave, 
-    applyCoachLeave,
-    checkInCoach,
-    checkOutCoach,
-    hasSavedStudentAttendanceToday,
-    getCoachTodayAttendance,
     updateCompensationRequest,
     updateCoachCompensation,
-    completeClassSchedule,
-    submitEvaluation,
     addToast 
   } = useCrm();
 
@@ -137,7 +127,6 @@ export default function CoachPortalView() {
   const [timerNow, setTimerNow] = useState(new Date());
   const [isTimerPaused, setIsTimerPaused] = useState(false);
   const [pausedAccumulatedSeconds, setPausedAccumulatedSeconds] = useState(0);
-  const [pauseStartTime, setPauseStartTime] = useState(null);
   const [isShiftCompletedState, setIsShiftCompletedState] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [cameraActionType, setCameraActionType] = useState('checkin'); // 'checkin' | 'checkout'
@@ -225,29 +214,6 @@ export default function CoachPortalView() {
     isCoachActuallyCheckedIn
   ]);
 
-  // Pause / Resume handler
-  const handleToggleTimerPause = () => {
-    if (!isCoachActuallyCheckedIn) {
-      addToast('Please complete camera check-in first to start tracking work duration.', 'warning');
-      return;
-    }
-    if (isShiftCompletedState || isCoachActuallyCompleted) {
-      addToast('Shift is already completed.', 'info');
-      return;
-    }
-    if (!isTimerPaused) {
-      setIsTimerPaused(true);
-      setPauseStartTime(Date.now());
-      addToast('Time tracker paused', 'info');
-    } else {
-      const addedPauseSec = pauseStartTime ? Math.floor((Date.now() - pauseStartTime) / 1000) : 0;
-      setPausedAccumulatedSeconds(prev => prev + addedPauseSec);
-      setPauseStartTime(null);
-      setIsTimerPaused(false);
-      addToast('Time tracker resumed', 'success');
-    }
-  };
-
   // Camera step confirmed: the check-in or check-out, with its photo, is recorded by the server.
   const handleCameraCaptureConfirm = async (captured = {}) => {
     // The photo goes to the server; without one (camera exception) the reason, approver and notes are kept instead.
@@ -277,16 +243,9 @@ export default function CoachPortalView() {
   const [scheduleLocationFilter, setScheduleLocationFilter] = useState('all');
   const [expandedStudentsScheduleId, setExpandedStudentsScheduleId] = useState(null);
 
-  // Coach Location-Wise Attendance state (scoped strictly to coach's assigned locations & batches)
+  // The coach's assigned batches (API)
   const coachAssignedBatches = myClasses;
-  const coachAssignedLocations = Array.from(
-    new Set(coachAssignedBatches.map(b => b.center).filter(Boolean))
-  );
-
-  const [coachAttLocation, setCoachAttLocation] = useState(coachAssignedLocations[0] || '');
-  const [coachAttBatchId, setCoachAttBatchId] = useState(coachAssignedBatches[0]?.id || '');
-  const [coachAttDate, setCoachAttDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [coachAttDrafts, setCoachAttDrafts] = useState({});
+  const [coachAttDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [coachAttSubView, setCoachAttSubView] = useState('mark_session');
 
   // Dynamic Upcoming & Alerts calculation
@@ -336,116 +295,8 @@ export default function CoachPortalView() {
     }
   };
 
-  const effectiveCoachLocation =
-    coachAttLocation && coachAssignedLocations.includes(coachAttLocation)
-      ? coachAttLocation
-      : (coachAssignedLocations[0] || '');
-
-  const coachLocationBatches = coachAssignedBatches.filter(
-    b => b.center === effectiveCoachLocation
-  );
-
-  const effectiveCoachBatch =
-    coachLocationBatches.find(b => b.id === coachAttBatchId) ||
-    coachLocationBatches[0] ||
-    null;
-
-  const coachAttStudents = effectiveCoachBatch
-    ? filterStudentsForAttendance(data.students || [], data.classes || [], {
-        location: effectiveCoachLocation,
-        batchId: effectiveCoachBatch.id,
-      })
-    : [];
-
-  const coachAttRows = coachAttStudents.map(student => {
-    const batchId = effectiveCoachBatch?.id || 'UNASSIGNED';
-    const draftKey = `${student.id}::${batchId}::${coachAttDate}::${effectiveCoachLocation}`;
-    const savedRecord = getSavedAttendanceRecord(data.attendanceRecords || [], {
-      studentId: student.id,
-      batchId,
-      date: coachAttDate,
-      location: effectiveCoachLocation,
-    });
-    const savedStatus = savedRecord?.status || ATTENDANCE_STATUSES.NOT_MARKED;
-    const currentStatus = coachAttDrafts[draftKey] || savedStatus;
-    const isDirty = Boolean(coachAttDrafts[draftKey] && coachAttDrafts[draftKey] !== savedStatus);
-
-    return {
-      student,
-      batchId,
-      draftKey,
-      savedStatus,
-      currentStatus,
-      isDirty,
-      savedRecord,
-    };
-  });
-
-  const coachAttTotal = coachAttRows.length;
-  const coachAttPresent = coachAttRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.PRESENT).length;
-  const coachAttAbsent = coachAttRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.ABSENT).length;
-  const coachAttNotMarked = coachAttRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.NOT_MARKED).length;
-  const coachAttDirtyCount = coachAttRows.filter(r => r.isDirty).length;
-
-  const handleCoachLocationChange = (nextLoc) => {
-    setCoachAttLocation(nextLoc);
-    const nextBatches = coachAssignedBatches.filter(b => b.center === nextLoc);
-    setCoachAttBatchId(nextBatches[0]?.id || '');
-  };
-
-  const handleSaveCoachAttendance = () => {
-    if (!effectiveCoachBatch || !effectiveCoachLocation) {
-      addToast('No assigned location or batch is selected.', 'error');
-      return;
-    }
-
-    const entries = coachAttRows
-      .filter(
-        r =>
-          r.currentStatus === ATTENDANCE_STATUSES.PRESENT ||
-          r.currentStatus === ATTENDANCE_STATUSES.ABSENT ||
-          r.currentStatus === ATTENDANCE_STATUSES.LEAVE ||
-          r.currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-      )
-      .map(r => ({
-        studentId: r.student.id,
-        batchId: effectiveCoachBatch.id,
-        status: r.currentStatus,
-        coachRemarks: r.coachRemarks || (r.currentStatus === ATTENDANCE_STATUSES.COMPENSATION ? 'Compensation session' : ''),
-      }));
-
-    if (entries.length === 0) {
-      addToast('Mark at least one athlete Present, Absent, Leave or Compensation before saving.', 'error');
-      return;
-    }
-
-    const res = saveBatchAttendance({
-      entries,
-      date: coachAttDate,
-      location: effectiveCoachLocation,
-      batchId: effectiveCoachBatch.id,
-    });
-
-    if (res?.success) {
-      setCoachAttDrafts(prev => {
-        const next = { ...prev };
-        coachAttRows.forEach(r => {
-          delete next[r.draftKey];
-        });
-        return next;
-      });
-    }
-  };
-
   // Evaluation states
   const [evalStudent, setEvalStudent] = useState(myStudents[0]?.id || '');
-  const [evalScores, setEvalScores] = useState({
-    agility: 9,
-    speed: 8,
-    balance: 9,
-    discipline: 10,
-    spirit: 10
-  });
 
   // Leave Modal State
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
@@ -479,34 +330,6 @@ export default function CoachPortalView() {
       setLeaveReason('');
       setLeaveAttachment('');
     }
-  };
-
-  const handleSaveEvaluation = () => {
-    const targetStudent = myStudents.find(s => s.id === evalStudent) || myStudents[0];
-    if (targetStudent && submitEvaluation) {
-      submitEvaluation({
-        studentId: targetStudent.id,
-        studentName: targetStudent.name,
-        studentAvatar: targetStudent.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80',
-        age: targetStudent.age || 5,
-        location: coachProfile.center || 'KK NAGAR',
-        program: targetStudent.program || 'Foundational Movement',
-        batch: targetStudent.batch || 'LE - B1',
-        category: 'Balance & Coordination',
-        coachName: coachProfile.name || 'Coach Sam',
-        coachAvatar: coachProfile.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
-        status: 'Pending',
-        skills: {
-          balance: { name: 'Balance', description: 'Body control & stability', coachRating: Math.round((evalScores.balance || 8) / 2), superCoachRating: Math.round((evalScores.balance || 8) / 2), previousRating: 3, progress: '+20%' },
-          jumping: { name: 'Jumping & Landing', description: 'Power & safe landing', coachRating: Math.round((evalScores.agility || 8) / 2), superCoachRating: Math.round((evalScores.agility || 8) / 2), previousRating: 3, progress: '+20%' },
-          throwing: { name: 'Throwing & Catching', description: 'Focus, timing & hand-eye', coachRating: Math.round((evalScores.speed || 8) / 2), superCoachRating: Math.round((evalScores.speed || 8) / 2), previousRating: 4, progress: '+20%' },
-          running: { name: 'Running', description: 'Speed, agility & movement', coachRating: Math.round((evalScores.discipline || 8) / 2), superCoachRating: Math.round((evalScores.discipline || 8) / 2), previousRating: 3, progress: '+20%' },
-        },
-        coachObservation: `${targetStudent.name} demonstrated notable focus and agility during this session rubric assessment.`,
-        superCoachNotes: ''
-      });
-    }
-    addToast('Athlete performance assessment submitted for Super Coach verification!');
   };
 
   // Filter coach absence coverage + assigned student compensation replacement classes
