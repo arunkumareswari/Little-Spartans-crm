@@ -1,9 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Calendar, 
-  GraduationCap, 
   ClipboardCheck, 
-  Trophy, 
   CalendarOff, 
   BookOpen, 
   Bell, 
@@ -68,7 +66,6 @@ import CoachAttendanceRegister from '../admin/CoachAttendanceRegister';
 import AttendanceManagement from '../admin/AttendanceManagement';
 import Modal from '../../components/common/Modal';
 import EquipmentManagementModule from '../common/EquipmentManagementModule';
-import SportsEventsModule from '../admin/SportsEventsModule';
 import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
@@ -95,7 +92,6 @@ export default function CoachPortalView() {
     currentView, 
     setCurrentView, 
     currentUser,
-    data, 
     addToast 
   } = useCrm();
 
@@ -344,60 +340,6 @@ export default function CoachPortalView() {
 
   // Upcoming live schedule
   const nextScheduledClass = mySchedules.find(s => s.status === 'Scheduled' || s.status === 'Updated') || mySchedules[0];
-
-  const totalCompSlotCount = coachComps.length + assignedStudentReplacements.length;
-
-  const coachDashboardModules = [
-    {
-      id: 'classes',
-      label: 'My Classes',
-      desc: 'Published timetables, batches & session status',
-      stat: `${mySchedules.length} Schedules`,
-      icon: Calendar,
-    },
-    {
-      id: 'students',
-      label: 'My Students',
-      desc: 'Athletes assigned across your active batches',
-      stat: `${myStudents.length} Athletes`,
-      icon: GraduationCap,
-    },
-    {
-      id: 'attendance',
-      label: 'Attendance',
-      desc: 'Location-scoped Present / Absent daily register',
-      stat: `${coachAssignedBatches.length} Batches`,
-      icon: ClipboardCheck,
-    },
-    {
-      id: 'evaluations',
-      label: 'Student Performance',
-      desc: 'Skill scoring, agility tracking & parent reports',
-      stat: `${myStudents.length} Profiles`,
-      icon: Award,
-    },
-    {
-      id: 'compensation',
-      label: 'Compensation Classes',
-      desc: 'Assigned replacement sessions & coach coverage',
-      stat: `${totalCompSlotCount} Slots`,
-      icon: RefreshCw,
-    },
-    {
-      id: 'competitions',
-      label: 'Sports & Events',
-      desc: 'Academy tournaments, trials & sports meets',
-      stat: `${(data.competitions || []).length} Events`,
-      icon: Trophy,
-    },
-    {
-      id: 'workspace',
-      label: 'My Workspace',
-      desc: 'Coach profile, leave requests & faculty tools',
-      stat: `${coachProfile.center || 'Active'}`,
-      icon: UserCheck,
-    },
-  ];
 
   // Coaching Performance period dropdown & metrics
   const [selectedPerfPeriod, setSelectedPerfPeriod] = useState('This Month');
@@ -1638,11 +1580,6 @@ export default function CoachPortalView() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* 7. SPORTS & EVENTS */}
-      {(currentView === 'competitions' || currentView === 'sports_events') && (
-        <SportsEventsModule />
       )}
 
       {/* 8. EQUIPMENT INSPECTION & REPORTING */}

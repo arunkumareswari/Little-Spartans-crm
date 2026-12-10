@@ -163,3 +163,17 @@ describe('CoachPortalView: make-up kids come from the session rosters', () => {
     expect(fetch.mock.calls.some(([u]) => String(u).includes(`/sessions/${S2.id}/roster`))).toBe(false);
   });
 });
+
+describe('CoachPortalView: out-of-scope Sports & Events', () => {
+  it('the competitions view renders nothing from SportsEventsModule and the page reads no CrmContext data', () => {
+    expect(SRC).not.toMatch(/SportsEventsModule|data\.competitions/);
+    const block = SRC.match(/const \{([^}]*)\} = useCrm\(\);/)[1];
+    expect(block).not.toMatch(/\bdata\b/);
+  });
+
+  it('an old saved "competitions" view shows no events page', async () => {
+    renderPortal('competitions');
+    await act(async () => {});
+    expect(screen.queryByText(/Sports & Events|Competitions/)).toBeNull();
+  });
+});
