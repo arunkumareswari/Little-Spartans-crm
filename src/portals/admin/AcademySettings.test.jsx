@@ -182,3 +182,12 @@ describe('AcademySettings: overview', () => {
     await waitFor(() => expect(screen.getByText('Active Programs').closest('div.rounded-2xl').textContent).toContain('3'));
   });
 });
+
+describe('AcademySettings: no sample academy data', () => {
+  it('takes no CrmContext data and has no sample phone or email', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const src = readFileSync(resolve(process.cwd(), 'src/portals/admin/AcademySettings.jsx'), 'utf8');
+    expect(src).not.toMatch(/data\.academy|contact@littlespartans/);
+  });
+});
