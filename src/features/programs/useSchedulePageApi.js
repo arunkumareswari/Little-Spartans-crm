@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { assignCoach, changeAssignment } from '../../services/assignments';
+import { assignCoach, changeAssignment, getAvailability } from '../../services/assignments';
 import { listAllBatches } from '../../services/batches';
 import { addClasses, completeClass, copyDay, getClassPlan, saveClassDetails, saveDayNote } from '../../services/classPlan';
 import { listAllCoaches } from '../../services/coaches';
@@ -17,9 +17,18 @@ import { toUiBatch } from './batchPageAdapter';
 import { toLocation } from './programAdapter';
 import { datesFor, toUiSchedule } from './scheduleAdapter';
 
-const REASON = 'Changed from the Class Schedule screen';
+const needReason = (reason, what) => {
+  const text = String(reason || '').trim();
+  if (text.length < 3) throw new Error(`Please give a reason for the ${what} (at least 3 characters).`);
+  return text;
+};
 
-export function useSchedulePageApi(focusDate) {
+/**
+ * @param focusDate  the day the page shows (YYYY-MM-DD)
+ * @param replacementSessionId  the class whose replacement drawer is open: its coach availability (leave, clashes)
+ *   comes from the server. Only the Super Coach may read it; the Admin gets the server's 403 message.
+ */
+export function useSchedulePageApi(focusDate, replacementSessionId = null) {
   const qc = useQueryClient();
   const { addToast, currentPortal } = useCrm();
   const isSuperCoach = currentPortal === 'super_coach';
@@ -36,6 +45,12 @@ export function useSchedulePageApi(focusDate) {
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
   const coachesQuery = useQuery({ queryKey: ['coaches', 'all'], queryFn: listAllCoaches, retry: false });
   const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids, enabled: !isSuperCoach });
+  const availabilityQuery = useQuery({
+    queryKey: ['sessions', 'availability', replacementSessionId],
+    queryFn: () => getAvailability(replacementSessionId),
+    enabled: Boolean(replacementSessionId),
+    retry: false,
+  });
 
   const batches = useMemo(() => (batchesQuery.data || []).filter((b) => b.status !== 'CLOSED'), [batchesQuery.data]);
   const classes = useMemo(() => batches.map((b) => toUiBatch(b)), [batches]);
@@ -63,9 +78,8 @@ export function useSchedulePageApi(focusDate) {
       .filter((k) => k.current)
       .map((k) => ({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), batchId: k.current.batch.id, status: 'Active' })),
     scheduleDayNotes: Object.fromEntries((planQuery.data?.dayNotes || []).map((n) => [n.date, n.note])),
-    // Replacement history is not recorded as its own list yet; leave is checked by the server when assigning.
+    // Replacement history is not recorded as its own list yet (no endpoint).
     coachReplacements: [],
-    coachLeaveRequests: [],
   };
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -82,10 +96,10 @@ export function useSchedulePageApi(focusDate) {
     }
   };
 
-  /** Super Coach: give the class this lead coach (adds, or swaps the one it has). */
-  const setCoach = async (schedule, coachId, reason = REASON) => {
+  /** Super Coach: give the class this lead coach (adds, or swaps the one it has; a swap needs a reason). */
+  const setCoach = async (schedule, coachId, reason) => {
     if (!coachId || coachId === schedule.coachId) return;
-    if (schedule.assignmentId) await changeAssignment(schedule.assignmentId, { coachId, confirm: true, reason });
+    if (schedule.assignmentId) await changeAssignment(schedule.assignmentId, { coachId, confirm: true, reason: needReason(reason, 'coach change') });
     else await assignCoach({ coachId, role: 'COACH_1', sessionIds: [schedule.id] });
   };
   const coachNote = (payload, current = '') => {
@@ -115,13 +129,14 @@ export function useSchedulePageApi(focusDate) {
   const update = (id, payload) => {
     const current = classSchedules.find((s) => s.id === id);
     return run(async () => {
-      if (isSuperCoach) return setCoach(current, payload.coachId);
+      if (isSuperCoach) return setCoach(current, payload.coachId, payload.reason);
       if (payload.batch !== current.batch || payload.location !== current.location) {
         throw new Error('A class cannot move to another batch or location. Cancel it and add a new class.');
       }
       let target = id;
       if (payload.date !== current.date || payload.startTime !== current.startTime || payload.endTime !== current.endTime) {
-        const moved = await rescheduleSession(id, { confirm: true, reason: REASON, date: payload.date, startTime: payload.startTime, endTime: payload.endTime });
+        const reason = needReason(payload.reason, 'reschedule');
+        const moved = await rescheduleSession(id, { confirm: true, reason, date: payload.date, startTime: payload.startTime, endTime: payload.endTime });
         target = moved.to.id;
       }
       await saveClassDetails(target, { title: payload.className || null, venue: payload.venue || null, notes: payload.notes || null });
@@ -133,10 +148,19 @@ export function useSchedulePageApi(focusDate) {
   return {
     data,
     loadError: sessionsQuery.error || batchesQuery.error || centersQuery.error || null,
+    isSuperCoach,
+    /** Server view of who can take the class: { items: [{ coachId, name, free, onLeave, role, busyWith }] }. */
+    replacementAvailability: {
+      items: availabilityQuery.data || [],
+      isLoading: availabilityQuery.isFetching,
+      error: availabilityQuery.error || null,
+    },
     createClassSchedule: create,
     createRecurringClassSchedules: create,
     updateClassSchedule: update,
-    cancelClassSchedule: (id, reason) => run(() => cancelSession(id, { confirm: true, reason: reason?.trim() || REASON }), 'Class cancelled.'),
+    /** Sensitive: { confirm: true, reason } plus the comp-credit choice (S-50, default no credit). */
+    cancelClassSchedule: (id, reason, grantCompCredit = false) =>
+      run(() => cancelSession(id, { confirm: true, reason: needReason(reason, 'cancellation'), grantCompCredit: Boolean(grantCompCredit) }), 'Class cancelled.'),
     completeClassSchedule: (id) => run(() => completeClass(id), 'Class marked completed.'),
     checkScheduleConflictLive: (candidate, excludeId) => checkScheduleConflict(candidate, classSchedules, excludeId),
     saveScheduleDayNote: (date, note) => run(() => saveDayNote(date, note), 'Day note saved.'),
