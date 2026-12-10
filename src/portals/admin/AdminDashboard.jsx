@@ -16,7 +16,6 @@ import {
   ChevronUp,
   Handshake,
   Search,
-  Bell,
   Upload,
   UserCheck,
   Layers,
@@ -68,10 +67,6 @@ export default function AdminDashboard() {
     second: '2-digit',
     hour12: true,
   });
-  const unreadNotifsCount = useMemo(
-    () => (data.notifications || []).filter((n) => !n.read && (!n.targetRole || n.targetRole === 'admin')).length,
-    [data.notifications]
-  );
 
   const commonLocations = getCommonLocations(data);
   const [modalType, setModalType] = useState(null); // 'student' | 'enquiry' | 'payment'
@@ -389,24 +384,7 @@ export default function AdminDashboard() {
             <Search className="w-4 h-4" />
           </button>
 
-          <button
-            type="button"
-            title="Notifications"
-            aria-label="Notifications"
-            onClick={() => {
-              setCurrentView('communication');
-              setActiveSubTab('inbox');
-            }}
-            className="relative w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadNotifsCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#F4510B] text-white text-[9px] font-black flex items-center justify-center">
-                {unreadNotifsCount > 9 ? '9+' : unreadNotifsCount}
-              </span>
-            )}
-          </button>
-
+          {/* Notifications bell hidden: it opened the Communication inbox, which is out of scope for this delivery. */}
           <button
             type="button"
             title="Reports & Export"

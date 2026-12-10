@@ -18,9 +18,6 @@ import DemoManagementModule from './portals/admin/DemoManagementModule';
 import PeopleManagementModule from './portals/admin/PeopleManagementModule';
 import ProgramsClassesModule from './portals/admin/ProgramsClassesModule';
 import AttendanceCompensationModule from './portals/admin/AttendanceCompensationModule';
-import FeesPaymentsModule from './portals/admin/FeesPaymentsModule';
-import SportsEventsModule from './portals/admin/SportsEventsModule';
-import CommunicationModule from './portals/admin/CommunicationModule';
 import ReportsSettingsModule from './portals/admin/ReportsSettingsModule';
 import AccessManagementModule from './portals/admin/AccessManagementModule';
 import TermsManagementModule from './portals/admin/TermsManagementModule';
@@ -168,24 +165,9 @@ export default function App() {
       case 'coach_leaves':
         return <AttendanceCompensationModule />;
 
-      // 6. Fees & Payments (Fee Structures, Student Assignments, Invoices, Payments, Pending Fees)
-      case 'fees_payments':
-      case 'payments':
-      case 'fees':
-      case 'invoices':
-        return <FeesPaymentsModule />;
-
-      // 7. Sports & Events (Competitions, Registrations, Results, Certificates)
-      case 'sports_events':
-      case 'competitions':
-      case 'certificates':
-        return <SportsEventsModule />;
-
-      // 8. Communication (Announcements, Feedback, Parent Communication, Support Requests)
-      case 'communication':
-      case 'feedback':
-      case 'announcements':
-        return <CommunicationModule />;
+      // Fees & Payments, Sports & Events (competitions, certificates) and Communication are out of scope for this
+      // delivery and hidden: their views (fees_payments, payments, fees, invoices, sports_events, competitions,
+      // certificates, communication, feedback, announcements) fall through to the dashboard below.
 
       // 9. Access Management (User Governance, Location Access, Roles & Permissions, Activity History, Accounts)
       case 'access_management':
