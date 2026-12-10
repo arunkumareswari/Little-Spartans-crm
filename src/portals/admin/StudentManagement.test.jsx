@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudentManagement from './StudentManagement';
 import { useKidsApi } from '../../features/people/useKidsApi';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const toast = vi.fn();
 vi.mock('../../context/CrmContext', () => ({
@@ -228,5 +230,27 @@ describe('StudentManagement: search by centre name (no hard-coded centre codes)'
     expect(shown('Asha')).toBe(false);
     search('meera');
     expect(shown('Asha') && shown('Bala')).toBe(true);
+  });
+});
+
+describe('StudentManagement: no mock attendance', () => {
+  const source = readFileSync(resolve(process.cwd(), 'src/portals/admin/StudentManagement.jsx'), 'utf8');
+
+  it('does not read data.attendanceRecords (the dead inline profile modal is gone)', () => {
+    expect(source).not.toMatch(/attendanceRecords/);
+    expect(source).not.toMatch(/View Student Profile Modal/);
+  });
+
+  it('takes no data slice from CrmContext', () => {
+    expect(source).not.toMatch(/const \{[^}]*data[^}]*\} = useCrm\(\)/);
+  });
+
+  it('opening a profile shows StudentProfileView (the only profile view)', async () => {
+    kidRows = [kid('LS-2026-0001', 'Asha', 'RUNNING')];
+    renderPage();
+    await screen.findAllByText('Asha');
+    const row = screen.getAllByText('Asha')[0].closest('tr');
+    await act(async () => { fireEvent.click(row.querySelector('[title="View Athlete Profile & Badges"]')); });
+    expect(await screen.findByText('Overview')).toBeTruthy();
   });
 });
