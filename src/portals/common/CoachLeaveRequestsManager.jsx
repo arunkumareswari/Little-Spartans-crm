@@ -160,8 +160,10 @@ export default function CoachLeaveRequestsManager({
   };
 
   // Submit Leave Request (Coach Portal)
+  const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const handleSubmitLeave = async (e) => {
     e.preventDefault();
+    if (isSubmittingLeave) return;
     if (!formReason.trim()) {
       addToast('Please provide a reason for the leave request.', 'error');
       return;
@@ -183,7 +185,13 @@ export default function CoachLeaveRequestsManager({
       attachmentName: formAttachmentName.trim(),
     };
 
-    const res = isApi ? await api.apply(payload) : applyCoachLeave(payload);
+    setIsSubmittingLeave(true);
+    let res;
+    try {
+      res = isApi ? await api.apply(payload) : applyCoachLeave(payload);
+    } finally {
+      setIsSubmittingLeave(false);
+    }
     if (res.success) {
       setIsApplyModalOpen(false);
       if (onLeaveUpdated) onLeaveUpdated();
@@ -1065,6 +1073,7 @@ export default function CoachLeaveRequestsManager({
             </button>
             <button
               type="submit"
+              disabled={isSubmittingLeave}
               className="px-5 py-2 rounded-xl text-xs font-bold bg-[#F4510B] text-white hover:bg-[#E04505] active:scale-95 transition-all shadow-xs cursor-pointer"
             >
               Submit Leave Request

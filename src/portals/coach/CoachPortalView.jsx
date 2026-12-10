@@ -457,10 +457,12 @@ export default function CoachPortalView() {
   const [leaveAttachment, setLeaveAttachment] = useState('');
 
   const leaveApi = useCoachLeaveApi(true);
+  const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const handleApplyCoachLeave = async (e) => {
     e.preventDefault();
-    if (!leaveReason.trim()) return;
+    if (!leaveReason.trim() || isSubmittingLeave) return;
 
+    setIsSubmittingLeave(true);
     const res = await leaveApi.apply({
       coachId: coachProfile.id,
       coachName: coachProfile.name,
@@ -470,7 +472,7 @@ export default function CoachPortalView() {
       endDate: leaveType === 'Half Day' ? leaveStart : leaveEnd,
       reason: leaveReason.trim(),
       attachmentName: leaveAttachment.trim(),
-    });
+    }).finally(() => setIsSubmittingLeave(false));
 
     if (res.success) {
       setIsLeaveOpen(false);
@@ -2028,6 +2030,7 @@ export default function CoachPortalView() {
             </button>
             <button
               type="submit"
+              disabled={isSubmittingLeave}
               className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 cursor-pointer"
             >
               Submit Leave Request
