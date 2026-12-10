@@ -48,7 +48,6 @@ const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 
 
 export default function EvaluationReviewModule() {
   const {
-    data,
     currentUser,
     currentPortal,
     addToast
@@ -65,27 +64,6 @@ export default function EvaluationReviewModule() {
   const apiRows = useMemo(() => toReviewRows(evaluationsQuery.data || []), [evaluationsQuery.data]);
 
   const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin' || currentUser?.badge === 'Super Admin' || currentPortal === 'admin';
-
-  // Super Coach & Admin authorized locations
-  const assignedLocations = useMemo(() => {
-    if (isAdmin) {
-      return (data.locations || []).map((l) => l.name || l.code);
-    }
-    return currentUser?.assignedLocations || ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM'];
-  }, [currentUser, isAdmin, data.locations]);
-
-  const assignedLocationsNormalized = useMemo(() => {
-    return assignedLocations.map((l) => (l || '').toLowerCase().trim());
-  }, [assignedLocations]);
-
-  const isLocationAuthorized = (locName) => {
-    if (isAdmin) return true;
-    if (!locName) return false;
-    const norm = String(locName).toLowerCase().trim();
-    return assignedLocationsNormalized.some(
-      (al) => al === norm || norm.includes(al) || al.includes(norm)
-    );
-  };
 
   // State: Filters
   const [selectedLocation, setSelectedLocation] = useState('All');
