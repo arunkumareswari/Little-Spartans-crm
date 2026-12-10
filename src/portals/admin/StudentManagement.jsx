@@ -18,7 +18,6 @@ import {
   User,
   UserCheck,
   UserX,
-  CreditCard,
   Settings,
   ChevronDown,
   Layers,
@@ -445,14 +444,6 @@ export default function StudentManagement() {
                     </span>
                   </div>
                 </th>
-                <th className="py-4 px-5">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-[#F4510B]" />
-                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
-                      Fee Status
-                    </span>
-                  </div>
-                </th>
                 <th className="py-4 px-5 text-right">
                   <div className="flex items-center justify-end gap-1.5">
                     <Settings className="w-4 h-4 text-[#F4510B]" />
@@ -466,7 +457,7 @@ export default function StudentManagement() {
             <tbody className="divide-y divide-[#172B5010]">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
+                  <td colSpan="7" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
                     {/* Faint watermark of running kid athletes on the right */}
                     <div className="absolute right-6 bottom-4 opacity-15 pointer-events-none select-none hidden sm:block">
                       <svg className="w-36 h-28 text-[#F4510B]" viewBox="0 0 160 120" fill="currentColor">
@@ -634,17 +625,7 @@ export default function StudentManagement() {
                       )}
                     </td>
 
-                    {/* 6. Fee Status: comes with the Fees module */}
-                    <td className="py-3.5 px-5 whitespace-nowrap">
-                      <span
-                        className="inline-flex items-center px-3 py-1 rounded-full text-[10.5px] font-extrabold border bg-slate-50 text-[#172B50]/50 border-[#172B5015]"
-                        title="Fees are managed in the Fees & Payments module"
-                      >
-                        {student.feeStatus || 'Not billed yet'}
-                      </span>
-                    </td>
-
-                    {/* 7. Actions */}
+                    {/* 6. Actions */}
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
                         <button

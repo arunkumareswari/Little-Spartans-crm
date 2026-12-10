@@ -1,7 +1,7 @@
 import React from 'react';
 import { BarChart3, TrendingUp, Download, PieChart, Users, Award, ShieldCheck } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
-import { RevenueTrendChart, AttendanceDonutChart, ProgramDistributionChart } from '../../components/common/Charts';
+import { AttendanceDonutChart, ProgramDistributionChart } from '../../components/common/Charts';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsSummary } from '../../services/reports';
 import { auditSentence } from '../../features/access/auditText';
@@ -120,19 +120,14 @@ export default function ReportsAnalytics() {
         </div>
       </div>
 
-      {/* Main Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <RevenueTrendChart payments={[]} students={(summary?.joined || []).map((createdAt) => ({ createdAt }))} />
-        </div>
-        <div>
-          <AttendanceDonutChart
-            totalRecords={(summary?.attendance.present || 0) + (summary?.attendance.absent || 0)}
-            attendedCount={summary?.attendance.present || 0}
-            absentCount={summary?.attendance.absent || 0}
-            presentRate={summary && summary.attendance.present + summary.attendance.absent > 0 ? Math.round((summary.attendance.present / (summary.attendance.present + summary.attendance.absent)) * 100) : 0}
-          />
-        </div>
+      {/* Main Charts (the revenue chart comes with the Fees module) */}
+      <div>
+        <AttendanceDonutChart
+          totalRecords={(summary?.attendance.present || 0) + (summary?.attendance.absent || 0)}
+          attendedCount={summary?.attendance.present || 0}
+          absentCount={summary?.attendance.absent || 0}
+          presentRate={summary && summary.attendance.present + summary.attendance.absent > 0 ? Math.round((summary.attendance.present / (summary.attendance.present + summary.attendance.absent)) * 100) : 0}
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
