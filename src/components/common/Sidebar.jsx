@@ -169,15 +169,7 @@ export default function Sidebar() {
         { id: 'faculty_issues', label: 'Faculty Issues', view: 'attendance_compensation', subTab: 'faculty_issues' },
       ],
     },
-    {
-      id: 'fees_payments',
-      label: 'Fees & Payments',
-      icon: CreditCard,
-      children: [
-        { id: 'packages', label: 'Students Class Packages', view: 'fees_payments', subTab: 'packages' },
-        { id: 'gateway', label: 'Payments Features', view: 'fees_payments', subTab: 'gateway' },
-      ],
-    },
+    // Fees & Payments and Communication are out of scope for this delivery (payments; messaging comes last), so they are hidden.
     {
       id: 'equipment',
       label: 'Equipment Management',
@@ -197,20 +189,6 @@ export default function Sidebar() {
         { id: 'locations', label: 'Location Access', view: 'access_management', subTab: 'locations' },
         { id: 'permissions', label: 'Roles & Permissions', view: 'access_management', subTab: 'permissions' },
         { id: 'activity', label: 'Activity History', view: 'access_management', subTab: 'activity' },
-      ],
-    },
-    {
-      id: 'communication',
-      label: 'Communication',
-      icon: MessageSquare,
-      children: [
-        { id: 'inbox', label: 'Inbox', view: 'communication', subTab: 'inbox' },
-        { id: 'announcements', label: 'Announcements', view: 'communication', subTab: 'announcements' },
-        { id: 'broadcasts', label: 'Broadcasts', view: 'communication', subTab: 'broadcasts' },
-        { id: 'templates', label: 'Templates', view: 'communication', subTab: 'templates' },
-        { id: 'sent', label: 'Sent Messages', view: 'communication', subTab: 'sent' },
-        { id: 'scheduled', label: 'Scheduled Messages', view: 'communication', subTab: 'scheduled' },
-        { id: 'reports', label: 'Message Reports', view: 'communication', subTab: 'reports' },
       ],
     },
     {
@@ -376,9 +354,6 @@ export default function Sidebar() {
     { id: 'programs', label: 'Programs & Classes', icon: Calendar },
     { id: 'attendance_compensation', label: 'Attendance & Compensation', icon: CalendarCheck },
     { id: 'equipment', label: 'Equipment Management', icon: Package },
-    { id: 'fees_payments', label: 'Fees & Payments', icon: CreditCard },
-    { id: 'sports_events', label: 'Sports & Events', icon: Trophy },
-    { id: 'communication', label: 'Communication', icon: MessageSquare },
     { id: 'access_management', label: 'Access Management', icon: ShieldCheck },
     { id: 'reports_settings', label: 'Reports', icon: BarChart2 },
     { id: 'settings', label: 'Settings', icon: Settings },
