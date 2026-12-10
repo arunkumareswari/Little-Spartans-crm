@@ -143,10 +143,10 @@ export function useCompensationSlotApi() {
       const slot = data.compensationSlots.find((s) => s.id === slotId);
       return run(() => allocateSlot(slot.uuid, { childId: request.childUuid, note: adminNotes?.trim() || undefined }), `${request.childName} placed in the slot.`);
     },
-    deleteCompensationSlot: (id) => {
+    // The screen asks for the reason (saved in the audit log) before it calls this.
+    deleteCompensationSlot: (id, reason) => {
       const slot = data.compensationSlots.find((s) => s.id === id);
-      if (!window.confirm(`Cancel the slot on ${slot.date}? ${slot.enrolledChildren.length} kid(s) get their credit back.`)) return undefined;
-      return run(() => cancelSlot(slot.uuid, { confirm: true, reason: 'Slot removed by the Admin' }), 'Slot cancelled.');
+      return run(() => cancelSlot(slot.uuid, { confirm: true, reason: reason.trim() }), 'Slot cancelled.');
     },
   };
 }
