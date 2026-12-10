@@ -87,24 +87,35 @@ export function useKidsApi() {
     [addToast, attempt, refresh],
   );
 
-  /** Enrols a new kid directly (no enquiry). Resolves to the kid or null. */
+  /**
+   * Enrols a new kid directly (no enquiry). Resolves to { kid } on success, { ageBand } when the server needs a
+   * reason to enrol outside the program's age band (K-23), or {} after any other error (shown as a toast).
+   * The data-processing consent is only what the admin ticked (K-10): never assumed.
+   */
   const addStudent = useCallback(
     async (form) => {
       const { firstName, lastName } = splitName(form.name);
-      const { ok, value } = await attempt(() =>
-        enrolNewKid({
+      const overrideReason = String(form.ageBandOverrideReason || '').trim();
+      try {
+        const kid = await enrolNewKid({
           child: { firstName, lastName, dob: form.dob, gender: GENDER_TO_API[form.gender] || null, specialNeeds: false, medicalNotes: form.medicalNote || null },
           guardians: [{ phone: form.parentPhone, fullName: form.parentName, relationship: 'GUARDIAN', email: form.parentEmail || null }],
-          consent: { dataProcessing: true, photoVideo: false, whatsapp: false, evidenceNote: 'Paper consent form collected at enrolment' },
-          enrolment: { batchId: form.batchId, startDate: form.startDate },
-        }),
-      );
-      if (!ok) return null;
-      await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['leads'] })]);
-      addToast(`${form.name} enrolled as ${value.code}.`, 'success');
-      return value;
+          consent: { dataProcessing: form.consentSigned === true, photoVideo: false, whatsapp: false, evidenceNote: null },
+          enrolment: { batchId: form.batchId, startDate: form.startDate, ...(overrideReason ? { ageBandOverrideReason: overrideReason } : {}) },
+        });
+        await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['leads'] })]);
+        addToast(`${form.name} enrolled as ${kid.code}.`, 'success');
+        return { kid };
+      } catch (error) {
+        if (error.code === 'OUTSIDE_AGE_BAND') {
+          const { ageMonths, minAgeMonths, maxAgeMonths } = error.errors || {};
+          return { ageBand: { message: error.message, ageMonths, minAgeMonths, maxAgeMonths } };
+        }
+        addToast(error.message || 'Something went wrong. Please try again.', 'error');
+        return {};
+      }
     },
-    [addToast, attempt, qc, refresh],
+    [addToast, qc, refresh],
   );
 
   /** Withdraws the kid's current enrolment (a record is never deleted). */
