@@ -51,7 +51,6 @@ const SETTINGS_TABS = [
 
 export default function AcademySettings() {
   const {
-    data,
     currentUser,
     activeSubTab,
     setActiveSubTab,
@@ -98,16 +97,17 @@ export default function AcademySettings() {
   const profileApi = useAcademyProfileApi();
   const { updateAcademyGeneralInfo } = profileApi;
   const [isEditingInfo, setIsEditingInfo] = useState(false);
-  const [academyName, setAcademyName] = useState(data.academy?.name || 'Little Spartans Sports Academy');
-  const [tagline, setTagline] = useState(data.academy?.tagline || 'Empowering Young Champions Through Sports & Discipline');
-  const [phone, setPhone] = useState(data.academy?.phone || '+91 98765 43210');
-  const [email, setEmail] = useState(data.academy?.email || 'contact@littlespartans.co.in');
-  const [website, setWebsite] = useState(data.academy?.website || 'https://www.littlespartans.co.in');
+  // The saved profile comes from the server (below); until it arrives the fields are empty, never sample contacts.
+  const [academyName, setAcademyName] = useState('Little Spartans Sports Academy');
+  const [tagline, setTagline] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [website, setWebsite] = useState('');
   const [isConfirmSaveOpen, setIsConfirmSaveOpen] = useState(false);
 
   const showProfile = (saved) => {
-    setAcademyName(saved?.name || data.academy?.name || 'Little Spartans Sports Academy');
-    setTagline(saved?.tagline ?? data.academy?.tagline ?? '');
+    setAcademyName(saved?.name || 'Little Spartans Sports Academy');
+    setTagline(saved?.tagline ?? '');
     setPhone(saved?.phone ?? '');
     setEmail(saved?.email ?? '');
     setWebsite(saved?.website ?? '');

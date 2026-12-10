@@ -101,8 +101,8 @@ competitions are OUT) and the standing decisions (Parent portal deferred; admin 
 
 ### Files not routed anywhere (0 imports)
 
-`AdminCompensationPage`, `AdminEquipmentPage`, `CertificatesModule`, `CompetitionsModule`, `FeedbackModule`,
-`LeaveManagement`, `ParentManagement`, `PaymentsBilling`, `ProgramsClasses`,
+`AdminCompensationPage`, `AdminEquipmentPage`, `CertificatesModule`, `CompetitionsModule`,
+`LeaveManagement`, `ParentManagement`, `PaymentsBilling`,
 `coach/CoachEquipmentPage`, `coach/CoachTimeTrackerCard`, `common/SessionAttendancePage`,
 `supercoach/SuperCoachAssignmentsTab`, `SuperCoachCoachesTab`, `SuperCoachEquipmentTab`,
 `SuperCoachLocationsTab`. Several of them are already API-wired (e.g. `SuperCoachCoachesTab`,
