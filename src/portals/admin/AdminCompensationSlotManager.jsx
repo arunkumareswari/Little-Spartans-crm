@@ -14,7 +14,8 @@ import {
   Sparkles,
   Search,
   Filter,
-  Check
+  Check,
+  AlertTriangle
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useCompensationSlotApi } from '../../features/attendance/useCompensationSlotApi';
@@ -55,6 +56,31 @@ export default function AdminCompensationSlotManager() {
   const [selectedReqForAllocation, setSelectedReqForAllocation] = useState(null);
   const [targetSlotId, setTargetSlotId] = useState('');
   const [allocationNotes, setAllocationNotes] = useState('');
+
+  // Cancel Slot: a reason is required (audit log); the kids in the slot get their credit back.
+  const [pendingCancel, setPendingCancel] = useState(null); // the slot being cancelled
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
+
+  const openCancelSlot = (slot) => {
+    setPendingCancel(slot);
+    setCancelReason('');
+    setCancelError('');
+  };
+
+  const confirmCancelSlot = async () => {
+    if (!pendingCancel || isCancelling) return;
+    if (cancelReason.trim().length < 3) {
+      setCancelError('Please give a reason (at least 3 characters).');
+      return;
+    }
+    setIsCancelling(true);
+    const result = await deleteCompensationSlot(pendingCancel.id, cancelReason);
+    setIsCancelling(false);
+    if (result?.success) setPendingCancel(null);
+    else setCancelError(result?.error || 'The change could not be saved.');
+  };
 
   const academyLocations = locationNames;
 
@@ -347,7 +373,7 @@ export default function AdminCompensationSlotManager() {
                       {slot.status !== 'Completed' && (
                         <button
                           type="button"
-                          onClick={() => deleteCompensationSlot(slot.id)}
+                          onClick={() => openCancelSlot(slot)}
                           className="text-xs text-rose-600 hover:text-rose-800 font-bold cursor-pointer"
                         >
                           Cancel
@@ -669,6 +695,59 @@ export default function AdminCompensationSlotManager() {
         </Modal>
       )}
 
+
+      {pendingCancel && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div role="dialog" aria-label="Cancel compensation slot" className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-amber-600">
+              <div className="p-2.5 rounded-xl bg-amber-100">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-black text-[#172B50]">Cancel compensation slot</h3>
+            </div>
+
+            <p className="text-xs text-[#172B50]/80 leading-relaxed">
+              {`Cancel the slot on ${pendingCancel.date}? ${pendingCancel.enrolledChildren.length} kid(s) get their credit back.`}
+            </p>
+
+            <textarea
+              value={cancelReason}
+              onChange={(e) => {
+                setCancelReason(e.target.value);
+                setCancelError('');
+              }}
+              rows={2}
+              maxLength={500}
+              placeholder="Reason (saved in the audit log)"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-[#CBD5E1] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
+            />
+
+            {cancelError && (
+              <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
+                {cancelError}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-[#172B5014] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingCancel(null)}
+                className="px-4 py-2 text-xs font-bold text-[#172B50] hover:bg-gray-100 rounded-xl cursor-pointer"
+              >
+                Keep slot
+              </button>
+              <button
+                type="button"
+                onClick={confirmCancelSlot}
+                disabled={isCancelling}
+                className="px-5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black hover:brightness-110 active:scale-95 shadow-md shadow-[#F4510B]/25 cursor-pointer"
+              >
+                Cancel slot
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
