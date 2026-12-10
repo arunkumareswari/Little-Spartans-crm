@@ -1,5 +1,5 @@
 // Equipment: master list, stock per centre, requests. Contract: docs/design/modules/05_equipment.md
-import { request } from './http';
+import { idempotentPost, request } from './http';
 
 export const listEquipmentItems = async () => (await request('GET', '/equipment-items')).items;
 /** Body: { name, category, unit? } (Admin) */
@@ -13,7 +13,7 @@ export const setEquipmentStock = (centerId, itemId, body) => request('PUT', `/ce
 
 export const listEquipmentRequests = async () => (await request('GET', '/equipment-requests')).items;
 /** Body: { centerId, itemId, type, qty, notes? } (coach) */
-export const raiseEquipmentRequest = (body) => request('POST', '/equipment-requests', body);
+export const raiseEquipmentRequest = idempotentPost('/equipment-requests'); // F-11
 /** Body: { decision: 'APPROVE' | 'REJECT', approvedQty?, note? } (Super Coach) */
 export const reviewEquipmentRequest = (id, body) => request('POST', `/equipment-requests/${id}/review`, body);
 export const fulfilEquipmentRequest = (id) => request('POST', `/equipment-requests/${id}/fulfil`);

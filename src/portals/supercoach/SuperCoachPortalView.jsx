@@ -345,13 +345,16 @@ export default function SuperCoachPortalView() {
     setIsIssueModalOpen(true);
   };
 
+  const [isSavingIssue, setIsSavingIssue] = useState(false);
   const handleSaveIssue = async (e) => {
     e.preventDefault();
+    if (isSavingIssue) return;
     if (!selectedCoachForIssue || !issueForm.description.trim()) {
       addToast('Please provide a description of the issue.', 'error');
       return;
     }
 
+    setIsSavingIssue(true);
     try {
       await reportCoachIssue({
         coachId: selectedCoachForIssue.uuid,
@@ -363,6 +366,8 @@ export default function SuperCoachPortalView() {
     } catch (error) {
       addToast(error.message, 'error');
       return;
+    } finally {
+      setIsSavingIssue(false);
     }
     addToast(`Issue about ${selectedCoachForIssue.name} sent to the Admin.`, 'success');
     setIsIssueModalOpen(false);
@@ -1086,6 +1091,7 @@ export default function SuperCoachPortalView() {
             </button>
             <button
               type="submit"
+              disabled={isSavingIssue}
               className="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm cursor-pointer"
             >
               Dispatch to Admin

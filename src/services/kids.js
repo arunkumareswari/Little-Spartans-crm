@@ -1,10 +1,10 @@
 // Kids and enrolments API. Contract: docs/design/modules/03_kids_enrolments.md
-import { request } from './http';
+import { idempotentPost, request } from './http';
 
 const PAGE_SIZE = 100;
 
 /** Enrols a new kid. With `leadId` the lead is marked Converted in the same transaction (rule L-12). */
-export const enrolNewKid = (body) => request('POST', '/kids', body);
+export const enrolNewKid = idempotentPost('/kids'); // F-11: one kid per submit, even on retry
 
 /** Every kid, one row each (the list pages are followed until the total is reached). */
 export async function listAllKids() {
