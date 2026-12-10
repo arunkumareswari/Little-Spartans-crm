@@ -135,7 +135,9 @@ export class EquipmentService {
       if (!item || item.status !== 'ACTIVE') throw new BusinessRuleError('ITEM_NOT_AVAILABLE', 'That item is not in the active equipment list.');
       const id = await equipment.createRequest({ centerId: input.centerId, coachId: viewer.coachId, itemId: input.itemId, type: input.type, qty: input.qty, notes: input.notes?.trim() || null });
       await events.append('EQUIPMENT_REQUESTED', { requestId: id, centerId: input.centerId, itemId: input.itemId, type: input.type, qty: input.qty });
-      await audit.append(auditFrom(actor, { action: 'equipment_request.create', entityType: 'equipment_request', entityId: id, after: { ...input } }));
+      await audit.append(auditFrom(actor, { action: 'equipment_request.create', entityType: 'equipment_request', entityId: id,
+        // R2-06: the coach's free-text notes stay out of the audit log.
+        after: { centerId: input.centerId, itemId: input.itemId, type: input.type, qty: input.qty, notesGiven: Boolean(input.notes?.trim()) } }));
       return id;
     });
   }
