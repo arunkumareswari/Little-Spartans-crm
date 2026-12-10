@@ -91,6 +91,20 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     address: '',
   });
 
+  // Activate/deactivate a location: the row asks for a reason before the request (server rule).
+  const [statusChange, setStatusChange] = useState(null); // { id, reason, error }
+
+  const confirmLocationStatus = async () => {
+    if (!statusChange) return;
+    if (statusChange.reason.trim().length < 3) {
+      setStatusChange({ ...statusChange, error: 'Please give a reason (at least 3 characters).' });
+      return;
+    }
+    const res = await toggleLocationStatus(statusChange.id, statusChange.reason);
+    if (res?.success) setStatusChange(null);
+    else setStatusChange((prev) => prev && { ...prev, error: res?.error || 'The change could not be saved.' });
+  };
+
   const allLocations = data.locations || [];
   const activeLocations = useMemo(
     () => allLocations.filter((loc) => (loc.status || 'Active') !== 'Inactive'),
@@ -1045,6 +1059,13 @@ export default function SportsProgramsPage({ onNavigateModule }) {
             </div>
           </form>
 
+          {statusChange?.error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+              <XCircle className="w-4 h-4 shrink-0" />
+              <span>{statusChange.error}</span>
+            </div>
+          )}
+
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {allLocations.map((loc) => {
               const isInactive = loc.status === 'Inactive';
@@ -1071,6 +1092,37 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       Venues: {(loc.courts || []).join(', ') || 'Main Arena'}
                     </p>
                   </div>
+                  {statusChange?.id === loc.id ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={500}
+                      value={statusChange.reason}
+                      onChange={(e) => setStatusChange({ ...statusChange, reason: e.target.value, error: '' })}
+                      placeholder="Reason (saved in the audit log)"
+                      className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
+                    />
+                    <button
+                      type="button"
+                      onClick={confirmLocationStatus}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        isInactive
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                      }`}
+                    >
+                      {isInactive ? 'Confirm Activate' : 'Confirm Deactivate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatusChange(null)}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-[#172B50] hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  ) : (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -1081,7 +1133,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => toggleLocationStatus(loc.id)}
+                      onClick={() => setStatusChange({ id: loc.id, reason: '', error: '' })}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                         isInactive
                           ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -1091,6 +1143,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       {isInactive ? 'Activate' : 'Deactivate'}
                     </button>
                   </div>
+                  )}
                 </div>
               );
             })}
