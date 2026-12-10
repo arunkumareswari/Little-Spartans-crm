@@ -69,24 +69,15 @@ export default function AdminDashboard() {
   });
 
   const commonLocations = getCommonLocations(data);
-  const [modalType, setModalType] = useState(null); // 'student' | 'enquiry' | 'payment'
+  const [modalType, setModalType] = useState(null); // 'enquiry' or null
 
   // Quick form states
-  const [newStudentName, setNewStudentName] = useState('');
-  const [newStudentAge, setNewStudentAge] = useState('7');
-  const [newStudentProgram, setNewStudentProgram] = useState(data.programs?.[0]?.name || '');
-  const [newStudentParent, setNewStudentParent] = useState('');
-  const [newStudentPhone, setNewStudentPhone] = useState('');
-
   const [enqChild, setEnqChild] = useState('');
   const [enqParent, setEnqParent] = useState('');
   const [enqPhone, setEnqPhone] = useState('');
   const [enqEmail, setEnqEmail] = useState('');
   const [enqLocation, setEnqLocation] = useState('');
   const [enqProgram, setEnqProgram] = useState(data.programs?.[0]?.name || '');
-
-  const [payStudent, setPayStudent] = useState(data.students?.[0]?.name || '');
-  const [payAmount, setPayAmount] = useState('4500');
 
   const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
   const todayWeekday = useMemo(
@@ -247,13 +238,6 @@ export default function AdminDashboard() {
   }, [data.classSchedules, data.coachAttendanceRecords, todayYmd]);
 
   // Quick Modal Handlers
-  // Enrolling needs date of birth, batch and consent, which this short form does not ask for: use the Kids page.
-  const handleCreateStudent = (e) => {
-    e.preventDefault();
-    setModalType(null);
-    setCurrentView('students');
-  };
-
   const handleCreateEnquiry = async (e) => {
     e.preventDefault();
     if (!enqChild.trim() || !enqPhone.trim()) return;
@@ -272,12 +256,6 @@ export default function AdminDashboard() {
     setEnqParent('');
     setEnqPhone('');
     setEnqEmail('');
-    setModalType(null);
-  };
-
-  const handleQuickPayment = (e) => {
-    e.preventDefault();
-    addToast('Payments are not available yet.', 'warning');
     setModalType(null);
   };
 
@@ -912,97 +890,6 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* 1. Quick Add Student Modal */}
-      <Modal
-        isOpen={modalType === 'student'}
-        onClose={() => setModalType(null)}
-        title="Quick Enroll New Student"
-        subtitle="Register athlete into Little Spartans Academy"
-      >
-        <form onSubmit={handleCreateStudent} className="space-y-3.5">
-          <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Athlete Full Name *</label>
-            <input
-              type="text"
-              required
-              value={newStudentName}
-              onChange={(e) => setNewStudentName(e.target.value)}
-              placeholder="e.g. Aarav Kumar"
-              className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Age (Years)</label>
-              <input
-                type="number"
-                min="3"
-                max="18"
-                value={newStudentAge}
-                onChange={(e) => setNewStudentAge(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Program</label>
-              <select
-                value={newStudentProgram}
-                onChange={(e) => setNewStudentProgram(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
-                {(data.programs || []).map((p) => (
-                  <option key={p.id} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Parent / Guardian Name *</label>
-              <input
-                type="text"
-                required
-                value={newStudentParent}
-                onChange={(e) => setNewStudentParent(e.target.value)}
-                placeholder="Parent full name"
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Contact Phone *</label>
-              <input
-                type="tel"
-                required
-                value={newStudentPhone}
-                onChange={(e) => setNewStudentPhone(e.target.value)}
-                placeholder="+91 98888 77777"
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalType(null)}
-              className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all"
-            >
-              Enroll Athlete Now
-            </button>
-          </div>
-        </form>
-      </Modal>
-
       {/* 2. Add Enquiry Modal */}
       <Modal
         isOpen={modalType === 'enquiry'}
@@ -1104,58 +991,6 @@ export default function AdminDashboard() {
               className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all"
             >
               Save Enquiry
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* 3. Quick Payment Modal */}
-      <Modal
-        isOpen={modalType === 'payment'}
-        onClose={() => setModalType(null)}
-        title="Record Fee Collection"
-        subtitle="Generate instant receipt for tuition fee"
-      >
-        <form onSubmit={handleQuickPayment} className="space-y-3.5">
-          <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Student</label>
-            <select
-              value={payStudent}
-              onChange={(e) => setPayStudent(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-            >
-              {(data.students || []).map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name} ({s.program})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Fee Amount (₹)</label>
-            <input
-              type="number"
-              required
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-            />
-          </div>
-
-          <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalType(null)}
-              className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all"
-            >
-              Record Payment
             </button>
           </div>
         </form>
