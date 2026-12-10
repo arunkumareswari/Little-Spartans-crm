@@ -43,7 +43,7 @@ competitions are OUT) and the standing decisions (Parent portal deferred; admin 
 | `common/CoachLeaveRequestsManager.jsx` | Coach leave | `useCoachLeaveApi` (API in every routed mode); state fallback | yes | leave | in |
 | `AdminLeaveManagementTab.jsx` | Kid leave + coach leave | coach leave via API; kid leave `data.studentLeaveRequests`, `reviewStudentLeave` | partly | leave (coach); kid leave: none | in |
 | `AdminCompensationSlotManager.jsx` | Comp & Breaks (slots) | `useCompensationSlotApi` | yes | scheduling (`/compensation-slots`) | in |
-| `StudentCompensationManager.jsx` | Comp & Breaks (kids) | `data.compensationRequests, compensationHistory`; `compensationService` | no | compensation (`/compensation-credits`, `/compensations`) | in |
+| `StudentCompensationManager.jsx` | Comp & Breaks (kids) | deleted: it was imported but never rendered | n/a | compensation (`/compensation-credits`, `/compensations`) | removed |
 | coach compensation tab (inside `AttendanceCompensationModule.jsx`) | Comp & Breaks (coaches) | `data.coachCompensationClasses`, `createCoachCompensation` | no | none (NOT VERIFIED) | in? |
 | `AdminFacultyIssuesTab.jsx` | Coaches (issues) | `useCoachIssuesApi` | yes | coach-issues | in |
 | `FeesPaymentsModule.jsx` | Fees / packages | `data.students`; `packageService`; package actions in state | no | none | **OUT** |

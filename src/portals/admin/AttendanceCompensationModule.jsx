@@ -29,7 +29,6 @@ import {
 import AttendanceManagement from './AttendanceManagement';
 import CoachAttendanceRegister from './CoachAttendanceRegister';
 import CoachAttendanceCalendar from '../common/CoachAttendanceCalendar';
-import StudentCompensationManager from './StudentCompensationManager';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import AdminLeaveManagementTab from './AdminLeaveManagementTab';
 import AdminCompensationSlotManager from './AdminCompensationSlotManager';
