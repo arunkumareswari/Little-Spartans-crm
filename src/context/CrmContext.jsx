@@ -301,7 +301,7 @@ export function CrmProvider({ children }) {
         const rawParents = (Array.isArray(parsed.parents) ? parsed.parents : [])
           .filter(p => !isDummyParent(p));
 
-        // Migrate & harmonize One Common ID for Kid & Parent, Auto-generate passwords
+        // Migrate & harmonize One Common ID for Kid & Parent (no passwords: accounts live on the server)
         const migratedStudents = rawStudents.map((student) => ({
           ...student,
           parentId: student.parentId?.startsWith('LS-') ? student.parentId : (student.id?.startsWith('LS-') ? student.id : student.parentId || student.id),
@@ -788,7 +788,7 @@ export function CrmProvider({ children }) {
       role: "admin",
       designation: "Academy Director",
       portalTitle: "Admin Portal",
-      email: (data.userAccounts && data.userAccounts.find(a => a.role === 'admin')?.email) || "admin@littlespartans.co.in",
+      email: (data.userAccounts && data.userAccounts.find(a => a.role === 'admin')?.email) || '',
       avatar: null,
       badge: "Super Admin"
     },
@@ -798,7 +798,7 @@ export function CrmProvider({ children }) {
       role: "parent",
       designation: data.parents[0]?.center ? `Parent (${data.parents[0].center})` : "Parent Portal",
       portalTitle: "Parent Portal",
-      email: data.parents[0]?.email || "parent.aarav@littlespartans.co.in",
+      email: data.parents[0]?.email || '',
       avatar: null,
       badge: "Verified Parent"
     },
@@ -808,7 +808,7 @@ export function CrmProvider({ children }) {
       role: "coach",
       designation: (data.coaches && data.coaches[0]?.specialization) || "Senior Coach",
       portalTitle: "Coach Portal",
-      email: (data.coaches && data.coaches[0]?.email) || "arun.prakash@littlespartans.co.in",
+      email: (data.coaches && data.coaches[0]?.email) || '',
       avatar: (data.coaches && data.coaches[0]?.avatar) || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
       center: (data.coaches && data.coaches[0]?.center) || "KK NAGAR",
       location: (data.coaches && data.coaches[0]?.center) || "KK NAGAR",
@@ -821,7 +821,7 @@ export function CrmProvider({ children }) {
       role: "super_coach",
       designation: (data.superCoaches && data.superCoaches[0]?.title) || "Super Coach",
       portalTitle: "Super Coach Portal",
-      email: (data.superCoaches && data.superCoaches[0]?.email) || "anita.r@littlespartans.co.in",
+      email: (data.superCoaches && data.superCoaches[0]?.email) || '',
       avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
       badge: "Super Coach",
       assignedLocations: (data.superCoaches && data.superCoaches[0]?.assignedLocations && data.superCoaches[0].assignedLocations.length > 0)
@@ -834,7 +834,7 @@ export function CrmProvider({ children }) {
       role: "support",
       designation: "Lead Relations Officer",
       portalTitle: "Customer Support Portal",
-      email: "support@littlespartans.co.in",
+      email: '',
       avatar: null,
       badge: "Support Lead"
     }
