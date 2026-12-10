@@ -899,6 +899,8 @@ model DemoBooking {
 
   @@index([demoDate, status])
   @@index([coachId, demoDate])
+  /// F-09: listing a lead's demos (all statuses); the one-live-per-lead partial index covers only BOOKED.
+  @@index([leadId])
   @@index([centerId, demoDate])
   @@map("demo_bookings")
 }
