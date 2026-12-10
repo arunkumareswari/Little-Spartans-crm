@@ -14,12 +14,13 @@ not used for production.
 GitHub ──build──▶ ghcr.io (api + web images, tagged with the commit)
                 └─deploy─▶ VPS /opt/little-spartans  (Ubuntu LTS, India region)
                               ├─ postgres     (volume pgdata)
-                              ├─ api-migrate  (prisma migrate deploy, runs and exits)
-                              ├─ api          (Fastify :3000, internal only; volume uploads = check-in photos)
+                              ├─ api-migrate  (prisma migrate deploy as the owner role, runs and exits)
+                              ├─ db-roles     (sets the ls_app password, checks DATABASE_URL, exits)
+                              ├─ api          (connects as ls_app; Fastify :3000, internal only; volume uploads = check-in photos)
                               └─ web          (Caddy :80/:443: HTTPS, the web app, /api → api)
 ```
 Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile`, `server/Dockerfile`,
-`infra/.env.prod.example`, `infra/backup.sh`, `infra/jobs.sh`, `.github/workflows/{server,web,deploy}.yml`.
+`infra/.env.prod.example`, `infra/backup.sh`, `infra/jobs.sh`, `infra/db-roles.sh`, `.github/workflows/{server,web,deploy}.yml`.
 
 ## 1. Server (once)
 - [ ] Ubuntu LTS VPS in an India region (Mumbai/Chennai: kids' data stays in India, DPDP). 2 vCPU / 4 GB is enough to start.
@@ -32,7 +33,8 @@ Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile
 ## 2. Secrets and settings (once)
 - [ ] Create `/opt/little-spartans/.env.prod` from `infra/.env.prod.example`; `chmod 600 .env.prod`.
 - [ ] `AUTH_SECRET` = `openssl rand -base64 48`; `FIELD_ENCRYPTION_KEY` = `openssl rand -base64 32`;
-      a long random `POSTGRES_PASSWORD` (same value inside `DATABASE_URL`).
+      `POSTGRES_PASSWORD` and `LS_APP_DB_PASSWORD` = `openssl rand -hex 32` each (hex: no escaping in the URLs).
+      Put them into `MIGRATE_DATABASE_URL` and `DATABASE_URL` as in the example (see "Database roles" below).
 - [ ] **Store `FIELD_ENCRYPTION_KEY` and the Postgres password outside the server** (password manager). Losing the key
       loses every encrypted field and everyone's 2FA.
 - [ ] **Backup key pair**, made on your own computer (not the server): `age-keygen -o little-spartans-backup.key`.
@@ -77,9 +79,9 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
 ```bash
 IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm \
   -e SEED_ADMIN_EMAIL=<admin email> -e SEED_ADMIN_NAME="<name>" -e SEED_ADMIN_PASSWORD='<12+ chars>' \
-  api npx tsx prisma/seed.ts
+  api-migrate npx tsx prisma/seed.ts
 ```
-  Type the password on the server only; do not keep it in shell history (`HISTCONTROL=ignorespace` and a leading space).
+  The seed runs in `api-migrate` because it needs the owner role. Type the password on the server only; do not keep it in shell history (`HISTCONTROL=ignorespace` and a leading space).
 - [ ] Open `https://<domain>`, sign in on *Coach / Staff*, set up 2FA, create the Super Coach and coaches.
 - [ ] **Daily jobs** by cron (until the scheduler exists): `infra/jobs.sh` extends every batch's sessions to 56 days
       ahead and marks 30-day-silent enquiries as Lost. **Without it, classes stop appearing after 56 days.**
@@ -112,6 +114,29 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
 - [ ] Logs: `docker compose logs api` (JSON, pino). Docker log rotation: set `max-size`/`max-file` in
       `/etc/docker/daemon.json`, or logs fill the disk.
 - [ ] Error tracking (Sentry or similar): not wired yet.
+
+## Database roles (R2-02)
+Two Postgres roles; the API never connects as the owner.
+
+| Role | Who uses it | Rights |
+|---|---|---|
+| Owner (`POSTGRES_USER`, e.g. `ls`) | `api-migrate` (migrations), the seed, `backup.sh` (`pg_dump`), `db-roles` | owns every table; superuser in the postgres image |
+| `ls_app` | the API and `jobs.sh` | only what the code uses: no TRUNCATE anywhere, `audit_logs` INSERT and SELECT only, no DELETE on tables the code never deletes from, no CREATE, cannot grant itself rights |
+
+- The role and its grants come from migration `20261221100000_app_role_least_privilege` (no password in it).
+  `infra/db-roles.sh` sets the password from `LS_APP_DB_PASSWORD` on every deploy, then fails the deploy unless
+  `DATABASE_URL` logs in as `ls_app` (not as a superuser). In `.env.prod`: `DATABASE_URL` = ls_app,
+  `MIGRATE_DATABASE_URL` = owner. The API container gets the owner values blanked.
+- **A migration that adds a table must grant ls_app on it explicitly** (default privileges give nothing).
+  `server/test/db-privileges.int.test.ts` fails until the new table is in its plan and the grant matches.
+- **Rotate the ls_app password:** a new `openssl rand -hex 32` in `LS_APP_DB_PASSWORD` and inside `DATABASE_URL`, then
+  `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d` (db-roles sets it, the API restarts with it).
+- **Rotate the owner password:** `docker compose ... exec postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"`, then
+  `\password <owner>`; put the new value in `POSTGRES_PASSWORD` and `MIGRATE_DATABASE_URL` and run `up -d`.
+  (`POSTGRES_PASSWORD` only sets the password when the data volume is first created.)
+- Restoring a backup: restore as the owner; the dump keeps the grants, and `up -d` sets the ls_app password again.
+- Local development: `infra/docker-compose.dev.yml` binds Postgres to `127.0.0.1` only. `server/.env` may keep the owner;
+  the tests run the API as ls_app with a random password per run (`server/test/global-setup.ts`).
 
 ## Later deploys and rollback
 - Deploy = run the Deploy workflow (or by hand: push new images, new sha in `.image-tag`, `docker compose ... up -d`). Migrations run first.

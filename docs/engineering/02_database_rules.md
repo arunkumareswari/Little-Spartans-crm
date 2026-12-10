@@ -4,7 +4,8 @@
 1. The schema changes **only through migrations** (`prisma migrate dev --create-only`, review the SQL, commit). Never edit the database by hand, never edit a migration that has been applied anywhere else.
 2. Things Prisma cannot express (CHECK constraints, partial unique indexes, triggers) go at the end of the same migration as SQL, with a comment saying which rule they enforce.
 3. Production runs `prisma migrate deploy` before the API starts. A migration must work on a table that already has data: add the column nullable (or with a default), backfill, then tighten.
-4. Seed scripts are **idempotent** (running twice changes nothing) and never contain real people's data or passwords.
+4. **The API connects as `ls_app`, not the owner** (R2-02). A migration that adds a table also grants `ls_app` exactly what the code needs on it (never TRUNCATE; no DELETE where rows are never deleted) and adds the table to the plan in `server/test/db-privileges.int.test.ts`, which fails otherwise. Roles and passwords: `docs/deployment.md`, "Database roles".
+5. Seed scripts are **idempotent** (running twice changes nothing) and never contain real people's data or passwords.
 
 ## Naming and keys
 - Tables plural `snake_case` (`class_sessions`), columns `snake_case`; map in Prisma with `@map` / `@@map`.

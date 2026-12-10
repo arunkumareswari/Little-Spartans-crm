@@ -13,9 +13,19 @@ export const TEST_PASSWORD = 'a-very-long-test-password';
 
 export interface TestContext {
   app: FastifyInstance;
+  /** Owner connection: test setup, truncation and assertions only. */
   prisma: PrismaClient;
+  /** R2-02: the connection the API under test uses, as the least-privilege role `ls_app`. */
+  appPrisma: PrismaClient;
   notifier: MemoryNotifier;
   container: Container;
+}
+
+/** The ls_app URL made by test/global-setup.ts (random password per run). */
+export function appDatabaseUrl(): string {
+  const url = process.env.TEST_APP_DATABASE_URL;
+  if (!url) throw new Error('TEST_APP_DATABASE_URL is missing: run the tests through vitest so test/global-setup.ts sets it');
+  return url;
 }
 
 export async function createTestContext(env: Record<string, string> = {}, overrides: ContainerOverrides = {}): Promise<TestContext> {
@@ -34,12 +44,15 @@ export async function createTestContext(env: Record<string, string> = {}, overri
     ...env,
   });
   const prisma = createPrismaClient(config.databaseUrl);
+  // R2-02: the API runs exactly as in production, connected as ls_app; it is closed with the app.
+  const appPrisma = createPrismaClient(appDatabaseUrl());
   // Fast hasher keeps the suite quick; argon2 itself is covered by its own library.
   const notifier = new MemoryNotifier();
-  const container = createContainer(config, prisma, notifier, { hasher: new PlainTextHasher(), ...overrides });
+  const container = createContainer(config, appPrisma, notifier, { hasher: new PlainTextHasher(), ...overrides });
   const app = await buildApp(config, container);
+  app.addHook('onClose', async () => { await appPrisma.$disconnect(); });
   await app.ready();
-  return { app, prisma, notifier, container };
+  return { app, prisma, appPrisma, notifier, container };
 }
 
 /** Clears data between tests. Audit logs are append-only, so we TRUNCATE (which bypasses row triggers). */

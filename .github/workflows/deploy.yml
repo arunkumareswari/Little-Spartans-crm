@@ -71,7 +71,7 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
       - name: Copy the compose file and scripts
-        run: scp -i ~/.ssh/deploy_key infra/docker-compose.prod.yml infra/backup.sh infra/jobs.sh "$VPS_USER@$VPS_HOST:/opt/little-spartans/"
+        run: scp -i ~/.ssh/deploy_key infra/docker-compose.prod.yml infra/backup.sh infra/jobs.sh infra/db-roles.sh "$VPS_USER@$VPS_HOST:/opt/little-spartans/"
       - name: Back up, then pull the new images and restart (migrations run before the API starts)
         env:
           GHCR_PULL_USER: ${{ secrets.GHCR_PULL_USER }}

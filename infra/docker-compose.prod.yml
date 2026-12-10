@@ -20,28 +20,53 @@ services:
       timeout: 5s
       retries: 12
 
+  # Migrations (and the seed: docker compose ... run --rm api-migrate npx tsx prisma/seed.ts) run as the database owner.
   api-migrate:
     image: ghcr.io/${GHCR_OWNER}/little-spartans-api:${IMAGE_TAG}
     command: ["npx", "prisma", "migrate", "deploy"]
     env_file: .env.prod
+    environment:
+      DATABASE_URL: ${MIGRATE_DATABASE_URL}
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
 
+  # R2-02: sets the least-privilege role's password from LS_APP_DB_PASSWORD and checks the API's DATABASE_URL (infra/db-roles.sh).
+  db-roles:
+    image: postgres:16-alpine
+    restart: "no"
+    entrypoint: ["sh", "/db-roles.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      LS_APP_DB_PASSWORD: ${LS_APP_DB_PASSWORD}
+      APP_DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - ./db-roles.sh:/db-roles.sh:ro
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
+
+  # Connects as ls_app (DATABASE_URL); daily jobs (jobs.sh) run in this image with the same rights.
   api:
     image: ghcr.io/${GHCR_OWNER}/little-spartans-api:${IMAGE_TAG}
     restart: unless-stopped
     env_file: .env.prod
     environment:
       UPLOAD_DIR: /app/uploads
+      # R2-02: .env.prod also holds the owner's credentials; blank them so the API process never sees them.
+      MIGRATE_DATABASE_URL: ""
+      POSTGRES_PASSWORD: ""
     volumes:
       # Coach check-in photos. Not in the database: infra/backup.sh copies this volume too.
       - uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
-      api-migrate:
+      db-roles:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
