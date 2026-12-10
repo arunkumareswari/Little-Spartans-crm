@@ -1,9 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Calendar, 
-  GraduationCap, 
   ClipboardCheck, 
-  Trophy, 
   CalendarOff, 
   BookOpen, 
   Bell, 
@@ -59,8 +57,6 @@ import { useCrm } from '../../context/CrmContext';
 import {
   ATTENDANCE_STATUSES,
   getCoachAssignedBatches,
-  filterStudentsForAttendance,
-  getSavedAttendanceRecord,
 } from '../../services/attendanceService';
 import { COACH_ATTENDANCE_STATUS } from '../../services/coachAttendanceService';
 import CameraCaptureModal from '../../components/common/CameraCaptureModal';
@@ -70,12 +66,12 @@ import CoachAttendanceRegister from '../admin/CoachAttendanceRegister';
 import AttendanceManagement from '../admin/AttendanceManagement';
 import Modal from '../../components/common/Modal';
 import EquipmentManagementModule from '../common/EquipmentManagementModule';
-import SportsEventsModule from '../admin/SportsEventsModule';
 import LiveCalendarButton from '../../components/common/LiveCalendarButton';
 import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import ChildEvaluationModule from './ChildEvaluationModule';
 import CoachStudentAttendanceModule from './CoachStudentAttendanceModule';
 import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { useCoachMakeupsApi } from '../../features/coach/useCoachMakeupsApi';
 import { myEvaluationPerformance } from '../../services/evaluations';
 import { completeSession } from '../../services/classPlan';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -96,18 +92,6 @@ export default function CoachPortalView() {
     currentView, 
     setCurrentView, 
     currentUser,
-    data, 
-    saveBatchAttendance,
-    applyLeave, 
-    applyCoachLeave,
-    checkInCoach,
-    checkOutCoach,
-    hasSavedStudentAttendanceToday,
-    getCoachTodayAttendance,
-    updateCompensationRequest,
-    updateCoachCompensation,
-    completeClassSchedule,
-    submitEvaluation,
     addToast 
   } = useCrm();
 
@@ -137,7 +121,6 @@ export default function CoachPortalView() {
   const [timerNow, setTimerNow] = useState(new Date());
   const [isTimerPaused, setIsTimerPaused] = useState(false);
   const [pausedAccumulatedSeconds, setPausedAccumulatedSeconds] = useState(0);
-  const [pauseStartTime, setPauseStartTime] = useState(null);
   const [isShiftCompletedState, setIsShiftCompletedState] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [cameraActionType, setCameraActionType] = useState('checkin'); // 'checkin' | 'checkout'
@@ -225,29 +208,6 @@ export default function CoachPortalView() {
     isCoachActuallyCheckedIn
   ]);
 
-  // Pause / Resume handler
-  const handleToggleTimerPause = () => {
-    if (!isCoachActuallyCheckedIn) {
-      addToast('Please complete camera check-in first to start tracking work duration.', 'warning');
-      return;
-    }
-    if (isShiftCompletedState || isCoachActuallyCompleted) {
-      addToast('Shift is already completed.', 'info');
-      return;
-    }
-    if (!isTimerPaused) {
-      setIsTimerPaused(true);
-      setPauseStartTime(Date.now());
-      addToast('Time tracker paused', 'info');
-    } else {
-      const addedPauseSec = pauseStartTime ? Math.floor((Date.now() - pauseStartTime) / 1000) : 0;
-      setPausedAccumulatedSeconds(prev => prev + addedPauseSec);
-      setPauseStartTime(null);
-      setIsTimerPaused(false);
-      addToast('Time tracker resumed', 'success');
-    }
-  };
-
   // Camera step confirmed: the check-in or check-out, with its photo, is recorded by the server.
   const handleCameraCaptureConfirm = async (captured = {}) => {
     // The photo goes to the server; without one (camera exception) the reason, approver and notes are kept instead.
@@ -277,16 +237,8 @@ export default function CoachPortalView() {
   const [scheduleLocationFilter, setScheduleLocationFilter] = useState('all');
   const [expandedStudentsScheduleId, setExpandedStudentsScheduleId] = useState(null);
 
-  // Coach Location-Wise Attendance state (scoped strictly to coach's assigned locations & batches)
+  // The coach's assigned batches (API)
   const coachAssignedBatches = myClasses;
-  const coachAssignedLocations = Array.from(
-    new Set(coachAssignedBatches.map(b => b.center).filter(Boolean))
-  );
-
-  const [coachAttLocation, setCoachAttLocation] = useState(coachAssignedLocations[0] || '');
-  const [coachAttBatchId, setCoachAttBatchId] = useState(coachAssignedBatches[0]?.id || '');
-  const [coachAttDate, setCoachAttDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [coachAttDrafts, setCoachAttDrafts] = useState({});
   const [coachAttSubView, setCoachAttSubView] = useState('mark_session');
 
   // Dynamic Upcoming & Alerts calculation
@@ -297,11 +249,12 @@ export default function CoachPortalView() {
     return (mySchedules || []).filter(s => s.date === tomYmd || s.sessionDate === tomYmd).length;
   }, [mySchedules]);
 
-  const coachPendingLeavesCount = useMemo(() => {
-    return (data.coachLeaveRequests || []).filter(
-      l => l.coachId === coachProfile.id && (l.status === 'Pending' || l.status === 'pending')
-    ).length;
-  }, [data.coachLeaveRequests, coachProfile.id]);
+  // The coach's own leave requests (the API returns only theirs). Pending = waiting for the Super Coach or the Admin.
+  const leaveApi = useCoachLeaveApi(true);
+  const coachPendingLeavesCount = useMemo(
+    () => leaveApi.requests.filter((l) => String(l.status || '').startsWith('Pending')).length,
+    [leaveApi.requests]
+  );
 
   const totalAlertsCount = (upcomingTomorrowSessionsCount > 0 ? 1 : 0) + (coachPendingLeavesCount > 0 ? 1 : 0);
 
@@ -336,116 +289,8 @@ export default function CoachPortalView() {
     }
   };
 
-  const effectiveCoachLocation =
-    coachAttLocation && coachAssignedLocations.includes(coachAttLocation)
-      ? coachAttLocation
-      : (coachAssignedLocations[0] || '');
-
-  const coachLocationBatches = coachAssignedBatches.filter(
-    b => b.center === effectiveCoachLocation
-  );
-
-  const effectiveCoachBatch =
-    coachLocationBatches.find(b => b.id === coachAttBatchId) ||
-    coachLocationBatches[0] ||
-    null;
-
-  const coachAttStudents = effectiveCoachBatch
-    ? filterStudentsForAttendance(data.students || [], data.classes || [], {
-        location: effectiveCoachLocation,
-        batchId: effectiveCoachBatch.id,
-      })
-    : [];
-
-  const coachAttRows = coachAttStudents.map(student => {
-    const batchId = effectiveCoachBatch?.id || 'UNASSIGNED';
-    const draftKey = `${student.id}::${batchId}::${coachAttDate}::${effectiveCoachLocation}`;
-    const savedRecord = getSavedAttendanceRecord(data.attendanceRecords || [], {
-      studentId: student.id,
-      batchId,
-      date: coachAttDate,
-      location: effectiveCoachLocation,
-    });
-    const savedStatus = savedRecord?.status || ATTENDANCE_STATUSES.NOT_MARKED;
-    const currentStatus = coachAttDrafts[draftKey] || savedStatus;
-    const isDirty = Boolean(coachAttDrafts[draftKey] && coachAttDrafts[draftKey] !== savedStatus);
-
-    return {
-      student,
-      batchId,
-      draftKey,
-      savedStatus,
-      currentStatus,
-      isDirty,
-      savedRecord,
-    };
-  });
-
-  const coachAttTotal = coachAttRows.length;
-  const coachAttPresent = coachAttRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.PRESENT).length;
-  const coachAttAbsent = coachAttRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.ABSENT).length;
-  const coachAttNotMarked = coachAttRows.filter(r => r.currentStatus === ATTENDANCE_STATUSES.NOT_MARKED).length;
-  const coachAttDirtyCount = coachAttRows.filter(r => r.isDirty).length;
-
-  const handleCoachLocationChange = (nextLoc) => {
-    setCoachAttLocation(nextLoc);
-    const nextBatches = coachAssignedBatches.filter(b => b.center === nextLoc);
-    setCoachAttBatchId(nextBatches[0]?.id || '');
-  };
-
-  const handleSaveCoachAttendance = () => {
-    if (!effectiveCoachBatch || !effectiveCoachLocation) {
-      addToast('No assigned location or batch is selected.', 'error');
-      return;
-    }
-
-    const entries = coachAttRows
-      .filter(
-        r =>
-          r.currentStatus === ATTENDANCE_STATUSES.PRESENT ||
-          r.currentStatus === ATTENDANCE_STATUSES.ABSENT ||
-          r.currentStatus === ATTENDANCE_STATUSES.LEAVE ||
-          r.currentStatus === ATTENDANCE_STATUSES.COMPENSATION
-      )
-      .map(r => ({
-        studentId: r.student.id,
-        batchId: effectiveCoachBatch.id,
-        status: r.currentStatus,
-        coachRemarks: r.coachRemarks || (r.currentStatus === ATTENDANCE_STATUSES.COMPENSATION ? 'Compensation session' : ''),
-      }));
-
-    if (entries.length === 0) {
-      addToast('Mark at least one athlete Present, Absent, Leave or Compensation before saving.', 'error');
-      return;
-    }
-
-    const res = saveBatchAttendance({
-      entries,
-      date: coachAttDate,
-      location: effectiveCoachLocation,
-      batchId: effectiveCoachBatch.id,
-    });
-
-    if (res?.success) {
-      setCoachAttDrafts(prev => {
-        const next = { ...prev };
-        coachAttRows.forEach(r => {
-          delete next[r.draftKey];
-        });
-        return next;
-      });
-    }
-  };
-
   // Evaluation states
   const [evalStudent, setEvalStudent] = useState(myStudents[0]?.id || '');
-  const [evalScores, setEvalScores] = useState({
-    agility: 9,
-    speed: 8,
-    balance: 9,
-    discipline: 10,
-    spirit: 10
-  });
 
   // Leave Modal State
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
@@ -456,7 +301,6 @@ export default function CoachPortalView() {
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveAttachment, setLeaveAttachment] = useState('');
 
-  const leaveApi = useCoachLeaveApi(true);
   const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const handleApplyCoachLeave = async (e) => {
     e.preventDefault();
@@ -481,76 +325,11 @@ export default function CoachPortalView() {
     }
   };
 
-  const handleSaveEvaluation = () => {
-    const targetStudent = myStudents.find(s => s.id === evalStudent) || myStudents[0];
-    if (targetStudent && submitEvaluation) {
-      submitEvaluation({
-        studentId: targetStudent.id,
-        studentName: targetStudent.name,
-        studentAvatar: targetStudent.avatar || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=120&auto=format&fit=crop&q=80',
-        age: targetStudent.age || 5,
-        location: coachProfile.center || 'KK NAGAR',
-        program: targetStudent.program || 'Foundational Movement',
-        batch: targetStudent.batch || 'LE - B1',
-        category: 'Balance & Coordination',
-        coachName: coachProfile.name || 'Coach Sam',
-        coachAvatar: coachProfile.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80',
-        status: 'Pending',
-        skills: {
-          balance: { name: 'Balance', description: 'Body control & stability', coachRating: Math.round((evalScores.balance || 8) / 2), superCoachRating: Math.round((evalScores.balance || 8) / 2), previousRating: 3, progress: '+20%' },
-          jumping: { name: 'Jumping & Landing', description: 'Power & safe landing', coachRating: Math.round((evalScores.agility || 8) / 2), superCoachRating: Math.round((evalScores.agility || 8) / 2), previousRating: 3, progress: '+20%' },
-          throwing: { name: 'Throwing & Catching', description: 'Focus, timing & hand-eye', coachRating: Math.round((evalScores.speed || 8) / 2), superCoachRating: Math.round((evalScores.speed || 8) / 2), previousRating: 4, progress: '+20%' },
-          running: { name: 'Running', description: 'Speed, agility & movement', coachRating: Math.round((evalScores.discipline || 8) / 2), superCoachRating: Math.round((evalScores.discipline || 8) / 2), previousRating: 3, progress: '+20%' },
-        },
-        coachObservation: `${targetStudent.name} demonstrated notable focus and agility during this session rubric assessment.`,
-        superCoachNotes: ''
-      });
-    }
-    addToast('Athlete performance assessment submitted for Super Coach verification!');
-  };
-
-  // Filter coach absence coverage + assigned student compensation replacement classes
-  const coachComps = (data.coachCompensationClasses || []).filter(
-    c =>
-      c.coachId === coachProfile.id ||
-      (coachFirstName && (c.coachName?.toLowerCase().includes(coachFirstName) || c.substituteCoach?.toLowerCase().includes(coachFirstName)))
-  );
-
-  const assignedStudentReplacements = (data.compensationRequests || []).filter(
-    r =>
-      (r.status === 'Scheduled' || r.status === 'Completed') &&
-      (r.replacementCoachId === coachProfile.id ||
-        (coachProfile.name && r.replacementCoach === coachProfile.name) ||
-        (coachFirstName && r.replacementCoach?.toLowerCase().includes(coachFirstName)))
-  );
-
-  const handleMarkReplacementAttendance = (repReq, attendanceStatus) => {
-    const repDate = repReq.replacementDate || coachAttDate;
-    const repLoc = repReq.replacementLocation || repReq.center || coachProfile.center;
-    if (repReq.studentId) {
-      saveBatchAttendance({
-        location: repLoc,
-        program: repReq.replacementProgram || repReq.program,
-        batchId: repReq.replacementBatchId || repReq.batchId || 'COMPENSATION',
-        batchName: repReq.replacementBatch || 'Compensation Replacement Session',
-        date: repDate,
-        markedBy: coachProfile.name,
-        entries: [
-          {
-            studentId: repReq.studentId,
-            studentName: repReq.studentName,
-            status: attendanceStatus,
-          },
-        ],
-      });
-    }
-    if (attendanceStatus === ATTENDANCE_STATUSES.PRESENT && repReq.status === 'Scheduled') {
-      updateCompensationRequest(repReq.id, {
-        status: 'Completed',
-        approvalNotes: `Attended replacement session with Coach ${coachProfile.name} on ${repDate}.`,
-      });
-    }
-  };
+  // Make-up kids booked into this coach's classes, from the session rosters (API). Read only while that view is open.
+  const makeupsApi = useCoachMakeupsApi(currentView === 'compensation');
+  const assignedStudentReplacements = makeupsApi.makeups;
+  // Substitute coverage has no record on the server yet (no endpoint), so the list stays empty rather than showing mock data.
+  const coachComps = [];
 
   // Filtered coach schedules
   const filteredMySchedules = mySchedules.filter(s => {
@@ -561,60 +340,6 @@ export default function CoachPortalView() {
 
   // Upcoming live schedule
   const nextScheduledClass = mySchedules.find(s => s.status === 'Scheduled' || s.status === 'Updated') || mySchedules[0];
-
-  const totalCompSlotCount = coachComps.length + assignedStudentReplacements.length;
-
-  const coachDashboardModules = [
-    {
-      id: 'classes',
-      label: 'My Classes',
-      desc: 'Published timetables, batches & session status',
-      stat: `${mySchedules.length} Schedules`,
-      icon: Calendar,
-    },
-    {
-      id: 'students',
-      label: 'My Students',
-      desc: 'Athletes assigned across your active batches',
-      stat: `${myStudents.length} Athletes`,
-      icon: GraduationCap,
-    },
-    {
-      id: 'attendance',
-      label: 'Attendance',
-      desc: 'Location-scoped Present / Absent daily register',
-      stat: `${coachAssignedBatches.length} Batches`,
-      icon: ClipboardCheck,
-    },
-    {
-      id: 'evaluations',
-      label: 'Student Performance',
-      desc: 'Skill scoring, agility tracking & parent reports',
-      stat: `${myStudents.length} Profiles`,
-      icon: Award,
-    },
-    {
-      id: 'compensation',
-      label: 'Compensation Classes',
-      desc: 'Assigned replacement sessions & coach coverage',
-      stat: `${totalCompSlotCount} Slots`,
-      icon: RefreshCw,
-    },
-    {
-      id: 'competitions',
-      label: 'Sports & Events',
-      desc: 'Academy tournaments, trials & sports meets',
-      stat: `${(data.competitions || []).length} Events`,
-      icon: Trophy,
-    },
-    {
-      id: 'workspace',
-      label: 'My Workspace',
-      desc: 'Coach profile, leave requests & faculty tools',
-      stat: `${coachProfile.center || 'Active'}`,
-      icon: UserCheck,
-    },
-  ];
 
   // Coaching Performance period dropdown & metrics
   const [selectedPerfPeriod, setSelectedPerfPeriod] = useState('This Month');
@@ -1661,7 +1386,7 @@ export default function CoachPortalView() {
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
               }`}
             >
-              Leave Requests{(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile?.id && r.status === 'Pending').length > 0 ? ` (${(data.coachLeaveRequests || []).filter(r => r.coachId === coachProfile?.id && r.status === 'Pending').length})` : ''}
+              Leave Requests{coachPendingLeavesCount > 0 ? ` (${coachPendingLeavesCount})` : ''}
             </button>
           </div>
 
@@ -1799,17 +1524,19 @@ export default function CoachPortalView() {
                       <p className="text-[11px] text-[#172B50] opacity-80 mt-1">
                         Replacement Slot: <strong>{rep.replacementSlot}</strong> • Program: {rep.replacementProgram || rep.program}
                       </p>
-                      <p className="text-[11px] text-[#F4510B] font-semibold mt-0.5">
-                        Makeup for missed class on {rep.missedDate} ({rep.missedClass})
-                      </p>
+                      {rep.missedDate && (
+                        <p className="text-[11px] text-[#F4510B] font-semibold mt-0.5">
+                          Makeup for missed class on {rep.missedDate} ({rep.missedClass})
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 self-start sm:self-auto">
-                      {rep.status === 'Scheduled' ? (
+                      {rep.status !== 'Completed' ? (
                         <>
                           <button
                             type="button"
-                            onClick={() => handleMarkReplacementAttendance(rep, ATTENDANCE_STATUSES.PRESENT)}
+                            onClick={() => makeupsApi.mark(rep, 'PRESENT')}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -1817,7 +1544,7 @@ export default function CoachPortalView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleMarkReplacementAttendance(rep, ATTENDANCE_STATUSES.ABSENT)}
+                            onClick={() => makeupsApi.mark(rep, 'ABSENT')}
                             className="px-3 py-1.5 rounded-lg bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B30] text-xs font-bold cursor-pointer"
                           >
                             Absent
@@ -1847,60 +1574,12 @@ export default function CoachPortalView() {
             </div>
 
             <div className="divide-y divide-[#172B500C]">
-              {coachComps.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
-                  No substitute coverage sessions assigned today.
-                </div>
-              ) : (
-                coachComps.map(c => (
-                  <div key={c.id} className="p-4 hover:bg-[#FFF4E8]/20 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-black text-[#172B50]">{c.missedSession || c.program}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          c.status === 'Completed'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-100 text-blue-800'
-                        }`}>
-                          {c.status}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#172B50] opacity-75 mt-1">
-                        Schedule: <strong>{c.scheduledDate || c.schedule}</strong> • Center: {c.center || 'Main Center'}
-                      </p>
-                      <p className="text-[11px] text-[#F4510B] font-semibold mt-0.5">
-                        Coverage: {c.coverageType || 'Substitute'} • {c.substituteCoach || c.coachName}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      {c.status !== 'Completed' ? (
-                        <button
-                          type="button"
-                          onClick={() => updateCoachCompensation(c.id, 'Completed')}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:brightness-110 active:scale-95 transition-all shadow-sm cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Mark Session Completed</span>
-                        </button>
-                      ) : (
-                        <span className="flex items-center gap-1 text-emerald-700 font-bold text-xs">
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>Verified</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
+              <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
+                No substitute coverage sessions assigned today.
+              </div>
             </div>
           </div>
         </div>
-      )}
-
-      {/* 7. SPORTS & EVENTS */}
-      {(currentView === 'competitions' || currentView === 'sports_events') && (
-        <SportsEventsModule />
       )}
 
       {/* 8. EQUIPMENT INSPECTION & REPORTING */}
