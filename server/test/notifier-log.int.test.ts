@@ -1,5 +1,6 @@
 // Regression guard: with the production notifier and logger, no OTP code, invite or reset link, link
-// token, session cookie or password ever reaches the log output, across the full sign-in flows.
+// token, session cookie or password ever reaches the log output, across the full sign-in flows. R2-05: nor does a
+// recipient's full email address or phone number; the masked forms are logged instead.
 import { Writable } from 'node:stream';
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
@@ -80,6 +81,11 @@ it('never writes OTP codes, invite or reset links, tokens, cookies or passwords 
   // The guard is only meaningful if the messages were logged at all.
   for (const template of ['LOGIN_INVITE', 'PASSWORD_RESET', 'OTP_LOGIN']) expect(log).toContain(`[notifier:log] ${template}`);
   expect(log).toContain('[redacted]');
+  // R2-05: recipients appear only masked.
+  const recipients = ['admin@test.local', 'coach@test.local', '+919876543210', '9876543210', '98765 43210'];
+  for (const recipient of recipients) expect(log.includes(recipient), `a recipient (${recipient}) was written to the log`).toBe(false);
+  expect(log).toContain('co***@test.local');
+  expect(log).toContain('+91 ••••• •3210');
   for (const secret of secrets) {
     expect(secret.length).toBeGreaterThanOrEqual(6);
     expect(log.includes(secret), 'a secret was written to the log').toBe(false);
