@@ -252,12 +252,8 @@ export default function StudentManagement() {
     ).length;
   }, [students]);
 
-  const inactiveKids = useMemo(() => {
-    return (students || []).filter((s) => {
-      const st = (s.status || '').toLowerCase();
-      return st !== '' && st !== 'active';
-    }).length;
-  }, [students]);
+  // Everything that is not Active: Ended, Withdrawn and Not enrolled, so Active + Inactive = Total.
+  const inactiveKids = totalKids - activeKids;
 
   const locationsCount = useMemo(() => {
     return (

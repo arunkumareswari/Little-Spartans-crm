@@ -21,6 +21,7 @@ const BATCH = {
 
 const json = (status, body) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 let postAnswer;
+let kidRows = [];
 const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === 'POST');
 const lastBody = () => JSON.parse(posts().at(-1)[1].body);
 
@@ -54,10 +55,11 @@ afterEach(() => {
 });
 beforeEach(() => {
   toast.mockClear();
+  kidRows = [];
   postAnswer = () => json(201, { id: '44444444-4444-4444-8444-444444444444', code: 'LS-2026-0001' });
   vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
     if (init.method === 'POST') return postAnswer(JSON.parse(init.body));
-    if (url.includes('/kids?')) return json(200, { items: [], total: 0, page: 1, limit: 100 });
+    if (url.includes('/kids?')) return json(200, { items: kidRows, total: kidRows.length, page: 1, limit: 100 });
     if (url.includes('/centers')) return json(200, { items: [CENTER], total: 1, page: 1, limit: 100 });
     if (url.includes('/programs')) return json(200, { items: [PROGRAM], total: 1, page: 1, limit: 100 });
     if (url.includes('/batches')) return json(200, { items: [BATCH], total: 1, page: 1, limit: 100 });
@@ -153,5 +155,40 @@ describe('StudentManagement: age band (K-23)', () => {
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(lastBody().enrolment.ageBandOverrideReason).toBe('ok');
     expect(screen.getByText(/outside this program’s age band/)).toBeTruthy();
+  });
+});
+
+// One row of GET /kids. `phase` null = no current enrolment.
+const kid = (code, firstName, phase, centerName = CENTER.name) => ({
+  id: `0000000${code.slice(-1)}-0000-4000-8000-000000000000`, code, firstName, lastName: null, gender: 'FEMALE', ageMonths: 84,
+  specialNeeds: false, flags: [], primaryGuardian: { name: 'Meera Kumar', phoneE164: '+919840012345' },
+  current: phase && {
+    id: `e000000${code.slice(-1)}-0000-4000-8000-000000000000`, phase, termNo: 1, sessionsTotal: 12, sessionsLeft: 6,
+    program: { id: PROGRAM.id, name: PROGRAM.name }, center: { id: CENTER.id, name: centerName }, batch: { id: BATCH.id, name: BATCH.name },
+    startDate: '2026-11-01', firstSessionDate: '2026-11-02', endDate: '2027-01-30', endingSoon: false, ageBandOverrideReason: null,
+    paymentNote: null, withdrawnOn: null, withdrawReason: null, renewalOfId: null, renewedById: null, version: 1,
+  },
+});
+const kpi = (label) => screen.getByText(label).nextElementSibling.textContent.trim();
+
+describe('StudentManagement: status and KPI counts', () => {
+  beforeEach(() => {
+    kidRows = [kid('LS-2026-0001', 'Asha', 'RUNNING'), kid('LS-2026-0002', 'Bala', 'ENDED'), kid('LS-2026-0003', 'Chitra', null), kid('LS-2026-0004', 'Divya', 'UPCOMING')];
+  });
+
+  it('a kid with no enrolment counts as Inactive; RUNNING/UPCOMING are Active, ENDED is Inactive', async () => {
+    renderPage();
+    await screen.findAllByText('Chitra');
+    expect(kpi('Total Kids')).toBe('4');
+    expect(kpi('Active Kids')).toBe('2');
+    expect(kpi('Inactive Kids')).toBe('2');
+  });
+
+  it('a kid with no enrolment shows "Not enrolled" (edit form status)', async () => {
+    renderPage();
+    await screen.findAllByText('Chitra');
+    const row = screen.getAllByText('Chitra')[0].closest('tr');
+    await act(async () => { fireEvent.click(row.querySelector('[title="Edit Student Record"]')); });
+    expect(await screen.findByDisplayValue('Not enrolled')).toBeTruthy();
   });
 });
