@@ -67,10 +67,11 @@ export function useProgramsPageApi() {
     },
     addLocation: (form) => runWithToast(() => createCenter(toCenterBody(form))),
     updateLocation: (id, form) => runWithToast(() => updateCenter(id, toCenterBody(form))),
-    toggleLocationStatus: (id) => {
+    /** Sensitive change: the page asks for a reason first ({ confirm: true, reason }); the error comes back to it. */
+    toggleLocationStatus: (id, reason) => {
       const location = locations.find((l) => l.id === id);
-      const change = { confirm: true, reason: 'Changed from the Academy Locations window' };
-      return runWithToast(() => (location.status === 'Active' ? deactivateCenter(id, change) : activateCenter(id, change)));
+      const change = { confirm: true, reason: reason.trim() };
+      return run(() => (location.status === 'Active' ? deactivateCenter(id, change) : activateCenter(id, change)));
     },
   };
 }
