@@ -7,6 +7,10 @@
 # Safe to run again: settings and secrets in .env.prod are written once and never overwritten.
 # Optional environment: DOMAIN, ADMIN_EMAIL, ADMIN_PASSWORD, APP_DIR (default /opt/little-spartans),
 # SKIP_SETUP=1 (do not install packages or touch the firewall).
+# Behind a proxy that already gives the site its own https address (a sandbox with published ports): DOMAIN=:80
+# makes Caddy serve plain HTTP on port 80, and PUBLIC_URL=https://that-address tells the app its own address
+# (set it on any run, also later when the address is known). ADMIN_PASSWORD_FILE=<path>: make a random admin
+# password and write it to that file instead of typing one.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -58,13 +62,15 @@ else
   DOMAIN="${DOMAIN#http://}"
   DOMAIN="${DOMAIN#https://}"
   DOMAIN="${DOMAIN%/}"
-  [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || die "that is not a domain name: $DOMAIN"
+  [[ "$DOMAIN" =~ ^(:[0-9]+|[A-Za-z0-9.-]+)$ ]] || die "that is not a domain name or a :port: $DOMAIN"
+  site_url="https://$DOMAIN"
+  [[ "$DOMAIN" == :* ]] && site_url="${PUBLIC_URL:-http://127.0.0.1}"
   db_password="$(secret -hex 32)"
   app_password="$(secret -hex 32)"
   (
     umask 077
     sed -e "s|^DOMAIN=.*|DOMAIN=$DOMAIN|" \
-      -e "s|https://app.example.com|https://$DOMAIN|g" \
+      -e "s|https://app.example.com|${site_url%/}|g" \
       -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$db_password|" \
       -e "s|<POSTGRES_PASSWORD>|$db_password|" \
       -e "s|<LS_APP_DB_PASSWORD>|$app_password|" \
@@ -76,6 +82,15 @@ else
   )
 fi
 chmod 600 .env.prod
+env_changed=0
+if [ -n "${PUBLIC_URL:-}" ]; then
+  public="${PUBLIC_URL%/}"
+  if [ "$(setting WEB_ORIGINS)" != "$public" ] || [ "$(setting APP_BASE_URL)" != "$public" ]; then
+    sed -i -e "s|^WEB_ORIGINS=.*|WEB_ORIGINS=$public|" -e "s|^APP_BASE_URL=.*|APP_BASE_URL=$public|" .env.prod
+    env_changed=1
+    echo "Settings: the app address is now $public"
+  fi
+fi
 DOMAIN="$(setting DOMAIN)"
 owner="$(setting GHCR_OWNER)"
 [ -n "$DOMAIN" ] && [ -n "$owner" ] || die "DOMAIN or GHCR_OWNER is missing in $APP_DIR/.env.prod"
@@ -98,13 +113,20 @@ fi
 step "Starting"
 echo "$tag" > .image-tag
 export IMAGE_TAG="$tag"
-dc up -d --wait --remove-orphans || { dc logs --tail 40 api-migrate db-roles api web; die "the stack did not start (log above)"; }
+recreate=""
+[ "$env_changed" = 1 ] && recreate="--force-recreate"
+dc up -d --wait --remove-orphans $recreate || { dc logs --tail 40 api-migrate db-roles api web; die "the stack did not start (log above)"; }
 
 admins="$(dc exec -T postgres psql -U "$(setting POSTGRES_USER)" -d "$(setting POSTGRES_DB)" -tAc "select count(*) from user_roles where role = 'ADMIN'" | tr -d '[:space:]')"
 if [ "$admins" = 0 ]; then
   step "First admin account"
   [ -n "${ADMIN_EMAIL:-}" ] || read -rp "Admin email: " ADMIN_EMAIL
   ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+  if [ -z "$ADMIN_PASSWORD" ] && [ -n "${ADMIN_PASSWORD_FILE:-}" ]; then
+    ADMIN_PASSWORD="$(secret -base64 15 | tr '/+' 'AB')"
+    (umask 077; printf '%s\n' "$ADMIN_PASSWORD" > "$ADMIN_PASSWORD_FILE")
+    echo "Admin password written to $ADMIN_PASSWORD_FILE"
+  fi
   while [ "${#ADMIN_PASSWORD}" -lt 12 ]; do
     read -rsp "Admin password (12 or more characters): " ADMIN_PASSWORD
     echo
@@ -128,12 +150,14 @@ fi
 step "Health check"
 insecure=""
 [ "$DOMAIN" = localhost ] && insecure="-k"
+health_url="https://$DOMAIN"
+[[ "$DOMAIN" == :* ]] && health_url="http://127.0.0.1$DOMAIN"
 # The first start also waits for the HTTPS certificate.
 for attempt in $(seq 1 30); do
-  if curl -fsS $insecure -m 10 "https://$DOMAIN/api/v1/health" 2>/dev/null; then
-    printf '\n\nReady: https://%s\n' "$DOMAIN"
+  if curl -fsS $insecure -m 10 "$health_url/api/v1/health" 2>/dev/null; then
+    printf '\n\nReady: %s\n' "${PUBLIC_URL:-$health_url}"
     exit 0
   fi
   sleep 4
 done
-die "the app is running but https://$DOMAIN does not answer: check that the domain points to this server and ports 80 and 443 are open. Log: cd $APP_DIR && IMAGE_TAG=$tag docker compose --env-file .env.prod -f docker-compose.prod.yml logs web"
+die "the app is running but $health_url does not answer: check that the domain points to this server and ports 80 and 443 are open. Log: cd $APP_DIR && IMAGE_TAG=$tag docker compose --env-file .env.prod -f docker-compose.prod.yml logs web"
