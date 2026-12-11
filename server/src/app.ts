@@ -39,6 +39,7 @@ import { programRoutes } from './modules/programs/program.routes.js';
 import { authPlugin } from './plugins/auth.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { registerOriginCheck } from './plugins/origin-check.js';
+import { registerBodyItemsLimit } from './plugins/body-items-limit.js';
 
 export const API_PREFIX = '/api/v1';
 
@@ -85,6 +86,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   registerErrorHandler(app);
+  registerBodyItemsLimit(app);
 
   await app.register(helmet, { contentSecurityPolicy: false }); // API only; the web app sets its own CSP
   await app.register(cookie);
