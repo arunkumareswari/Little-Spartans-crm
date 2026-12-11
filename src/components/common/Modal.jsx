@@ -2,7 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
-export default function Modal({ isOpen, onClose, title, subtitle, children, maxWidth = "max-w-xl" }) {
+export default function Modal({ isOpen, onClose, title, titleAction, subtitle, children, maxWidth = "max-w-xl" }) {
   if (!isOpen) return null;
 
   const modalContent = (
@@ -17,7 +17,10 @@ export default function Modal({ isOpen, onClose, title, subtitle, children, maxW
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#172B5015] bg-[#FFF4E8]">
           <div>
-            <h3 className="text-base font-extrabold text-[#172B50] tracking-tight">{title}</h3>
+            <div className="flex items-center gap-3">
+              <h3 className="text-base font-extrabold text-[#172B50] tracking-tight">{title}</h3>
+              {titleAction}
+            </div>
             {subtitle && <p className="text-xs text-[#172B50] opacity-75 mt-0.5">{subtitle}</p>}
           </div>
           <button
