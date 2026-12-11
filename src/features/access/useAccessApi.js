@@ -102,6 +102,11 @@ export function useAccessApi() {
     inviteLink,
     dismissInviteLink: () => setInviteLink(null),
     invite: ({ name, email, phone, role }) => {
+      // A coach needs a coach profile, which only People Management > Coaches creates (login included).
+      if (role === 'coach') {
+        addToast('Add coaches from People Management > Coaches.', 'warning');
+        return Promise.resolve(false);
+      }
       if (!API_ROLE[role]) {
         addToast('Parent accounts are created when a child is enrolled.', 'warning');
         return Promise.resolve(false);
