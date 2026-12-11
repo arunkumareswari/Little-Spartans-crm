@@ -38,25 +38,25 @@ function formatFriendlyDate(ymd) {
  */
 export function getDateFilterBounds() {
   const now = new Date();
-  const todayYmd = now.toISOString().split('T')[0];
+  const todayYmd = now.toLocaleDateString('en-CA');
 
   const yest = new Date(now);
   yest.setDate(now.getDate() - 1);
-  const yesterdayYmd = yest.toISOString().split('T')[0];
+  const yesterdayYmd = yest.toLocaleDateString('en-CA');
 
   // Last 7 days
   const sevenDaysAgo = new Date(now);
   sevenDaysAgo.setDate(now.getDate() - 7);
-  const sevenDaysAgoYmd = sevenDaysAgo.toISOString().split('T')[0];
+  const sevenDaysAgoYmd = sevenDaysAgo.toLocaleDateString('en-CA');
 
   // This Week (Monday to Sunday)
   const dayOfWeek = (now.getDay() + 6) % 7; // 0 for Mon, 6 for Sun
   const monday = new Date(now);
   monday.setDate(now.getDate() - dayOfWeek);
-  const startOfWeekYmd = monday.toISOString().split('T')[0];
+  const startOfWeekYmd = monday.toLocaleDateString('en-CA');
   const sunday = new Date(monday);
   sunday.setDate(monday.getDate() + 6);
-  const endOfWeekYmd = sunday.toISOString().split('T')[0];
+  const endOfWeekYmd = sunday.toLocaleDateString('en-CA');
 
   // This Month
   const startOfMonthYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;

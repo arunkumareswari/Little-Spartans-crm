@@ -96,6 +96,7 @@ export default function ClassSchedulesPage() {
     saveScheduleDayNote,
     duplicateDaySchedules,
     assignEmergencyCoachReplacement,
+    assignFirstCoach,
     revokeEmergencyCoachReplacement,
     addToast,
   } = useSchedulePageApi(focusDate, replacementDrawerSchedule?.id || null);
@@ -278,14 +279,19 @@ export default function ClassSchedulesPage() {
     return data.students.filter((st) => st.batchId === viewingClassSchedule.batchId);
   }, [viewingClassSchedule, data.students]);
 
+  // A class with no coach yet gets its first one (no reason needed); otherwise this is a replacement.
+  const isFirstAssignment = Boolean(replacementDrawerSchedule) && !replacementDrawerSchedule.assignmentId;
+  const [assignWholeBatch, setAssignWholeBatch] = useState(false);
+  useEffect(() => setAssignWholeBatch(false), [replacementDrawerSchedule]);
+
   const handleConfirmReplacement = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (!replacementDrawerSchedule) return;
     if (!replacementCoachId) {
-      setReplacementError('Please select a replacement coach.');
+      setReplacementError(isFirstAssignment ? 'Please select a coach.' : 'Please select a replacement coach.');
       return;
     }
-    if (!replacementReason.trim()) {
+    if (!isFirstAssignment && !replacementReason.trim()) {
       setReplacementError('Reason for replacement is mandatory.');
       return;
     }
@@ -300,12 +306,14 @@ export default function ClassSchedulesPage() {
       return;
     }
 
-    const res = await assignEmergencyCoachReplacement(replacementDrawerSchedule.id, {
-      replacementCoachId,
-      replacementCoachName: selectedOption.coach.name,
-      replacementCoachAvatar: selectedOption.coach.avatar || null,
-      reason: replacementReason.trim(),
-    });
+    const res = isFirstAssignment
+      ? await assignFirstCoach(replacementDrawerSchedule.id, replacementCoachId, { wholeBatch: assignWholeBatch })
+      : await assignEmergencyCoachReplacement(replacementDrawerSchedule.id, {
+          replacementCoachId,
+          replacementCoachName: selectedOption.coach.name,
+          replacementCoachAvatar: selectedOption.coach.avatar || null,
+          reason: replacementReason.trim(),
+        });
 
     if (res.success) {
       setReplacementDrawerSchedule(null);
@@ -1068,7 +1076,7 @@ export default function ClassSchedulesPage() {
                                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors text-left cursor-pointer"
                                       >
                                         <ArrowLeftRight className="w-3.5 h-3.5 text-[#F4510B]" />
-                                        <span>Assign Replacement Coach</span>
+                                        <span>{sch.assignmentId ? 'Assign Replacement Coach' : 'Assign Coach'}</span>
                                       </button>
                                     )}
 
@@ -1451,7 +1459,7 @@ export default function ClassSchedulesPage() {
                                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors text-left cursor-pointer"
                                       >
                                         <ArrowLeftRight className="w-3.5 h-3.5 text-[#F4510B]" />
-                                        <span>Assign Replacement Coach</span>
+                                        <span>{sch.assignmentId ? 'Assign Replacement Coach' : 'Assign Coach'}</span>
                                       </button>
                                     )}
 
@@ -2193,10 +2201,10 @@ export default function ClassSchedulesPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-black text-[#172B50]">
-                    Assign Replacement Coach
+                    {isFirstAssignment ? 'Assign Coach' : 'Assign Replacement Coach'}
                   </h3>
                   <p className="text-[11px] text-[#172B50]/65 font-medium">
-                    Emergency replacement for a scheduled class
+                    {isFirstAssignment ? 'Choose the coach of this class' : 'Emergency replacement for a scheduled class'}
                   </p>
                 </div>
               </div>
@@ -2247,6 +2255,7 @@ export default function ClassSchedulesPage() {
                 </div>
 
                 {/* Original Coach Section */}
+                {!isFirstAssignment && (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-[#172B50]">Original Coach</label>
                   <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-[#172B5014]">
@@ -2266,11 +2275,12 @@ export default function ClassSchedulesPage() {
                     </span>
                   </div>
                 </div>
+                )}
 
                 {/* Replacement Coach Selection */}
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-[#172B50]">
-                    Replacement Coach *
+                    {isFirstAssignment ? 'Coach *' : 'Replacement Coach *'}
                   </label>
                   <select
                     required
@@ -2317,6 +2327,17 @@ export default function ClassSchedulesPage() {
                 </div>
 
                 {/* Reason for Replacement */}
+                {isFirstAssignment ? (
+                  <label className="flex items-start gap-2 text-xs font-bold text-[#172B50] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={assignWholeBatch}
+                      onChange={(e) => setAssignWholeBatch(e.target.checked)}
+                      className="mt-0.5 accent-[#F4510B]"
+                    />
+                    <span>Also assign to this batch&apos;s other classes in the 8 weeks from this date</span>
+                  </label>
+                ) : (
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-[#172B50]">
                     Reason for Replacement *
@@ -2333,6 +2354,7 @@ export default function ClassSchedulesPage() {
                     className="w-full px-3 py-2.5 text-xs rounded-xl border border-[#172B5022] text-[#172B50] focus:outline-none focus:border-[#F4510B]"
                   />
                 </div>
+                )}
 
                 {/* Error Message */}
                 {replacementError && (
@@ -2356,7 +2378,7 @@ export default function ClassSchedulesPage() {
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-black bg-[#F4510B] text-white hover:bg-[#d84306] shadow-sm cursor-pointer active:scale-95 transition-all"
                 >
-                  Confirm Replacement
+                  {isFirstAssignment ? 'Assign Coach' : 'Confirm Replacement'}
                 </button>
               </div>
             </form>

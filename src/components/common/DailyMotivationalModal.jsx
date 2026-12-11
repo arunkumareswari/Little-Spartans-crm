@@ -26,7 +26,7 @@ export default function DailyMotivationalModal({ forceOpen = false, onCloseCallb
       return;
     }
 
-    const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+    const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
     const userIdentifier = currentUser?.id || currentPortal || 'guest';
     const storageKey = `maxr_motivational_viewed_${todayStr}_${userIdentifier}`;
 
@@ -61,7 +61,7 @@ export default function DailyMotivationalModal({ forceOpen = false, onCloseCallb
   }, [isLoggedIn, showMotivationalModal, currentUser, currentPortal, forceOpen]);
 
   const handleClose = () => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = new Date().toLocaleDateString('en-CA');
     const userIdentifier = currentUser?.id || currentPortal || 'guest';
     const storageKey = `maxr_motivational_viewed_${todayStr}_${userIdentifier}`;
 

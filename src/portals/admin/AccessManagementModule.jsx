@@ -241,7 +241,7 @@ export default function AccessManagementModule() {
     setFormName('');
     setFormEmail('');
     setFormPhone('');
-    setFormRole('coach');
+    setFormRole('super_coach');
     setFormLocations(['KK NAGAR']);
     setFormSendInvite(true);
     setFormNotes('');
@@ -1706,9 +1706,8 @@ export default function AccessManagementModule() {
 
           <div>
             <label className="block text-xs font-black text-[#172B50] mb-1">Assign Role *</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'coach', label: 'Coach', icon: Award },
                 { id: 'super_coach', label: 'Super Coach', icon: Shield },
                 { id: 'parent', label: 'Parent', icon: GraduationCap },
                 { id: 'admin', label: 'Admin', icon: ShieldCheck }
@@ -1728,6 +1727,7 @@ export default function AccessManagementModule() {
                 </button>
               ))}
             </div>
+            <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-1.5">Coaches are added from People Management &gt; Coaches, which creates their profile and login.</p>
           </div>
 
           <div>

@@ -113,7 +113,7 @@ export default function AttendanceManagement({
     editSingleStudentAttendanceRecord
   } = useAttendanceApi(portalRole === 'admin' || isSuperCoachViewOnly, { viewOnly: isSuperCoachViewOnly });
 
-  const todayYmd = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
   const allLocations = getCommonLocations(data);
   const commonLocations = useMemo(() => {
     if (allowedLocations && allowedLocations.length > 0) {

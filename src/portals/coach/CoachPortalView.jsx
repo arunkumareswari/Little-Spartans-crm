@@ -109,7 +109,7 @@ export default function CoachPortalView() {
   );
 
   // Coach Camera Attendance & Student Attendance Verification
-  const todayYmd = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
   // Check-in and check-out come from the API (one per class); the student register must be saved before check-out.
   const clockApi = useCoachClockApi(mySchedules);
   const todayCoachAttendance = clockApi.todayCoachAttendance;
@@ -245,7 +245,7 @@ export default function CoachPortalView() {
   const upcomingTomorrowSessionsCount = useMemo(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomYmd = tomorrow.toISOString().split('T')[0];
+    const tomYmd = tomorrow.toLocaleDateString('en-CA');
     return (mySchedules || []).filter(s => s.date === tomYmd || s.sessionDate === tomYmd).length;
   }, [mySchedules]);
 

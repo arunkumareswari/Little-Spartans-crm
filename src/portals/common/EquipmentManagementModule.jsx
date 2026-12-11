@@ -168,7 +168,7 @@ export default function EquipmentManagementModule({
     damagedQty: 0,
     missingQty: 0,
     condition: 'Good',
-    purchaseDate: new Date().toISOString().split('T')[0],
+    purchaseDate: new Date().toLocaleDateString('en-CA'),
     remarks: '',
     imageUrl: '',
     linkedRequestId: ''
@@ -273,7 +273,7 @@ export default function EquipmentManagementModule({
       damagedQty: 0,
       missingQty: 0,
       condition: 'Good',
-      purchaseDate: new Date().toISOString().split('T')[0],
+      purchaseDate: new Date().toLocaleDateString('en-CA'),
       remarks: prefill ? `Added to fulfill coach request ${prefill.id} (${prefill.remarks})` : '',
       imageUrl: prefill?.photoUrl || '',
       linkedRequestId: prefill?.id || ''
@@ -371,13 +371,15 @@ export default function EquipmentManagementModule({
         photoUrl: ''
       });
     } else {
+      // Only listed equipment can be requested, so start from the centre's list when it has any.
+      const first = scopedEquipmentList[0];
       setRequestForm({
-        equipmentMode: 'new',
-        equipmentId: '',
-        equipmentName: '',
-        category: EQUIPMENT_CATEGORIES[0],
+        equipmentMode: first ? 'existing' : 'new',
+        equipmentId: first?.id || '',
+        equipmentName: first?.name || '',
+        category: first?.category || EQUIPMENT_CATEGORIES[0],
         location: loc,
-        requestType: 'New Equipment Required',
+        requestType: first ? 'Additional Quantity Required' : 'New Equipment Required',
         requiredQty: 2,
         damagedCount: 0,
         missingCount: 0,
@@ -390,7 +392,7 @@ export default function EquipmentManagementModule({
     setIsRequestModalOpen(true);
   };
 
-  const handleSaveRequest = (e) => {
+  const handleSaveRequest = async (e) => {
     e.preventDefault();
     const loc = availableLocations[0] || requestForm.location || '';
     const cName = activeCoach?.name || currentUser?.name || 'Coach';
@@ -427,14 +429,12 @@ export default function EquipmentManagementModule({
       remarks: requestForm.remarks,
       photoNote: requestForm.photoNote,
       photoUrl: requestForm.photoUrl,
-      submissionDate: new Date().toISOString().split('T')[0]
+      submissionDate: new Date().toLocaleDateString('en-CA')
     };
 
-    if (submitEquipmentRequest) {
-      submitEquipmentRequest(payload);
-    } else {
-      submitEquipmentReport(payload);
-    }
+    const result = submitEquipmentRequest ? await submitEquipmentRequest(payload) : await submitEquipmentReport(payload);
+    // A refused request keeps the form open, so nothing typed is lost.
+    if (result?.success === false) return;
 
     setIsRequestModalOpen(false);
   };

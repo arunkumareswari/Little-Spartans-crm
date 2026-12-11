@@ -20,10 +20,16 @@ const STATUS = {
 };
 const HALF = { MORNING: 'First Half (Morning)', EVENING: 'Second Half (Evening)' };
 
+/** "10 Dec 2026, 10:52 pm" for a server timestamp. */
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '');
+
 export function toUiLeave(l) {
   return {
     id: l.id,
     coachId: l.coach.id,
+    // What people read; `id` and `coachId` stay the server keys.
+    code: `LV-${l.id.replace(/-/g, '').slice(-6).toUpperCase()}`,
+    coachCode: l.coach.code,
     coachName: l.coach.name,
     location: '',
     center: '',
@@ -34,6 +40,7 @@ export function toUiLeave(l) {
     reason: l.reason,
     status: STATUS[l.status],
     appliedOn: l.createdAt,
+    appliedOnLabel: when(l.createdAt),
     attachmentName: '',
     superCoachReview: l.scAt
       ? { decision: l.status === 'RETURNED' ? 'Returned' : l.status === 'REJECTED_BY_SUPER_COACH' ? 'Rejected' : 'Recommended', timestamp: l.scAt, reviewerName: l.scByName || 'Super Coach', comments: l.scComment || '' }

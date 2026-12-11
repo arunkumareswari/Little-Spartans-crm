@@ -68,7 +68,7 @@ export default function CoachLeaveRequestsManager({
   const reviewCoachLeave = isApi ? api.decide : reviewLocalLeave;
 
   const commonLocations = getCommonLocations(data);
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = new Date().toLocaleDateString('en-CA');
 
   // Resolve coach profile if in coach mode
   const coachProfile = useMemo(() => {
@@ -356,6 +356,8 @@ export default function CoachLeaveRequestsManager({
       const matchSearch =
         !q ||
         req.id.toLowerCase().includes(q) ||
+        (req.code || '').toLowerCase().includes(q) ||
+        (req.coachCode || '').toLowerCase().includes(q) ||
         (req.coachName || '').toLowerCase().includes(q) ||
         (req.coachId || '').toLowerCase().includes(q) ||
         (req.reason || '').toLowerCase().includes(q) ||
@@ -637,7 +639,7 @@ export default function CoachLeaveRequestsManager({
                       {/* Request ID */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span className="font-mono text-xs font-black text-[#F4510B] bg-[#FFF5ED] px-2 py-0.5 rounded-md border border-[#F4510B25]">
-                          {req.id}
+                          {req.code || req.id}
                         </span>
                       </td>
 
@@ -650,7 +652,7 @@ export default function CoachLeaveRequestsManager({
                           <div>
                             <span className="font-extrabold text-[#172B50] block">{req.coachName}</span>
                             <span className="font-mono text-[10px] text-[#172B50]/50 font-bold block">
-                              {req.coachId}
+                              {req.coachCode || req.coachId}
                             </span>
                           </div>
                         </div>
@@ -704,7 +706,7 @@ export default function CoachLeaveRequestsManager({
                           </span>
                         )}
                         <span className="text-[9.5px] text-[#172B50]/40 block mt-0.5">
-                          Submitted: {req.appliedOn || 'Recent'}
+                          Submitted: {req.appliedOnLabel || req.appliedOn || 'Recent'}
                         </span>
                       </td>
 
@@ -917,7 +919,7 @@ export default function CoachLeaveRequestsManager({
               <input
                 type="text"
                 readOnly
-                value={`${coachProfile.id} • ${coachProfile.center || ''}`}
+                value={`${coachProfile.code || coachProfile.name} • ${coachProfile.center || ''}`}
                 className="w-full px-3 py-1.5 text-xs font-mono font-bold text-[#F4510B] bg-white border border-[#172B5018] rounded-lg outline-none select-none cursor-default"
               />
             </div>
@@ -1091,10 +1093,10 @@ export default function CoachLeaveRequestsManager({
           onClose={() => setSuperCoachActionTarget(null)}
           title={
             superCoachActionType === 'RECOMMEND'
-              ? `Recommend Approval: ${superCoachActionTarget.id}`
+              ? `Recommend Approval: ${superCoachActionTarget.code || superCoachActionTarget.id}`
               : superCoachActionType === 'RETURN'
-              ? `Return for Correction: ${superCoachActionTarget.id}`
-              : `Reject Leave Request: ${superCoachActionTarget.id}`
+              ? `Return for Correction: ${superCoachActionTarget.code || superCoachActionTarget.id}`
+              : `Reject Leave Request: ${superCoachActionTarget.code || superCoachActionTarget.id}`
           }
           subtitle={`Coach ${superCoachActionTarget.coachName} (${superCoachActionTarget.startDate} to ${superCoachActionTarget.endDate})`}
         >
@@ -1214,7 +1216,7 @@ export default function CoachLeaveRequestsManager({
         <Modal
           isOpen={true}
           onClose={() => setAdminActionTarget(null)}
-          title={`Admin Final Authority: ${adminActionTarget.id}`}
+          title={`Admin Final Authority: ${adminActionTarget.code || adminActionTarget.id}`}
           subtitle={`Final Signoff for ${adminActionTarget.coachName} (${adminActionTarget.startDate} to ${adminActionTarget.endDate})`}
         >
           <form onSubmit={handleExecuteAdminReview} className="space-y-4 text-xs">
@@ -1325,7 +1327,7 @@ export default function CoachLeaveRequestsManager({
         <Modal
           isOpen={true}
           onClose={() => setResubmittingTarget(null)}
-          title={`Correct & Resubmit Leave: ${resubmittingTarget.id}`}
+          title={`Correct & Resubmit Leave: ${resubmittingTarget.code || resubmittingTarget.id}`}
           subtitle="Update your leave request based on Super Coach feedback"
         >
           <form onSubmit={handleConfirmResubmit} className="space-y-4 text-xs">
@@ -1415,8 +1417,8 @@ export default function CoachLeaveRequestsManager({
         <Modal
           isOpen={true}
           onClose={() => setSelectedDetailRequest(null)}
-          title={`Leave Request: ${selectedDetailRequest.id}`}
-          subtitle={`Submitted on ${selectedDetailRequest.appliedOn || 'Recent'} by ${selectedDetailRequest.coachName}`}
+          title={`Leave Request: ${selectedDetailRequest.code || selectedDetailRequest.id}`}
+          subtitle={`Submitted on ${selectedDetailRequest.appliedOnLabel || selectedDetailRequest.appliedOn || 'Recent'} by ${selectedDetailRequest.coachName}`}
           maxWidth="max-w-2xl"
         >
           <div className="space-y-4 text-xs">
@@ -1477,7 +1479,7 @@ export default function CoachLeaveRequestsManager({
                     ✓
                   </div>
                   <span className="font-black text-slate-800 block">1. Coach Applied</span>
-                  <span className="text-[9.5px] text-slate-400 block">{selectedDetailRequest.appliedOn || 'Done'}</span>
+                  <span className="text-[9.5px] text-slate-400 block">{selectedDetailRequest.appliedOnLabel || selectedDetailRequest.appliedOn || 'Done'}</span>
                 </div>
 
                 {/* Step 2: Super Coach */}
@@ -1548,7 +1550,7 @@ export default function CoachLeaveRequestsManager({
                 <span className="text-[10px] font-black uppercase text-[#172B50]/60 block">Coach Details</span>
                 <p className="font-extrabold text-[#172B50] mt-0.5">{selectedDetailRequest.coachName}</p>
                 <span className="font-mono text-[10.5px] font-bold text-[#F4510B]">
-                  ID: {selectedDetailRequest.coachId}
+                  ID: {selectedDetailRequest.coachCode || selectedDetailRequest.coachId}
                 </span>
               </div>
               <div>
@@ -1575,7 +1577,7 @@ export default function CoachLeaveRequestsManager({
               </div>
               <div>
                 <span className="text-[10px] font-black uppercase text-[#172B50]/60 block">Leave Request ID</span>
-                <p className="font-mono font-black text-[#F4510B] mt-0.5">{selectedDetailRequest.id}</p>
+                <p className="font-mono font-black text-[#F4510B] mt-0.5">{selectedDetailRequest.code || selectedDetailRequest.id}</p>
                 <span className="text-[10.5px] text-[#172B50]/60">Single Shared System Key</span>
               </div>
             </div>
@@ -1693,7 +1695,7 @@ export default function CoachLeaveRequestsManager({
             {/* Quick Action Footer in Detail Modal */}
             <div className="pt-2 flex items-center justify-between border-t border-[#172B5010]">
               <span className="text-[10px] text-slate-400 font-mono">
-                System ID: {selectedDetailRequest.id}
+                System ID: {selectedDetailRequest.code || selectedDetailRequest.id}
               </span>
 
               <div className="flex items-center gap-2">

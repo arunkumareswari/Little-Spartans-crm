@@ -174,6 +174,18 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
       const coach = data.coaches.find((c) => c.name === replacementCoachName);
       return run(() => setCoach(schedule, coach?.id, reason), 'Replacement coach assigned.');
     },
+    /** Super Coach: the first coach of a class, alone or for the batch's classes of the next 8 weeks. */
+    assignFirstCoach: (id, coachId, { wholeBatch = false } = {}) => {
+      const schedule = classSchedules.find((s) => s.id === id);
+      const scope = wholeBatch
+        ? { batchId: schedule.batchId, from: schedule.date, to: addDaysIso(schedule.date, 56) }
+        : { sessionIds: [schedule.id] };
+      return run(async () => {
+        const res = await assignCoach({ coachId, role: 'COACH_1', ...scope });
+        const skipped = res.skipped ? `, ${res.skipped} skipped (past, cancelled or holiday)` : '';
+        return `Coach assigned to ${res.created} class(es)${skipped}.`;
+      });
+    },
     revokeEmergencyCoachReplacement: () => {
       addToast('Assign the original coach again to undo a replacement.', 'warning');
       return { success: false };

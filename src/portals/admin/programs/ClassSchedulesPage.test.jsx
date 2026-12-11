@@ -186,4 +186,25 @@ describe('ClassSchedulesPage', () => {
     expect(await screen.findByText(/Coach Bala \(On Leave \(Approved\)\)/)).toBeTruthy();
     expect(screen.getByText(/Coach Chitra — Available/)).toBeTruthy();
   });
+
+  it('Super Coach: a class without a coach gets one, for this class or the batch for 8 weeks, with no reason', async () => {
+    crm.portal = 'super_coach';
+    api.listAssignments.mockResolvedValue([]);
+    api.getAvailability.mockResolvedValue([{ coachId: COACH_C, code: 'C3', name: 'Coach Chitra', free: true, onLeave: false, role: null, busyWith: null }]);
+    api.assignCoach.mockResolvedValue({ created: 12, alreadyAssigned: 0, skipped: 0 });
+    renderPage();
+    await ready();
+    await openMenu();
+    await menuItem('Assign Coach');
+    const select = (await screen.findByText(/Coach Chitra — Available/)).closest('select');
+    expect(screen.queryByText('Reason for Replacement *')).toBeNull();
+    fireEvent.change(select, { target: { value: COACH_C } });
+    await click(screen.getByRole('checkbox', { name: /8 weeks/ }));
+    await act(async () => { fireEvent.submit(select.closest('form')); });
+    await waitFor(() => expect(api.assignCoach).toHaveBeenCalled());
+    const body = api.assignCoach.mock.calls[0][0];
+    expect(body).toMatchObject({ coachId: COACH_C, role: 'COACH_1', batchId: BATCH, from: TODAY });
+    expect((new Date(body.to) - new Date(body.from)) / 86400000).toBe(56);
+    expect(api.changeAssignment).not.toHaveBeenCalled();
+  });
 });
