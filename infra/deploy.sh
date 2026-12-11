@@ -9,7 +9,8 @@
 # SKIP_SETUP=1 (do not install packages or touch the firewall).
 # Behind a proxy that already gives the site its own https address (a sandbox with published ports): DOMAIN=:80
 # makes Caddy serve plain HTTP on port 80, and PUBLIC_URL=https://that-address tells the app its own address
-# (set it on any run, also later when the address is known). ADMIN_PASSWORD_FILE=<path>: make a random admin
+# (set it on any run, also later when the address is known). HTTP_PORT=8080 publishes Caddy on that host port
+# instead of 80 (a host that only allows ports above 1023). ADMIN_PASSWORD_FILE=<path>: make a random admin
 # password and write it to that file instead of typing one.
 set -euo pipefail
 
@@ -91,6 +92,12 @@ if [ -n "${PUBLIC_URL:-}" ]; then
     echo "Settings: the app address is now $public"
   fi
 fi
+if [ -n "${HTTP_PORT:-}" ] && [ "$(setting HTTP_PORT)" != "$HTTP_PORT" ]; then
+  sed -i '/^HTTP_PORT=/d' .env.prod
+  echo "HTTP_PORT=$HTTP_PORT" >> .env.prod
+  env_changed=1
+  echo "Settings: the web port on this host is now $HTTP_PORT"
+fi
 DOMAIN="$(setting DOMAIN)"
 owner="$(setting GHCR_OWNER)"
 [ -n "$DOMAIN" ] && [ -n "$owner" ] || die "DOMAIN or GHCR_OWNER is missing in $APP_DIR/.env.prod"
@@ -151,7 +158,8 @@ step "Health check"
 insecure=""
 [ "$DOMAIN" = localhost ] && insecure="-k"
 health_url="https://$DOMAIN"
-[[ "$DOMAIN" == :* ]] && health_url="http://127.0.0.1$DOMAIN"
+[[ "$DOMAIN" == :* ]] && health_url="http://127.0.0.1:$(setting HTTP_PORT || true)"
+[ "$health_url" = "http://127.0.0.1:" ] && health_url="http://127.0.0.1:80"
 # The first start also waits for the HTTPS certificate.
 for attempt in $(seq 1 30); do
   if curl -fsS $insecure -m 10 "$health_url/api/v1/health" 2>/dev/null; then
