@@ -25,6 +25,10 @@ export interface UpdateUserInput {
   status?: 'ACTIVE' | 'SUSPENDED' | undefined;
   roles?: StaffRole[] | undefined;
   resetMfa?: boolean | undefined;
+  fullName?: string | undefined;
+  email?: string | undefined;
+  /** Empty or null removes the number. */
+  phone?: string | null | undefined;
 }
 
 /** Public view of a user for admin screens (never exposes hashes or secrets). */
@@ -102,6 +106,20 @@ export class UserAdminService {
     if (before.roles.includes('PARENT') && input.roles) {
       throw new BusinessRuleError('PARENT_ROLES', 'Parent accounts are managed from enrolment, not here');
     }
+    const details = input.fullName !== undefined || input.email !== undefined || input.phone !== undefined;
+    if (details && before.roles.includes('PARENT')) {
+      throw new BusinessRuleError('PARENT_DETAILS', 'Parent details are changed from the child record, not here');
+    }
+    const email = input.email?.trim().toLowerCase();
+    const newEmail = email !== undefined && email !== before.email ? email : undefined;
+    if (newEmail && (await users.findByEmail(newEmail))) throw new ConflictError('Someone with this email already has an account');
+    let newPhone: string | null | undefined;
+    if (input.phone !== undefined) {
+      const phone = input.phone?.trim() ? normaliseIndianMobile(input.phone) : null;
+      if (input.phone?.trim() && !phone) throw new ValidationError('Enter a valid mobile number', [{ path: 'phone', message: 'Enter a valid 10-digit mobile number' }]);
+      if (phone !== before.phoneE164) newPhone = phone;
+      if (newPhone && (await users.findByPhone(newPhone))) throw new ConflictError('Someone with this mobile number already has an account');
+    }
     if (input.status === 'ACTIVE' && before.status === 'INVITED') {
       throw new BusinessRuleError('INVITE_PENDING', 'Invited people become active when they accept their invite');
     }
@@ -114,12 +132,17 @@ export class UserAdminService {
 
     const now = clock.now();
     if (input.roles) await users.setRoles(id, input.roles, actor.userId);
+    if (input.fullName !== undefined) await users.setFullName(id, input.fullName.trim());
+    if (newEmail) await users.setEmail(id, newEmail);
+    if (newPhone !== undefined) await users.setPhone(id, newPhone);
     // Someone who never set a password goes back to "invited", so the invite can be sent again.
     const status = input.status === 'ACTIVE' && before.status === 'SUSPENDED' && !before.passwordHash ? 'INVITED' : input.status;
     if (status && status !== before.status) await users.setStatus(id, status);
     if (input.resetMfa) await users.setMfa(id, { totpSecretEnc: null, mfaEnabled: false, mfaLastStep: null });
     // Any change to access signs the person out everywhere so it takes effect immediately.
-    if (input.status === 'SUSPENDED' || input.roles || input.resetMfa) await sessions.revokeAllForUser(id, now);
+    if (input.status === 'SUSPENDED' || input.roles || input.resetMfa || (newEmail && !isSelf)) await sessions.revokeAllForUser(id, now);
+    // A link sent to the old address must stop working.
+    if (newEmail) await this.deps.accounts.revokeLinks(id);
 
     const after = await this.getUser(users, id);
     await audit.append(

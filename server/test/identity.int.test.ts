@@ -191,3 +191,30 @@ describe('forced terms & conditions (BR-10)', () => {
     expect(dupVersion.statusCode).toBe(409);
   });
 });
+
+describe('PATCH /users/:id changes a staff member\'s name, email and mobile', () => {
+  const patch = (id: string, cookie: string, payload: object) =>
+    ctx.app.inject({ method: 'PATCH', url: `/api/v1/users/${id}`, headers: { cookie, ...json }, payload: { confirm: true, reason: 'Typo in the details', ...payload } });
+
+  it('saves them, signs the person out on a new email, and audits it', async () => {
+    const admin = await loginAs(ctx, 'ADMIN');
+    const old = await loginAs(ctx, 'COACH');
+    const coach = await ctx.prisma.user.findFirstOrThrow({ where: { roles: { some: { role: 'COACH' } } } });
+    const res = await patch(coach.id, admin, { fullName: 'Ravi K', email: 'Ravi.New@Example.com', phone: '98400 22222' });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ fullName: 'Ravi K', email: 'ravi.new@example.com', phoneE164: '+919840022222' });
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie: old } })).statusCode).toBe(401);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'user.update', entityId: coach.id } })).toBe(1);
+    expect((await patch(coach.id, admin, { phone: null })).json().phoneE164).toBeNull();
+  });
+
+  it('refuses an email already in use, a bad number and a coach as the editor', async () => {
+    const admin = await loginAs(ctx, 'ADMIN');
+    const coachCookie = await loginAs(ctx, 'COACH');
+    const coach = await ctx.prisma.user.findFirstOrThrow({ where: { roles: { some: { role: 'COACH' } } } });
+    const other = await ctx.prisma.user.findFirstOrThrow({ where: { roles: { some: { role: 'ADMIN' } } } });
+    expect((await patch(coach.id, admin, { email: other.email })).statusCode).toBe(409);
+    expect((await patch(coach.id, admin, { phone: '12345' })).statusCode).toBe(400);
+    expect((await patch(coach.id, coachCookie, { fullName: 'Someone Else' })).statusCode).toBe(403);
+  });
+});

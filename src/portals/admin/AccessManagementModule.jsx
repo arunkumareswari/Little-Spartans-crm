@@ -323,14 +323,12 @@ export default function AccessManagementModule() {
   const handleSaveEditUser = async (e) => {
     e.preventDefault();
     if (!selectedUser) return;
-    const sameDetails =
-      formName.trim() === selectedUser.name && formEmail.trim().toLowerCase() === selectedUser.email.toLowerCase() && formPhone.trim() === selectedUser.phone;
-    if (!sameDetails) addToast('Name, email and mobile cannot be changed here yet.', 'warning');
-    if (formRole === selectedUser.role) {
-      if (sameDetails) setModalType(null);
-      return;
-    }
-    if (await api.changeRole(selectedUser, formRole)) setModalType(null);
+    const changes = {};
+    if (formName.trim() !== selectedUser.name) changes.name = formName.trim();
+    if (formEmail.trim().toLowerCase() !== (selectedUser.email || '').toLowerCase()) changes.email = formEmail.trim().toLowerCase();
+    if (formPhone.trim() !== (selectedUser.phone || '')) changes.phone = formPhone.trim();
+    if (Object.keys(changes).length > 0 && !(await api.updateDetails(selectedUser, changes))) return;
+    if (formRole === selectedUser.role || (await api.changeRole(selectedUser, formRole))) setModalType(null);
   };
 
   const handleSaveLocations = () => {
