@@ -48,6 +48,22 @@ export function registerErrorHandler(app: FastifyInstance): void {
       });
     }
 
+    // Races the services did not catch: a linked row was removed or is still in use, or the record is already gone.
+    if ((error as { code?: string }).code === 'P2003') {
+      request.log.warn({ err: error }, 'Foreign key conflict');
+      return send(reply, {
+        type: 'about:blank', title: 'Linked record conflict', status: 409, code: 'REFERENCE_CONFLICT',
+        detail: 'This change conflicts with a linked record. Refresh and try again.', requestId,
+      });
+    }
+    if ((error as { code?: string }).code === 'P2025') {
+      request.log.warn({ err: error }, 'Record not found');
+      return send(reply, {
+        type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND',
+        detail: 'That record no longer exists. Refresh and try again.', requestId,
+      });
+    }
+
     if (error.statusCode === 429) {
       return send(reply, {
         type: 'about:blank', title: 'Too many requests', status: 429, code: 'RATE_LIMITED',
