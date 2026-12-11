@@ -17,6 +17,9 @@ const bookingSchema = z.object({
   id: uuid, status: z.enum(BOOKING_STATUSES), cancelReason: z.string().nullable(), createdAt: z.date(), child: kid,
   session: z.object({ id: uuid, sessionDate: isoDate, startAt: z.date(), endAt: z.date(), batch: named, center: named, program: named }),
 });
+// F-08: lists come a page at a time, with the total, so nothing is cut off silently.
+const paging = { page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(500).default(100) };
+const paged = { total: z.number().int(), page: z.number().int(), limit: z.number().int() };
 const eligibleSchema = z.object({
   balance: z.number().int(),
   sessions: z.array(z.object({ sessionId: uuid, sessionDate: isoDate, startAt: z.date(), endAt: z.date(), batch: named, center: named, program: named, seatsLeft: z.number().int() })),
@@ -38,14 +41,14 @@ export const compensationRoutes: FastifyPluginAsyncZod<{ compensationService: Co
     async (request) => compensationService.centerSummary(request.query.centerId),
   );
 
-  app.get('/compensation-credits', { preHandler: admin, schema: { querystring: z.object({ childId: uuid.optional(), status: z.enum(CREDIT_STATUSES).optional() }), response: { 200: z.object({ items: z.array(creditSchema) }) } } },
-    async (request) => ({ items: await compensationService.credits(request.query) }));
+  app.get('/compensation-credits', { preHandler: admin, schema: { querystring: z.object({ childId: uuid.optional(), status: z.enum(CREDIT_STATUSES).optional(), ...paging }), response: { 200: z.object({ items: z.array(creditSchema), ...paged }) } } },
+    async (request) => compensationService.credits(request.query));
 
   app.get('/compensations/eligible-sessions', { preHandler: admin, schema: { querystring: z.object({ childId: uuid }), response: { 200: eligibleSchema } } },
     async (request) => compensationService.eligibleSessions(request.query.childId));
 
-  app.get('/compensations', { preHandler: admin, schema: { querystring: z.object({ childId: uuid.optional(), status: z.enum(BOOKING_STATUSES).optional(), from: isoDate.optional(), to: isoDate.optional() }), response: { 200: z.object({ items: z.array(bookingSchema) }) } } },
-    async (request) => ({ items: await compensationService.bookings(request.query) }));
+  app.get('/compensations', { preHandler: admin, schema: { querystring: z.object({ childId: uuid.optional(), status: z.enum(BOOKING_STATUSES).optional(), from: isoDate.optional(), to: isoDate.optional(), ...paging }), response: { 200: z.object({ items: z.array(bookingSchema), ...paged }) } } },
+    async (request) => compensationService.bookings(request.query));
 
   app.post('/compensations', { preHandler: admin, schema: { body: z.object({ childId: uuid, sessionId: uuid }), response: { 201: z.object({ id: uuid }) } } },
     async (request, reply) => reply.status(201).send(await compensationService.assign(getAuth(request), request.body.childId, request.body.sessionId)));

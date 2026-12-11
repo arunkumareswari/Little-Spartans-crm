@@ -51,16 +51,19 @@ export class CompensationService {
     return this.repos.compensation.centerSummary(centerId, this.today());
   }
 
-  async credits(filter: { childId?: string | undefined; status?: CompCreditStatus | undefined }): Promise<Array<CreditView & { spendable: boolean }>> {
+  async credits(filter: { childId?: string | undefined; status?: CompCreditStatus | undefined; page: number; limit: number }): Promise<{ items: Array<CreditView & { spendable: boolean }>; total: number; page: number; limit: number }> {
     const today = this.today();
-    return (await this.repos.compensation.listCredits({ childId: filter.childId })).map((c) => {
+    const found = await this.repos.compensation.listCredits({ ...filter, today });
+    const items = found.items.map((c) => {
       const expired = c.status === 'AVAILABLE' && c.expiresOn < today;
       return { ...c, status: expired ? ('EXPIRED' as const) : c.status, spendable: c.status === 'AVAILABLE' && !expired };
-    }).filter((c) => !filter.status || c.status === filter.status);
+    });
+    return { items, total: found.total, page: filter.page, limit: filter.limit };
   }
 
-  bookings(filter: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined }): Promise<BookingView[]> {
-    return this.repos.compensation.listBookings(filter);
+  async bookings(filter: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number; page: number; limit: number }> {
+    const found = await this.repos.compensation.listBookings(filter);
+    return { ...found, page: filter.page, limit: filter.limit };
   }
 
   private eligible(c: Candidate, kid: { dob: string }, creditsValidUntil: string, now: Date): string | null {

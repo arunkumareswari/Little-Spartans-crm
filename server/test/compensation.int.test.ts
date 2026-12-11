@@ -233,3 +233,15 @@ describe('make-up slots (CP-08..CP-10)', () => {
     expect((await api('GET', '/compensation-slots', {})).statusCode).toBe(401);
   });
 });
+
+describe('F-08 the compensation lists come in pages', () => {
+  it('gives the total with each page and refuses an oversized page', async () => {
+    const admin = await as('ADMIN');
+    for (const url of ['/compensation-credits', '/compensations']) {
+      const res = await api('GET', `${url}?page=2&limit=1`, admin);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ page: 2, limit: 1, total: expect.any(Number) });
+      expect((await api('GET', `${url}?limit=501`, admin)).statusCode).toBe(400);
+    }
+  });
+});
