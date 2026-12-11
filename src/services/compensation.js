@@ -6,12 +6,22 @@ const qs = (query) => {
   return s ? '?' + s : '';
 };
 
+// The server sends a page at a time (F-08): read every page so nothing is left out.
+const allPages = async (path, query) => {
+  const items = [];
+  for (let page = 1; ; page += 1) {
+    const res = await request('GET', path + qs({ ...query, page, limit: 500 }));
+    items.push(...res.items);
+    if (!res.total || items.length >= res.total || res.items.length === 0) return items;
+  }
+};
+
 /** Credits earned from absences. Query: childId, status (AVAILABLE, USED, EXPIRED, VOID). */
-export const listCredits = async (query = {}) => (await request('GET', '/compensation-credits' + qs(query))).items;
+export const listCredits = (query = {}) => allPages('/compensation-credits', query);
 /** Make-up sessions the kid can be booked into. Resolves { balance, sessions }. */
 export const eligibleSessions = (childId) => request('GET', '/compensations/eligible-sessions' + qs({ childId }));
 /** Bookings. Query: childId, status, from, to. */
-export const listBookings = async (query = {}) => (await request('GET', '/compensations' + qs(query))).items;
+export const listBookings = (query = {}) => allPages('/compensations', query);
 /** Books a make-up session; the oldest valid credit is used. */
 export const bookMakeup = (childId, sessionId) => request('POST', '/compensations', { childId, sessionId });
 export const cancelBooking = (id, reason) => request('POST', `/compensations/${id}/cancel`, { reason });

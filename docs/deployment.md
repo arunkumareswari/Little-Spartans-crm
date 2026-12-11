@@ -100,8 +100,9 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
       in `/opt/little-spartans/backups`. No plain copy stays on disk. The server holds only the public key, so a stolen
       server or backup bucket does not expose kids' data.
       `15 2 * * * cd /opt/little-spartans && ./backup.sh >> backup.log 2>&1`
-- [ ] **Off-site copy**: sync `backups/` to storage at another provider or account (e.g. `rclone` to an S3 bucket with
-      versioning). A backup only on the VPS is lost with the VPS.
+- [ ] **Off-site copy**: `sudo apt install rclone`, then `rclone config` for storage at another provider or account
+      (e.g. an S3 bucket with versioning) and set `BACKUP_REMOTE=<name>:<path>` in `.env.prod`. `backup.sh` copies the
+      encrypted files there after each run and reports a failed copy; check `backup.log` says `off-site copy ok`.
 - [ ] **Restore drill** before go-live, then every quarter, on a machine that has the private key:
       `age -d -i little-spartans-backup.key -o db.dump db-<stamp>.dump.age`, then `pg_restore -d <scratch db> db.dump`;
       `age -d -i little-spartans-backup.key uploads-<stamp>.tar.gz.age | tar -xz -C <scratch dir>`. Sign in against it,
@@ -113,6 +114,8 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
 - [ ] Disk space alert (Postgres, uploads and backups share the disk): warn at 80 %.
 - [ ] Logs: `docker compose logs api` (JSON, pino). Docker log rotation: set `max-size`/`max-file` in
       `/etc/docker/daemon.json`, or logs fill the disk.
+- [ ] Failed backups and daily jobs: set `ALERT_WEBHOOK_URL` in `.env.prod` (any webhook that accepts `{"text": "..."}`),
+      then check it once: `ALERT_WEBHOOK_URL=<url> ./jobs.sh` with Docker stopped should send a message.
 - [ ] Error tracking (Sentry or similar): not wired yet.
 
 ## Database roles (R2-02)
@@ -151,4 +154,4 @@ Two Postgres roles; the API never connects as the owner.
 - **Check-in photos on local disk** (`uploads` volume): fine for one server. More than one API server needs object storage.
 - **Stock images** from `images.unsplash.com` are loaded by the current UI (allowed in the CSP). Replace them with
   the academy's own photos, served from `/assets`, then remove that host from the CSP.
-- Off-site backup target, restore drill and uptime monitor are not set up (see 6 and 7).
+- Off-site backup target (`BACKUP_REMOTE`), alert webhook, restore drill and uptime monitor are not set up (see 6 and 7).

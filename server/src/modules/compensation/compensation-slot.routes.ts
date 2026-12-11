@@ -4,6 +4,7 @@ import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requirePermission } from '../../plugins/auth.js';
 import { idParams, isoDate, uuid } from '../scheduling/scheduling.schemas.js';
 import type { CompensationSlotService } from './compensation-slot.service.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 const named = z.object({ id: uuid, name: z.string() });
@@ -28,7 +29,7 @@ export const compensationSlotRoutes: FastifyPluginAsyncZod<{ compensationSlotSer
         response: { 201: z.object({ id: uuid }) },
       },
     },
-    async (request, reply) => reply.status(201).send(await slots.create(getAuth(request), request.body)),
+    async (request, reply) => reply.status(201).send(await slots.create(getAuth(request), request.body, idempotencyOf(request))),
   );
 
   app.post(
