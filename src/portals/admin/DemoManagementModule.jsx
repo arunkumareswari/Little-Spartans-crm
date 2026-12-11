@@ -59,6 +59,10 @@ const formatDateLabel = (ymdStr) => {
   }
 };
 
+// What the server records: the statuses a demo can have, and the ones the Admin may set (a move is "Reschedule").
+const SETTABLE_STATUSES = [DEMO_STATUSES.ATTENDED, DEMO_STATUSES.NO_SHOW, DEMO_STATUSES.CANCELLED];
+const LISTED_STATUSES = [DEMO_STATUSES.SCHEDULED, DEMO_STATUSES.RESCHEDULED, ...SETTABLE_STATUSES];
+
 export default function DemoManagementModule({ initialFilterLocation = 'All' }) {
   const {
     navigateToPersonRecord,
@@ -405,7 +409,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   const handleOpenStatusModal = (demo, defaultStatus) => {
     setStatusChangeTarget(demo);
-    setNewStatusValue(defaultStatus || demo.status);
+    const wanted = defaultStatus || demo.status;
+    setNewStatusValue(SETTABLE_STATUSES.includes(wanted) ? wanted : DEMO_STATUSES.ATTENDED);
     setStatusNote('');
   };
 
@@ -713,7 +718,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-[#172B5020] bg-white font-semibold text-[#172B50]"
             >
               <option value="All">All Statuses</option>
-              {Object.values(DEMO_STATUSES).map((st) => (
+              {LISTED_STATUSES.map((st) => (
                 <option key={st} value={st}>
                   {st}
                 </option>
@@ -1416,7 +1421,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               onChange={(e) => setNewStatusValue(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-bold"
             >
-              {Object.values(DEMO_STATUSES).map((st) => (
+              {SETTABLE_STATUSES.map((st) => (
                 <option key={st} value={st}>
                   {st}
                 </option>
