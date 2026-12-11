@@ -17,4 +17,11 @@ describe('Access Management: Add Account', () => {
     expect(hook.indexOf("if (role === 'coach')")).toBeGreaterThan(-1);
     expect(hook.indexOf("if (role === 'coach')")).toBeLessThan(hook.indexOf('await inviteUser('));
   });
+
+  it('shows a short account code instead of the UUID', () => {
+    expect(src('src/features/access/useAccessApi.js')).toContain('code: `USR-');
+    const page = src('src/portals/admin/AccessManagementModule.jsx');
+    expect(page).toContain('{u.code || u.id}</span>');
+    expect(page).toContain('ID: {selectedUser.code || selectedUser.id}');
+  });
 });

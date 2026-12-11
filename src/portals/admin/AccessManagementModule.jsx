@@ -196,7 +196,8 @@ export default function AccessManagementModule() {
         (u.name || '').toLowerCase().includes(q) ||
         (u.email || '').toLowerCase().includes(q) ||
         (u.phone || '').includes(q) ||
-        (u.id || '').toLowerCase().includes(q);
+        (u.id || '').toLowerCase().includes(q) ||
+        (u.code || '').toLowerCase().includes(q);
       
       const uRole = (u.role || '').toLowerCase().trim();
       const fRole = roleFilter.toLowerCase().trim();
@@ -998,7 +999,7 @@ export default function AccessManagementModule() {
                             </div>
                             <div>
                               <p className="font-black text-[#172B50]">{u.name}</p>
-                              <span className="text-[10px] font-bold text-[#172B50]/50">{u.id}</span>
+                              <span className="text-[10px] font-bold text-[#172B50]/50">{u.code || u.id}</span>
                             </div>
                           </div>
                         </td>
@@ -1923,7 +1924,7 @@ export default function AccessManagementModule() {
                 <p className="text-xs font-bold text-[#172B50]/70">{selectedUser.email}</p>
                 <div className="flex items-center gap-2 mt-1">
                   {renderRoleBadge(selectedUser.role)}
-                  <span className="text-[10px] font-bold text-[#172B50]/50">ID: {selectedUser.id}</span>
+                  <span className="text-[10px] font-bold text-[#172B50]/50">ID: {selectedUser.code || selectedUser.id}</span>
                 </div>
               </div>
             </div>
