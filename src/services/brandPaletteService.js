@@ -185,6 +185,18 @@ export function applyBrandPaletteToDom(palette) {
       border-color: var(--brand-warm-cream) !important;
     }
 
+    /* Hover states. The colour rules above are !important, so without these a "turn orange, white text" hover
+       kept its old colours (orange text on an orange button). */
+    .hover\\:bg-\\[\\#F4510B\\]:hover {
+      background-color: var(--brand-spartan-orange) !important;
+    }
+    .hover\\:bg-\\[\\#172B50\\]:hover {
+      background-color: var(--brand-navy-blue) !important;
+    }
+    .hover\\:text-white:hover, .group:hover .group-hover\\:text-white {
+      color: #FFFFFF !important;
+    }
+
     /* Dynamic Pure White Elements */
     .bg-\\[\\#FFFFFF\\] {
       background-color: var(--brand-pure-white) !important;
