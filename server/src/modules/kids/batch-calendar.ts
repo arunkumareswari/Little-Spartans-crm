@@ -36,5 +36,14 @@ export async function loadBatchCalendar(repos: CalendarRepos, batch: BatchForCal
   };
 }
 
-export const countedDatesFrom = (cal: BatchCalendar, from: string, total: number): string[] =>
-  projectCountedDates(cal.rule, cal.sessions, cal.holidays, from, total);
+// Kids of one batch usually share a start date and a term length: work each pair out once per loaded calendar.
+const counted = new WeakMap<BatchCalendar, Map<string, string[]>>();
+
+export function countedDatesFrom(cal: BatchCalendar, from: string, total: number): string[] {
+  const seen = counted.get(cal) ?? new Map<string, string[]>();
+  counted.set(cal, seen);
+  const key = `${from}|${total}`;
+  const dates = seen.get(key) ?? projectCountedDates(cal.rule, cal.sessions, cal.holidays, from, total);
+  seen.set(key, dates);
+  return dates;
+}

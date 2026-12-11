@@ -50,17 +50,23 @@ export class KidQueryService {
   constructor(private readonly deps: { uow: UnitOfWork<KidQueryRepos>; clock: Clock }) {}
 
   async list(query: KidListQuery): Promise<Page<KidRow>> {
-    const rows = await this.rowsFor(query);
-    const filtered = rows.filter((r) => (!query.phase || r.current?.phase === query.phase) && (!query.flag || r.flags.includes(query.flag)));
+    const repos = this.deps.uow.repos;
+    const now = nowOf(this.deps.clock.now());
+    const all = await this.rowsFor(query, now);
+    const filtered = all.filter(({ row }) => (!query.phase || row.current?.phase === query.phase) && (!query.flag || row.flags.includes(query.flag)));
     // Ending-soon kids first (they need a call), then by name.
-    filtered.sort((a, b) => Number(b.flags.includes('endingSoon')) - Number(a.flags.includes('endingSoon')) || a.firstName.localeCompare(b.firstName));
+    filtered.sort((a, b) => Number(b.row.flags.includes('endingSoon')) - Number(a.row.flags.includes('endingSoon')) || a.row.firstName.localeCompare(b.row.firstName));
     const start = (query.page - 1) * query.limit;
-    return { items: filtered.slice(start, start + query.limit), total: filtered.length, page: query.page, limit: query.limit };
+    const shown = filtered.slice(start, start + query.limit);
+    // "Sessions left" walks the batch calendar day by day: only the kids on this page pay for it.
+    const calendars = await this.calendarsFor(repos, shown.flatMap(({ kid }) => kid.enrolments));
+    const items = shown.map(({ kid }) => toKidRow(kid.child, kid.primaryGuardian, kid.enrolments, now, calendars));
+    return { items, total: filtered.length, page: query.page, limit: query.limit };
   }
 
   /** Distinct kids: running, ending in 14 days, starting soon (same filters as the list except phase and flag). */
   async summary(query: Pick<KidListQuery, 'search' | 'centerId' | 'programId'>): Promise<KidSummary> {
-    const rows = await this.rowsFor(query);
+    const rows = (await this.rowsFor(query, nowOf(this.deps.clock.now()))).map(({ row }) => row);
     return {
       running: rows.filter((r) => r.current?.phase === 'RUNNING').length,
       endingSoon: rows.filter((r) => r.flags.includes('endingSoon')).length,
@@ -99,12 +105,11 @@ export class KidQueryService {
 
   // ─── internals ────────────────────────────────────────────────────
 
-  private async rowsFor(query: Pick<KidListQuery, 'search' | 'centerId' | 'programId'>): Promise<KidRow[]> {
-    const repos = this.deps.uow.repos;
-    const kids: KidWithEnrolments[] = await repos.kids.listWithEnrolments(query);
-    const now = nowOf(this.deps.clock.now());
-    const calendars = await this.calendarsFor(repos, kids.flatMap((k) => k.enrolments));
-    return kids.map((k) => toKidRow(k.child, k.primaryGuardian, k.enrolments, now, calendars));
+  /** Every matching kid with phase and flags; no batch calendars, so `sessionsLeft` is not filled in here. */
+  private async rowsFor(query: Pick<KidListQuery, 'search' | 'centerId' | 'programId'>, now: ReturnType<typeof nowOf>): Promise<{ kid: KidWithEnrolments; row: KidRow }[]> {
+    const kids: KidWithEnrolments[] = await this.deps.uow.repos.kids.listWithEnrolments(query);
+    const none = new Map<string, BatchCalendar>();
+    return kids.map((kid) => ({ kid, row: toKidRow(kid.child, kid.primaryGuardian, kid.enrolments, now, none) }));
   }
 
   /** One calendar per batch, however many kids are in it. */
