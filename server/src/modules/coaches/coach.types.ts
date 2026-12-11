@@ -37,6 +37,8 @@ export interface CoachRecord {
   leftReason: string | null;
   version: number;
   createdAt: Date;
+  /** Changes with every new photo (so a browser reloads it); null without one. */
+  photoRef: string | null;
 }
 
 export interface NewCoach {

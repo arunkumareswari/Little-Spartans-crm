@@ -119,11 +119,10 @@ export default function CoachAttendanceCalendar({
   allowedCoaches = null,
   defaultCoachId = null
 }) {
-  const { data: crmData, currentPortal, addToast } = useCrm();
+  const { currentPortal, addToast } = useCrm();
   // Admin and Super Coach read the server; the other portals keep what they had until they are wired.
-  const onApi = portalRole === 'admin' || portalRole === 'super_coach';
-  const api = useCoachCalendarApi(onApi);
-  const data = onApi ? api.data : crmData;
+  // Every portal reads the server; a coach gets their own rows only.
+  const { data } = useCoachCalendarApi();
   const effectiveRole = portalRole || currentPortal || 'admin';
   const isSuperCoach = effectiveRole === 'super_coach';
 
@@ -156,7 +155,7 @@ export default function CoachAttendanceCalendar({
     if (data.academy?.centers && data.academy.centers.length > 0) {
       return data.academy.centers;
     }
-    return ['KK NAGAR', 'KILPAUK', 'MAHALINGAPURAM', 'ANNA NAGAR', 'KOLATHUR'];
+    return [];
   }, [allowedLocations, data.academy?.centers]);
 
   // Scoped Coaches List

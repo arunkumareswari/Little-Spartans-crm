@@ -327,7 +327,7 @@ export default function ClassSchedulesPage() {
 
   const handleConfirmRevoke = () => {
     if (!revokingSchedule) return;
-    revokeEmergencyCoachReplacement(revokingSchedule.id, revokeReason);
+    revokeEmergencyCoachReplacement(revokingSchedule, revokeReason);
     setRevokingSchedule(null);
     setRevokeReason('');
   };
@@ -1763,7 +1763,6 @@ export default function ClassSchedulesPage() {
                 </thead>
                 <tbody className="divide-y divide-[#172B500C]">
                   {(data.coachReplacements || []).map((rep) => {
-                    const matchedSchedule = (data.classSchedules || []).find((s) => s.id === rep.scheduleId);
                     return (
                       <tr key={rep.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="p-3 font-semibold whitespace-nowrap">
@@ -1822,13 +1821,15 @@ export default function ClassSchedulesPage() {
                           </span>
                         </td>
                         <td className="p-3 text-right whitespace-nowrap">
-                          {rep.status === 'Active' && (
+                          {isSuperCoach && rep.status === 'Active' && (
                             <button
                               type="button"
                               onClick={() => {
                                 setRevokingSchedule(
-                                  matchedSchedule || {
+                                  {
                                     id: rep.scheduleId,
+                                    assignmentId: rep.assignmentId,
+                                    originalCoachId: rep.originalCoachId,
                                     batch: rep.batch,
                                     location: rep.location,
                                     coachName: rep.originalCoachName,

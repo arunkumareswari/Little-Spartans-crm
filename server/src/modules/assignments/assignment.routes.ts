@@ -76,6 +76,26 @@ export const assignmentRoutes: FastifyPluginAsyncZod<{ assignmentService: Assign
     },
   );
 
+  const person = z.object({ id: uuid, name: z.string() });
+  app.get(
+    '/replacements',
+    {
+      preHandler: read,
+      schema: {
+        response: {
+          200: z.object({
+            items: z.array(z.object({
+              id: uuid, sessionId: uuid, sessionDate: isoDate, startAt: z.date(), endAt: z.date(), batchName: z.string(), centerName: z.string(),
+              originalCoach: person, replacementCoach: person, reason: z.string(), assignedByName: z.string(), assignedAt: z.date(),
+              assignmentId: uuid.nullable(), attended: z.boolean(), status: z.enum(['ACTIVE', 'COMPLETED', 'CHANGED']),
+            })),
+          }),
+        },
+      },
+    },
+    async (request) => ({ items: await assignmentService.replacements(await assignmentService.viewerOf(getAuth(request))) }),
+  );
+
   app.get('/summary', { preHandler: read, schema: { querystring: rangeQuery, response: { 200: summarySchema } } }, async (request) => {
     const viewer = await assignmentService.viewerOf(getAuth(request));
     if (!viewer.all) return { batches: [], coaches: [] }; // a coach sees their own list, not the academy overview

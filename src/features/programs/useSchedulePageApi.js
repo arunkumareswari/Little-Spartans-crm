@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { assignCoach, changeAssignment, getAvailability } from '../../services/assignments';
+import { assignCoach, changeAssignment, getAvailability, listReplacements } from '../../services/assignments';
 import { listAllBatches } from '../../services/batches';
 import { addClasses, completeClass, copyDay, getClassPlan, saveClassDetails, saveDayNote } from '../../services/classPlan';
 import { listAllCoaches } from '../../services/coaches';
@@ -52,6 +52,9 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
     retry: false,
   });
 
+  const replacementsQuery = useQuery({ queryKey: ['sessions', 'replacements'], queryFn: listReplacements });
+  const REPLACEMENT_STATUS = { ACTIVE: 'Active', COMPLETED: 'Completed', CHANGED: 'Changed' };
+
   const batches = useMemo(() => (batchesQuery.data || []).filter((b) => b.status !== 'CLOSED'), [batchesQuery.data]);
   const classes = useMemo(() => batches.map((b) => toUiBatch(b)), [batches]);
 
@@ -78,8 +81,24 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
       .filter((k) => k.current)
       .map((k) => ({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), batchId: k.current.batch.id, status: 'Active' })),
     scheduleDayNotes: Object.fromEntries((planQuery.data?.dayNotes || []).map((n) => [n.date, n.note])),
-    // Replacement history is not recorded as its own list yet (no endpoint).
-    coachReplacements: [],
+    coachReplacements: (replacementsQuery.data || []).map((r) => ({
+      id: r.id.slice(-6).toUpperCase(),
+      scheduleId: r.sessionId,
+      date: r.sessionDate,
+      startTime: istTime(r.startAt),
+      endTime: istTime(r.endAt),
+      location: r.centerName,
+      batch: r.batchName,
+      originalCoachId: r.originalCoach.id,
+      originalCoachName: r.originalCoach.name,
+      replacementCoachName: r.replacementCoach.name,
+      reason: r.reason,
+      assignedBy: r.assignedByName,
+      assignedAt: r.assignedAt,
+      assignmentId: r.assignmentId,
+      status: REPLACEMENT_STATUS[r.status],
+      attendanceStatus: r.attended ? 'Marked' : 'Pending',
+    })),
   };
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['sessions'] });
@@ -186,10 +205,12 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
         return `Coach assigned to ${res.created} class(es)${skipped}.`;
       });
     },
-    revokeEmergencyCoachReplacement: () => {
-      addToast('Assign the original coach again to undo a replacement.', 'warning');
-      return { success: false };
-    },
+    /** Super Coach: puts the original coach back on the class. */
+    revokeEmergencyCoachReplacement: (target, reason) =>
+      run(
+        () => changeAssignment(target.assignmentId, { coachId: target.originalCoachId, confirm: true, reason: needReason(reason, 'revoke') }),
+        'Cover revoked: the original coach is back on the class.',
+      ),
     addToast,
   };
 }

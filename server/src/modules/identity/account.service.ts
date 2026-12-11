@@ -34,6 +34,13 @@ export class AccountService {
   constructor(private readonly deps: AccountServiceDeps) {}
 
   /** Issues a fresh invite link (older ones stop working) and sends it. Returns the link for the admin to share. */
+  /** Ends every invite and password link already sent, e.g. when the email address changes. */
+  async revokeLinks(userId: string): Promise<void> {
+    const now = this.deps.clock.now();
+    await this.deps.tokens.consumeAll(userId, 'INVITE', now);
+    await this.deps.tokens.consumeAll(userId, 'PASSWORD_RESET', now);
+  }
+
   async issueInvite(user: UserRecord): Promise<string> {
     const { tokens, tokenHasher, clock, notifier, appBaseUrl } = this.deps;
     const now = clock.now();

@@ -179,8 +179,17 @@ export default function CoachManagement() {
   const averageRating = rated.length ? (rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1) : '—';
 
   // Handle Photo Upload
-  const handlePhotoSelect = () => {
-    addToast('Profile photos are coming soon.', 'info');
+  const handlePhotoSelect = (e, isEdit = false) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png)$/.test(file.type) || file.size > 2 * 1024 * 1024) {
+      addToast('Choose a JPG or PNG photo under 2 MB.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => (isEdit ? setEditFormData : setFormData)((form) => ({ ...form, photo: reader.result }));
+    reader.readAsDataURL(file);
   };
 
   // Handle Document Upload Simulation

@@ -49,6 +49,7 @@ export const coachListQuery = z.object({
 });
 
 export const coachSchema = z.object({
+  photoRef: z.string().nullable(),
   id: uuid,
   userId: uuid,
   code: z.string(),

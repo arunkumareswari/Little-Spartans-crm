@@ -133,6 +133,20 @@ export function useAccessApi() {
       if (!window.confirm(`Change ${user.name}'s role? They will be signed out.`)) return Promise.resolve(false);
       return run(() => updateUser(user.id, { roles: [API_ROLE[role]], confirm: true, reason: 'Role changed in Access Management' }), `Role of ${user.name} updated.`);
     },
+    /** `changes` holds only what the Admin edited: name, email, phone. A new email signs the person out. */
+    updateDetails: (user, changes) => {
+      if (user.role === 'parent') {
+        addToast('Parent details are changed from the child record.', 'warning');
+        return Promise.resolve(false);
+      }
+      if (changes.email !== undefined && !window.confirm(`Change ${user.name}'s email? They will sign in with the new one.`)) return Promise.resolve(false);
+      const body = {
+        ...(changes.name !== undefined ? { fullName: changes.name } : {}),
+        ...(changes.email !== undefined ? { email: changes.email } : {}),
+        ...(changes.phone !== undefined ? { phone: changes.phone || null } : {}),
+      };
+      return run(() => updateUser(user.id, { ...body, confirm: true, reason: 'Details changed in Access Management' }), `Details of ${user.name} updated.`);
+    },
     setStatus: (user, active, reason) =>
       run(
         () => updateUser(user.id, { status: active ? 'ACTIVE' : 'SUSPENDED', confirm: true, reason: reason?.trim() || (active ? 'Reactivated by the Admin' : 'Suspended by the Admin') }),

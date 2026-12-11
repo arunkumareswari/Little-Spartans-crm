@@ -13,10 +13,14 @@ import {
   reactivateCoach,
   resendCoachInvite,
   updateCoach,
+  putCoachPhoto,
 } from '../../services/coaches';
 import { listCoachRatings } from '../../services/coachRatings';
 import { formatRating, latestByCoach } from './coachRatings';
 import { toBankBody, toCreateBody, toUiAudit, toUiBank, toUiCoach, toUpdateBody } from './coachAdapter';
+
+// A freshly picked file is a data URL; a saved photo is a server URL.
+const isNewPhoto = (photo) => typeof photo === 'string' && photo.startsWith('data:');
 
 export function useCoachesApi() {
   const qc = useQueryClient();
@@ -71,6 +75,10 @@ export function useCoachesApi() {
         const saved = await attempt(() => putCoachSensitive(value.coach.id, { confirm: true, reason: 'Entered while onboarding the coach', ...bank }));
         if (!saved.ok) addToast('The coach was created, but the bank details were not saved. Add them from Edit.', 'info');
       }
+      if (isNewPhoto(form.photo)) {
+        const saved = await attempt(() => putCoachPhoto(value.coach.id, form.photo));
+        if (!saved.ok) addToast('The coach was created, but the photo was not saved. Add it from Edit.', 'info');
+      }
       await refresh();
       return { coach: toUiCoach(value.coach), inviteUrl: value.inviteUrl };
     },
@@ -85,6 +93,7 @@ export function useCoachesApi() {
         if (Object.keys(body).length > 0) await updateCoach(original.uuid, { version: original.version, ...body });
         const bank = toBankBody(form, originalBank);
         if (Object.keys(bank).length > 0) await putCoachSensitive(original.uuid, { confirm: true, reason: 'Edited from Coach Management', ...bank });
+        if (isNewPhoto(form.photo)) await putCoachPhoto(original.uuid, form.photo);
       });
       await refresh();
       if (ok) addToast(`${form.name} updated.`, 'success');

@@ -416,17 +416,19 @@ export default function CoachLeaveRequestsManager({
           </p>
         </div>
 
-        {/* Action Button: Apply for Leave (visible in coach mode, or quick apply in admin) */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleOpenApplyModal}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-[#F4510B] text-white shadow-xs hover:bg-[#E04505] active:scale-95 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>Apply for Leave</span>
-          </button>
-        </div>
+        {/* Apply for Leave: only a coach applies (the server allows no one else) */}
+        {mode === 'coach' && (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenApplyModal}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-[#F4510B] text-white shadow-xs hover:bg-[#E04505] active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+              <span>Apply for Leave</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. KPI Summary Cards */}

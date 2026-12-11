@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import type { ActorContext, Clock } from '../../core/context.js';
+import type { FileStore } from '../../integrations/file-store.js';
+import { parseImageDataUrl } from '../../lib/image-upload.js';
 import { BusinessRuleError, CodedConflictError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { Permission, RoleName } from '../../core/permissions.js';
@@ -82,7 +85,28 @@ const clean = (v: string | null | undefined): string | null | undefined => (v ==
 
 /** Onboarding, profile edits and leaving/returning of coaches (C-01 … C-08). KYC is in CoachSensitiveService. */
 export class CoachService {
-  constructor(private readonly deps: { uow: UnitOfWork<CoachRepos>; accounts: Pick<AccountService, 'issueInvite'>; clock: Clock }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<CoachRepos>; accounts: Pick<AccountService, 'issueInvite'>; clock: Clock; files: FileStore }) {}
+
+  /** Admin: the coach's profile photo (JPEG or PNG data URL, up to 2 MB). */
+  async setPhoto(actor: ActorContext, id: string, dataUrl: string): Promise<void> {
+    await this.require(this.deps.uow.repos.coaches, id);
+    const image = parseImageDataUrl(dataUrl);
+    const key = `coaches/${id}/${randomUUID()}.${image.ext}`;
+    await this.deps.files.save(key, image.data);
+    await this.deps.uow.run(async ({ coaches, audit }) => {
+      await coaches.setPhotoKey(id, key);
+      await audit.append(auditFrom(actor, { action: 'coach.photo_update', entityType: 'coach', entityId: id }));
+    });
+  }
+
+  /** The stored photo; a coach sees only their own. */
+  async photo(viewer: Viewer, id: string): Promise<{ data: Buffer; contentType: string }> {
+    await this.get(viewer, id);
+    const key = await this.deps.uow.repos.coaches.photoKey(id);
+    const data = key ? await this.deps.files.read(key) : null;
+    if (!key || !data) throw new NotFoundError('Coach photo', id);
+    return { data, contentType: key.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+  }
 
   async list(viewer: Viewer, filter: Omit<CoachFilter, 'onlyUserId'>): Promise<Page<CoachView>> {
     const page = await this.deps.uow.repos.coaches.list({ ...filter, onlyUserId: viewer.level === 'SELF' ? viewer.userId : undefined });

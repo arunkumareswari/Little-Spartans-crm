@@ -228,3 +228,17 @@ describe('how assignments interact with the rest of scheduling', () => {
     expect(body.coaches).toEqual([expect.objectContaining({ name: 'Ravi Kumar', sessions: 3, batches: [expect.objectContaining({ name: 'Movers KK' })] })]);
   });
 });
+
+describe('replacement history', () => {
+  it('lists a coach swap with its reason, and is closed to parents', async () => {
+    const sc = await as('SUPER_COACH');
+    const [first] = await sessionsOf(batchA);
+    await api('POST', '/coach-assignments', sc, { coachId: ravi, role: 'COACH_1', sessionIds: [first!.id] });
+    const [mine] = (await api('GET', `/coach-assignments?from=${range.from}&to=${range.to}`, sc)).json().items;
+    expect((await api('PATCH', `/coach-assignments/${mine.id}`, sc, { ...confirm, coachId: meena })).statusCode).toBe(200);
+    const res = await api('GET', '/coach-assignments/replacements', sc);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().items).toMatchObject([{ originalCoach: { id: ravi }, replacementCoach: { id: meena }, reason: confirm.reason, status: 'ACTIVE', assignmentId: mine.id, attended: false }]);
+    expect((await api('GET', '/coach-assignments/replacements', await as('PARENT'))).statusCode).toBe(403);
+  });
+});

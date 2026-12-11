@@ -15,4 +15,7 @@ export const changeAssignment = (id, body) => request('PATCH', `/coach-assignmen
 export const removeAssignment = (id, body) => request('DELETE', `/coach-assignments/${id}`, body);
 
 /** The signed-in coach's own sessions between two dates (a coach only ever sees their own). */
+/** Coach swaps, newest first (a coach gets only the ones they were part of). */
+export const listReplacements = async () => (await request('GET', '/coach-assignments/replacements')).items;
+
 export const listMyAssignments = async (from, to) => (await request('GET', `/coach-assignments?from=${from}&to=${to}`)).items;

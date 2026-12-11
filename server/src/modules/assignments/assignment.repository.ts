@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { DbClient } from '../../lib/prisma.js';
 import type { SessionDependencies } from '../scheduling/session-dependencies.js';
-import type { AssignmentFilter, AssignmentRecord, AssignmentRole, AssignmentView, Clash, NewAssignment, TimeSlot } from './assignment.types.js';
+import type { AssignmentFilter, AssignmentRecord, AssignmentRole, AssignmentView, Clash, NewAssignment, Replacement, TimeSlot } from './assignment.types.js';
 
 /** Persistence of coach assignments (module 1, CLS-04). Services depend on this interface, not on Prisma. */
 export interface AssignmentRepository {
@@ -11,6 +11,8 @@ export interface AssignmentRepository {
   findLive(id: string): Promise<AssignmentRecord | null>;
   liveForSessions(sessionIds: string[]): Promise<AssignmentRecord[]>;
   list(filter: AssignmentFilter): Promise<AssignmentView[]>;
+  /** Coach swaps among the latest 500 assignment changes, newest first; `coachId` keeps those the coach was part of. */
+  replacements(coachId?: string): Promise<Replacement[]>;
   /** Slots where the coach already has a live assignment on a SCHEDULED session that overlaps. `ignoreAssignmentId` skips one row (a swap). */
   clashes(coachId: string, slots: TimeSlot[], ignoreAssignmentId?: string): Promise<Clash[]>;
   update(id: string, patch: { coachId?: string; role?: AssignmentRole }): Promise<void>;
@@ -34,6 +36,42 @@ const viewSelect = {
 
 export class PrismaAssignmentRepository implements AssignmentRepository, SessionDependencies {
   constructor(private readonly db: DbClient) {}
+
+  async replacements(coachId?: string): Promise<Replacement[]> {
+    const logs = await this.db.auditLog.findMany({ where: { action: 'coach_assignment.update' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 500 });
+    const swaps = logs.flatMap((log) => {
+      const before = log.before as { coachId?: string } | null;
+      const after = log.after as { coachId?: string; sessionId?: string } | null;
+      if (!before?.coachId || !after?.coachId || !after.sessionId || before.coachId === after.coachId) return [];
+      if (coachId && coachId !== before.coachId && coachId !== after.coachId) return [];
+      return [{ log, from: before.coachId, to: after.coachId, sessionId: after.sessionId }];
+    });
+    if (swaps.length === 0) return [];
+    const sessionIds = [...new Set(swaps.map((s) => s.sessionId))];
+    const [sessions, coaches, users, live, attendance] = await Promise.all([
+      this.db.session.findMany({ where: { id: { in: sessionIds } }, select: { id: true, sessionDate: true, startAt: true, endAt: true, status: true, batch: { select: { name: true, center: { select: { name: true } } } } } }),
+      this.db.coach.findMany({ where: { id: { in: [...new Set(swaps.flatMap((s) => [s.from, s.to]))] } }, select: { id: true, user: { select: { fullName: true } } } }),
+      this.db.user.findMany({ where: { id: { in: swaps.flatMap((s) => (s.log.actorUserId ? [s.log.actorUserId] : [])) } }, select: { id: true, fullName: true } }),
+      this.db.coachAssignment.findMany({ where: { sessionId: { in: sessionIds }, status: 'ACTIVE' }, select: { id: true, sessionId: true, coachId: true } }),
+      this.db.coachAttendance.findMany({ where: { sessionId: { in: sessionIds } }, select: { sessionId: true, coachId: true } }),
+    ]);
+    const session = new Map(sessions.map((s) => [s.id, s]));
+    const coachName = new Map(coaches.map((c) => [c.id, c.user.fullName]));
+    const userName = new Map(users.map((u) => [u.id, u.fullName]));
+    return swaps.flatMap(({ log, from, to, sessionId }) => {
+      const s = session.get(sessionId);
+      if (!s) return [];
+      return [{
+        id: log.id, sessionId, sessionDate: dateToIso(s.sessionDate), startAt: s.startAt, endAt: s.endAt, sessionStatus: s.status,
+        batchName: s.batch.name, centerName: s.batch.center.name,
+        originalCoach: { id: from, name: coachName.get(from) ?? 'Coach' },
+        replacementCoach: { id: to, name: coachName.get(to) ?? 'Coach' },
+        reason: log.reason ?? '', assignedByName: (log.actorUserId && userName.get(log.actorUserId)) || 'Super Coach', assignedAt: log.createdAt,
+        assignmentId: live.find((a) => a.sessionId === sessionId && a.coachId === to)?.id ?? null,
+        attended: attendance.some((a) => a.sessionId === sessionId && a.coachId === to),
+      }];
+    });
+  }
 
   async createMany(rows: NewAssignment[]): Promise<void> {
     if (rows.length > 0) await this.db.coachAssignment.createMany({ data: rows });

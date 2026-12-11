@@ -17,7 +17,7 @@ const SIUD: Grant[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
 const PLAN: Record<string, Grant[]> = {
   audit_logs: SI,
   role_permissions: S,
-  legal_documents: SI, lead_activities: SI, domain_events: SI, child_observation_scores: SI,
+  legal_documents: SI, lead_activities: SI, child_comments: SI, domain_events: SI, child_observation_scores: SI,
   user_roles: SID,
   auth_sessions: SIUD, auth_tokens: SIUD, sessions: SIUD, day_notes: SIUD, batch_waitlist: SIUD,
   guardianships: SIUD, center_equipment: SIUD, child_evaluation_scores: SIUD, idempotency_keys: SIUD,

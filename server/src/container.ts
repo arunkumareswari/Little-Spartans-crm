@@ -159,7 +159,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     leadService: new LeadService(uow, clock),
     demoService: new DemoService(uow, clock),
     leadAgeingService: new LeadAgeingService(uow, clock),
-    coachService: new CoachService({ uow, accounts: accountService, clock }),
+    coachService: new CoachService({ uow, accounts: accountService, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir) }),
     assignmentService,
     equipmentService: new EquipmentService({ uow, clock }),
     attendanceService: new AttendanceService({ uow, clock }),

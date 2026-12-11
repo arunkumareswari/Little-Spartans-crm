@@ -51,7 +51,7 @@ export function toUiCoach(c) {
     roles: c.roles,
     lastLoginAt: c.lastLoginAt,
     // Not part of this module yet: shown as empty, never invented.
-    photo: null,
+    photo: c.photoRef ? `/api/v1/coaches/${c.id}/photo?v=${c.photoRef}` : null,
     rating: null,
     activeBatches: null,
     documents: {},

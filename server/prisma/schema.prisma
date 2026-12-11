@@ -668,6 +668,7 @@ model Child {
   achievements  ChildAchievement[]
   badgeProgress ChildBadgeProgress[]
   observations  ChildObservation[]
+  comments      ChildComment[]
 
   @@index([firstName])
   @@index([lastName])
@@ -940,6 +941,8 @@ model Coach {
   status          CoachStatus    @default(ACTIVE)
   leftOn          DateTime?      @map("left_on") @db.Date
   leftReason      String?        @map("left_reason")
+  /// Key of the profile photo in the file store.
+  photoKey        String?        @map("photo_key")
   /// Optimistic locking (C-06).
   version         Int            @default(1)
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1561,4 +1564,20 @@ model CoachIssue {
   @@index([status, createdAt])
   @@index([coachId])
   @@map("coach_issues")
+}
+
+/// Internal staff comments on a kid (append only).
+model ChildComment {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  childId    String   @map("child_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  /// The author's name when they wrote it.
+  authorName String   @map("author_name")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  child Child @relation(fields: [childId], references: [id])
+
+  @@index([childId, createdAt])
+  @@map("child_comments")
 }

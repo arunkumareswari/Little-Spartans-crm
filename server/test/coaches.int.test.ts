@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RoleName } from '../src/core/permissions.js';
 import { FakeClock } from './fakes.js';
+import { MemoryFileStore } from './fakes.js';
 import { createTestContext, createUser, loginAs, resetDatabase, TEST_PASSWORD, WEB_ORIGIN, type TestContext } from './helpers.js';
 
 // "Now" = Tue 1 Dec 2026, 10:00 IST.
@@ -9,7 +10,7 @@ const START = new Date('2026-12-01T04:30:00Z');
 let ctx: TestContext;
 
 beforeAll(async () => {
-  ctx = await createTestContext({}, { clock });
+  ctx = await createTestContext({}, { clock, fileStore: new MemoryFileStore() });
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -31,7 +32,7 @@ const newCoach = (over: object = {}) => ({ fullName: 'Ravi Kumar', email: 'ravi@
 async function createCoach(headers: Record<string, string>, over: object = {}) {
   const res = await api('POST', '/coaches', headers, newCoach(over));
   expect(res.statusCode, res.body).toBe(201);
-  return res.json().coach as { id: string; userId: string; code: string; version: number };
+  return res.json().coach as { id: string; userId: string; code: string; version: number; photoRef: string | null };
 }
 const confirm = { confirm: true, reason: 'As discussed with the coach' };
 
@@ -335,5 +336,33 @@ describe('C-09 / C-10 KYC and bank details', () => {
       const body = (await api('GET', url, admin)).body;
       for (const secret of ['234567890123', 'ABCDE1234F', '1234567890', 'HDFC0001234', 'aadhaar', 'bankAccount']) expect(body).not.toContain(secret);
     }
+  });
+});
+
+describe('coach profile photo', () => {
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6]).toString('base64')}`;
+
+  it('the Admin saves it, it is served back and audited; a non-image is refused', async () => {
+    const admin = await as('ADMIN');
+    const coach = await createCoach(admin);
+    expect(coach.photoRef).toBeNull();
+    const saved = await api('PUT', `/coaches/${coach.id}/photo`, admin, { photo: jpeg });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect((await api('GET', `/coaches/${coach.id}`, admin)).json().photoRef).toEqual(expect.any(String));
+    const served = await api('GET', `/coaches/${coach.id}/photo`, admin);
+    expect(served.statusCode).toBe(200);
+    expect(served.headers['content-type']).toContain('image/jpeg');
+    expect(await audits('coach.photo_update')).toBe(1);
+    const bad = await api('PUT', `/coaches/${coach.id}/photo`, admin, { photo: `data:image/jpeg;base64,${Buffer.from('not an image').toString('base64')}` });
+    expect(bad.json().code).toBe('BAD_PHOTO');
+  });
+
+  it('a coach cannot upload, or see another coach\'s photo', async () => {
+    const admin = await as('ADMIN');
+    const coach = await createCoach(admin);
+    await api('PUT', `/coaches/${coach.id}/photo`, admin, { photo: jpeg });
+    const other = await as('COACH');
+    expect((await api('PUT', `/coaches/${coach.id}/photo`, other, { photo: jpeg })).statusCode).toBe(403);
+    expect((await api('GET', `/coaches/${coach.id}/photo`, other)).statusCode).toBe(404);
   });
 });

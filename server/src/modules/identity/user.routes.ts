@@ -68,8 +68,11 @@ export const userRoutes: FastifyPluginAsyncZod<{ userAdminService: UserAdminServ
             status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
             roles: staffRoles.optional(),
             resetMfa: z.literal(true).optional(),
+            fullName: z.string().trim().min(2).max(120).optional(),
+            email: z.string().trim().email().max(254).optional(),
+            phone: z.string().trim().max(20).nullable().optional(),
           })
-          .refine((b) => b.status !== undefined || b.roles !== undefined || b.resetMfa, 'Nothing to update'),
+          .refine((b) => b.status !== undefined || b.roles !== undefined || b.resetMfa || b.fullName !== undefined || b.email !== undefined || b.phone !== undefined, 'Nothing to update'),
         response: { 200: userSchema },
       },
     },

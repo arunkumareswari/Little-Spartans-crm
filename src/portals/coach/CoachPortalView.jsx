@@ -63,6 +63,7 @@ import CameraCaptureModal from '../../components/common/CameraCaptureModal';
 import KpiCard, { AnimatedCounter } from '../../components/common/KpiCard';
 import FloatingCard from '../../components/common/FloatingCard';
 import CoachAttendanceRegister from '../admin/CoachAttendanceRegister';
+import { useCoachCoverApi } from '../../features/coach/useCoachCoverApi';
 import AttendanceManagement from '../admin/AttendanceManagement';
 import Modal from '../../components/common/Modal';
 import EquipmentManagementModule from '../common/EquipmentManagementModule';
@@ -328,8 +329,7 @@ export default function CoachPortalView() {
   // Make-up kids booked into this coach's classes, from the session rosters (API). Read only while that view is open.
   const makeupsApi = useCoachMakeupsApi(currentView === 'compensation');
   const assignedStudentReplacements = makeupsApi.makeups;
-  // Substitute coverage has no record on the server yet (no endpoint), so the list stays empty rather than showing mock data.
-  const coachComps = [];
+  const coachComps = useCoachCoverApi(currentView === 'compensation' ? coachProfile?.uuid : null);
 
   // Filtered coach schedules
   const filteredMySchedules = mySchedules.filter(s => {
@@ -1403,8 +1403,9 @@ export default function CoachPortalView() {
           ) : (
             <CoachAttendanceRegister 
               currentPortal="coach" 
-              defaultCoachId={coachProfile?.id}
-              allowedCoaches={[coachProfile]} 
+              // The register is keyed by the server id; `id` on the profile is the coach code.
+              defaultCoachId={coachProfile?.uuid}
+              allowedCoaches={coachProfile?.uuid ? [{ ...coachProfile, id: coachProfile.uuid }] : null}
             />
           )}
         </div>
@@ -1574,9 +1575,20 @@ export default function CoachPortalView() {
             </div>
 
             <div className="divide-y divide-[#172B500C]">
-              <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
-                No substitute coverage sessions assigned today.
-              </div>
+              {coachComps.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
+                  No substitute coverage sessions assigned today.
+                </div>
+              ) : (
+                coachComps.map((cover) => (
+                  <div key={cover.id} className="p-4 text-xs text-[#172B50]">
+                    <span className="font-black text-sm block">{cover.batchName} • {cover.centerName}</span>
+                    <span className="opacity-70">
+                      {new Date(cover.startAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })} • Covering for {cover.originalCoach.name}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

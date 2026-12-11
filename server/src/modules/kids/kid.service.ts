@@ -15,6 +15,8 @@ import type { ConsentPurpose, ConsentRecord, Gender, ParentRecord, Relationship 
 import type { AccountService } from '../identity/account.service.js';
 import { resolveParent } from './parent-resolver.js';
 
+import type { KidComment } from './kid.repository.js';
+
 export type KidRepos = Pick<Repositories, 'kids' | 'enrolments' | 'users' | 'sessions' | 'audit'>;
 
 export interface UpdateKidInput {
@@ -39,6 +41,23 @@ export interface UpdateGuardianInput {
 /** Everything about a kid that is not enrolling: edits, parents, consents and the encrypted care notes (K-02 … K-12, K-60, K-61). */
 export class KidService {
   constructor(private readonly deps: { uow: UnitOfWork<KidRepos>; cipher: FieldCipher; clock: Clock; accounts: Pick<AccountService, 'issueInvite'> }) {}
+
+  async comments(childId: string): Promise<KidComment[]> {
+    const { kids } = this.deps.uow.repos;
+    if (!(await kids.findChild(childId))) throw new NotFoundError('Kid', childId);
+    return kids.listComments(childId);
+  }
+
+  addComment(actor: ActorContext, childId: string, body: string): Promise<KidComment> {
+    return this.deps.uow.run(async ({ kids, users, audit }) => {
+      if (!(await kids.findChild(childId))) throw new NotFoundError('Kid', childId);
+      const author = await users.findById(actor.userId);
+      const comment = await kids.addComment({ childId, authorId: actor.userId, authorName: author?.fullName ?? 'Staff', body });
+      // The text stays out of the audit log: it may name health or family matters.
+      await audit.append(auditFrom(actor, { action: 'child.comment', entityType: 'child', entityId: childId }));
+      return comment;
+    });
+  }
 
   update(actor: ActorContext, childId: string, input: UpdateKidInput): Promise<void> {
     return this.deps.uow.run(async ({ kids, enrolments, audit }) => {
