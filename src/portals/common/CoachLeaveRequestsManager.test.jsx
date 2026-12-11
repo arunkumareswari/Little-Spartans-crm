@@ -1,6 +1,6 @@
 // F-11: the leave form's submit button is disabled while the request is pending, so a double click
 // cannot send a second request; it is enabled again when the answer arrives.
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CoachLeaveRequestsManager from './CoachLeaveRequestsManager';
 
@@ -18,7 +18,7 @@ vi.mock('../../features/attendance/useCoachRegisterApi', () => ({
   useCoachLeaveApi: () => ({ requests: [], apply, decide: vi.fn(), review: vi.fn(), resubmit: vi.fn(), withdraw: vi.fn() }),
 }));
 
-afterEach(() => apply.mockClear());
+afterEach(() => { cleanup(); apply.mockClear(); });
 
 describe('CoachLeaveRequestsManager leave form', () => {
   it('disables Submit while the request is pending and sends it once', async () => {
@@ -35,5 +35,15 @@ describe('CoachLeaveRequestsManager leave form', () => {
 
     await act(async () => finish({ success: false }));
     expect(submit.disabled).toBe(false);
+  });
+});
+
+describe('CoachLeaveRequestsManager apply button', () => {
+  it('is offered to a coach only', () => {
+    for (const mode of ['admin', 'super_coach']) {
+      render(<CoachLeaveRequestsManager mode={mode} />);
+      expect(screen.queryByRole('button', { name: /apply for leave/i }), mode).toBeNull();
+      cleanup();
+    }
   });
 });
