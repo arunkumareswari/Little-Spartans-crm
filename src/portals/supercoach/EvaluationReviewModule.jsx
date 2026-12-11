@@ -43,6 +43,7 @@ import { listEvaluations, decideEvaluation } from '../../services/evaluations';
 import { listAchievements, decideAchievement, listObservations, decideObservation } from '../../services/achievements';
 import { toSubmission, observationToSubmission } from '../../features/coach/achievementAdapter';
 import { toReviewRows } from '../../features/coach/evaluationAdapter';
+import { periodLabel } from '../../features/coach/useChildEvaluationsApi';
 
 const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
@@ -69,7 +70,7 @@ export default function EvaluationReviewModule() {
   const [selectedLocation, setSelectedLocation] = useState('All');
   const [selectedProgram, setSelectedProgram] = useState('All');
   const [selectedBatch, setSelectedBatch] = useState('All');
-  const [selectedDateRange, setSelectedDateRange] = useState('Oct 1, 2026 – Dec 31, 2026');
+  const [selectedDateRange, setSelectedDateRange] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isLocationMenuOpen, setIsLocationMenuOpen] = useState(false);
@@ -119,6 +120,9 @@ export default function EvaluationReviewModule() {
     [apiRows, selectedLocation, selectedProgram],
   );
 
+  // Periods: the quarters that have an evaluation, newest first
+  const periodOptions = useMemo(() => unique(apiRows.map((e) => e.period)).sort().reverse(), [apiRows]);
+
   // Reset filter when parent filter changes
   useEffect(() => {
     if (selectedProgram !== 'All' && !programOptions.includes(selectedProgram)) {
@@ -161,6 +165,8 @@ export default function EvaluationReviewModule() {
           return false;
         }
       }
+      // Period
+      if (selectedDateRange !== 'All' && ev.period !== selectedDateRange) return false;
       // Search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -171,7 +177,7 @@ export default function EvaluationReviewModule() {
       }
       return true;
     });
-  }, [allScopedEvaluations, selectedLocation, selectedProgram, selectedBatch, searchQuery]);
+  }, [allScopedEvaluations, selectedLocation, selectedProgram, selectedBatch, selectedDateRange, searchQuery]);
 
   // Tab Slices
   const pendingEvals = useMemo(() => filteredEvaluations.filter(e => e.status === 'Pending'), [filteredEvaluations]);
@@ -307,7 +313,7 @@ export default function EvaluationReviewModule() {
     setSelectedLocation('All');
     setSelectedProgram('All');
     setSelectedBatch('All');
-    setSelectedDateRange('Oct 1, 2026 – Dec 31, 2026');
+    setSelectedDateRange('All');
     setSearchQuery('');
     setSelectedEvalIds([]);
     addToast('Filters reset to All Locations', 'info');
@@ -1090,16 +1096,17 @@ export default function EvaluationReviewModule() {
           <div className="space-y-1 text-left">
             <label className="text-[11px] font-bold text-[#172B50]/70 flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-[#F4510B]" />
-              <span>Date Range</span>
+              <span>Period</span>
             </label>
             <select
               value={selectedDateRange}
               onChange={(e) => setSelectedDateRange(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B] cursor-pointer"
             >
-              <option value="Oct 1, 2026 – Dec 31, 2026">Oct 1, 2026 – Dec 31, 2026</option>
-              <option value="This Month">This Month (Nov 2026)</option>
-              <option value="All Time">All Time</option>
+              <option value="All">All Periods</option>
+              {periodOptions.map((p) => (
+                <option key={p} value={p}>{periodLabel(p)}</option>
+              ))}
             </select>
           </div>
 
@@ -1699,7 +1706,7 @@ export default function EvaluationReviewModule() {
                     </div>
                     <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
                       <div className="text-gray-400 text-[10px] uppercase font-bold">Term / Period</div>
-                      <div className="font-bold text-[#172B50] mt-0.5">{selectedDateRange}</div>
+                      <div className="font-bold text-[#172B50] mt-0.5">{selectedEval.cycle}</div>
                     </div>
                   </div>
                 </div>
