@@ -1,8 +1,8 @@
 // API data for the tabs of the student profile page, under the field names the page already reads.
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listAttendance } from '../../services/attendance';
 import { listBookings } from '../../services/compensation';
-import { getKid } from '../../services/kids';
+import { addKidComment, getKid, listKidComments } from '../../services/kids';
 
 const PHASE = { UPCOMING: 'Upcoming', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
 
@@ -11,8 +11,16 @@ export function useKidProfileApi(kidId) {
   const attendance = useQuery({ queryKey: ['kids', 'attendance', kidId], queryFn: () => listAttendance({ childId: kidId }), enabled: Boolean(kidId) });
   const bookings = useQuery({ queryKey: ['kids', 'makeups', kidId], queryFn: () => listBookings({ childId: kidId }), enabled: Boolean(kidId) });
 
+  const qc = useQueryClient();
+  const comments = useQuery({ queryKey: ['kids', 'comments', kidId], queryFn: () => listKidComments(kidId), enabled: Boolean(kidId) });
+
   return {
-    loadError: detail.error || attendance.error || bookings.error || null,
+    loadError: detail.error || attendance.error || bookings.error || comments.error || null,
+    comments: (comments.data || []).map((c) => ({ id: c.id, text: c.body, author: c.authorName, timestamp: new Date(c.createdAt).toLocaleString('en-GB') })),
+    addComment: async (text) => {
+      await addKidComment(kidId, text);
+      await qc.invalidateQueries({ queryKey: ['kids', 'comments', kidId] });
+    },
     attendance: (attendance.data || []).map((a) => ({
       id: a.id,
       status: a.status === 'PRESENT' ? 'Present' : 'Absent',

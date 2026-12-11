@@ -37,7 +37,7 @@ export default function StudentProfileView({ student, onBack }) {
   const profile = useKidProfileApi(student.uuid);
   const [activeTab, setActiveTab] = useState('overview');
   const [commentText, setCommentText] = useState('');
-  const [comments, setComments] = useState(() => student?.comments || []);
+  const { comments } = profile;
 
   const studentAttendance = profile.attendance;
 
@@ -64,20 +64,17 @@ export default function StudentProfileView({ student, onBack }) {
   // Performance evaluations have no backend.
   const studentEvaluations = [];
 
-  const handleAddComment = (e) => {
+  const handleAddComment = async (e) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
-    setComments((prev) => [
-      {
-        id: `CMT-${Date.now()}`,
-        text: commentText.trim(),
-        author: 'Admin',
-        timestamp: new Date().toLocaleString(),
-      },
-      ...prev,
-    ]);
-    setCommentText('');
-    addToast('Comment shown here only: comments are not saved yet.', 'warning');
+    const text = commentText.trim();
+    if (!text) return;
+    try {
+      await profile.addComment(text);
+      setCommentText('');
+      addToast('Comment saved.', 'success');
+    } catch (error) {
+      addToast(error.message, 'error');
+    }
   };
 
   return (

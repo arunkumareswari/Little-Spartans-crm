@@ -33,6 +33,12 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
   app.get('/kids/summary', { preHandler: list, schema: { querystring: kidSummaryQuery, response: { 200: kidSummarySchema } } }, async (request) => kidQueryService.summary(request.query));
   app.get('/kids/:id', { preHandler: list, schema: { params: kidParams, response: { 200: kidDetailSchema } } }, async (request) => detail(request.params.id));
 
+  const comment = z.object({ id: z.string().uuid(), body: z.string(), authorName: z.string(), createdAt: z.date() });
+  app.get('/kids/:id/comments', { preHandler: list, schema: { params: kidParams, response: { 200: z.object({ items: z.array(comment) }) } } }, async (request) => ({ items: await kidService.comments(request.params.id) }));
+  app.post('/kids/:id/comments', { preHandler: edit, schema: { params: kidParams, body: z.object({ body: z.string().trim().min(1).max(1000) }), response: { 201: comment } } }, async (request, reply) =>
+    reply.status(201).send(await kidService.addComment(getAuth(request), request.params.id, request.body.body)),
+  );
+
   app.get('/parents/lookup', { preHandler: list, schema: { querystring: lookupQuery, response: { 200: lookupSchema } } }, async (request) => kidQueryService.lookupParent(request.query.phone));
 
   app.post(

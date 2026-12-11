@@ -355,3 +355,23 @@ describe('training batch screen: details, pause and waiting list', () => {
     expect((await admin('DELETE', `${url}/${waiting.id}`)).statusCode).toBe(404);
   });
 });
+
+describe('internal comments on a kid', () => {
+  it('are saved with the author, listed newest first, audited without the text, and Admin only', async () => {
+    const admin = { cookie: await loginAs(ctx, 'ADMIN'), origin: WEB_ORIGIN };
+    const child = await ctx.prisma.child.create({ data: { code: 'LS-2026-9001', firstName: 'Aarav', dob: new Date('2022-03-10') } });
+    const url = `/api/v1/kids/${child.id}/comments`;
+    for (const body of ['Allergic to dust', 'Parent prefers weekends']) {
+      expect((await ctx.app.inject({ method: 'POST', url, headers: admin, payload: { body } })).statusCode).toBe(201);
+    }
+    const items = (await ctx.app.inject({ method: 'GET', url, headers: admin })).json().items;
+    expect(items.map((c: { body: string }) => c.body)).toEqual(['Parent prefers weekends', 'Allergic to dust']);
+    expect(items[0].authorName).toEqual(expect.any(String));
+    const audit = await ctx.prisma.auditLog.findMany({ where: { action: 'child.comment' } });
+    expect(audit).toHaveLength(2);
+    expect(JSON.stringify(audit.map((a) => [a.before, a.after, a.reason]))).not.toContain('Allergic');
+    const coach = { cookie: await loginAs(ctx, 'COACH'), origin: WEB_ORIGIN };
+    expect((await ctx.app.inject({ method: 'GET', url, headers: coach })).statusCode).toBe(403);
+    expect((await ctx.app.inject({ method: 'POST', url, headers: coach, payload: { body: 'x' } })).statusCode).toBe(403);
+  });
+});

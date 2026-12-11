@@ -29,7 +29,17 @@ export interface ParentPatch {
 }
 
 /** Children, parents, guardianships, consents and the kid-code counter. */
+export interface KidComment {
+  id: string;
+  body: string;
+  authorName: string;
+  createdAt: Date;
+}
+
 export interface KidRepository {
+  /** Newest first. */
+  listComments(childId: string): Promise<KidComment[]>;
+  addComment(input: { childId: string; authorId: string; authorName: string; body: string }): Promise<KidComment>;
   nextSequence(name: string): Promise<number>;
   createChild(input: NewChild, createdBy: string): Promise<ChildRecord>;
   findChild(id: string): Promise<ChildRecord | null>;
@@ -133,6 +143,14 @@ function toContext(row: ContextRow): EnrolmentWithContext {
 
 export class PrismaKidRepository implements KidRepository {
   constructor(private readonly db: DbClient) {}
+
+  listComments(childId: string): Promise<KidComment[]> {
+    return this.db.childComment.findMany({ where: { childId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200, select: { id: true, body: true, authorName: true, createdAt: true } });
+  }
+
+  addComment(input: { childId: string; authorId: string; authorName: string; body: string }): Promise<KidComment> {
+    return this.db.childComment.create({ data: input, select: { id: true, body: true, authorName: true, createdAt: true } });
+  }
 
   async nextSequence(name: string): Promise<number> {
     const rows = await this.db.$queryRaw<{ value: number }[]>`
