@@ -940,6 +940,8 @@ model Coach {
   status          CoachStatus    @default(ACTIVE)
   leftOn          DateTime?      @map("left_on") @db.Date
   leftReason      String?        @map("left_reason")
+  /// Key of the profile photo in the file store.
+  photoKey        String?        @map("photo_key")
   /// Optimistic locking (C-06).
   version         Int            @default(1)
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)

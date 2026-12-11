@@ -36,6 +36,21 @@ export const coachRoutes: FastifyPluginAsyncZod<{ coachService: CoachService; co
     coachService.get(viewerOf(getAuth(request)), request.params.id),
   );
 
+  app.put(
+    '/:id/photo',
+    // 2 MB of image is about 2.7 MB as a data URL.
+    { preHandler: write, bodyLimit: 3 * 1024 * 1024, schema: { params: idParams, body: z.object({ photo: z.string().min(30) }), response: { 200: z.object({ ok: z.literal(true) }) } } },
+    async (request) => {
+      await coachService.setPhoto(getAuth(request), request.params.id, request.body.photo);
+      return { ok: true as const };
+    },
+  );
+
+  app.get('/:id/photo', { preHandler: read, schema: { params: idParams } }, async (request, reply) => {
+    const { data, contentType } = await coachService.photo(viewerOf(getAuth(request)), request.params.id);
+    return reply.type(contentType).header('Cache-Control', 'private, no-store').send(data);
+  });
+
   app.post(
     '/',
     { preHandler: write, schema: { body: createCoachInput, response: { 201: z.object({ coach: coachSchema, inviteUrl: z.string() }) } } },

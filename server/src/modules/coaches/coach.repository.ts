@@ -16,6 +16,8 @@ export interface CoachRepository {
   edit(id: string, version: number, changes: CoachEdit): Promise<CoachRecord | null>;
   /** Moves the coach to `status` (LEFT carries the date and reason). Null when `version` no longer matches. */
   setStatus(id: string, version: number, change: { status: CoachStatus; leftOn: string | null; leftReason: string | null }): Promise<CoachRecord | null>;
+  photoKey(id: string): Promise<string | null>;
+  setPhotoKey(id: string, key: string): Promise<void>;
   getSensitive(coachId: string): Promise<SensitiveBlobs | null>;
   /** Fields that are `undefined` stay as they are, `null` clears them. */
   saveSensitive(coachId: string, blobs: SensitiveBlobs, updatedBy: string): Promise<void>;
@@ -40,6 +42,7 @@ function toCoach(row: CoachRow): CoachRecord {
     specialization: row.specialization, experienceYears: row.experienceYears, qualifications: row.qualifications, certification: row.certification, skills: row.skills,
     employmentType: row.employmentType, joinedOn: dateToIso(row.joinedOn), status: row.status,
     leftOn: row.leftOn ? dateToIso(row.leftOn) : null, leftReason: row.leftReason, version: row.version, createdAt: row.createdAt,
+    photoRef: row.photoKey ? row.photoKey.slice(-16, -4) : null,
   };
 }
 
@@ -65,6 +68,14 @@ export class PrismaCoachRepository implements CoachRepository {
       include: coachInclude,
     });
     return toCoach(row);
+  }
+
+  async photoKey(id: string): Promise<string | null> {
+    return (await this.db.coach.findUnique({ where: { id }, select: { photoKey: true } }))?.photoKey ?? null;
+  }
+
+  async setPhotoKey(id: string, key: string): Promise<void> {
+    await this.db.coach.update({ where: { id }, data: { photoKey: key } });
   }
 
   async findById(id: string): Promise<CoachRecord | null> {
