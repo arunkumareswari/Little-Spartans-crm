@@ -47,6 +47,7 @@ export function useAccessApi() {
       const locations = role === 'admin' || role === 'super_coach' ? centerNames : role === 'coach' ? [...(placesOf.get(u.fullName) || [])] : [];
       return {
         id: u.id,
+        code: `USR-${u.id.replace(/-/g, '').slice(-6).toUpperCase()}`, // what people read; `id` stays the server key
         name: u.fullName,
         email: u.email || '',
         phone: u.phoneE164 || '',

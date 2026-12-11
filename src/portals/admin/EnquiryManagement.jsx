@@ -580,6 +580,7 @@ export default function EnquiryManagement() {
   // Mark as Lost
   const handleMarkAsLost = async (enq) => {
     setActiveMenuId(null);
+    if (!window.confirm(`Mark ${enq.childName}'s enquiry as Lost?`)) return;
     if (await apiMarkLost(enq)) {
       saveAutomationLog({
         enquiryId: enq.id,
