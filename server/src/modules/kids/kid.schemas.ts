@@ -95,7 +95,8 @@ export const kidListQuery = z.object({
   phase: z.enum(PHASES).optional(),
   flag: z.enum(FLAGS).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
+  // Larger than other lists: the server reads every matching kid for any page, and the web screens need them all.
+  limit: z.coerce.number().int().min(1).max(5000).default(20),
 });
 export const kidSummaryQuery = kidListQuery.pick({ search: true, centerId: true, programId: true });
 export const lookupQuery = z.object({ phone: z.string().trim().min(1).max(20) });

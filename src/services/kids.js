@@ -1,7 +1,8 @@
 // Kids and enrolments API. Contract: docs/design/modules/03_kids_enrolments.md
 import { idempotentPost, request } from './http';
 
-const PAGE_SIZE = 100;
+// One request in practice: each page costs the server a read of every kid, so many small pages are slow.
+const PAGE_SIZE = 5000;
 
 /** Enrols a new kid. With `leadId` the lead is marked Converted in the same transaction (rule L-12). */
 export const enrolNewKid = idempotentPost('/kids'); // F-11: one kid per submit, even on retry
