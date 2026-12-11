@@ -376,7 +376,8 @@ export default function Sidebar() {
   // =========================================================================
   const coachNavItems = [
     { id: 'batches', label: 'My Batches', icon: Layers },
-    { id: 'attendance', label: 'Attendance & Leave', icon: CalendarCheck },
+    { id: 'attendance', label: 'My Attendance', icon: CalendarCheck },
+    { id: 'kids_attendance', label: 'Kids Attendance', icon: Users },
     { id: 'evaluations', label: 'Evaluations', icon: ClipboardCheck },
     { id: 'equipment', label: 'Equipment Check', icon: Package },
     { id: 'profile', label: 'My Profile', icon: User },

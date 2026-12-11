@@ -1320,16 +1320,39 @@ export default function CoachPortalView() {
         </div>
       )}
 
-      {/* 4. ATTENDANCE & LEAVE (LOCATION & ASSIGNED BATCH SCOPED) */}
+      {/* 4A. KIDS ATTENDANCE (DEDICATED VIEW) */}
+      {currentView === 'kids_attendance' && (
+        <div className="space-y-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#172B5015]">
+            <div>
+              <p className="text-[11px] font-bold text-[#172B50]/60 mb-0.5">
+                Dashboard / Attendance / <span className="text-[#F4510B]">Kids Attendance</span>
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
+                Kids Attendance
+              </h1>
+              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
+                Mark and manage attendance for children in your assigned batches.
+              </p>
+            </div>
+          </div>
+          <CoachStudentAttendanceModule coachProfile={coachProfile} />
+        </div>
+      )}
+
+      {/* 4. MY ATTENDANCE (COACH) & LEAVE */}
       {(currentView === 'attendance' || currentView === 'attendance_leave' || currentView === 'leaves' || currentView === 'leave_requests') && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#172B5015]">
             <div>
+              <p className="text-[11px] font-bold text-[#172B50]/60 mb-0.5">
+                Dashboard / Attendance / <span className="text-[#F4510B]">My Attendance</span>
+              </p>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Attendance &amp; Leave
+                My Attendance (Coach)
               </h1>
               <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Mark student session attendance, review coach attendance logs, and manage your leave requests.
+                Track your daily check-in, check-out and attendance history.
               </p>
             </div>
             <button

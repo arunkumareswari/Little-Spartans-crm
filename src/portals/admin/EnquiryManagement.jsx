@@ -27,6 +27,7 @@ import {
   Mail,
   MessageSquare,
   UploadCloud,
+  Link2,
   RotateCw,
   Clock,
   Zap,
@@ -231,6 +232,27 @@ export default function EnquiryManagement() {
   // 8. View Automation Logs Modal
   const [isAutomationLogsModalOpen, setIsAutomationLogsModalOpen] = useState(false);
   const [automationLogs, setAutomationLogs] = useState([]);
+
+  // The public form parents fill themselves: copy its address, and open the device's share window where there is one.
+  const handleShareEnquiryLink = async () => {
+    const url = `${window.location.origin}/enquiry`;
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(url);
+      addToast('Enquiry link copied. Paste it in WhatsApp or any message.', 'success');
+    } catch {
+      copied = false;
+    }
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Little Spartans', text: 'Book a free demo class at Little Spartans:', url });
+        return;
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return; // the share window was closed
+    }
+    if (!copied) addToast(`Could not copy. The enquiry link is ${url}`, 'info');
+  };
 
   // 9. Import Leads Modal
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -900,7 +922,7 @@ export default function EnquiryManagement() {
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm shadow-[#F4510B]/30 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>New Admission Lead</span>
+            <span>New Admission</span>
           </button>
         </div>
       </div>
@@ -1986,8 +2008,19 @@ export default function EnquiryManagement() {
       <Modal
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
-        title={editingEnquiry ? `Edit Enquiry: ${editingEnquiry.code}` : 'New Admission Lead'}
-        subtitle="Capture prospective student details, batch preferences, and parent contact information"
+        title={editingEnquiry ? `Edit Enquiry: ${editingEnquiry.code}` : 'New Admission'}
+        titleAction={
+          editingEnquiry ? null : (
+            <button
+              type="button"
+              onClick={handleShareEnquiryLink}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-white text-[#F4510B] border border-[#F4510B35] rounded-lg hover:bg-[#FFF5ED] hover:border-[#F4510B] transition-all cursor-pointer"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Share Link</span>
+            </button>
+          )
+        }
       >
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -2160,7 +2193,7 @@ export default function EnquiryManagement() {
               type="submit"
               className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all cursor-pointer"
             >
-              {editingEnquiry ? 'Update Enquiry' : 'Save Admission Lead'}
+              {editingEnquiry ? 'Update Enquiry' : 'Save Admission'}
             </button>
           </div>
         </form>
