@@ -16,7 +16,13 @@ export default function ToastContainer() {
         >
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[#F4510B] flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-4 h-4 text-white" />
+              {t.type === 'error' || t.type === 'warning' ? (
+                <AlertCircle className="w-4 h-4 text-white" />
+              ) : t.type === 'info' ? (
+                <Info className="w-4 h-4 text-white" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-white" />
+              )}
             </div>
             <p className="text-xs font-bold text-[#172B50] leading-snug">{t.message}</p>
           </div>
