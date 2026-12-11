@@ -1403,8 +1403,9 @@ export default function CoachPortalView() {
           ) : (
             <CoachAttendanceRegister 
               currentPortal="coach" 
-              defaultCoachId={coachProfile?.id}
-              allowedCoaches={[coachProfile]} 
+              // The register is keyed by the server id; `id` on the profile is the coach code.
+              defaultCoachId={coachProfile?.uuid}
+              allowedCoaches={coachProfile?.uuid ? [{ ...coachProfile, id: coachProfile.uuid }] : null}
             />
           )}
         </div>
