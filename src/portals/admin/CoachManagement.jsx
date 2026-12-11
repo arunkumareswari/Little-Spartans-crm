@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   UserCheck,
   Star,
@@ -824,7 +825,7 @@ export default function CoachManagement() {
       {/* 5. ADD SPARTAN ACADEMY COACH MODAL (MULTI-STEP WIZARD)   */}
       {/*    Matching reference screenshot media_1795356284273      */}
       {/* ======================================================== */}
-      {isAddOpen && (
+      {isAddOpen && createPortal(
         <div className="fixed inset-0 z-50 bg-[#172B50]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-3xl w-full border border-[#172B501A] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto flex flex-col max-h-[92vh]">
 
@@ -1489,12 +1490,12 @@ export default function CoachManagement() {
 
           </div>
         </div>
-      )}
+      , document.body)}
 
       {/* ======================================================== */}
       {/* 6. VIEW COACH PROFILE MODAL                              */}
       {/* ======================================================== */}
-      {viewingCoach && (
+      {viewingCoach && createPortal(
         <div className="fixed inset-0 z-50 bg-[#172B50]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-3xl w-full border border-[#172B501A] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto flex flex-col max-h-[92vh]">
 
@@ -1744,12 +1745,12 @@ export default function CoachManagement() {
 
           </div>
         </div>
-      )}
+      , document.body)}
 
       {/* ======================================================== */}
       {/* 7. EDIT COACH PROFILE MODAL                              */}
       {/* ======================================================== */}
-      {editingCoach && editFormData && (
+      {editingCoach && editFormData && createPortal(
         <div className="fixed inset-0 z-50 bg-[#172B50]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-3xl w-full border border-[#172B501A] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto flex flex-col max-h-[92vh]">
 
@@ -2082,10 +2083,10 @@ export default function CoachManagement() {
 
           </div>
         </div>
-      )}
+      , document.body)}
 
       {/* Confirmation Dialog before Saving Profile Edits */}
-      {showConfirmSaveModal && (
+      {showConfirmSaveModal && createPortal(
         <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A] text-center animate-in fade-in zoom-in-95">
             <div className="w-12 h-12 rounded-full bg-[#FFF4E8] text-[#F4510B] mx-auto flex items-center justify-center mb-3">
@@ -2114,11 +2115,11 @@ export default function CoachManagement() {
             </div>
           </div>
         </div>
-      )}
+      , document.body)}
 
 
       {/* Invite link: the coach sets their own password with it */}
-      {inviteInfo && (
+      {inviteInfo && createPortal(
         <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-[#172B501A]">
             <h3 className="text-base font-extrabold text-[#172B50]">Invite link for {inviteInfo.name}</h3>
@@ -2146,10 +2147,10 @@ export default function CoachManagement() {
             </div>
           </div>
         </div>
-      )}
+      , document.body)}
 
       {/* Deactivate / activate: a reason is required and is kept in the history */}
-      {statusDialog && (
+      {statusDialog && createPortal(
         <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A]">
             <div className="w-12 h-12 rounded-full bg-[#FFF4E8] text-[#F4510B] mx-auto flex items-center justify-center mb-3">
@@ -2185,7 +2186,7 @@ export default function CoachManagement() {
             </div>
           </div>
         </div>
-      )}
+      , document.body)}
 
     </div>
   );
