@@ -13,7 +13,6 @@ import {
   removeFromWaitlist,
   updateBatch as patchBatch,
 } from '../../services/batches';
-import { listAllCoaches } from '../../services/coaches';
 import { addEnrolment, listAllKids, withdrawEnrolment } from '../../services/kids';
 import { listAllCenters, listAllPrograms } from '../../services/masterData';
 import { addDaysIso } from '../scheduling/sessionAdapter';
@@ -34,7 +33,6 @@ export function useBatchesPageApi() {
   const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
   const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids });
-  const coachesQuery = useQuery({ queryKey: ['coaches', 'all'], queryFn: listAllCoaches });
   const summaryQuery = useQuery({
     queryKey: ['coach-assignments', 'summary', today],
     queryFn: () => getAssignmentSummary(today, addDaysIso(today, 30)),
@@ -71,9 +69,6 @@ export function useBatchesPageApi() {
       })),
     [kidsQuery.data],
   );
-  const coaches = (coachesQuery.data || [])
-    .filter((c) => c.status !== 'INACTIVE' && c.status !== 'SUSPENDED')
-    .map((c) => ({ id: c.id, name: c.fullName }));
 
   const rosterRows = (id) => rosterQueries[raw.findIndex((b) => b.id === id)]?.data || [];
   const waitRows = (id) => waitlistQueries[raw.findIndex((b) => b.id === id)]?.data || [];
@@ -102,29 +97,19 @@ export function useBatchesPageApi() {
     }
   };
 
-  /** Coaches are assigned to classes by the Super Coach only; say so when the form asks for a change. */
-  const noteCoach = (chosen, current) => {
-    if (chosen && chosen !== current) addToast('The lead coach was not changed: the Super Coach assigns coaches.', 'warning');
-  };
-
   const createBatch = async (form) => {
-    const res = await run(() => postBatch({ ...toBatchBody(form), programId: form.programId, centerId: form.locationId, validFrom: today }));
-    if (res.success) noteCoach(form.coachId, '');
-    return res;
+    return run(() => postBatch({ ...toBatchBody(form), programId: form.programId, centerId: form.locationId, validFrom: today }));
   };
 
   const updateBatch = async (id, form) => {
-    const current = classes.find((c) => c.id === id);
     const status = form.status === 'Active' ? 'ACTIVE' : 'PAUSED';
-    const res = await run(() =>
+    return run(() =>
       patchBatch(id, { ...toBatchBody(form), programId: form.programId, centerId: form.locationId, status, confirm: true, reason: REASON }),
     );
-    if (res.success) noteCoach(form.coachId, current.coachId);
-    return res;
   };
 
   return {
-    data: { classes, locations, programs, students, coaches },
+    data: { classes, locations, programs, students },
     loadError: batchesQuery.error || programsQuery.error || centersQuery.error || kidsQuery.error || null,
     getRoster,
     createBatch,

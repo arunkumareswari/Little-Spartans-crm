@@ -45,7 +45,6 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
     ageGroup: '',
     level: 'Beginner',
     capacity: '20',
-    coachId: '',
     availableDays: 'Mon, Wed, Fri',
     startTime: '4:30 PM',
     endTime: '5:30 PM',
@@ -114,7 +113,6 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       ageGroup: defaultProgObj?.ageGroup || '5 - 10 Yrs',
       level: defaultProgObj?.skillLevel || 'Beginner',
       capacity: '20',
-      coachId: '',
       availableDays: 'Mon, Wed, Fri',
       startTime: '4:30 PM',
       endTime: '5:30 PM',
@@ -138,7 +136,6 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       ageGroup: batch.ageGroup || '',
       level: batch.level || 'Beginner',
       capacity: String(batch.capacity || 15),
-      coachId: batch.coachId || '',
       availableDays: batch.availableDays,
       startTime: batch.startTime,
       endTime: batch.endTime,
@@ -765,22 +762,6 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-[#172B50] mb-1">Lead Coach (optional — can manage in Coach Assignments)</label>
-            <select
-              value={batchForm.coachId}
-              onChange={(e) => setBatchForm({ ...batchForm, coachId: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-            >
-              <option value="">Assign later</option>
-              {(data.coaches || []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.center || 'Multi-centre'})
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
