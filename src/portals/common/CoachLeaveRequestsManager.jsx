@@ -68,7 +68,7 @@ export default function CoachLeaveRequestsManager({
   const reviewCoachLeave = isApi ? api.decide : reviewLocalLeave;
 
   const commonLocations = getCommonLocations(data);
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = new Date().toLocaleDateString('en-CA');
 
   // Resolve coach profile if in coach mode
   const coachProfile = useMemo(() => {

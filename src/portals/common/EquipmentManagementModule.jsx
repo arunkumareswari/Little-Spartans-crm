@@ -168,7 +168,7 @@ export default function EquipmentManagementModule({
     damagedQty: 0,
     missingQty: 0,
     condition: 'Good',
-    purchaseDate: new Date().toISOString().split('T')[0],
+    purchaseDate: new Date().toLocaleDateString('en-CA'),
     remarks: '',
     imageUrl: '',
     linkedRequestId: ''
@@ -273,7 +273,7 @@ export default function EquipmentManagementModule({
       damagedQty: 0,
       missingQty: 0,
       condition: 'Good',
-      purchaseDate: new Date().toISOString().split('T')[0],
+      purchaseDate: new Date().toLocaleDateString('en-CA'),
       remarks: prefill ? `Added to fulfill coach request ${prefill.id} (${prefill.remarks})` : '',
       imageUrl: prefill?.photoUrl || '',
       linkedRequestId: prefill?.id || ''
@@ -427,7 +427,7 @@ export default function EquipmentManagementModule({
       remarks: requestForm.remarks,
       photoNote: requestForm.photoNote,
       photoUrl: requestForm.photoUrl,
-      submissionDate: new Date().toISOString().split('T')[0]
+      submissionDate: new Date().toLocaleDateString('en-CA')
     };
 
     if (submitEquipmentRequest) {

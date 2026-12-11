@@ -208,7 +208,7 @@ export default function CoachManagement() {
       const docObj = {
         name: file.name,
         size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        uploadedAt: new Date().toISOString().split('T')[0],
+        uploadedAt: new Date().toLocaleDateString('en-CA'),
         status: 'uploaded'
       };
 

@@ -142,7 +142,7 @@ export default function AcademySettings() {
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
   const [newHolidayForm, setNewHolidayForm] = useState({
     name: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date().toLocaleDateString('en-CA'),
     type: 'Academy Holiday'
   });
 

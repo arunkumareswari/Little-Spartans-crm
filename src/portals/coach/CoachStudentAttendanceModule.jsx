@@ -49,7 +49,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
   const [selectedProgram, setSelectedProgram] = useState('All');
   const [selectedBatchId, setSelectedBatchId] = useState(assignedBatches[0]?.id || assignedBatches[0]?.name || '');
   const [selectedScheduleId, setSelectedScheduleId] = useState('');
-  const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [sessionDate, setSessionDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [isBatchDropdownOpen, setIsBatchDropdownOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');

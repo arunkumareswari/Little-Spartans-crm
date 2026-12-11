@@ -46,7 +46,7 @@ export default function AdminCompensationSlotManager() {
   const [newLocation, setNewLocation] = useState('');
   const [newProgram, setNewProgram] = useState('');
   const [newBatch, setNewBatch] = useState('');
-  const [newDate, setNewDate] = useState(() => new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+  const [newDate, setNewDate] = useState(() => new Date(Date.now() + 2 * 86400000).toLocaleDateString('en-CA'));
   const [newStartTime, setNewStartTime] = useState('08:00 AM');
   const [newEndTime, setNewEndTime] = useState('09:00 AM');
   const [newCoachId, setNewCoachId] = useState('COACH-SAM');

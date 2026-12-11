@@ -108,7 +108,7 @@ export default function EnquiryManagement() {
   useEffect(() => {
     if (api.error) addToast(api.error.message || 'Could not load enquiries.', 'error');
   }, [api.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = new Date().toLocaleDateString('en-CA');
 
   // ==========================================
   // Filters, Search, Tabs & Sorting State

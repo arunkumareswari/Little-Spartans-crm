@@ -80,7 +80,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
   useEffect(() => {
     if (api.error) addToast(api.error.message || 'Could not load demos.', 'error');
   }, [api.error]); // eslint-disable-line react-hooks/exhaustive-deps
-  const todayYmd = new Date().toISOString().split('T')[0];
+  const todayYmd = new Date().toLocaleDateString('en-CA');
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
