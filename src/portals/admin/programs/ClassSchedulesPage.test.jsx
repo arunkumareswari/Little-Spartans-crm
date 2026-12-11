@@ -27,6 +27,7 @@ const api = vi.hoisted(() => ({
   getAvailability: vi.fn(),
   assignCoach: vi.fn(),
   changeAssignment: vi.fn(),
+  listReplacements: vi.fn(),
 }));
 vi.mock('../../../services/sessions', () => ({
   listSessions: api.listSessions, listAssignments: api.listAssignments, cancelSession: api.cancelSession, rescheduleSession: api.rescheduleSession,
@@ -38,7 +39,7 @@ vi.mock('../../../services/batches', () => ({ listAllBatches: api.listAllBatches
 vi.mock('../../../services/coaches', () => ({ listAllCoaches: api.listAllCoaches }));
 vi.mock('../../../services/kids', () => ({ listAllKids: api.listAllKids }));
 vi.mock('../../../services/masterData', () => ({ listAllCenters: api.listAllCenters, listAllPrograms: api.listAllPrograms }));
-vi.mock('../../../services/assignments', () => ({ getAvailability: api.getAvailability, assignCoach: api.assignCoach, changeAssignment: api.changeAssignment }));
+vi.mock('../../../services/assignments', () => ({ getAvailability: api.getAvailability, assignCoach: api.assignCoach, changeAssignment: api.changeAssignment, listReplacements: api.listReplacements }));
 
 const pad = (n) => String(n).padStart(2, '0');
 const now = new Date();
@@ -71,6 +72,7 @@ const menuItem = async (label) => click(screen.getAllByText(label)[0].closest('b
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
+  api.listReplacements.mockResolvedValue([]);
   crm.portal = 'admin';
   api.listSessions.mockResolvedValue([session()]);
   api.listAssignments.mockResolvedValue([{ id: 'as1', role: 'COACH_1', coach: { id: COACH_A, name: 'Coach Asha' }, session: { id: SESSION } }]);
@@ -206,5 +208,24 @@ describe('ClassSchedulesPage', () => {
     expect(body).toMatchObject({ coachId: COACH_C, role: 'COACH_1', batchId: BATCH, from: TODAY });
     expect((new Date(body.to) - new Date(body.from)) / 86400000).toBe(56);
     expect(api.changeAssignment).not.toHaveBeenCalled();
+  });
+
+  it('Super Coach: the replacement history comes from the server and Revoke puts the original coach back', async () => {
+    crm.portal = 'super_coach';
+    api.listReplacements.mockResolvedValue([{
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaabc123', sessionId: SESSION, sessionDate: TODAY, startAt: `${TODAY}T04:30:00.000Z`, endAt: `${TODAY}T05:30:00.000Z`,
+      batchName: 'Sunrise Squad', centerName: 'Riverside Arena', originalCoach: { id: COACH_A, name: 'Coach Asha' }, replacementCoach: { id: COACH_B, name: 'Coach Bala' },
+      reason: 'Asha unwell', assignedByName: 'Meera', assignedAt: `${TODAY}T03:00:00.000Z`, assignmentId: 'as1', attended: false, status: 'ACTIVE',
+    }]);
+    api.changeAssignment.mockResolvedValue({});
+    renderPage();
+    await ready();
+    await click(screen.getByRole('button', { name: /Replacement History/ }));
+    expect(await screen.findByText(/Asha unwell/)).toBeTruthy();
+    await click(screen.getByRole('button', { name: 'Revoke Cover' }));
+    const reason = screen.getByPlaceholderText('Reason for revoking replacement...');
+    fireEvent.change(reason, { target: { value: 'Asha is back' } });
+    await click(screen.getByRole('button', { name: 'Confirm Revocation' }));
+    await waitFor(() => expect(api.changeAssignment).toHaveBeenCalledWith('as1', { coachId: COACH_A, confirm: true, reason: 'Asha is back' }));
   });
 });

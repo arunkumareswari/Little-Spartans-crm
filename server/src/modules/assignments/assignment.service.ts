@@ -8,7 +8,7 @@ import type { CoachRepository } from '../coaches/coach.repository.js';
 import type { CoachRecord } from '../coaches/coach.types.js';
 import type { SessionMoveListener } from '../scheduling/enrolment-listener.js';
 import type { SessionWithCentre } from '../scheduling/scheduling.types.js';
-import { SLOT_ROLES, type AssignmentFilter, type AssignmentRole, type AssignmentView, type Clash, type TimeSlot } from './assignment.types.js';
+import { SLOT_ROLES, type AssignmentFilter, type AssignmentRole, type AssignmentView, type Clash, type Replacement, type TimeSlot } from './assignment.types.js';
 
 export type AssignmentRepos = Pick<Repositories, 'locks' | 'assignments' | 'classSessions' | 'coaches' | 'audit' | 'events'>;
 
@@ -76,6 +76,16 @@ export class AssignmentService implements SessionMoveListener {
     const coach = await this.deps.uow.repos.coaches.findByUserId(actor.userId);
     if (!coach) throw new ForbiddenError();
     return { all: false, coachId: coach.id };
+  }
+
+  /** Active: the replacement is still due to take the class. Completed: they kept a class that is over. Changed: no longer on it. */
+  async replacements(viewer: AssignViewer): Promise<Array<Replacement & { status: 'ACTIVE' | 'COMPLETED' | 'CHANGED' }>> {
+    const now = this.deps.clock.now();
+    const rows = await this.deps.uow.repos.assignments.replacements(viewer.all ? undefined : viewer.coachId);
+    return rows.map((r) => ({
+      ...r,
+      status: !r.assignmentId || r.sessionStatus === 'CANCELLED' ? 'CHANGED' : r.sessionStatus === 'SCHEDULED' && r.endAt > now ? 'ACTIVE' : 'COMPLETED',
+    }));
   }
 
   async list(viewer: AssignViewer, filter: AssignmentFilter): Promise<AssignmentView[]> {

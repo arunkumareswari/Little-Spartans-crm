@@ -58,3 +58,23 @@ export interface Clash {
   sessionId: string;
   with: { sessionId: string; batchName: string; startAt: Date };
 }
+
+/** One coach swap on one session, rebuilt from the audit log. */
+export interface Replacement {
+  id: string;
+  sessionId: string;
+  sessionDate: string;
+  startAt: Date;
+  endAt: Date;
+  sessionStatus: string;
+  batchName: string;
+  centerName: string;
+  originalCoach: { id: string; name: string };
+  replacementCoach: { id: string; name: string };
+  reason: string;
+  assignedByName: string;
+  assignedAt: Date;
+  /** The live assignment of the replacement coach on that session, if still there. */
+  assignmentId: string | null;
+  attended: boolean;
+}
