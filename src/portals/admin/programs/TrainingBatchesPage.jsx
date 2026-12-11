@@ -571,7 +571,10 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => toggleBatchStatus(batch.id)}
+                      onClick={() => {
+                        if (bStatus === 'Active' && !window.confirm(`Deactivate batch "${batch.name}"?`)) return;
+                        toggleBatchStatus(batch.id);
+                      }}
                       className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
                         bStatus === 'Active'
                           ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
