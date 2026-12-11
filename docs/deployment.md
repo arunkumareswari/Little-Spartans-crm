@@ -104,9 +104,13 @@ IMAGE_TAG=$(cat .image-tag) docker compose --env-file .env.prod -f docker-compos
       (e.g. an S3 bucket with versioning) and set `BACKUP_REMOTE=<name>:<path>` in `.env.prod`. `backup.sh` copies the
       encrypted files there after each run and reports a failed copy; check `backup.log` says `off-site copy ok`.
 - [ ] **Restore drill** before go-live, then every quarter, on a machine that has the private key:
-      `age -d -i little-spartans-backup.key -o db.dump db-<stamp>.dump.age`, then `pg_restore -d <scratch db> db.dump`;
+      `age -d -i little-spartans-backup.key -o db.dump db-<stamp>.dump.age`, then on a Postgres that has never run this
+      app first `psql -c "CREATE ROLE ls_app LOGIN"` (roles are not in the dump; without it every grant fails and the
+      API cannot read anything), then `pg_restore --no-owner -d <scratch db> db.dump`;
       `age -d -i little-spartans-backup.key uploads-<stamp>.tar.gz.age | tar -xz -C <scratch dir>`. Sign in against it,
       then delete the decrypted copies.
+- [ ] **Recovery onto a new server:** start only `postgres`, create `ls_app` as above, `pg_restore --no-owner` into the
+      empty `POSTGRES_DB`, restore the uploads volume, then `up -d` (`db-roles` sets the role's password).
 - [ ] Later (HLD §5 target): WAL archiving for point-in-time recovery (RPO 15 min). Not set up.
 
 ## 7. Monitoring
