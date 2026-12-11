@@ -27,6 +27,7 @@ import {
   demoSlotInput,
   stageInput,
 } from './lead.schemas.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 
 /** /api/v1/leads (LLD 2.3). Reads need `lead:read`, writes `lead:write`. */
 export const leadRoutes: FastifyPluginAsyncZod<{ leadService: LeadService }> = async (app, { leadService }) => {
@@ -47,7 +48,7 @@ export const leadRoutes: FastifyPluginAsyncZod<{ leadService: LeadService }> = a
   app.post(
     '/',
     { preHandler: requirePermission('lead:write'), schema: { body: manualLeadInput, response: { 201: leadSchema } } },
-    async (request, reply) => reply.status(201).send(await leadService.create(getAuth(request), request.body)),
+    async (request, reply) => reply.status(201).send(await leadService.create(getAuth(request), request.body, idempotencyOf(request))),
   );
 
   app.patch(

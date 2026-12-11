@@ -1,3 +1,4 @@
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { Gender, LeadActivityType, LeadSource } from '@prisma/client';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../../core/errors.js';
@@ -149,11 +150,12 @@ export class LeadService {
   }
 
   /** LEAD-07/08, L-04: phone, walk-in, Instagram, referral and WhatsApp leads typed in by the admin. */
-  create(actor: ActorContext, input: ManualLeadInput): Promise<Lead> {
+  async create(actor: ActorContext, input: ManualLeadInput, idempotency?: IdempotencyRequest): Promise<Lead> {
     const phone = this.requirePhone(input.phone);
     this.checkDob(input.childDob);
     const now = this.clock.now();
-    return this.uow.run(async (repos) => {
+    // The key stores only the id: a replay reads the lead again, with real dates.
+    const { id } = await this.uow.run(async (repos) => {
       await this.assertRefs(repos, input);
       const existing = await repos.leads.findOpenByPhone(phone);
       if (existing) {
@@ -176,8 +178,11 @@ export class LeadService {
         auditFrom(actor, { action: 'lead.create', entityType: 'lead', entityId: lead.id, after: { source: lead.source, phone: maskPhone(phone), stage: lead.stage } }),
       );
       await repos.events.append('LEAD_CAPTURED', { leadId: lead.id, source: lead.source });
-      return lead;
-    });
+      return { id: lead.id };
+    }, idempotency);
+    const saved = await this.uow.repos.leads.findById(id);
+    if (!saved) throw new NotFoundError('Lead', id);
+    return saved;
   }
 
   /** L-10: optimistic edit of contact and interest fields. */

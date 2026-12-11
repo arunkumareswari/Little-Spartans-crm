@@ -1,5 +1,5 @@
 // Leads (Enquiries) API client. Contract: docs/design/02_LLD.md section 2.3, plan docs/design/modules/02_leads_demos.md.
-import { request } from './http';
+import { idempotentPost, request } from './http';
 
 const PAGE_SIZE = 100; // server maximum
 
@@ -15,7 +15,7 @@ async function loadAll(path) {
 
 export const listAllLeads = () => loadAll('/leads');
 export const getLead = (id) => request('GET', `/leads/${id}`);
-export const createLead = (body) => request('POST', '/leads', body);
+export const createLead = idempotentPost('/leads'); // F-11
 export const updateLead = (id, body) => request('PATCH', `/leads/${id}`, body);
 export const logLeadActivity = (id, body) => request('POST', `/leads/${id}/activities`, body);
 export const changeLeadStage = (id, body) => request('POST', `/leads/${id}/stage`, body);

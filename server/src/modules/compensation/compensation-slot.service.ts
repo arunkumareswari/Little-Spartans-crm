@@ -1,3 +1,4 @@
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, CodedConflictError, NotFoundError } from '../../core/errors.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
@@ -26,7 +27,7 @@ export class CompensationSlotService {
     return this.deps.uow.repos.compensationSlots.list();
   }
 
-  create(actor: ActorContext, slot: NewSlot): Promise<{ id: string }> {
+  create(actor: ActorContext, slot: NewSlot, idempotency?: IdempotencyRequest): Promise<{ id: string }> {
     if (slot.endTime <= slot.startTime) throw new BusinessRuleError('INVALID_TIME', 'The slot must end after it starts.');
     if (startOf(slot.date, slot.startTime) <= this.deps.clock.now()) throw new BusinessRuleError('SLOT_IN_PAST', 'A slot must start in the future.');
     return this.deps.uow.run(async ({ compensationSlots, centers, audit }) => {
@@ -35,7 +36,7 @@ export class CompensationSlotService {
       const id = await compensationSlots.create(slot, actor.userId);
       await audit.append(auditFrom(actor, { action: 'compensation.slot_create', entityType: 'compensation_slot', entityId: id, after: { ...slot } }));
       return { id };
-    });
+    }, idempotency);
   }
 
   allocate(actor: ActorContext, slotId: string, childId: string, note?: string): Promise<{ id: string }> {

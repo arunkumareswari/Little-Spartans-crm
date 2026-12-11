@@ -1,9 +1,9 @@
 // Extra classes, class details and day notes. Contract: server/src/modules/scheduling/class-plan.routes.ts
-import { request } from './http';
+import { idempotentPost, request } from './http';
 
 export const getClassPlan = (from, to) => request('GET', `/class-plan?from=${from}&to=${to}`);
 /** Body: { batchId, dates, startTime, endTime, title?, venue?, notes? } -> { created, skipped: [{ date, reason }] } */
-export const addClasses = (body) => request('POST', '/class-plan/sessions', body);
+export const addClasses = idempotentPost('/class-plan/sessions'); // F-11
 export const copyDay = (from, to) => request('POST', '/class-plan/copy-day', { from, to });
 export const saveClassDetails = (id, body) => request('PUT', `/class-plan/sessions/${id}/details`, body);
 export const completeClass = (id) => request('POST', `/class-plan/sessions/${id}/complete`);

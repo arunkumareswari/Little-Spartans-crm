@@ -96,3 +96,34 @@ describe('F-11 Idempotency-Key on POST /kids', () => {
     expect((await ctx.prisma.idempotencyKey.findMany()).map((k) => k.key)).toEqual(['enrol-key-0002']);
   });
 });
+
+describe('F-07 Idempotency-Key on lead, make-up slot and extra class creates', () => {
+  const post = (url: string, payload: object, key: string) =>
+    ctx.app.inject({ method: 'POST', url: `/api/v1${url}`, headers: { ...admin, 'idempotency-key': key }, payload });
+  const twice = async (url: string, payload: object, key: string) => {
+    const first = await post(url, payload, key);
+    const again = await post(url, payload, key);
+    expect([first.statusCode, again.statusCode], `${first.body} ${again.body}`).toEqual([201, 201]);
+    return [first.json(), again.json()];
+  };
+
+  it('a repeated lead create returns the first lead', async () => {
+    const [a, b] = await twice('/leads', { source: 'WALK_IN', parentName: 'Priya', phone: '98400 12345' }, 'lead-key-0001');
+    expect(b.id).toBe(a.id);
+    expect(await ctx.prisma.lead.count()).toBe(1);
+  });
+
+  it('a repeated make-up slot create makes one slot', async () => {
+    const batch = await ctx.prisma.batch.findUniqueOrThrow({ where: { id: batchId } });
+    const [a, b] = await twice('/compensation-slots', { centerId: batch.centerId, programId: batch.programId, batchLabel: 'Make-up A', date: '2026-12-12', startTime: '08:00', endTime: '09:00', capacity: 2 }, 'slot-key-0001');
+    expect(b.id).toBe(a.id);
+    expect(await ctx.prisma.compensationSlot.count()).toBe(1);
+  });
+
+  it('a repeated extra class create adds the class once', async () => {
+    const before = await ctx.prisma.session.count();
+    const [a, b] = await twice('/class-plan/sessions', { batchId, dates: ['2026-12-05'], startTime: '08:00', endTime: '09:00' }, 'class-key-0001');
+    expect(b).toEqual(a);
+    expect(await ctx.prisma.session.count()).toBe(before + 1);
+  });
+});

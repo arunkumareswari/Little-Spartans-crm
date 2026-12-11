@@ -5,6 +5,7 @@ import { ForbiddenError } from '../../core/errors.js';
 import { getAuth, getClearedAuth, requirePermission } from '../../plugins/auth.js';
 import type { ClassPlanService } from './class-plan.service.js';
 import { clockTime, idParams, isoDate, uuid } from './scheduling.schemas.js';
+import { idempotencyOf } from '../../plugins/idempotency.js';
 
 const details = {
   title: z.string().trim().max(120).nullable().optional(),
@@ -49,7 +50,7 @@ export const classPlanRoutes: FastifyPluginAsyncZod<{ classPlanService: ClassPla
         response: { 201: z.object({ created: z.number().int(), skipped: z.array(z.object({ date: isoDate, reason: z.enum(['HOLIDAY', 'CLASH']) })) }) },
       },
     },
-    async (request, reply) => reply.status(201).send(await classPlanService.addClasses(getAuth(request), request.body)),
+    async (request, reply) => reply.status(201).send(await classPlanService.addClasses(getAuth(request), request.body, idempotencyOf(request))),
   );
 
   app.post(

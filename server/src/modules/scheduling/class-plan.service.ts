@@ -1,3 +1,4 @@
+import type { IdempotencyRequest } from '../../db/idempotency.js';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
@@ -49,7 +50,7 @@ export class ClassPlanService {
     return { details, dayNotes };
   }
 
-  addClasses(actor: ActorContext, input: AddClassesInput): Promise<{ created: number; skipped: Array<{ date: string; reason: SkipReason }> }> {
+  addClasses(actor: ActorContext, input: AddClassesInput, idempotency?: IdempotencyRequest): Promise<{ created: number; skipped: Array<{ date: string; reason: SkipReason }> }> {
     return this.deps.uow.run(async (repos) => {
       const today = todayIst(this.deps.clock.now());
       if (input.endTime <= input.startTime) throw new BusinessRuleError('END_BEFORE_START', 'The class must end after it starts.');
@@ -65,7 +66,7 @@ export class ClassPlanService {
       }
       await repos.audit.append(auditFrom(actor, { action: 'session.add', entityType: 'batch', entityId: batch.id, after: { dates: input.dates, startTime: input.startTime, endTime: input.endTime, created, skipped } }));
       return { created, skipped };
-    });
+    }, idempotency);
   }
 
   /** Copies the standing classes of one day onto another as extra classes. */
