@@ -1013,7 +1013,7 @@ export default function ClassSchedulesPage() {
                                 )}
                               </div>
                               <h4 className="text-sm font-black text-[#172B50]">
-                                {sch.batch || sch.className}
+                                {sch.className || sch.batch}
                               </h4>
                             </div>
 
@@ -1518,7 +1518,7 @@ export default function ClassSchedulesPage() {
                                 {sch.location}
                               </div>
                               <div className="text-[10.5px] font-semibold text-[#172B50]/75 truncate">
-                                {sch.batch || sch.className}
+                                {sch.className || sch.batch}
                               </div>
                             </div>
 
@@ -1705,7 +1705,7 @@ export default function ClassSchedulesPage() {
                         {sch.status}
                       </span>
                     </div>
-                    <div className="text-xs font-black text-[#172B50] truncate">{sch.batch || sch.className}</div>
+                    <div className="text-xs font-black text-[#172B50] truncate">{sch.className || sch.batch}</div>
                     <div className="text-[10.5px] text-[#172B50]/70 truncate">{sch.location} • {sch.coachName}</div>
                   </div>
                 ))}
@@ -2390,7 +2390,7 @@ export default function ClassSchedulesPage() {
       <Modal
         isOpen={Boolean(viewingClassSchedule)}
         onClose={() => setViewingClassSchedule(null)}
-        title={viewingClassSchedule ? `Class Details: ${viewingClassSchedule.batch || viewingClassSchedule.className}` : 'Class Details'}
+        title={viewingClassSchedule ? `Class Details: ${viewingClassSchedule.className || viewingClassSchedule.batch}` : 'Class Details'}
         subtitle={
           viewingClassSchedule
             ? `${viewingClassSchedule.location} • ${formatSessionDate(viewingClassSchedule.date)} • ${viewingClassSchedule.timingDisplay || `${viewingClassSchedule.startTime} - ${viewingClassSchedule.endTime}`}`
