@@ -168,7 +168,16 @@ export default function Sidebar() {
         { id: 'faculty_issues', label: 'Faculty Issues', view: 'attendance_compensation', subTab: 'faculty_issues' },
       ],
     },
-    // Fees & Payments and Communication are out of scope for this delivery (payments; messaging comes last), so they are hidden.
+    {
+      id: 'fees_payments',
+      label: 'Fees & Payments',
+      icon: CreditCard,
+      children: [
+        { id: 'packages', label: 'Students Class Packages', view: 'fees_payments', subTab: 'packages' },
+        { id: 'gateway', label: 'Payments Features', view: 'fees_payments', subTab: 'gateway' },
+      ],
+    },
+    // Communication is out of scope for this delivery (messaging comes last), so it stays hidden.
     {
       id: 'equipment',
       label: 'Equipment Management',

@@ -16,9 +16,10 @@ vi.mock('../../context/CrmContext', () => ({
 const src = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
 describe('Admin navigation: out-of-scope areas hidden', () => {
-  it('shows no Fees & Payments, Communication or Sports & Events entries', () => {
+  it('shows Fees & Payments, but no Communication or Sports & Events entries', () => {
     render(<Sidebar />);
-    for (const label of ['Fees & Payments', 'Students Class Packages', 'Payments Features', 'Communication', 'Inbox', 'Broadcasts', 'Sports & Events']) {
+    expect(screen.getAllByText('Fees & Payments').length).toBeGreaterThan(0);
+    for (const label of ['Communication', 'Inbox', 'Broadcasts', 'Sports & Events']) {
       expect(screen.queryAllByText(label)).toHaveLength(0);
     }
   });
@@ -30,9 +31,10 @@ describe('Admin navigation: out-of-scope areas hidden', () => {
     }
   });
 
-  it('the admin router no longer renders the hidden modules (their views fall back to the dashboard)', () => {
+  it('the admin router renders Fees & Payments but not the still-hidden modules (their views fall back to the dashboard)', () => {
     const app = src('src/App.jsx');
-    for (const mod of ['FeesPaymentsModule', 'SportsEventsModule', 'CommunicationModule']) expect(app).not.toContain(`<${mod}`);
+    expect(app).toContain('<FeesPaymentsModule');
+    for (const mod of ['SportsEventsModule', 'CommunicationModule']) expect(app).not.toContain(`<${mod}`);
   });
 
   it('the dashboard has no shortcut into the Communication inbox', () => {
