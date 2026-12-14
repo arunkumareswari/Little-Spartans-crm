@@ -17,6 +17,9 @@ import { DEMO_SEQUENCE, formatDemoCode } from './lead-code.js';
 import { isOpenStage } from './lead-rules.js';
 import type { Lead, LeadRepository } from './lead.repository.js';
 
+/** 30 months is "2.5", 36 is "3": an age band edge in years, the way a person says it. */
+const yearsLabel = (months: number): string => String(Number((months / 12).toFixed(1)));
+
 type DemoRepos = {
   leads: LeadRepository;
   demos: DemoRepository;
@@ -271,7 +274,7 @@ export class DemoService {
     if (!center || center.status !== 'ACTIVE') throw new ValidationError('Choose an active centre.');
     if (!program || program.status !== 'ACTIVE') throw new ValidationError('Choose an active program.');
     if (!inAgeBand(childAgeMonths, program)) {
-      throw new BusinessRuleError('AGE_OUT_OF_BAND', `${program.name} is for ages ${Math.floor(program.minAgeMonths / 12)}-${Math.floor(program.maxAgeMonths / 12)} years. Pick a program that fits the child.`);
+      throw new BusinessRuleError('AGE_OUT_OF_BAND', `${program.name} is for ages ${yearsLabel(program.minAgeMonths)}-${yearsLabel(program.maxAgeMonths)} years. Pick a program that fits the child.`);
     }
     return { center, program };
   }
