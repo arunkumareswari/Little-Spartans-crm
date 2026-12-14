@@ -803,17 +803,19 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                   type="number"
                   min={1}
                   max={25}
+                  step="any"
+                  placeholder="e.g. 1.5"
                   required
                   value={programForm.minAge}
                   onChange={(e) => {
-                    const nextMin = Number(e.target.value || 1);
+                    const nextMin = e.target.value; // kept as typed, so the field can be cleared and 1.5 typed
                     setProgramForm((prev) => ({
                       ...prev,
                       minAge: nextMin,
                       ageGroup: `${nextMin}-${prev.maxAge} yrs`,
                     }));
                   }}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               <div>
@@ -822,17 +824,19 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                   type="number"
                   min={1}
                   max={25}
+                  step="any"
+                  placeholder="e.g. 1.5"
                   required
                   value={programForm.maxAge}
                   onChange={(e) => {
-                    const nextMax = Number(e.target.value || 1);
+                    const nextMax = e.target.value;
                     setProgramForm((prev) => ({
                       ...prev,
                       maxAge: nextMax,
                       ageGroup: `${prev.minAge}-${nextMax} yrs`,
                     }));
                   }}
-                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                 />
               </div>
               <div>
