@@ -199,7 +199,9 @@ describe('demo booking', () => {
     const leadId = await newLeadViaForm();
     expect((await bookDemo(headers, leadId, '2026-11-30')).json().code).toBe('DEMO_IN_PAST');
     expect((await bookDemo(headers, leadId, '2026-12-01', { startTime: '09:00' })).json().code).toBe('DEMO_IN_PAST'); // today, 09:00 IST already passed
-    expect((await bookDemo(headers, leadId, '2026-12-05', { childAgeMonths: 20 })).json().code).toBe('AGE_OUT_OF_BAND');
+    const tooYoung = (await bookDemo(headers, leadId, '2026-12-05', { childAgeMonths: 20 })).json();
+    expect(tooYoung.code).toBe('AGE_OUT_OF_BAND');
+    expect(tooYoung.detail).toMatch(/is for ages \d+(\.\d)?-\d+(\.\d)? years\./); // band edges in years, halves kept (30 months is 2.5)
     await api('POST', `/leads/${leadId}/stage`, headers, { stage: 'LOST', reason: 'Not interested' });
     expect((await bookDemo(headers, leadId)).json().code).toBe('LEAD_NOT_OPEN');
     expect(await ctx.prisma.demoBooking.count()).toBe(0);
