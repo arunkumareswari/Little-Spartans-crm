@@ -78,7 +78,7 @@ else
       -e "s|^LS_APP_DB_PASSWORD=.*|LS_APP_DB_PASSWORD=$app_password|" \
       -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(secret -base64 48)|" \
       -e "s|^FIELD_ENCRYPTION_KEY=.*|FIELD_ENCRYPTION_KEY=$(secret -base64 32)|" \
-      -e "s|^MFA_REQUIRED_ROLES=.*|MFA_REQUIRED_ROLES=ADMIN|" \
+      -e "s|^MFA_REQUIRED_ROLES=.*|MFA_REQUIRED_ROLES=|" \
       "$SRC"/infra/.env.prod.example > .env.prod
   )
 fi

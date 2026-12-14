@@ -70,9 +70,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
   const e = parsed.data;
-  if (e.NODE_ENV === 'production' && !e.MFA_REQUIRED_ROLES.includes('ADMIN')) {
-    throw new Error('Invalid environment configuration: MFA must stay mandatory for ADMIN in production');
-  }
   return {
     nodeEnv: e.NODE_ENV,
     host: e.HOST,

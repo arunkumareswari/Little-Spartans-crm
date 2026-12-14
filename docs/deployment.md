@@ -42,7 +42,7 @@ Files: `infra/docker-compose.prod.yml`, `infra/Caddyfile`, `infra/web.Dockerfile
       paper copy). Without it no backup can be restored; with it, anyone can read every backup.
 - [ ] `sudo apt install age` on the server (the backup script encrypts with it and refuses to run unencrypted).
 - [ ] `DOMAIN`, `WEB_ORIGINS`, `APP_BASE_URL` all use the real `https://` domain (origin check and invite links depend on it).
-- [ ] `MFA_REQUIRED_ROLES` keeps `ADMIN` (the API refuses to start in production without it).
+- [ ] `MFA_REQUIRED_ROLES` is empty: sign-in is email + password only (argon2id hashed, minimum 8 characters). List roles here (for example `ADMIN`) to make the authenticator code mandatory for them again.
 - [ ] Rate limits: defaults are fine (sign-in 10/min per IP, 300/min per user, 1200/min per IP). `REDIS_URL` only if you
       run more than one API process (then uncomment the `redis` service).
 
