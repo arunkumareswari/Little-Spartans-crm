@@ -58,9 +58,14 @@ export default function PublicEnquiryPage() {
     [programs, childMonths]
   );
 
+  // The chosen program no longer fits the age: it is cleared, and the parent is told why.
+  const [droppedProgram, setDroppedProgram] = useState('');
   useEffect(() => {
-    if (form.programId && !fittingPrograms.some((p) => p.id === form.programId)) setForm((prev) => ({ ...prev, programId: '' }));
-  }, [fittingPrograms, form.programId]);
+    if (form.programId && !fittingPrograms.some((p) => p.id === form.programId)) {
+      setDroppedProgram(programs.find((p) => p.id === form.programId)?.name || 'The program');
+      setForm((prev) => ({ ...prev, programId: '' }));
+    }
+  }, [fittingPrograms, form.programId, programs]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -194,12 +199,25 @@ export default function PublicEnquiryPage() {
                       </div>
                       <div>
                         <label className={labelClass} htmlFor="pe-program">Program</label>
-                        <select id="pe-program" className={inputClass} value={form.programId} onChange={set('programId')}>
+                        <select
+                          id="pe-program"
+                          className={inputClass}
+                          value={form.programId}
+                          onChange={(e) => {
+                            setDroppedProgram('');
+                            set('programId')(e);
+                          }}
+                        >
                           <option value="">Not sure yet</option>
                           {fittingPrograms.map((p) => (
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}
                         </select>
+                        {droppedProgram && !form.programId && (
+                          <p className="text-[11px] font-semibold text-[#F4510B] mt-1" role="status">
+                            {droppedProgram} is not for this age. Please pick another program.
+                          </p>
+                        )}
                       </div>
                     </div>
                     <div>
