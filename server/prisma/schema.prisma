@@ -223,6 +223,12 @@ enum RecordStatus {
   INACTIVE
 }
 
+/// What a centre runs. A centre can offer both.
+enum CenterProgramType {
+  AFTER_SCHOOL
+  SCHOOL
+}
+
 model Center {
   compensationSlots CompensationSlot[]
   id                String             @id @default(uuid(7)) @db.Uuid
@@ -242,6 +248,7 @@ model Center {
   operatingDays     String?            @map("operating_days")
   operatingHours    String?            @map("operating_hours")
   capacity          Int?
+  programTypes      CenterProgramType[] @default([AFTER_SCHOOL]) @map("program_types")
   status            RecordStatus       @default(ACTIVE)
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
