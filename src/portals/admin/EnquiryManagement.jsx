@@ -556,6 +556,10 @@ export default function EnquiryManagement() {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formState.childName.trim() || !formState.parentName.trim() || !formState.phone.trim()) return;
+    if (!formState.center || !formState.interestedProgram) {
+      addToast('Select an academy location and a sports program.', 'error');
+      return;
+    }
     if (isSavingForm) return;
 
     setIsSavingForm(true);
@@ -1409,7 +1413,7 @@ export default function EnquiryManagement() {
 
                       {/* 4. Program */}
                       <td className="py-3.5 px-3 whitespace-nowrap text-[#172B50] font-medium">
-                        {enq.interestedProgram || enq.program || 'Junior Football Champions'}
+                        {enq.interestedProgram || enq.program || '-'}
                       </td>
 
                       {/* 5. Location */}
@@ -2115,6 +2119,7 @@ export default function EnquiryManagement() {
                 onChange={(e) => setFormState({ ...formState, center: e.target.value, preferredBatchId: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
+                <option value="">Select location</option>
                 {commonLocations.map((loc) => (
                   <option key={loc.id} value={loc.name}>
                     {loc.name}
@@ -2129,6 +2134,7 @@ export default function EnquiryManagement() {
                 onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
+                <option value="">Select program</option>
                 {apiPrograms.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
