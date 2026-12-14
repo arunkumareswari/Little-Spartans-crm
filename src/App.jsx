@@ -18,6 +18,7 @@ import DemoManagementModule from './portals/admin/DemoManagementModule';
 import PeopleManagementModule from './portals/admin/PeopleManagementModule';
 import ProgramsClassesModule from './portals/admin/ProgramsClassesModule';
 import AttendanceCompensationModule from './portals/admin/AttendanceCompensationModule';
+import FeesPaymentsModule from './portals/admin/FeesPaymentsModule';
 import ReportsSettingsModule from './portals/admin/ReportsSettingsModule';
 import AccessManagementModule from './portals/admin/AccessManagementModule';
 import TermsManagementModule from './portals/admin/TermsManagementModule';
@@ -165,9 +166,16 @@ export default function App() {
       case 'coach_leaves':
         return <AttendanceCompensationModule />;
 
-      // Fees & Payments, Sports & Events (competitions, certificates) and Communication are out of scope for this
-      // delivery and hidden: their views (fees_payments, payments, fees, invoices, sports_events, competitions,
-      // certificates, communication, feedback, announcements) fall through to the dashboard below.
+      // Fees & Payments
+      case 'fees_payments':
+      case 'payments':
+      case 'fees':
+      case 'invoices':
+        return <FeesPaymentsModule />;
+
+      // Sports & Events (competitions, certificates) and Communication are out of scope for this delivery and
+      // hidden: their views (sports_events, competitions, certificates, communication, feedback, announcements)
+      // fall through to the dashboard below.
 
       // 9. Access Management (User Governance, Location Access, Roles & Permissions, Activity History, Accounts)
       case 'access_management':
