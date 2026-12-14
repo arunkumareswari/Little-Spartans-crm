@@ -287,35 +287,72 @@ export default function StudentProfileView({ student, onBack }) {
 
       {/* TAB 4: PROGRAM */}
       {activeTab === 'program' && (
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#172B5012] text-[10.5px] uppercase text-[#172B50]/60">
-                <th className="py-2 pr-3">Program</th>
-                <th className="py-2 pr-3">Batch / Class</th>
-                <th className="py-2 pr-3">Location</th>
-                <th className="py-2 pr-3">Start Date</th>
-                <th className="py-2 pr-3">Sessions</th>
-                <th className="py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#172B500C]">
-              {studentEnrollments.map((enr) => (
-                <tr key={enr.id} className="hover:bg-[#FFF9F2]">
-                  <td className="py-2.5 pr-3 font-bold text-[#172B50]">{enr.program}</td>
-                  <td className="py-2.5 pr-3 text-[#172B50]/80">{enr.batch || enr.batchName || '—'}</td>
-                  <td className="py-2.5 pr-3 text-[#172B50]/80">{enr.center || student.center}</td>
-                  <td className="py-2.5 pr-3 text-[#172B50]/80">{enr.startDate || '—'}</td>
-                  <td className="py-2.5 pr-3 font-bold">{enr.completedSessions ?? presentCount} / {enr.totalSessions ?? 24}</td>
-                  <td className="py-2.5">
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">
-                      {enr.status || 'Active'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {[
+            {
+              title: 'Current Subscriptions',
+              items: studentEnrollments.filter((e) => !['Completed', 'Expired', 'Past'].includes(e.status)),
+            },
+            {
+              title: 'Past Subscriptions',
+              items: studentEnrollments.filter((e) => ['Completed', 'Expired', 'Past'].includes(e.status)),
+            },
+          ].map((group) => (
+            <div key={group.title} className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs overflow-x-auto space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">{group.title}</h3>
+                <span className="text-[11px] font-bold text-[#172B50]/60">{group.items.length}</span>
+              </div>
+              {group.items.length === 0 ? (
+                <div className="py-4 text-center text-xs text-[#172B50]/60">No {group.title.toLowerCase()} for {student.name}.</div>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#172B5012] text-[10.5px] uppercase text-[#172B50]/60">
+                      <th className="py-2 pr-3">Program</th>
+                      <th className="py-2 pr-3">Validity</th>
+                      <th className="py-2 pr-3">Assigned Class</th>
+                      <th className="py-2 pr-3">Sessions &amp; Usage</th>
+                      <th className="py-2 pr-3">Remaining</th>
+                      <th className="py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#172B500C]">
+                    {group.items.map((enr) => {
+                      const total = Number(enr.totalSessions ?? 24);
+                      const attended = Number(enr.completedSessions ?? presentCount);
+                      const remaining = Math.max(0, total - attended);
+                      const pct = total > 0 ? Math.min(100, Math.round((attended / total) * 100)) : 0;
+                      return (
+                        <tr key={enr.id} className="hover:bg-[#FFF9F2]">
+                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">{enr.program}</td>
+                          <td className="py-2.5 pr-3 text-[#172B50]/80">
+                            {enr.startDate || '—'}{enr.endDate ? ` – ${enr.endDate}` : ''}
+                          </td>
+                          <td className="py-2.5 pr-3 text-[#172B50]/80">{enr.batch || enr.batchName || '—'}</td>
+                          <td className="py-2.5 pr-3 min-w-[140px]">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-[#172B50] mb-1">
+                              <span>{attended} / {total}</span>
+                              <span className="text-[#F4510B]">{pct}%</span>
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-[#172B5012] overflow-hidden">
+                              <div className="h-full rounded-full bg-[#F4510B]" style={{ width: `${pct}%` }} />
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">{remaining}</td>
+                          <td className="py-2.5">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">
+                              {enr.status || 'Active'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
@@ -360,11 +397,12 @@ export default function StudentProfileView({ student, onBack }) {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#172B5012] text-[10.5px] uppercase text-[#172B50]/60">
-                  <th className="py-2 pr-3">Program</th>
+                  <th className="py-2 pr-3">Item / Program</th>
                   <th className="py-2 pr-3">Paid On</th>
                   <th className="py-2 pr-3">Amount</th>
-                  <th className="py-2 pr-3">Method</th>
-                  <th className="py-2">Transaction ID</th>
+                  <th className="py-2 pr-3">Payment Method</th>
+                  <th className="py-2 pr-3">Transaction ID</th>
+                  <th className="py-2 text-right">Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#172B500C]">
@@ -374,7 +412,16 @@ export default function StudentProfileView({ student, onBack }) {
                     <td className="py-2.5 pr-3">{p.date || p.paidOn || '—'}</td>
                     <td className="py-2.5 pr-3 font-bold text-emerald-700">₹{p.amount}</td>
                     <td className="py-2.5 pr-3">{p.method || 'UPI'}</td>
-                    <td className="py-2.5 font-mono text-[11px]">{p.transactionId || p.id}</td>
+                    <td className="py-2.5 pr-3 font-mono text-[11px]">{p.transactionId || p.id}</td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="px-2.5 py-1 rounded-lg bg-[#FFF4E8] text-[#F4510B] text-[11px] font-bold hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
+                      >
+                        Download
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

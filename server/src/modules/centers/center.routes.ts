@@ -6,6 +6,8 @@ import type { CenterService } from './center.service.js';
 
 const indianPhone = z.string().trim().regex(/^\+?[0-9 -]{10,15}$/, 'Enter a valid phone number');
 
+const programType = z.enum(['AFTER_SCHOOL', 'SCHOOL']);
+
 const centerInput = z.object({
   name: z.string().trim().min(2).max(120),
   // The Academy Locations form leaves the address optional.
@@ -16,6 +18,7 @@ const centerInput = z.object({
   operatingDays: z.string().trim().max(60).nullable().optional(),
   operatingHours: z.string().trim().max(60).nullable().optional(),
   capacity: z.number().int().min(1).max(100_000).nullable().optional(),
+  programTypes: z.array(programType).min(1, 'Pick at least one program type').max(2).optional(),
   city: z.string().trim().max(80).nullable().optional(),
   courts: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
   geoLat: z.number().min(-90).max(90).nullable().optional(),
@@ -37,6 +40,7 @@ const centerSchema = z.object({
   operatingDays: z.string().nullable(),
   operatingHours: z.string().nullable(),
   capacity: z.number().int().nullable(),
+  programTypes: z.array(programType),
   city: z.string().nullable(),
   courts: z.array(z.string()),
   geoLat: z.number().nullable(),

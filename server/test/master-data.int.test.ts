@@ -82,6 +82,20 @@ describe('centre lifecycle', () => {
     expect(again.statusCode).toBe(201);
   });
 
+  it('a centre runs after-school classes by default and can run school programs too', async () => {
+    const headers = await as('ADMIN');
+    const created = await ctx.app.inject({ method: 'POST', url: '/api/v1/centers', headers, payload: kkNagar });
+    expect(created.json().programTypes).toEqual(['AFTER_SCHOOL']);
+    const id = created.json().id;
+    const both = await ctx.app.inject({ method: 'PATCH', url: `/api/v1/centers/${id}`, headers, payload: { programTypes: ['AFTER_SCHOOL', 'SCHOOL'] } });
+    expect(both.statusCode).toBe(200);
+    expect(both.json().programTypes).toEqual(['AFTER_SCHOOL', 'SCHOOL']);
+    expect((await ctx.app.inject({ method: 'PATCH', url: `/api/v1/centers/${id}`, headers, payload: { programTypes: [] } })).statusCode).toBe(400);
+    expect((await ctx.app.inject({ method: 'PATCH', url: `/api/v1/centers/${id}`, headers, payload: { programTypes: ['GYM'] } })).statusCode).toBe(400);
+    const audit = await ctx.prisma.auditLog.findMany({ where: { entityType: 'center', action: 'center.update' } });
+    expect(audit[0]!.before).toMatchObject({ programTypes: ['AFTER_SCHOOL'] });
+  });
+
   it('rejects duplicate names (case-insensitive) with 409', async () => {
     const headers = await as('ADMIN');
     await ctx.app.inject({ method: 'POST', url: '/api/v1/centers', headers, payload: kkNagar });

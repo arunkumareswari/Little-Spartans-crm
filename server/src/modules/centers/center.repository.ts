@@ -1,4 +1,4 @@
-import { Prisma, type RecordStatus, type VenueType } from '@prisma/client';
+import { Prisma, type CenterProgramType, type RecordStatus, type VenueType } from '@prisma/client';
 import type { Page, PaginationQuery } from '../../core/pagination.js';
 import type { DbClient } from '../../lib/prisma.js';
 
@@ -12,6 +12,7 @@ export interface Center {
   operatingDays: string | null;
   operatingHours: string | null;
   capacity: number | null;
+  programTypes: CenterProgramType[];
   city: string | null;
   courts: string[];
   geoLat: number | null;
@@ -34,6 +35,7 @@ export interface CenterInput {
   operatingDays?: string | null | undefined;
   operatingHours?: string | null | undefined;
   capacity?: number | null | undefined;
+  programTypes?: CenterProgramType[] | undefined;
   city?: string | null | undefined;
   courts?: string[] | undefined;
   geoLat?: number | null | undefined;
@@ -65,7 +67,7 @@ type CenterRow = Omit<Center, 'geoLat' | 'geoLng'> & {
 };
 
 const select = {
-  id: true, name: true, address: true, code: true, state: true, pinCode: true, operatingDays: true, operatingHours: true, capacity: true, city: true, courts: true, geoLat: true, geoLng: true, venueType: true,
+  id: true, name: true, address: true, code: true, state: true, pinCode: true, operatingDays: true, operatingHours: true, capacity: true, programTypes: true, city: true, courts: true, geoLat: true, geoLng: true, venueType: true,
   spaceDetails: true, venueManagerName: true, venueManagerPhone: true, status: true,
   createdAt: true, updatedAt: true,
 } as const;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Modal from '../../components/common/Modal';
 import {
   Home,
   Shield,
@@ -133,6 +134,7 @@ export default function AcademySettings() {
     operatingHours: '06:00 AM - 08:30 PM',
     capacity: 150,
     facilities: 'Main Turf Ground, Training Court A, Practice Arena B, Warm-up Studio',
+    programTypes: ['School Program'],
     programs: ['Spartan Gymnastics & Agility', 'Junior Football Champions', 'Spartan Athletics & Sprinting'],
     status: 'Active'
   });
@@ -281,21 +283,14 @@ export default function AcademySettings() {
       }
     }
 
-    // 2. Validate Center Code
-    if (!trimmedCode) {
-      errors.code = 'Center Code is required.';
-    } else {
+    // 2. A Center Code is optional (the form no longer asks for one); a code that is given must be unique.
+    if (trimmedCode) {
       const duplicateCode = centersList.some(
         (c) => c.code && c.code.trim().toUpperCase() === trimmedCode && (!editingCenter || String(c.id) !== String(editingCenter.id))
       );
       if (duplicateCode) {
         errors.code = `Center Code "${trimmedCode}" is already in use. Please enter a unique code.`;
       }
-    }
-
-    // 3. Validate Full Street Address
-    if (!trimmedAddress) {
-      errors.address = 'Full Street Address is required.';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -1266,159 +1261,82 @@ export default function AcademySettings() {
       {/* ============================================================ */}
       {/* 8. MODAL: ADD / EDIT ACADEMY CENTER (10 Required Fields)     */}
       {/* ============================================================ */}
-      {isCenterModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 border border-[#172B5014] shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#172B5014]">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-[#F4510B]" />
-                <h3 className="text-lg font-black text-[#172B50]">
-                  {editingCenter ? `Edit Center: ${editingCenter.name}` : 'Add New Academy Center'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCenterModalOpen(false)}
-                className="p-1 rounded-lg text-[#172B50]/60 hover:text-[#172B50] hover:bg-[#172B5010] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCenter} noValidate className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
-                  <label className="block font-bold text-[#172B50] mb-1">Center Name *</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Arumbakkam"
-                    value={centerForm.name}
-                    onChange={(e) => {
-                      setCenterForm({ ...centerForm, name: e.target.value });
-                      if (centerFormErrors.name) {
-                        setCenterFormErrors((prev) => ({ ...prev, name: null }));
-                      }
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl border font-bold outline-none transition-all focus:ring-2 ${
-                      centerFormErrors.name
-                        ? 'border-rose-500 bg-rose-50/20 focus:ring-rose-500'
-                        : 'border-[#172B5025] focus:ring-[#F4510B]'
-                    }`}
-                  />
-                  {centerFormErrors.name && (
-                    <p className="text-[11px] font-bold text-rose-500 mt-1 flex items-center gap-1 animate-in fade-in">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{centerFormErrors.name}</span>
-                    </p>
-                  )}
-                </div>
+      <Modal
+        isOpen={isCenterModalOpen}
+        onClose={() => setIsCenterModalOpen(false)}
+        title={editingCenter ? `Edit Center: ${editingCenter.name}` : 'Add New Academy Center'}
+        maxWidth="max-w-[620px]"
+      >
+            <form onSubmit={handleSaveCenter} noValidate className="space-y-4 text-xs">
+              {/* Available For * (Single-select Radio Cards) */}
+              <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/80 border border-[#F4510B]/20 space-y-2">
                 <div>
-                  <label className="block font-bold text-[#172B50] mb-1">Center Code *</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. LS-ARM"
-                    value={centerForm.code}
-                    onChange={(e) => {
-                      setCenterForm({ ...centerForm, code: e.target.value.toUpperCase() });
-                      if (centerFormErrors.code) {
-                        setCenterFormErrors((prev) => ({ ...prev, code: null }));
-                      }
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl border font-mono font-bold uppercase outline-none transition-all focus:ring-2 ${
-                      centerFormErrors.code
-                        ? 'border-rose-500 bg-rose-50/20 focus:ring-rose-500'
-                        : 'border-[#172B5025] focus:ring-[#F4510B]'
-                    }`}
-                  />
-                  {centerFormErrors.code && (
-                    <p className="text-[11px] font-bold text-rose-500 mt-1 flex items-center gap-1 animate-in fade-in">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{centerFormErrors.code}</span>
-                    </p>
-                  )}
+                  <label className="block text-xs font-extrabold text-[#172B50]">
+                    Available For *
+                  </label>
+                  <p className="text-[11px] text-[#172B50]/65">
+                    Select the program this center will support
+                  </p>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {['School Program', 'After School Program'].map((type) => {
+                    const selected = (centerForm.programTypes?.[0] || 'After School Program') === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setCenterForm({ ...centerForm, programTypes: [type] })}
+                        className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          selected
+                            ? 'bg-[#FFF4E8] border-[#F4510B] shadow-2xs'
+                            : 'bg-white border-[#172B5020] hover:border-[#F4510B]/50'
+                        }`}
+                      >
+                        <span className="text-xs font-bold text-[#172B50]">{type}</span>
+                        <span
+                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            selected ? 'border-[#F4510B]' : 'border-gray-300'
+                          }`}
+                        >
+                          {selected && <span className="w-2 h-2 rounded-full bg-[#F4510B]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-[#172B50]/60">
+                  Choose one program type for this center.
+                </p>
               </div>
 
               <div>
-                <label className="block font-bold text-[#172B50] mb-1">Full Street Address *</label>
+                <label className="block font-bold text-[#172B50] mb-1">Center Name *</label>
                 <input
                   type="text"
-                  placeholder="e.g. 12 Poonamallee High Rd, Arumbakkam"
-                  value={centerForm.address}
+                  required
+                  placeholder="e.g. Arumbakkam School"
+                  value={centerForm.name}
                   onChange={(e) => {
-                    setCenterForm({ ...centerForm, address: e.target.value });
-                    if (centerFormErrors.address) {
-                      setCenterFormErrors((prev) => ({ ...prev, address: null }));
+                    setCenterForm({ ...centerForm, name: e.target.value });
+                    if (centerFormErrors.name) {
+                      setCenterFormErrors((prev) => ({ ...prev, name: null }));
                     }
                   }}
-                  className={`w-full px-3 py-2 rounded-xl border outline-none transition-all focus:ring-2 ${
-                    centerFormErrors.address
+                  className={`w-full px-3 py-2.5 rounded-xl border font-bold outline-none transition-all focus:ring-2 ${
+                    centerFormErrors.name
                       ? 'border-rose-500 bg-rose-50/20 focus:ring-rose-500'
                       : 'border-[#172B5025] focus:ring-[#F4510B]'
                   }`}
                 />
-                {centerFormErrors.address && (
+                {centerFormErrors.name && (
                   <p className="text-[11px] font-bold text-rose-500 mt-1 flex items-center gap-1 animate-in fade-in">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{centerFormErrors.address}</span>
+                    <span>{centerFormErrors.name}</span>
                   </p>
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-[#172B50] mb-1">City</label>
-                  <input
-                    type="text"
-                    value={centerForm.city}
-                    onChange={(e) => setCenterForm({ ...centerForm, city: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#172B50] mb-1">State</label>
-                  <input
-                    type="text"
-                    value={centerForm.state}
-                    onChange={(e) => setCenterForm({ ...centerForm, state: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#172B50] mb-1">PIN Code</label>
-                  <input
-                    type="text"
-                    value={centerForm.pinCode}
-                    onChange={(e) => setCenterForm({ ...centerForm, pinCode: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-[#172B50] mb-1">Contact Person</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Operations Lead"
-                    value={centerForm.contactPerson}
-                    onChange={(e) => setCenterForm({ ...centerForm, contactPerson: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#172B50] mb-1">Contact Phone</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. +91 98765 43210"
-                    value={centerForm.contactPhone}
-                    onChange={(e) => setCenterForm({ ...centerForm, contactPhone: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-[#172B50] mb-1">Operating Days</label>
                   <input
@@ -1429,36 +1347,16 @@ export default function AcademySettings() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-[#172B50] mb-1">Operating Timings</label>
-                  <input
-                    type="text"
-                    value={centerForm.operatingHours}
-                    onChange={(e) => setCenterForm({ ...centerForm, operatingHours: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-[#172B50] mb-1">Max Capacity</label>
+                  <label className="block font-bold text-[#172B50] mb-1">Max Capacity *</label>
                   <input
                     type="number"
+                    required
+                    min="1"
                     value={centerForm.capacity}
                     onChange={(e) => setCenterForm({ ...centerForm, capacity: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-[#172B5025] font-bold outline-none focus:ring-2 focus:ring-[#F4510B]"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-[#172B50] mb-1">
-                  Available Facilities &amp; Courts (Comma-separated)
-                </label>
-                <input
-                  type="text"
-                  placeholder="Main Turf Ground, Training Court A, Practice Arena B, Warm-up Studio"
-                  value={centerForm.facilities}
-                  onChange={(e) => setCenterForm({ ...centerForm, facilities: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#F4510B]"
-                />
               </div>
 
               <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF9F5] border border-[#F4510B18]">
@@ -1511,9 +1409,7 @@ export default function AcademySettings() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* ============================================================ */}
       {/* 9. MODAL: CONFIRM GENERAL INFO SAVE                          */}

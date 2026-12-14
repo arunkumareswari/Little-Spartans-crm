@@ -93,12 +93,12 @@ describe('AcademySettings: Center Management', () => {
     renderPage('centers');
     await settle();
     await click(screen.getAllByText('Add New Center')[0]);
-    fireEvent.change(screen.getByPlaceholderText('e.g. Arumbakkam'), { target: { value: 'Lakeside Court' } });
-    fireEvent.change(screen.getByPlaceholderText('e.g. LS-ARM'), { target: { value: 'LS-LAK' } });
-    fireEvent.change(screen.getByPlaceholderText('e.g. 12 Poonamallee High Rd, Arumbakkam'), { target: { value: '5 Lake Rd' } });
-    await act(async () => { fireEvent.submit(screen.getByPlaceholderText('e.g. Arumbakkam').closest('form')); });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Arumbakkam School'), { target: { value: 'Lakeside Court' } });
+    await click(screen.getByText('After School Program'));
+    await act(async () => { fireEvent.submit(screen.getByPlaceholderText('e.g. Arumbakkam School').closest('form')); });
     await settle();
-    expect(api.createCenter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Lakeside Court', code: 'LS-LAK', address: '5 Lake Rd' }));
+    // The form asks for a name and a program type only; no code or address is needed.
+    expect(api.createCenter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Lakeside Court', programTypes: ['AFTER_SCHOOL'] }));
   });
 
   it('edits a centre (PATCH /centers/:id)', async () => {
@@ -106,10 +106,10 @@ describe('AcademySettings: Center Management', () => {
     renderPage('centers');
     await settle();
     await click(screen.getAllByTitle('Edit Center')[0]);
-    fireEvent.change(screen.getByPlaceholderText('e.g. 12 Poonamallee High Rd, Arumbakkam'), { target: { value: '2 River Rd' } });
-    await act(async () => { fireEvent.submit(screen.getByPlaceholderText('e.g. Arumbakkam').closest('form')); });
+    await click(screen.getByText('School Program'));
+    await act(async () => { fireEvent.submit(screen.getByPlaceholderText('e.g. Arumbakkam School').closest('form')); });
     await settle();
-    expect(api.updateCenter).toHaveBeenCalledWith(center().id, expect.objectContaining({ name: 'Riverside Arena', address: '2 River Rd' }));
+    expect(api.updateCenter).toHaveBeenCalledWith(center().id, expect.objectContaining({ name: 'Riverside Arena', programTypes: ['SCHOOL'] }));
     expect(api.updateCenter.mock.calls[0][1]).not.toHaveProperty('status');
   });
 

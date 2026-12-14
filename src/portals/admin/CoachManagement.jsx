@@ -20,7 +20,6 @@ import {
   Eye,
   EyeOff,
   Edit3,
-  Trash2,
   Search,
   Filter,
   ShieldCheck,
@@ -143,7 +142,6 @@ export default function CoachManagement() {
   const [editTab, setEditTab] = useState('personal');
   const [showConfirmSaveModal, setShowConfirmSaveModal] = useState(false);
 
-  const [coachToDelete, setCoachToDelete] = useState(null);
 
   // File input refs for Add Form
   const profilePhotoInputRef = useRef(null);
@@ -1505,8 +1503,15 @@ export default function CoachManagement() {
       {/* 6. VIEW COACH PROFILE MODAL                              */}
       {/* ======================================================== */}
       {viewingCoach && createPortal(
-        <div className="fixed inset-0 z-50 bg-[#172B50]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-3xl w-full border border-[#172B501A] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 my-auto flex flex-col max-h-[92vh]">
+        <div
+          onClick={() => setViewingCoach(null)}
+          className="fixed inset-0 z-50 bg-[#172B50]/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-[#172B501A] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col"
+            style={{ width: 'min(760px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)' }}
+          >
 
             {/* Profile Header Banner */}
             <div className="bg-[#FFF4E8] border-b border-[#172B5015] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">

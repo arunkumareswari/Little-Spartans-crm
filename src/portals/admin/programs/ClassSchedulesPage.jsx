@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar as CalendarIcon,
   CalendarDays,
@@ -125,7 +126,30 @@ export default function ClassSchedulesPage() {
 
   // Three-dot action dropdown state
   const [activeDropdownScheduleId, setActiveDropdownScheduleId] = useState(null);
+  const [dropdownCoords, setDropdownCoords] = useState({ top: 0, left: 0 });
   const dropdownRef = useRef(null);
+
+  const openScheduleDropdown = (e, scheduleId) => {
+    e.stopPropagation();
+    if (activeDropdownScheduleId === scheduleId) {
+      setActiveDropdownScheduleId(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 216;
+    const menuHeight = 230;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+
+    const left = Math.max(8, Math.min(rect.right - menuWidth, vw - menuWidth - 8));
+    const spaceBelow = vh - rect.bottom;
+    const top = spaceBelow < menuHeight && rect.top > menuHeight
+      ? Math.max(8, rect.top - menuHeight - 6)
+      : Math.min(vh - menuHeight - 8, rect.bottom + 6);
+
+    setDropdownCoords({ top, left });
+    setActiveDropdownScheduleId(scheduleId);
+  };
 
   // Synchronize Day Notes when focusDate or stored notes change
   useEffect(() => {
@@ -200,6 +224,7 @@ export default function ClassSchedulesPage() {
     recurringWeeks: '1',
     coachId: '',
     coach2Id: '',
+    programType: 'After School Program',
     capacity: '15',
     notes: '',
     attachment: null,
@@ -970,6 +995,19 @@ export default function ClassSchedulesPage() {
                   {dailySchedules.map((sch, sIdx) => {
                     const isReplacementActive = sch.replacement && sch.replacement.status === 'Active';
                     const isMenuOpen = activeDropdownScheduleId === sch.id;
+                    const matchedCheckIn = (data.coachAttendanceRecords || []).find(
+                      (r) =>
+                        (r.date === sch.date || r.attendanceDate === sch.date) &&
+                        (r.coachId === sch.coachId || !sch.coachId) &&
+                        r.checkInTime &&
+                        !r.checkOutTime
+                    );
+                    const liveStatus =
+                      sch.status === 'Completed' || sch.status === 'Cancelled'
+                        ? sch.status
+                        : matchedCheckIn
+                        ? 'In Progress'
+                        : sch.status || 'Not Started';
 
                     return (
                       <div key={sch.id} className="relative group">
@@ -1019,21 +1057,25 @@ export default function ClassSchedulesPage() {
 
                             <div className="flex items-center gap-1.5 shrink-0">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${renderStatusBadge(
-                                  sch.status
-                                )}`}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                  liveStatus === 'In Progress'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : renderStatusBadge(liveStatus)
+                                }`}
                               >
-                                {sch.status}
+                                {liveStatus}
                               </span>
+                              {liveStatus === 'In Progress' && matchedCheckIn?.checkInTime && (
+                                <span className="text-[10px] font-semibold text-emerald-700 hidden sm:inline">
+                                  {matchedCheckIn.checkInTime} • {matchedCheckIn.location || sch.location}
+                                </span>
+                              )}
 
                               {/* Three-dot dropdown menu */}
                               <div className="relative">
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveDropdownScheduleId(isMenuOpen ? null : sch.id);
-                                  }}
+                                  onClick={(e) => openScheduleDropdown(e, sch.id)}
                                   title="Session actions"
                                   className={`p-1.5 rounded-xl border transition-colors cursor-pointer ${
                                     isMenuOpen
@@ -1044,10 +1086,17 @@ export default function ClassSchedulesPage() {
                                   <MoreVertical className="w-3.5 h-3.5" />
                                 </button>
 
-                                {isMenuOpen && (
+                                {isMenuOpen && createPortal(
                                   <div
                                     ref={dropdownRef}
-                                    className="absolute right-0 top-8 z-50 w-52 bg-white rounded-2xl shadow-xl border border-[#172B501A] py-1.5 animate-in fade-in zoom-in-95 duration-150"
+                                    style={{
+                                      position: 'fixed',
+                                      top: dropdownCoords.top,
+                                      left: dropdownCoords.left,
+                                      minWidth: '210px',
+                                      zIndex: 9999,
+                                    }}
+                                    className="bg-white rounded-2xl shadow-xl border border-[#172B501A] py-1.5 animate-in fade-in zoom-in-95 duration-150"
                                   >
                                     <button
                                       type="button"
@@ -1124,7 +1173,8 @@ export default function ClassSchedulesPage() {
                                         <span>Cancel Class</span>
                                       </button>
                                     )}
-                                  </div>
+                                  </div>,
+                                  document.body
                                 )}
                               </div>
                             </div>
@@ -1412,10 +1462,7 @@ export default function ClassSchedulesPage() {
                               <div className="relative" onClick={(e) => e.stopPropagation()}>
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setActiveDropdownScheduleId(isMenuOpen ? null : sch.id);
-                                  }}
+                                  onClick={(e) => openScheduleDropdown(e, sch.id)}
                                   title="Session actions"
                                   className={`p-1 rounded-lg border transition-all cursor-pointer ${
                                     isMenuOpen
@@ -1427,10 +1474,17 @@ export default function ClassSchedulesPage() {
                                 </button>
 
                                 {/* Action Dropdown Menu Popover */}
-                                {isMenuOpen && (
+                                {isMenuOpen && createPortal(
                                   <div
                                     ref={dropdownRef}
-                                    className="absolute right-0 top-7 z-50 w-52 bg-white rounded-2xl shadow-xl border border-[#172B501A] py-1.5 animate-in fade-in zoom-in-95 duration-150"
+                                    style={{
+                                      position: 'fixed',
+                                      top: dropdownCoords.top,
+                                      left: dropdownCoords.left,
+                                      minWidth: '210px',
+                                      zIndex: 9999,
+                                    }}
+                                    className="bg-white rounded-2xl shadow-xl border border-[#172B501A] py-1.5 animate-in fade-in zoom-in-95 duration-150"
                                   >
                                     <button
                                       type="button"
@@ -1507,7 +1561,8 @@ export default function ClassSchedulesPage() {
                                         <span>Cancel Class</span>
                                       </button>
                                     )}
-                                  </div>
+                                  </div>,
+                                  document.body
                                 )}
                               </div>
                             </div>
@@ -1886,26 +1941,55 @@ export default function ClassSchedulesPage() {
             </div>
           )}
 
-          {/* 1. Class Title */}
+          {/* 0. Program Type Selector */}
           <div>
-            <label className="block text-xs font-bold text-[#172B50] mb-1">
-              Class Title *
+            <label className="block text-xs font-bold text-[#172B50] mb-1.5">
+              Program Type *
             </label>
-            <input
-              type="text"
-              required
-              value={scheduleForm.className}
-              onChange={(e) => setScheduleForm({ ...scheduleForm, className: e.target.value })}
-              placeholder="e.g. Spartan Gymnastics & Agility - Batch Alpha"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
-            />
+            <div className="grid grid-cols-2 gap-2">
+              {['After School Program', 'School Program'].map((type) => {
+                const active = (scheduleForm.programType || 'After School Program') === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      if (type === 'School Program') {
+                        setScheduleForm({
+                          ...scheduleForm,
+                          programType: 'School Program',
+                          program: '',
+                          batch: '',
+                          capacity: '',
+                        });
+                      } else {
+                        setScheduleForm({
+                          ...scheduleForm,
+                          programType: 'After School Program',
+                          program: availableProgramsList[0] || 'Foundational Movement',
+                          batch: currentBatchesForLocation[0] || 'Batch Alpha',
+                          capacity: '15',
+                        });
+                      }
+                    }}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#F4510B] text-white border-[#F4510B] shadow-xs'
+                        : 'bg-white text-[#172B50] border-[#172B5022] hover:bg-[#FFF4E8]'
+                    }`}
+                  >
+                    {type}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* 2. Location */}
+          {/* 1. Location */}
           <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
-                Academy Location *
+                {scheduleForm.programType === 'School Program' ? 'School Location *' : 'Academy Location *'}
               </label>
               <select
                 required
@@ -1914,16 +1998,26 @@ export default function ClassSchedulesPage() {
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
                 <option value="">Select Location</option>
-                {allFilterLocations.map((loc) => (
-                  <option key={loc} value={loc}>
-                    {loc}
-                  </option>
-                ))}
+                {allFilterLocations
+                  .filter((loc) => {
+                    const targetType = scheduleForm.programType || 'After School Program';
+                    const details = (data.academy?.centersDetails || data.locations || []).find(
+                      (c) => (c.name || c) === loc || c.code === loc
+                    );
+                    const types = details?.programTypes || details?.program_types || ['After School Program'];
+                    return types.includes(targetType);
+                  })
+                  .map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
 
-          {/* 3. Program & Batch */}
+          {/* 3. Program & Batch (After School Program only) */}
+          {scheduleForm.programType !== 'School Program' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
@@ -1967,6 +2061,7 @@ export default function ClassSchedulesPage() {
               </select>
             </div>
           </div>
+          )}
 
           {/* 4. Date, Start Time & End Time */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2010,11 +2105,11 @@ export default function ClassSchedulesPage() {
             </div>
           </div>
 
-          {/* 5. Court / Venue & Capacity */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* 5. Location (Venue) & Capacity */}
+          <div className={`grid grid-cols-1 ${scheduleForm.programType !== 'School Program' ? 'sm:grid-cols-2' : ''} gap-3`}>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
-                Court / Arena Venue
+                Location
               </label>
               <select
                 value={scheduleForm.venue}
@@ -2029,6 +2124,7 @@ export default function ClassSchedulesPage() {
               </select>
             </div>
 
+            {scheduleForm.programType !== 'School Program' && (
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Athlete Capacity
@@ -2041,6 +2137,64 @@ export default function ClassSchedulesPage() {
                 onChange={(e) => setScheduleForm({ ...scheduleForm, capacity: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               />
+            </div>
+            )}
+          </div>
+
+          {/* 5b. Coach 1 & Coach 2 (Optional) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-bold text-[#172B50] mb-1">
+                <span>Coach 1</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#172B500D] text-[10px] font-semibold text-[#172B50]/70">
+                  Optional
+                </span>
+              </label>
+              <select
+                value={scheduleForm.coachId}
+                onChange={(e) => setScheduleForm({ ...scheduleForm, coachId: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
+              >
+                <option value="">Select Coach</option>
+                {(data.coaches || [])
+                  .filter((c) => !c.isArchived && c.status !== 'Archived')
+                  .map((c) => (
+                    <option
+                      key={c.id}
+                      value={c.id}
+                      disabled={scheduleForm.coach2Id && scheduleForm.coach2Id === c.id}
+                    >
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-1.5 text-xs font-bold text-[#172B50] mb-1">
+                <span>Coach 2</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#172B500D] text-[10px] font-semibold text-[#172B50]/70">
+                  Optional
+                </span>
+              </label>
+              <select
+                value={scheduleForm.coach2Id}
+                onChange={(e) => setScheduleForm({ ...scheduleForm, coach2Id: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
+              >
+                <option value="">Select Coach</option>
+                {(data.coaches || [])
+                  .filter((c) => !c.isArchived && c.status !== 'Archived')
+                  .map((c) => (
+                    <option
+                      key={c.id}
+                      value={c.id}
+                      disabled={scheduleForm.coachId && scheduleForm.coachId === c.id}
+                    >
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
             </div>
           </div>
 

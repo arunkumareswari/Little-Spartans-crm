@@ -119,7 +119,8 @@ export default function SuperCoachPortalView() {
   });
 
   // Attendance sub-view toggle: Coach Attendance Register vs Student Progression
-  const [attendanceSubView, setAttendanceSubView] = useState('coach_calendar');
+  const [attendanceSubView, setAttendanceSubView] = useState('attendance_overview');
+  const [coachSubView, setCoachSubView] = useState('directory');
   const progression = useStudentProgressionApi(activeTab === 'attendance' && attendanceSubView === 'student_progression');
 
   const handleTabChange = (tab) => {

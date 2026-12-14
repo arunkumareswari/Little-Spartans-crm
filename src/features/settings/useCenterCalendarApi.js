@@ -8,6 +8,10 @@ import { activateCenter, createCenter, deactivateCenter, listAllCenters, updateC
 
 const text = (v) => String(v ?? '').trim() || null;
 
+// The form says "After School Program" / "School Program"; the API says AFTER_SCHOOL / SCHOOL.
+const TYPE_TO_UI = { AFTER_SCHOOL: 'After School Program', SCHOOL: 'School Program' };
+const TYPE_TO_API = { 'After School Program': 'AFTER_SCHOOL', 'School Program': 'SCHOOL' };
+
 const toUiCenter = (c) => ({
   id: c.id,
   name: c.name,
@@ -21,6 +25,7 @@ const toUiCenter = (c) => ({
   operatingDays: c.operatingDays || '',
   operatingHours: c.operatingHours || '',
   capacity: c.capacity || 0,
+  programTypes: (c.programTypes || []).map((t) => TYPE_TO_UI[t]).filter(Boolean),
   courts: c.courts,
   facilities: c.courts,
   status: c.status === 'ACTIVE' ? 'Active' : 'Inactive',
@@ -39,6 +44,7 @@ const toBody = (form) => ({
   operatingHours: text(form.operatingHours),
   capacity: Number(form.capacity) || null,
   courts: form.courts,
+  ...((form.programTypes || []).length ? { programTypes: form.programTypes.map((t) => TYPE_TO_API[t]).filter(Boolean) } : {}),
 });
 
 const reasonFor = (category) => (category === 'National Holiday' ? 'PUBLIC' : category.startsWith('Weather') ? 'RAIN' : 'OTHER');
