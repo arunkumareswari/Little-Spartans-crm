@@ -22,3 +22,10 @@ export const listCoaches = () => request('GET', '/demos/coaches');
 export const assignDemoCoach = (id, body) => request('POST', `/demos/${id}/coach`, body);
 /** `{ outcome: 'ATTENDED' | 'NO_SHOW' }`; changing an existing mark also needs `{ confirm: true, reason }`. */
 export const markDemo = (id, body) => request('POST', `/demos/${id}/mark`, body);
+
+/**
+ * The classes a parent can come to for a demo: upcoming classes of the centre's active batches for this program.
+ * -> [{ date: 'YYYY-MM-DD', startTime: 'HH:MM', endTime, batchId, batchName, seatsLeft }], earliest first.
+ */
+export const listDemoOpenings = (centerId, programId) =>
+  request('GET', `/demos/openings?centerId=${encodeURIComponent(centerId)}&programId=${encodeURIComponent(programId)}`);

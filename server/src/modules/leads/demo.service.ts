@@ -5,14 +5,14 @@ import { maskPhone } from '../../lib/phone.js';
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { isUniqueViolation } from '../../lib/prisma.js';
-import { istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
+import { addDays, istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { CenterRepository } from '../centers/center.repository.js';
 import type { DomainEventRepository } from '../events/domain-event.repository.js';
 import { inAgeBand } from '../kids/age.js';
 import type { UserRepository } from '../identity/identity.repository.js';
 import type { ProgramRepository } from '../programs/program.repository.js';
-import type { DemoBooking, DemoFilter, DemoRepository } from './demo.repository.js';
+import type { DemoBooking, DemoFilter, DemoOpening, DemoRepository } from './demo.repository.js';
 import { DEMO_SEQUENCE, formatDemoCode } from './lead-code.js';
 import { isOpenStage } from './lead-rules.js';
 import type { Lead, LeadRepository } from './lead.repository.js';
@@ -84,6 +84,20 @@ export class DemoService {
   }
 
   /** D-01, D-02. */
+  /**
+   * The times a parent can come for a demo: the upcoming classes of the centre's active batches for this program.
+   * A batch of 24, 30 or fewer classes simply contributes that many dates. Holidays and cancelled classes are not listed.
+   */
+  openings(query: { centerId: string; programId: string; days: number }): Promise<DemoOpening[]> {
+    const now = this.clock.now();
+    return this.uow.repos.demos.openings({
+      centerId: query.centerId,
+      programId: query.programId,
+      after: now,
+      toDate: addDays(todayIst(now), query.days),
+    });
+  }
+
   book(actor: ActorContext, input: BookDemoInput): Promise<DemoBooking> {
     return this.guardRace(() =>
       this.uow.run(async (repos) => {

@@ -14,6 +14,8 @@ import {
   bookDemoInput,
   cancelDemoInput,
   demoListQuery,
+  demoOpeningSchema,
+  demoOpeningsQuery,
   demoSchema,
   idParams,
   leadCountsSchema,
@@ -85,6 +87,12 @@ export const demoRoutes: FastifyPluginAsyncZod<{ demoService: DemoService }> = a
     '/',
     { preHandler: requirePermission('demo:read'), schema: { querystring: demoListQuery, response: { 200: pageSchema(demoSchema) } } },
     async (request) => demoService.list(request.query, getAuth(request)),
+  );
+
+  app.get(
+    '/openings',
+    { preHandler: requirePermission('demo:read'), schema: { querystring: demoOpeningsQuery, response: { 200: z.array(demoOpeningSchema) } } },
+    async (request) => demoService.openings(request.query),
   );
 
   app.get(
