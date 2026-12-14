@@ -112,6 +112,22 @@ export const markDemoInput = z.object({
   reason: z.string().trim().min(3).max(500).optional(),
 });
 
+export const demoOpeningsQuery = z.object({
+  centerId: z.string().uuid(),
+  programId: z.string().uuid(),
+  /** How far ahead to look, in days. */
+  days: z.coerce.number().int().min(1).max(120).default(60),
+});
+
+export const demoOpeningSchema = z.object({
+  date: z.string(),
+  startTime: z.string(),
+  endTime: z.string(),
+  batchId: z.string().uuid(),
+  batchName: z.string(),
+  seatsLeft: z.number().int(),
+});
+
 export const demoListQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),

@@ -49,6 +49,8 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEnquiryApi';
+import DemoSlotPicker from '../../features/enquiries/DemoSlotPicker';
+import { resolveRefs } from '../../features/enquiries/enquiryAdapter';
 import Modal from '../../components/common/Modal';
 import EnquiryLiveCalendarFilter, { getDateFilterBounds } from '../../components/common/EnquiryLiveCalendarFilter';
 import { getCommonLocations, filterEnquiries } from '../../services/locationService';
@@ -106,6 +108,7 @@ export default function EnquiryManagement() {
     [api.centers]
   );
   const apiPrograms = api.programs;
+  // The ids behind the location and program names picked in the forms (the demo classes are looked up by id).
   useEffect(() => {
     if (api.error) addToast(api.error.message || 'Could not load enquiries.', 'error');
   }, [api.error]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -163,6 +166,8 @@ export default function EnquiryManagement() {
     interestedProgram: apiPrograms[0]?.name || '',
     center: commonLocations[0]?.name || 'KK NAGAR',
     preferredBatchId: '',
+    demoDate: '',
+    demoTime: '',
     source: ENQUIRY_SOURCES.MANUAL,
     enquiryDate: todayYmd,
     lastParentResponse: todayYmd,
@@ -177,11 +182,19 @@ export default function EnquiryManagement() {
     location: '',
     program: '',
     contact: '',
-    demoDate: todayYmd,
-    demoTime: '17:00',
+    demoDate: '',
+    demoTime: '',
     notes: '',
   });
   const [demoEditDraft, setDemoEditDraft] = useState(null);
+  const formRefs = useMemo(
+    () => resolveRefs(formState, { centers: api.centers, programs: api.programs }),
+    [formState.center, formState.interestedProgram, api.centers, api.programs], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const draftRefs = useMemo(
+    () => resolveRefs({ center: demoEditDraft?.location, interestedProgram: demoEditDraft?.program }, { centers: api.centers, programs: api.programs }),
+    [demoEditDraft?.location, demoEditDraft?.program, api.centers, api.programs],
+  );
 
   // 3. Enquiry Details Modal
   const [detailEnquiryId, setDetailEnquiryId] = useState(null);
@@ -517,6 +530,8 @@ export default function EnquiryManagement() {
       interestedProgram: apiPrograms[0]?.name || '',
       center: initialCenter,
       preferredBatchId: '',
+      demoDate: '',
+      demoTime: '',
       source: ENQUIRY_SOURCES.MANUAL,
       enquiryDate: todayYmd,
       lastParentResponse: todayYmd,
@@ -580,6 +595,16 @@ export default function EnquiryManagement() {
     if (!saved) return;
 
     addToast(editingEnquiry ? `Enquiry ${saved.code} updated successfully.` : `Enquiry ${saved.code} added.`, 'success');
+    if (!editingEnquiry && formState.demoDate && formState.demoTime) {
+      const booked = await scheduleDemo(saved, {
+        demoDate: formState.demoDate,
+        demoTime: formState.demoTime,
+        location: formState.center,
+        program: formState.interestedProgram,
+      });
+      if (booked.success) addToast(`Demo booked for ${formState.demoDate} at ${formState.demoTime}.`, 'success');
+      else addToast(`Enquiry saved, but the demo was not booked: ${booked.error}`, 'error');
+    }
     setIsFormModalOpen(false);
     setEditingEnquiry(null);
   };
@@ -588,8 +613,8 @@ export default function EnquiryManagement() {
   const handleOpenConvertDemo = (enq) => {
     setDemoModalEnquiry(enq);
     setDemoModalForm({
-      demoDate: todayYmd,
-      demoTime: '17:00',
+      demoDate: '',
+      demoTime: '',
       notes: enq.notes ? `Enquiry note: ${enq.notes}` : '',
     });
     setActiveMenuId(null);
@@ -598,6 +623,10 @@ export default function EnquiryManagement() {
   const handleSaveDemoFromEnquiry = async (e) => {
     e.preventDefault();
     if (!demoModalEnquiry) return;
+    if (!demoModalForm.demoDate || !demoModalForm.demoTime) {
+      addToast('Pick a demo date and time first (use Edit).', 'error');
+      return;
+    }
 
     const res = await scheduleDemo(demoModalEnquiry, demoModalForm);
     if (res.success) {
@@ -2121,7 +2150,7 @@ export default function EnquiryManagement() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
               <select
                 value={formState.center}
-                onChange={(e) => setFormState({ ...formState, center: e.target.value, preferredBatchId: '' })}
+                onChange={(e) => setFormState({ ...formState, center: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 <option value="">Select location</option>
@@ -2136,7 +2165,7 @@ export default function EnquiryManagement() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
               <select
                 value={formState.interestedProgram}
-                onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '' })}
+                onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 <option value="">Select program</option>
@@ -2180,6 +2209,19 @@ export default function EnquiryManagement() {
               </select>
             </div>
           </div>
+
+          {!editingEnquiry && (
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Book a demo class (optional)</label>
+              <DemoSlotPicker
+                centerId={formRefs.centerId}
+                programId={formRefs.programId}
+                date={formState.demoDate}
+                time={formState.demoTime}
+                onChange={({ demoDate, demoTime }) => setFormState((prev) => ({ ...prev, demoDate, demoTime }))}
+              />
+            </div>
+          )}
 
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Notes / Preferences</label>
@@ -2429,7 +2471,7 @@ export default function EnquiryManagement() {
                     <select
                       required
                       value={demoEditDraft?.location || ''}
-                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, location: e.target.value })}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, location: e.target.value, demoDate: '', demoTime: '' })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
                     >
                       <option value="">Select Location</option>
@@ -2443,7 +2485,7 @@ export default function EnquiryManagement() {
                     <select
                       required
                       value={demoEditDraft?.program || ''}
-                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, program: e.target.value })}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, program: e.target.value, demoDate: '', demoTime: '' })}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
                     >
                       <option value="">Select Program</option>
@@ -2468,28 +2510,15 @@ export default function EnquiryManagement() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-bold text-[#172B50] block mb-1">Demo Date *</label>
-                    <input
-                      type="date"
-                      required
-                      value={demoEditDraft?.demoDate || ''}
-                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, demoDate: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-[#172B50] block mb-1">Session Time *</label>
-                    <input
-                      type="time"
-                      required
-                      value={demoEditDraft?.demoTime || ''}
-                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, demoTime: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                    />
-                  </div>
-                </div>
+                <DemoSlotPicker
+                  centerId={draftRefs.centerId}
+                  programId={draftRefs.programId}
+                  date={demoEditDraft?.demoDate}
+                  time={demoEditDraft?.demoTime}
+                  onChange={({ demoDate, demoTime }) => setDemoEditDraft((prev) => ({ ...prev, demoDate, demoTime }))}
+                  allowManual
+                  required
+                />
 
                 <div>
                   <label className="text-xs font-bold text-[#172B50] block mb-1">Session Goals / Notes</label>

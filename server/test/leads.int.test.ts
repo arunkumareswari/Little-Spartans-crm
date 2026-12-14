@@ -182,6 +182,39 @@ describe('manual leads and stages', () => {
   });
 });
 
+describe('demo openings (the classes of a batch)', () => {
+  it('lists the upcoming classes of the centre and program, with seats, and skips holidays and other programs', async () => {
+    const admin = await as('ADMIN');
+    // Tue/Thu 17:00-18:00 batch; the clock starts on a day well before its first class.
+    const made = await api('POST', '/batches', admin, { programId, centerId, name: 'Gamers Tue/Thu', daysOfWeek: [2, 4], startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: '2026-12-01' });
+    expect(made.statusCode, made.body).toBe(201);
+    const otherProgram = (await ctx.prisma.program.create({ data: { name: 'Teamers', family: 'MULTI_SPORTS', minAgeMonths: 60, maxAgeMonths: 84 } })).id;
+    await api('POST', '/batches', admin, { programId: otherProgram, centerId, name: 'Teamers Sat', daysOfWeek: [6], startTime: '09:00', endTime: '10:00', capacity: 10, validFrom: '2026-12-01' });
+
+    const res = await api('GET', `/demos/openings?centerId=${centerId}&programId=${programId}&days=30`, admin);
+    expect(res.statusCode, res.body).toBe(200);
+    const list = res.json() as { date: string; startTime: string; endTime: string; batchName: string; seatsLeft: number }[];
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.every((o) => o.batchName === 'Gamers Tue/Thu' && o.startTime === '17:00' && o.endTime === '18:00' && o.seatsLeft === 10)).toBe(true);
+    // Only Tuesdays and Thursdays, in date order, and never a Teamers (Saturday) class.
+    const weekdays = list.map((o) => new Date(`${o.date}T00:00:00Z`).getUTCDay());
+    expect(weekdays.every((d) => d === 2 || d === 4)).toBe(true);
+    expect([...list].sort((a, b) => a.date.localeCompare(b.date))).toEqual(list);
+
+    // A holiday on one of those days removes it from the list.
+    const first = list[0]!.date;
+    await ctx.prisma.session.updateMany({ where: { sessionDate: new Date(`${first}T00:00:00Z`) }, data: { status: 'HOLIDAY' } });
+    const after = (await api('GET', `/demos/openings?centerId=${centerId}&programId=${programId}&days=30`, admin)).json() as { date: string }[];
+    expect(after.some((o) => o.date === first)).toBe(false);
+  });
+
+  it('a coach can read openings; an anonymous caller cannot', async () => {
+    const q = `/demos/openings?centerId=${centerId}&programId=${programId}`;
+    expect((await api('GET', q, await as('COACH'))).statusCode).toBe(200);
+    expect((await ctx.app.inject({ method: 'GET', url: `/api/v1${q}` })).statusCode).toBe(401);
+  });
+});
+
 describe('demo booking', () => {
   it('D-01 booking moves the lead to DEMO_REQUESTED and writes audit and the outbox event', async () => {
     const headers = await as('ADMIN');

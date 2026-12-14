@@ -72,7 +72,22 @@ export interface DemoTransition {
   markedAt?: Date | null;
 }
 
+/** One upcoming class of an active batch: a time a parent can come and try the program. */
+export interface DemoOpening {
+  /** IST calendar date, `YYYY-MM-DD`. */
+  date: string;
+  /** `HH:MM`, IST. */
+  startTime: string;
+  endTime: string;
+  batchId: string;
+  batchName: string;
+  /** Batch capacity minus its active enrolments (never below 0). */
+  seatsLeft: number;
+}
+
 export interface DemoRepository {
+  /** SCHEDULED classes of ACTIVE batches of this centre and program that start after `after`, up to `toDate` (IST). */
+  openings(filter: { centerId: string; programId: string; after: Date; toDate: string }): Promise<DemoOpening[]>;
   list(filter: DemoFilter): Promise<Page<DemoBooking>>;
   findById(id: string): Promise<DemoBooking | null>;
   listByLead(leadId: string): Promise<DemoBooking[]>;
@@ -148,6 +163,28 @@ export class PrismaDemoRepository implements DemoRepository {
   async findById(id: string): Promise<DemoBooking | null> {
     const row = await this.db.demoBooking.findUnique({ where: { id }, include });
     return row ? toDemo(row) : null;
+  }
+
+  async openings({ centerId, programId, after, toDate }: { centerId: string; programId: string; after: Date; toDate: string }): Promise<DemoOpening[]> {
+    const sessions = await this.db.session.findMany({
+      where: { status: 'SCHEDULED', startAt: { gt: after }, sessionDate: { lte: isoToDate(toDate) }, batch: { centerId, programId, status: 'ACTIVE' } },
+      select: { sessionDate: true, startAt: true, endAt: true, batch: { select: { id: true, name: true, capacity: true } } },
+      orderBy: { startAt: 'asc' },
+    });
+    const batchIds = [...new Set(sessions.map((s) => s.batch.id))];
+    const enrolled = batchIds.length
+      ? await this.db.enrolment.groupBy({ by: ['batchId'], where: { batchId: { in: batchIds }, status: 'ACTIVE' }, _count: { _all: true } })
+      : [];
+    const taken = new Map(enrolled.map((e) => [e.batchId, e._count._all]));
+    const istTime = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(11, 16); // IST = UTC+5:30, no daylight saving
+    return sessions.map((s) => ({
+      date: dateToIso(s.sessionDate),
+      startTime: istTime(s.startAt),
+      endTime: istTime(s.endAt),
+      batchId: s.batch.id,
+      batchName: s.batch.name,
+      seatsLeft: Math.max(0, s.batch.capacity - (taken.get(s.batch.id) ?? 0)),
+    }));
   }
 
   async listByLead(leadId: string): Promise<DemoBooking[]> {
