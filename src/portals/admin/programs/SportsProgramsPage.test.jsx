@@ -101,6 +101,25 @@ describe('SportsProgramsPage', () => {
     expect(api.updateProgram.mock.calls[0]).toEqual([PROGRAM, expect.objectContaining({ name: 'Junior Gymnastics Plus', centerIds: [CENTER_A] })]);
   });
 
+  it('takes half years in the age fields, with no spinner arrows, and sends them as months', async () => {
+    api.updateProgram.mockResolvedValue(program());
+    renderPage();
+    await ready();
+    await click(screen.getAllByRole('button', { name: /Edit/ })[0]);
+    const min = screen.getByText('Minimum Age (yrs) *').parentElement.querySelector('input');
+    const max = screen.getByText('Maximum Age (yrs) *').parentElement.querySelector('input');
+    expect(min.getAttribute('step')).toBe('any');
+    expect(min.className).toContain('appearance-none');
+    fireEvent.change(min, { target: { value: '' } });
+    expect(min.value).toBe(''); // the field can be emptied, it no longer snaps back to 1
+    fireEvent.change(min, { target: { value: '1.5' } });
+    fireEvent.change(max, { target: { value: '2.5' } });
+    expect(min.value).toBe('1.5');
+    await act(async () => { fireEvent.submit(min.closest('form')); });
+    await waitFor(() => expect(api.updateProgram).toHaveBeenCalled());
+    expect(api.updateProgram.mock.calls[0][1]).toEqual(expect.objectContaining({ minAgeMonths: 18, maxAgeMonths: 30 }));
+  });
+
   it('deactivates a location only with confirm and the reason typed in the row', async () => {
     api.deactivateCenter.mockResolvedValue(center(CENTER_A, 'Riverside Arena', 'INACTIVE'));
     renderPage();
