@@ -12,8 +12,8 @@ describe('last minor findings', () => {
     expect(page).toContain('{sch.className || sch.batch}');
   });
 
-  it('toasts sit above the + button', () => {
-    expect(src('src/components/common/ToastContainer.jsx')).toContain('fixed bottom-24 right-5 z-[10000]');
+  it('toasts sit at the top right, clear of the + button', () => {
+    expect(src('src/components/common/ToastContainer.jsx')).toContain('fixed top-5 right-5 z-[10000]');
   });
 
   it('the demo status lists offer only statuses the server records', () => {
