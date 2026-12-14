@@ -102,14 +102,18 @@ export function useEnquiryApi() {
 
   /** Book a demo for the enquiry. Resolves to `{ success, demo?, error? }`. */
   const scheduleDemo = useCallback(
-    async (enquiry, { demoDate, demoTime }) => {
-      if (!enquiry.centerId || !enquiry.programId) {
+    async (enquiry, { demoDate, demoTime, location, program }) => {
+      // The popup may have picked another centre or program for this demo; otherwise the lead's own are used.
+      const picked = resolveRefs({ center: location, interestedProgram: program }, { centers, programs });
+      const centerId = picked.centerId || enquiry.centerId;
+      const programId = picked.programId || enquiry.programId;
+      if (!centerId || !programId) {
         return { success: false, error: 'Pick a centre and a program on this enquiry (Edit) before scheduling a demo.' };
       }
       try {
         const demo = await bookOrReschedule(demosQuery.data || [], enquiry.id, {
-          centerId: enquiry.centerId,
-          programId: enquiry.programId,
+          centerId,
+          programId,
           demoDate,
           startTime: demoTime,
         });
@@ -119,7 +123,7 @@ export function useEnquiryApi() {
         return { success: false, error: error.message };
       }
     },
-    [refresh, demosQuery.data],
+    [refresh, demosQuery.data, centers, programs],
   );
 
   const changeStage = useCallback(

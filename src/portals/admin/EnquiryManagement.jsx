@@ -172,11 +172,16 @@ export default function EnquiryManagement() {
 
   // 2. Convert to Demo Modal State
   const [demoModalEnquiry, setDemoModalEnquiry] = useState(null);
+  const [isDemoEditMode, setIsDemoEditMode] = useState(false);
   const [demoModalForm, setDemoModalForm] = useState({
+    location: '',
+    program: '',
+    contact: '',
     demoDate: todayYmd,
     demoTime: '17:00',
     notes: '',
   });
+  const [demoEditDraft, setDemoEditDraft] = useState(null);
 
   // 3. Enquiry Details Modal
   const [detailEnquiryId, setDetailEnquiryId] = useState(null);
@@ -2348,60 +2353,188 @@ export default function EnquiryManagement() {
           <form onSubmit={handleSaveDemoFromEnquiry} className="space-y-4">
             <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 space-y-1">
               <span className="font-bold block">Carried Forward from Lead:</span>
-              <p>
-                Location <strong>{demoModalEnquiry.center}</strong>, Program <strong>{demoModalEnquiry.interestedProgram}</strong>, and contact <strong>{demoModalEnquiry.phone}</strong> are automatically linked.
-              </p>
+              {!isDemoEditMode ? (
+                <div className="space-y-0.5">
+                  <p>Location: <strong>{demoModalForm.location || demoModalEnquiry.center || demoModalEnquiry.location || '—'}</strong></p>
+                  <p>Program: <strong>{demoModalForm.program || demoModalEnquiry.interestedProgram || demoModalEnquiry.program || '—'}</strong></p>
+                  <p>Contact: <strong>{demoModalForm.contact || demoModalEnquiry.phone || '—'}</strong></p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-blue-800">
+                  Editing demo session details below. Changes will apply to this demo session without altering the original enquiry.
+                </p>
+              )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Demo Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={demoModalForm.demoDate}
-                  onChange={(e) => setDemoModalForm({ ...demoModalForm, demoDate: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Session Time *</label>
-                <input
-                  type="time"
-                  required
-                  value={demoModalForm.demoTime}
-                  onChange={(e) => setDemoModalForm({ ...demoModalForm, demoTime: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                />
-              </div>
-            </div>
+            {!isDemoEditMode ? (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#172B5014]">
+                    <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Demo Date</span>
+                    <span className="font-bold text-[#172B50]">{demoModalForm.demoDate || '—'}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#172B5014]">
+                    <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Session Time</span>
+                    <span className="font-bold text-[#172B50]">{demoModalForm.demoTime || '—'}</span>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#172B5014] text-xs">
+                  <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block mb-0.5">Session Goals / Notes</span>
+                  <span className="text-[#172B50]/85">{demoModalForm.notes || 'No specific notes added.'}</span>
+                </div>
 
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Session Goals / Notes</label>
-              <textarea
-                rows={2}
-                value={demoModalForm.notes}
-                onChange={(e) => setDemoModalForm({ ...demoModalForm, notes: e.target.value })}
-                placeholder="Specific instructions or assessment focus..."
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              />
-            </div>
+                <div className="pt-3 border-t border-[#172B5015] flex items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDemoEditDraft({
+                        location: demoModalForm.location || demoModalEnquiry.center || demoModalEnquiry.location || '',
+                        program: demoModalForm.program || demoModalEnquiry.interestedProgram || demoModalEnquiry.program || '',
+                        contact: demoModalForm.contact || demoModalEnquiry.phone || '',
+                        demoDate: demoModalForm.demoDate,
+                        demoTime: demoModalForm.demoTime,
+                        notes: demoModalForm.notes || '',
+                      });
+                      setIsDemoEditMode(true);
+                    }}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] bg-[#FFF4E8] border border-[#F4510B30] hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDemoEditMode(false);
+                        setDemoModalEnquiry(null);
+                      }}
+                      className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2 text-xs font-bold bg-[#172B50] text-white rounded-xl shadow-sm hover:bg-[#F4510B] cursor-pointer"
+                    >
+                      Confirm Demo Session
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
+                    <select
+                      required
+                      value={demoEditDraft?.location || ''}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, location: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
+                    >
+                      <option value="">Select Location</option>
+                      {commonLocations.map((loc) => (
+                        <option key={loc.id} value={loc.name}>{loc.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
+                    <select
+                      required
+                      value={demoEditDraft?.program || ''}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, program: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
+                    >
+                      <option value="">Select Program</option>
+                      {apiPrograms.map((p) => {
+                        const name = p.name;
+                        return <option key={p.id} value={name}>{name}</option>;
+                      })}
+                    </select>
+                  </div>
+                </div>
 
-            <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setDemoModalEnquiry(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2 text-xs font-bold bg-[#172B50] text-white rounded-xl shadow-sm hover:bg-[#F4510B] cursor-pointer"
-              >
-                Confirm Demo Session
-              </button>
-            </div>
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Contact *</label>
+                  <input
+                    type="tel"
+                    required
+                    readOnly
+                    title="The phone number identifies the lead; change it from the enquiry's Edit form."
+                    value={demoEditDraft?.contact || ''}
+                    onChange={(e) => setDemoEditDraft({ ...demoEditDraft, contact: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-slate-50 cursor-not-allowed"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Demo Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={demoEditDraft?.demoDate || ''}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, demoDate: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Session Time *</label>
+                    <input
+                      type="time"
+                      required
+                      value={demoEditDraft?.demoTime || ''}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, demoTime: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1">Session Goals / Notes</label>
+                  <textarea
+                    rows={2}
+                    value={demoEditDraft?.notes || ''}
+                    onChange={(e) => setDemoEditDraft({ ...demoEditDraft, notes: e.target.value })}
+                    placeholder="Specific instructions or assessment focus..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                  />
+                </div>
+
+                <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDemoEditDraft(null);
+                      setIsDemoEditMode(false);
+                    }}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer"
+                  >
+                    Cancel Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!demoEditDraft?.demoDate || !demoEditDraft?.demoTime) return;
+                      setDemoModalForm({
+                        location: demoEditDraft.location,
+                        program: demoEditDraft.program,
+                        contact: demoEditDraft.contact,
+                        demoDate: demoEditDraft.demoDate,
+                        demoTime: demoEditDraft.demoTime,
+                        notes: demoEditDraft.notes,
+                      });
+                      setDemoEditDraft(null);
+                      setIsDemoEditMode(false);
+                    }}
+                    className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </>
+            )}
           </form>
         )}
       </Modal>

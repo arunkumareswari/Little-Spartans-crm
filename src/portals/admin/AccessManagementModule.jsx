@@ -795,7 +795,6 @@ export default function AccessManagementModule() {
                   <tr className="border-b border-[#172B5010] text-[#172B50]/60 font-black uppercase tracking-wider text-[10px]">
                     <th className="py-2.5 px-3">User</th>
                     <th className="py-2.5 px-3">Role</th>
-                    <th className="py-2.5 px-3">Assigned Locations</th>
                     <th className="py-2.5 px-3">Status</th>
                     <th className="py-2.5 px-3">Last Login</th>
                     <th className="py-2.5 px-3 text-right">Actions</th>
@@ -816,21 +815,6 @@ export default function AccessManagementModule() {
                         </div>
                       </td>
                       <td className="py-3 px-3">{renderRoleBadge(u.role)}</td>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1 flex-wrap max-w-xs">
-                          {u.locations.length === ACADEMY_CENTERS.length ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#FED7AA]">
-                              All Centers ({ACADEMY_CENTERS.length})
-                            </span>
-                          ) : (
-                            u.locations.map(loc => (
-                              <span key={loc} className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172B500C] text-[#172B50]">
-                                {loc}
-                              </span>
-                            ))
-                          )}
-                        </div>
-                      </td>
                       <td className="py-3 px-3">{renderStatusBadge(u.status)}</td>
                       <td className="py-3 px-3 text-[#172B50]/75 font-medium text-[11px]">{u.lastLogin}</td>
                       <td className="py-3 px-3 text-right">
