@@ -50,7 +50,14 @@ export function useEnquiryApi() {
 
   const demos = useMemo(() => {
     const leads = new Map((leadsQuery.data || []).map((l) => [l.id, l]));
-    return (demosQuery.data || []).map((d) => toUiDemo(d, leads.get(d.leadId) || null));
+    const all = demosQuery.data || [];
+    // A child's demos are numbered in the order they were booked (the codes count up), so a second demo reads "Demo 2".
+    const byLead = new Map();
+    for (const d of [...all].sort((x, y) => x.code.localeCompare(y.code))) byLead.set(d.leadId, [...(byLead.get(d.leadId) || []), d.id]);
+    return all.map((d) => {
+      const ids = byLead.get(d.leadId) || [];
+      return { ...toUiDemo(d, leads.get(d.leadId) || null), demoNo: ids.indexOf(d.id) + 1, demoCount: ids.length };
+    });
   }, [demosQuery.data, leadsQuery.data]);
 
   const enquiries = useMemo(() => {
@@ -282,7 +289,9 @@ function demoActions({ attempt, refresh, rawDemos, leads, centers, programs, add
     const program = byName(programs, form.program);
     if (!center || !program) return { success: false, error: 'Pick a centre and a program.' };
     try {
-      let lead = form.enquiryId ? leads.find((l) => l.id === form.enquiryId) : leads.find((l) => samePhone(l.phoneE164, form.phone));
+      // Siblings share a phone number, so the lead is found by the phone AND the child's name.
+      const sameChild = (l) => (l.childName || '').trim().toLowerCase() === (form.childName || '').trim().toLowerCase();
+      let lead = form.enquiryId ? leads.find((l) => l.id === form.enquiryId) : leads.find((l) => samePhone(l.phoneE164, form.phone) && sameChild(l));
       if (!lead) {
         lead = await createLead(
           toCreateBody(

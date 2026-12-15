@@ -135,6 +135,10 @@ export class DemoService {
         const wasBooked = demo.status === 'BOOKED';
         const lead = await this.requireLead(repos, demo.leadId);
         if (!isOpenStage(lead.stage)) throw new BusinessRuleError('LEAD_NOT_OPEN', `This lead is ${lead.stage.toLowerCase()}. Reopen it before changing the demo.`);
+        if (wasBooked && demo.centerId === input.centerId && demo.programId === input.programId && demo.demoDate === input.demoDate && demo.startTime === input.startTime) {
+          // A repeated click or a repeated request: the demo is already there, so the reschedule count must not grow.
+          throw new BusinessRuleError('DEMO_SAME_SLOT', 'The demo is already booked for this date and time. Choose a different slot.');
+        }
         await this.checkSlot(repos, demo.childAgeMonths, input);
         const moved = await repos.demos.reschedule(id, input, ['BOOKED', 'NO_SHOW', 'CANCELLED']);
         if (!moved) throw new CodedConflictError('DEMO_CHANGED', 'This demo was just changed. Reload and try again.'); // D-08
@@ -143,7 +147,7 @@ export class DemoService {
         await repos.leads.addActivity({
           leadId: lead.id,
           type: 'STAGE_CHANGE',
-          body: `Demo ${demo.code} rescheduled from ${demo.demoDate} ${demo.startTime} to ${moved.demoDate} ${moved.startTime} at ${moved.centerName}${wasBooked ? '' : ` (it was ${demo.status === 'NO_SHOW' ? 'missed' : 'cancelled'})`}.`,
+          body: `Demo rescheduled from ${demo.demoDate} ${demo.startTime} to ${moved.demoDate} ${moved.startTime} at ${moved.centerName}${wasBooked ? '' : ` (it was ${demo.status === 'NO_SHOW' ? 'missed' : 'cancelled'})`}.`,
           countsAsResponse: true,
           actorUserId: actor.userId,
         });

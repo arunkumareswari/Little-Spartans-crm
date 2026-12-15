@@ -101,7 +101,8 @@ export interface LeadRepository {
   list(filter: LeadFilter): Promise<Page<Lead>>;
   counts(now: Date): Promise<LeadCounts>;
   findById(id: string): Promise<Lead | null>;
-  findOpenByPhone(phoneE164: string): Promise<Lead | null>;
+  /** The open lead of this phone for this child (siblings share a phone, so the child name tells them apart). */
+  findOpenByPhone(phoneE164: string, childName?: string | null): Promise<Lead | null>;
   create(input: NewLead): Promise<Lead>;
   /** Next number of a named counter, taken inside the creating transaction (never reused). */
   nextSequence(name: string): Promise<number>;
@@ -193,8 +194,17 @@ export class PrismaLeadRepository implements LeadRepository {
     return row ? toLead(row) : null;
   }
 
-  async findOpenByPhone(phoneE164: string): Promise<Lead | null> {
-    const row = await this.db.lead.findFirst({ where: { phoneE164, stage: { in: [...OPEN_STAGES] } }, include });
+  async findOpenByPhone(phoneE164: string, childName?: string | null): Promise<Lead | null> {
+    const child = childName?.trim();
+    const row = await this.db.lead.findFirst({
+      where: {
+        phoneE164,
+        stage: { in: [...OPEN_STAGES] },
+        // Same rule as the unique index: names are compared ignoring case and surrounding spaces; no name matches no name.
+        ...(child ? { childName: { equals: child, mode: 'insensitive' } } : { OR: [{ childName: null }, { childName: '' }] }),
+      },
+      include,
+    });
     return row ? toLead(row) : null;
   }
 

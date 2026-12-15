@@ -10,7 +10,7 @@ export const LEAD_STATUS = {
   NEW: 'New',
   ACTIVE: 'Active',
   STALE: 'Stale',
-  DEMO_REQUESTED: 'Demo Requested',
+  DEMO_REQUESTED: 'Demo Requested', // the stored stage name; staff see "Demo Scheduled" (statusLabel)
   DEMO_ATTENDED: 'Demo Attended',
   CONVERTED: 'Converted',
   LOST: 'Lost',
@@ -89,6 +89,9 @@ export function calculateDaysSince(dateStr) {
 /**
  * Formats date into readable string e.g. "20 Nov 2026"
  */
+/** A lead whose demo is booked is shown as "Demo Scheduled"; the stored stage keeps its name. */
+export const statusLabel = (status) => (status === 'Demo Requested' ? 'Demo Scheduled' : status);
+
 export function formatDisplayDate(dateStr) {
   if (!dateStr) return '—';
   try {
@@ -293,7 +296,7 @@ export function getDonutChartData(kpis) {
   const items = [
     { label: 'Active Leads (≤ 14 days)', count: kpis.activeLeads, color: STATUS_COLORS.Active.hex },
     { label: 'Stale Leads (> 14 days)', count: kpis.staleLeads, color: STATUS_COLORS.Stale.hex },
-    { label: 'Demo Requested', count: kpis.demoRequested, color: STATUS_COLORS['Demo Requested'].hex },
+    { label: 'Demo Scheduled', count: kpis.demoRequested, color: STATUS_COLORS['Demo Requested'].hex },
     { label: 'Demo Attended', count: kpis.demoAttended, color: STATUS_COLORS['Demo Attended'].hex },
     { label: 'Converted (Enrolled)', count: kpis.converted, color: STATUS_COLORS.Converted.hex },
     { label: 'Lost (No response for 30 days)', count: kpis.lostLeads, color: STATUS_COLORS.Lost.hex },

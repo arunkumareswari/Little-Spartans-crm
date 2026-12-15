@@ -100,15 +100,37 @@ describe('public enquiry form', () => {
     expect((await firstLead()).phoneE164).toBe('+919876543210');
   });
 
-  it('L-03 a second submission with the same phone merges into the open lead', async () => {
+  it('L-03 a second submission with the same phone and the same child merges into the open lead', async () => {
     await submitForm();
     daysLater(3);
-    expect((await submitForm({ childName: 'Aarav R' })).statusCode).toBe(202);
+    expect((await submitForm({ childName: ' aarav ' })).statusCode).toBe(202); // same child: case and spaces do not matter
     expect(await leadCount()).toBe(1);
     const lead = await ctx.prisma.lead.findFirstOrThrow({ include: { activities: true } });
     expect(lead.activities).toHaveLength(2);
     expect(lead.lastResponseAt.getTime()).toBe(clock.current.getTime()); // L-07: the parent responded again
     expect(await audits('lead.merge')).toBe(1);
+  });
+
+  it('L-03 siblings share a phone number: another child makes another lead, the same child still merges', async () => {
+    const admin = await as('ADMIN');
+    await submitForm(); // Aarav, from the web form
+    expect((await submitForm({ childName: 'Meera' })).statusCode).toBe(202); // her sister, same phone
+    expect(await leadCount()).toBe(2);
+    expect((await submitForm({ childName: 'meera' })).statusCode).toBe(202);
+    expect(await leadCount()).toBe(2); // Meera again: merged
+
+    const manual = { parentName: 'Priya Raman', phone: '98765 43210', source: 'WALK_IN', programId, centerId };
+    const third = await api('POST', '/leads', admin, { ...manual, childName: 'Kiran', childAgeMonths: 48 });
+    expect(third.statusCode, third.body).toBe(201);
+    const dup = await api('POST', '/leads', admin, { ...manual, childName: 'KIRAN', childAgeMonths: 48 });
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json().detail).toContain('Kiran');
+    expect(await leadCount()).toBe(3);
+
+    // Renaming one sibling onto another is refused, not a 500.
+    const lead = third.json();
+    const clash = await api('PATCH', `/leads/${lead.id}`, admin, { version: lead.version, childName: 'Aarav' });
+    expect(clash.statusCode).toBe(409);
   });
 
   it('L-03 a phone whose lead is lost gets a new lead', async () => {
@@ -265,6 +287,18 @@ describe('demo booking', () => {
     expect(await audits('demo.reschedule')).toBe(2);
     expect(await events('DEMO_RESCHEDULED')).toBe(2);
     expect(await firstLead()).toMatchObject({ stage: 'DEMO_REQUESTED' });
+  });
+
+  it('D-03 sending the same slot again (a repeated click) is refused and the count does not grow', async () => {
+    const headers = await as('ADMIN');
+    const leadId = await newLeadViaForm();
+    const demo = (await bookDemo(headers, leadId)).json();
+    const slot = { centerId, programId, demoDate: '2026-12-08', startTime: '16:30' };
+    expect((await api('POST', `/demos/${demo.id}/reschedule`, headers, slot)).statusCode).toBe(200);
+    const again = await api('POST', `/demos/${demo.id}/reschedule`, headers, slot);
+    expect(again.statusCode).toBe(422);
+    expect(again.json()).toMatchObject({ code: 'DEMO_SAME_SLOT' });
+    expect(await ctx.prisma.demoBooking.findUnique({ where: { id: demo.id } })).toMatchObject({ rescheduleCount: 1 });
   });
 
   it('D-03 a reschedule clears the coach and refuses a slot in the past', async () => {

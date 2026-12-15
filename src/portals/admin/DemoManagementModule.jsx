@@ -1,6 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import QuickAddFab from '../../components/common/QuickAddFab';
 import {
   Calendar,
   Clock,
@@ -29,11 +28,15 @@ import {
   ChevronDown,
   Check,
   PlayCircle,
+  MoreHorizontal,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
 import KpiCard from '../../components/common/KpiCard';
+import { demoRef } from '../../features/enquiries/enquiryAdapter';
+import { clockLabel } from '../../features/enquiries/DemoSlotPicker';
+import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import { getCommonLocations } from '../../services/locationService';
 import {
   DEMO_STATUSES,
@@ -104,7 +107,27 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
   const [attendBusy, setAttendBusy] = useState(false);
   const [conversionDropdownCoords, setConversionDropdownCoords] = useState({ top: 0, left: 0 });
 
+  // Three-dot actions menu of a row (drawn on the page body so the table never clips it)
+  const [actionMenu, setActionMenu] = useState(null); // { id, top, left }
+  const openActionMenu = (e, demoId) => {
+    e.stopPropagation();
+    setActiveConversionDropdown(null);
+    if (actionMenu?.id === demoId) {
+      setActionMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 210;
+    const menuHeight = 190;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const left = Math.max(8, Math.min(rect.right - menuWidth, vw - menuWidth - 8));
+    const top = vh - rect.bottom < menuHeight && rect.top > menuHeight ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6;
+    setActionMenu({ id: demoId, top, left });
+  };
+
   const openConversionDropdown = (e, demoId) => {
+    setActionMenu(null);
     e.stopPropagation();
     if (activeConversionDropdown === demoId) {
       setActiveConversionDropdown(null);
@@ -129,10 +152,12 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
   useEffect(() => {
     const handleGlobalClick = () => {
       setActiveConversionDropdown(null);
+      setActionMenu(null);
     };
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setActiveConversionDropdown(null);
+        setActionMenu(null);
       }
     };
     window.addEventListener('click', handleGlobalClick);
@@ -244,6 +269,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   // Reschedule Modal State
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const rescheduleBusy = useRef(false);
   const [rescheduleForm, setRescheduleForm] = useState({
     demoDate: '',
     demoTime: '',
@@ -295,7 +322,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       const matchDate = !filterDate || scheduledDate === filterDate;
       const matchQuery =
         !query ||
-        d.id.toLowerCase().includes(query) ||
+        (d.displayId || '').toLowerCase().includes(query) ||
         (d.enquiryId && d.enquiryId.toLowerCase().includes(query)) ||
         d.childName.toLowerCase().includes(query) ||
         d.parentName.toLowerCase().includes(query) ||
@@ -434,11 +461,18 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   const handleSaveReschedule = async (e) => {
     e.preventDefault();
-    if (!rescheduleTarget) return;
-    const res = await reschedule(rescheduleTarget, rescheduleForm);
-    if (res.success) {
-      addToast('Demo rescheduled.', 'success');
-      setRescheduleTarget(null);
+    if (!rescheduleTarget || rescheduleBusy.current) return; // a second click while the first is still being saved
+    rescheduleBusy.current = true;
+    setIsRescheduling(true);
+    try {
+      const res = await reschedule(rescheduleTarget, rescheduleForm);
+      if (res.success) {
+        addToast('Demo rescheduled.', 'success');
+        setRescheduleTarget(null);
+      }
+    } finally {
+      rescheduleBusy.current = false;
+      setIsRescheduling(false);
     }
   };
 
@@ -480,7 +514,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       startDate: todayYmd,
       dob: demo.dob || '',
       consent: false,
-      notes: demo.notes ? `Converted from Demo ${demo.code}: ${demo.notes}` : `Converted from Demo ${demo.code}`,
+      notes: demo.notes ? `Converted from the demo of ${demoRef(demo)}: ${demo.notes}` : `Converted from the demo of ${demoRef(demo)}`,
     });
     setConvertResult(null);
     setConversionError(null);
@@ -667,7 +701,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search by Child Name, Parent Name, Phone, Demo ID, Enquiry ID..."
+              placeholder="Search by Child Name, Parent Name, Phone, Enquiry ID..."
               className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-[#172B5020] text-[#172B50] focus:ring-2 focus:ring-[#F4510B] outline-none"
             />
           </div>
@@ -920,92 +954,102 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-[#172B50]">
-              <thead className="bg-[#FFF4E8]/60 text-[10px] font-extrabold uppercase tracking-wider text-[#172B50] border-b border-[#172B5014]">
-                <tr>
-                  <th className="py-3 px-4">Demo ID &amp; Time</th>
-                  <th className="py-3 px-4">Athlete / Child</th>
-                  <th className="py-3 px-4">Parent / Contact</th>
-                  <th className="py-3 px-4">Location &amp; Sport</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Conversion</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+            <table className="w-full text-left text-xs border-collapse text-[#172B50]">
+              <thead>
+                <tr className="bg-[#FFF9F5] text-[#172B50] border-b border-[#172B5010]">
+                  {['Enquiry ID', 'Demo Date', 'Time', 'Child Name', 'Age', 'Parent Name', 'Program', 'Location', 'Status', 'Conversion'].map((h) => (
+                    <th key={h} className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">{h}</th>
+                  ))}
+                  <th className="py-3.5 px-3 font-extrabold text-[#172B50] text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#172B500C]">
                 {paginatedDemos.map((demo) => {
                   const cfg = DEMO_STATUS_CONFIG[demo.status] || DEMO_STATUS_CONFIG[DEMO_STATUSES.SCHEDULED];
-                  const isCompleted = demo.status === DEMO_STATUSES.COMPLETED || demo.status === DEMO_STATUSES.ATTENDED;
                   const currentConversion = demo.conversionStatus || (demo.convertedToStudent ? 'Converted to Student' : 'Pending Demo');
                   const convCfg = CONVERSION_STAGE_CONFIG[currentConversion] || CONVERSION_STAGE_CONFIG['Pending Demo'];
 
                   return (
                     <tr key={demo.id} className="hover:bg-[#FFF4E8]/30 transition-colors">
-                      {/* Demo ID & Date */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      {/* Enquiry ID */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setDetailDemo(demo)}
-                          className="font-extrabold text-[#172B50] hover:text-[#F4510B] cursor-pointer block font-mono"
+                          className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left"
+                          title="Click to view the demo details and history"
                         >
-                          {demo.code}
+                          {demoRef(demo)}
                         </button>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#172B50] opacity-70 mt-0.5">
-                          <CalendarDays className="w-3 h-3 text-[#F4510B]" />
-                          <span>{demo.demoDate || 'Date TBD'}</span>
-                          {demo.demoTime && (
-                            <>
-                              <span>•</span>
-                              <span>{demo.demoTime}</span>
-                            </>
-                          )}
-                        </div>
-                        {demo.enquiryId && (
-                          <span className="text-[10px] font-mono text-[#172B50] opacity-50 block mt-0.5">
-                            Ref: {demo.enquiryCode || demo.enquiryId}
-                          </span>
-                        )}
+                      </td>
+
+                      {/* Demo Date */}
+                      <td className="py-3.5 px-3 text-[#172B50]/80 whitespace-nowrap font-medium">
+                        {demo.demoDate ? formatDisplayDate(demo.demoDate) : 'Date TBD'}
                         {demo.rescheduleCount > 0 && (
-                          <span className="text-[10px] font-bold text-purple-700 block mt-0.5">
-                            {`Rescheduled ×${demo.rescheduleCount}`}
+                          <span
+                            className="ml-2 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-extrabold align-middle"
+                            title={`Rescheduled ${demo.rescheduleCount} time${demo.rescheduleCount === 1 ? '' : 's'}`}
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />×{demo.rescheduleCount}
                           </span>
                         )}
                       </td>
 
-                      {/* Child */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="font-extrabold text-[#172B50] text-sm block">
-                          {demo.childName}
-                        </span>
-                        <span className="text-[11px] text-[#172B50] opacity-65">
-                          {demo.childAge ? `${demo.childAge} yrs` : ''} {demo.gender ? `• ${demo.gender}` : ''}
-                        </span>
+                      {/* Time */}
+                      <td className="py-3.5 px-3 text-[#172B50]/80 whitespace-nowrap font-medium">
+                        {demo.demoTime ? clockLabel(demo.demoTime) : '-'}
                       </td>
 
-                      {/* Parent */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-bold text-[#172B50]">{demo.parentName}</div>
-                        <div className="text-[11px] text-[#172B50] opacity-75">{demo.phone}</div>
-                        {demo.email && (
-                          <div className="text-[10px] text-[#172B50] opacity-55 truncate max-w-[150px]">
-                            {demo.email}
-                          </div>
+                      {/* Child Name */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setDetailDemo(demo)}
+                          className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left"
+                        >
+                          {demo.childName}
+                        </button>
+                      </td>
+
+                      {/* Age */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        {demo.childAge === '' || demo.childAge == null || Number.isNaN(demo.childAge) ? (
+                          <span className="text-[#172B50]/50">-</span>
+                        ) : (
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded text-[10.5px] font-extrabold ${
+                              Number(demo.childAge) % 2 === 0
+                                ? 'bg-[#EBF5FB] text-[#2980B9] border border-[#AED6F1]'
+                                : 'bg-[#FDEDEC] text-[#E74C3C] border border-[#FADBD8]'
+                            }`}
+                          >
+                            {demo.childAge} Y
+                          </span>
                         )}
                       </td>
 
-                      {/* Location & Program */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#F4510B] uppercase">
-                          <MapPin className="w-3 h-3" />
-                          {demo.location}
+                      {/* Parent Name */}
+                      <td className="py-3.5 px-3 whitespace-nowrap text-[#172B50] font-medium">{demo.parentName || '-'}</td>
+
+                      {/* Program */}
+                      <td className="py-3.5 px-3 whitespace-nowrap text-[#172B50] font-medium">{demo.program || '-'}</td>
+
+                      {/* Location */}
+                      <td className="py-3.5 px-3 whitespace-nowrap text-[#172B50] font-semibold">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#172B5012] text-xs">
+                          <MapPin className="w-3 h-3 text-[#F4510B]" />
+                          <span>
+                            {(demo.location || '')
+                              .split(' ')
+                              .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                              .join(' ')}
+                          </span>
                         </span>
-                        <div className="text-xs font-semibold text-[#172B50] opacity-85 truncate max-w-[170px] mt-0.5">
-                          {demo.program}
-                        </div>
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => handleOpenStatusModal(demo, demo.status)}
@@ -1018,7 +1062,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                       </td>
 
                       {/* Conversion Status Dropdown */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         <div className="relative inline-block text-left">
                           <button
                             type="button"
@@ -1080,66 +1124,79 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                         </div>
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 whitespace-nowrap text-right space-x-1.5">
+                      {/* Actions (three-dot menu) */}
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => setDetailDemo(demo)}
-                          className="p-1.5 rounded-lg text-[#172B50] hover:bg-slate-100 transition-colors cursor-pointer"
-                          title="View Details & History"
+                          onClick={(e) => openActionMenu(e, demo.id)}
+                          className="w-8 h-8 rounded-lg bg-[#F8FAFC] border border-[#172B5015] hover:bg-[#FFF5ED] hover:border-[#F4510B50] text-[#172B50] inline-flex items-center justify-center transition-all cursor-pointer"
+                          title="Actions menu"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <MoreHorizontal className="w-4 h-4" />
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(demo)}
-                          className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                          title="Edit Demo Details"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRescheduleModal(demo)}
-                          className="p-1.5 rounded-lg text-purple-700 hover:bg-purple-50 transition-colors cursor-pointer"
-                          title="Reschedule Demo"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        </button>
-
-                        {demo.studentId || demo.convertedToStudent ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (demo.studentId && navigateToPersonRecord) {
-                                navigateToPersonRecord('student', demo.studentId);
-                              } else if (setCurrentView) {
-                                setCurrentView('students');
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-[#172B50] hover:bg-slate-200 cursor-pointer"
-                            title="View Student Record under People Management"
+                        {actionMenu?.id === demo.id && createPortal(
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            style={{ position: 'fixed', top: actionMenu.top, left: actionMenu.left, width: '210px', zIndex: 9999 }}
+                            className="bg-white rounded-2xl shadow-[0_10px_35px_rgba(23,43,80,0.15)] border border-[#172B5015] py-1.5 text-left text-xs"
                           >
-                            <GraduationCap className="w-3 h-3 text-[#F4510B]" />
-                            <span>View Athlete</span>
-                          </button>
-                        ) : demo.status === 'Attended' ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenConvertModal(demo)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold shadow-xs transition-all cursor-pointer ${
-                              isCompleted
-                                ? 'bg-[#F4510B] text-white hover:brightness-110 active:scale-95'
-                                : 'bg-[#172B50] text-white hover:bg-[#F4510B]'
-                            }`}
-                            title="Convert into registered Student under People Management -> Kids"
-                          >
-                            <UserPlus className="w-3 h-3" />
-                            <span>Convert to Student</span>
-                          </button>
-                        ) : null}
+                            <button
+                              type="button"
+                              onClick={() => { setActionMenu(null); setDetailDemo(demo); }}
+                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-[#172B50]/70" />
+                              <span>View Details &amp; History</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setActionMenu(null); handleOpenEditModal(demo); }}
+                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
+                            >
+                              <Edit2 className="w-3.5 h-3.5 text-[#172B50]/70" />
+                              <span>Edit Demo Details</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setActionMenu(null); handleOpenRescheduleModal(demo); }}
+                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 text-[#172B50]/70" />
+                              <span>Reschedule Demo</span>
+                            </button>
+
+                            {demo.studentId || demo.convertedToStudent ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActionMenu(null);
+                                  if (demo.studentId && navigateToPersonRecord) {
+                                    navigateToPersonRecord('student', demo.studentId);
+                                  } else if (setCurrentView) {
+                                    setCurrentView('students');
+                                  }
+                                }}
+                                className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors border-t border-[#172B5010] mt-1 pt-2"
+                                title="View Student Record under People Management"
+                              >
+                                <GraduationCap className="w-3.5 h-3.5 text-[#F4510B]" />
+                                <span>View Athlete</span>
+                              </button>
+                            ) : demo.status === 'Attended' ? (
+                              <button
+                                type="button"
+                                onClick={() => { setActionMenu(null); handleOpenConvertModal(demo); }}
+                                className="w-full px-3 py-1.5 text-[#F4510B] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors border-t border-[#172B5010] mt-1 pt-2"
+                                title="Convert into registered Student under People Management -> Kids"
+                              >
+                                <UserPlus className="w-3.5 h-3.5" />
+                                <span>Convert to Student</span>
+                              </button>
+                            ) : null}
+                          </div>,
+                          document.body
+                        )}
                       </td>
                     </tr>
                   );
@@ -1372,7 +1429,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(rescheduleTarget)}
         onClose={() => setRescheduleTarget(null)}
-        title={rescheduleTarget ? `Reschedule Demo: ${rescheduleTarget.code}` : 'Reschedule Demo'}
+        title={rescheduleTarget ? `Reschedule Demo: ${demoRef(rescheduleTarget)}` : 'Reschedule Demo'}
         subtitle={rescheduleTarget ? `${rescheduleTarget.childName} • Current: ${rescheduleTarget.demoDate} ${rescheduleTarget.demoTime}` : ''}
         maxWidth="max-w-lg"
       >
@@ -1443,9 +1500,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-sm"
+              disabled={isRescheduling}
+              className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Confirm Reschedule
+              {isRescheduling ? 'Rescheduling...' : 'Confirm Reschedule'}
             </button>
           </div>
         </form>
@@ -1457,7 +1515,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(statusChangeTarget)}
         onClose={() => setStatusChangeTarget(null)}
-        title={statusChangeTarget ? `Update Status: ${statusChangeTarget.code}` : 'Update Status'}
+        title={statusChangeTarget ? `Update Status: ${demoRef(statusChangeTarget)}` : 'Update Status'}
         subtitle={statusChangeTarget ? `${statusChangeTarget.childName} • ${statusChangeTarget.program}` : ''}
         maxWidth="max-w-md"
       >
@@ -1512,7 +1570,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       <Modal
         isOpen={Boolean(detailDemo)}
         onClose={() => setDetailDemo(null)}
-        title={detailDemo ? `Demo Class Dossier: ${detailDemo.code}` : 'Demo Details'}
+        title={detailDemo ? `Demo Class Dossier: ${demoRef(detailDemo)}` : 'Demo Details'}
         subtitle={detailDemo ? `${detailDemo.childName} • ${detailDemo.location}` : ''}
         maxWidth="max-w-2xl"
       >
@@ -1666,7 +1724,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="rounded-2xl border border-[#172B5014] bg-[#F8FAFC] p-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
               <div>
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Demo</span>
-                <span className="font-mono font-bold text-[#172B50]">{attendConfirm.code}</span>
+                <span className="font-mono font-bold text-[#172B50]">{demoRef(attendConfirm)}</span>
               </div>
               <div>
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Session</span>
@@ -1723,7 +1781,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         title={convertResult ? 'Enrollment Confirmed!' : 'Convert Demo to Student'}
         subtitle={
           convertTarget
-            ? `Demo ${convertTarget.code} → Student Record (${convertTarget.childName})`
+            ? `Demo ${demoRef(convertTarget)} → Student Record (${convertTarget.childName})`
             : ''
         }
         maxWidth="max-w-xl"
@@ -2134,7 +2192,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           </form>
         )}
       </Modal>
-      <QuickAddFab onScheduleDemo={handleOpenAddModal} />
     </div>
   );
 }

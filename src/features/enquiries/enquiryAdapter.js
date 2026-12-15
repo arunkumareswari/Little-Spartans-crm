@@ -128,6 +128,12 @@ function conversionStageOf(demo, lead) {
   return 'Pending Demo';
 }
 
+/**
+ * What staff see for a demo: the enquiry's own ID (the demo has no ID of its own on screen). A child who has had more
+ * than one demo (a missed one booked again, another program) gets "ENQ-0004 · Demo 2".
+ */
+export const demoRef = (d) => `${d.displayId || d.code}${d.demoCount > 1 ? ` · Demo ${d.demoNo}` : ''}`;
+
 /** @param {object} demo API demo  @param {object|null} lead the API lead it belongs to (contact details) */
 export function toUiDemo(demo, lead = null) {
   const center = (demo.centerName || '').toUpperCase();
@@ -140,6 +146,9 @@ export function toUiDemo(demo, lead = null) {
     conversionStatus: conversionStageOf(demo, lead),
     convertedToStudent: lead?.stage === 'CONVERTED',
     enquiryCode: lead ? lead.code : '',
+    displayId: lead ? lead.code : demo.code,
+    demoNo: 1,
+    demoCount: 1,
     rescheduleCount: demo.rescheduleCount || 0,
     email: lead?.email || '',
     gender: GENDER_TO_UI[lead?.childGender] || '',
