@@ -83,7 +83,7 @@ export default function PeopleManagementModule() {
           onClick={() => handleSelectTab('students')}
           className="hover:text-[#F4510B] transition-colors cursor-pointer"
         >
-          People Management
+          {currentTab === 'coaches' ? 'Coach Management' : 'Kids'}
         </button>
         <ChevronRight className="w-3.5 h-3.5 text-[#172B50]/35 shrink-0" />
         <span className="text-[#F4510B] font-bold">

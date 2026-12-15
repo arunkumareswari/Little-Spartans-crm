@@ -1979,7 +1979,7 @@ export function CrmProvider({ children }) {
                 fromStatus: d.status,
                 toStatus: DEMO_STATUSES.COMPLETED,
                 location: d.location,
-                note: `Converted to Student (${newStudent.id}) by Admin under People Management -> Kids.`,
+                note: `Converted to Student (${newStudent.id}) by Admin under Kids.`,
                 updatedBy: currentUser?.name || 'Admin Desk',
               },
               ...(d.history || []),
@@ -2060,7 +2060,7 @@ export function CrmProvider({ children }) {
     }));
 
     addToast(
-      `Enrolled ${newStudent.name} (${newStudent.id}) at ${newStudent.center}! Record added to People Management -> Kids.`,
+      `Enrolled ${newStudent.name} (${newStudent.id}) at ${newStudent.center}! Record added to Kids.`,
       'success'
     );
 

@@ -1710,7 +1710,7 @@ export default function AccessManagementModule() {
                 </button>
               ))}
             </div>
-            <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-1.5">Coaches are added from People Management &gt; Coaches, which creates their profile and login.</p>
+            <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-1.5">Coaches are added from Coach Management &gt; Coaches, which creates their profile and login.</p>
           </div>
 
           <div>

@@ -26,7 +26,7 @@ describe('Admin navigation: out-of-scope areas hidden', () => {
 
   it('keeps the in-scope areas', () => {
     render(<Sidebar />);
-    for (const label of ['People Management', 'Programs & Classes', 'Attendance Management', 'Equipment Management', 'Access Management', 'Reports', 'Settings']) {
+    for (const label of ['Kids', 'Coach Management', 'Programs & Classes', 'Equipment Management', 'Access Management', 'Reports', 'Settings']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
   });

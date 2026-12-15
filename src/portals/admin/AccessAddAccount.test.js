@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest';
 const src = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
 describe('Access Management: Add Account', () => {
-  it('offers no Coach role and points to People Management > Coaches', () => {
+  it('offers no Coach role and points to Coach Management > Coaches', () => {
     const page = src('src/portals/admin/AccessManagementModule.jsx');
     expect(page).not.toContain("{ id: 'coach', label: 'Coach', icon: Award },");
-    expect(page).toContain('Coaches are added from People Management');
+    expect(page).toContain('Coaches are added from Coach Management');
   });
 
   it('refuses a coach invite before calling the server', () => {
