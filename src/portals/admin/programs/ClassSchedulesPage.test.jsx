@@ -85,6 +85,22 @@ beforeEach(() => {
 });
 
 describe('ClassSchedulesPage', () => {
+  it('the Admin can schedule and copy classes; the Super Coach (who only assigns coaches) is not offered them', async () => {
+    renderPage();
+    await ready();
+    expect(screen.getAllByText('Schedule Class Session').length).toBeGreaterThan(0);
+    expect(screen.getByText('Duplicate Day')).toBeTruthy();
+    cleanup();
+
+    crm.portal = 'super_coach';
+    renderPage();
+    await ready();
+    expect(screen.queryAllByText('Schedule Class Session')).toHaveLength(0);
+    expect(screen.queryByText('Duplicate Day')).toBeNull();
+    expect(screen.queryByText('Copy from Another Day')).toBeNull();
+    expect(screen.queryByText('Quick Actions')).toBeNull();
+  });
+
   it('renders the sessions from the API with an empty CrmContext data object, in IST', async () => {
     renderPage();
     expect((await ready()).length).toBeGreaterThan(0);
