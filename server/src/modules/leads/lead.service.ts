@@ -105,7 +105,7 @@ export class LeadService {
     const attempt = () =>
       this.uow.run(async (repos) => {
         await this.assertRefs(repos, input);
-        const open = await repos.leads.findOpenByPhone(phone);
+        const open = await repos.leads.findOpenByPhone(phone, input.childName);
         if (open) {
           await repos.leads.fillMissing(open.id, this.refs(input));
           await repos.leads.addActivity({
@@ -157,9 +157,10 @@ export class LeadService {
     // The key stores only the id: a replay reads the lead again, with real dates.
     const { id } = await this.uow.run(async (repos) => {
       await this.assertRefs(repos, input);
-      const existing = await repos.leads.findOpenByPhone(phone);
+      const existing = await repos.leads.findOpenByPhone(phone, input.childName);
       if (existing) {
-        throw new ConflictError(`${existing.parentName} is already an open lead with this number. Open that lead instead.`);
+        const who = existing.childName ? `${existing.childName} (${existing.parentName})` : existing.parentName;
+        throw new ConflictError(`${who} is already an open lead with this number. Open that lead instead, or use another child's name for a sibling.`);
       }
       const lead = await repos.leads.create({
         code: formatLeadCode(await repos.leads.nextSequence(LEAD_SEQUENCE)),
@@ -196,7 +197,13 @@ export class LeadService {
       });
       this.checkDob(changes.childDob);
       const edits = changes.childDob ? { ...changes, childAgeMonths: ageInMonths(changes.childDob, todayIst(this.clock.now())) } : changes;
-      const after = await repos.leads.edit(id, version, edits);
+      let after: Lead | null;
+      try {
+        after = await repos.leads.edit(id, version, edits);
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        throw new ConflictError('Another open enquiry already uses this phone number for a child with this name.');
+      }
       if (!after) throw new ConflictError('This lead was changed by someone else. Reload it and try again.'); // 409
       await repos.audit.append(
         auditFrom(actor, { action: 'lead.update', entityType: 'lead', entityId: id, after: { fields: Object.keys(changes) } }),
