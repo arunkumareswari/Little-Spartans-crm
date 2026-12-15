@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 describe('ClassSchedulesPage', () => {
-  it('the Admin can schedule and copy classes; the Super Coach (who only assigns coaches) is not offered them', async () => {
+  it('the Admin and the Super Coach are both offered scheduling and copying classes', async () => {
     renderPage();
     await ready();
     expect(screen.getAllByText('Schedule Class Session').length).toBeGreaterThan(0);
@@ -95,10 +95,8 @@ describe('ClassSchedulesPage', () => {
     crm.portal = 'super_coach';
     renderPage();
     await ready();
-    expect(screen.queryAllByText('Schedule Class Session')).toHaveLength(0);
-    expect(screen.queryByText('Duplicate Day')).toBeNull();
-    expect(screen.queryByText('Copy from Another Day')).toBeNull();
-    expect(screen.queryByText('Quick Actions')).toBeNull();
+    expect(screen.getAllByText('Schedule Class Session').length).toBeGreaterThan(0);
+    expect(screen.getByText('Duplicate Day')).toBeTruthy();
   });
 
   it('renders the sessions from the API with an empty CrmContext data object, in IST', async () => {
@@ -179,7 +177,7 @@ describe('ClassSchedulesPage', () => {
     expect(api.rescheduleSession).toHaveBeenCalledWith(SESSION, { confirm: true, reason: 'Ground booked for a match', date: TODAY, startTime: '16:00', endTime: '17:00' });
   });
 
-  it('Admin: the replacement drawer shows the server 403 (only the Super Coach assigns coaches)', async () => {
+  it('a refused request shows the server 403 message in the replacement drawer', async () => {
     api.getAvailability.mockRejectedValue(new ApiError(403, { code: 'FORBIDDEN', detail: 'You do not have permission to do this.' }));
     renderPage();
     await ready();

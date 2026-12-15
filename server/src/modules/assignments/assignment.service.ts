@@ -151,7 +151,7 @@ export class AssignmentService implements SessionMoveListener {
 
   /** CLS-04 / UC-20. Atomic: either every session gets the coach or none does. */
   async assign(actor: ActorContext, input: AssignInput): Promise<AssignResult> {
-    if (actor.role !== 'SUPER_COACH') throw new ForbiddenError('Only a Super Coach can assign coaches'); // BR-23
+    if (!CAN_ASSIGN.has(actor.role)) throw new ForbiddenError('Only the Admin or a Super Coach can assign coaches');
     return this.deps.uow.run(async ({ locks, assignments, classSessions, coaches, audit, events }) => {
       const coach = await this.requireAssignable(coaches, input.coachId);
       const now = this.deps.clock.now();
@@ -220,7 +220,7 @@ export class AssignmentService implements SessionMoveListener {
 
   /** Swap the coach or change the role on one session (ad hoc cover). Needs a reason. */
   async change(actor: ActorContext, id: string, patch: { coachId?: string | undefined; role?: AssignmentRole | undefined }, change: ConfirmedChange): Promise<void> {
-    if (actor.role !== 'SUPER_COACH') throw new ForbiddenError('Only a Super Coach can assign coaches');
+    if (!CAN_ASSIGN.has(actor.role)) throw new ForbiddenError('Only the Admin or a Super Coach can assign coaches');
     await this.deps.uow.run(async ({ locks, assignments, classSessions, coaches, audit, events }) => {
       const current = await assignments.findLive(id);
       if (!current) throw new NotFoundError('Assignment', id);
@@ -250,7 +250,7 @@ export class AssignmentService implements SessionMoveListener {
   }
 
   async remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
-    if (actor.role !== 'SUPER_COACH') throw new ForbiddenError('Only a Super Coach can assign coaches');
+    if (!CAN_ASSIGN.has(actor.role)) throw new ForbiddenError('Only the Admin or a Super Coach can assign coaches');
     await this.deps.uow.run(async ({ assignments, classSessions, audit, events }) => {
       const current = await assignments.findLive(id);
       if (!current) throw new NotFoundError('Assignment', id);
@@ -299,6 +299,8 @@ export class AssignmentService implements SessionMoveListener {
 }
 
 const isOpen = (s: { status: string; startAt: Date }, now: Date) => s.status === 'SCHEDULED' && s.startAt > now;
+/** Who may write assignments: the Admin and the Super Coach. */
+const CAN_ASSIGN: ReadonlySet<string> = new Set(['ADMIN', 'SUPER_COACH']);
 const isAssignable = (c: { roles: readonly string[] }) => c.roles.includes('COACH') || c.roles.includes('SUPER_COACH');
 const toSlot = (s: { id: string; startAt: Date; endAt: Date }): TimeSlot => ({ sessionId: s.id, startAt: s.startAt, endAt: s.endAt });
 
