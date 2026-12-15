@@ -1178,7 +1178,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                                   }
                                 }}
                                 className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors border-t border-[#172B5010] mt-1 pt-2"
-                                title="View Student Record under People Management"
+                                title="View Student Record under Kids"
                               >
                                 <GraduationCap className="w-3.5 h-3.5 text-[#F4510B]" />
                                 <span>View Athlete</span>
@@ -1188,7 +1188,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                                 type="button"
                                 onClick={() => { setActionMenu(null); handleOpenConvertModal(demo); }}
                                 className="w-full px-3 py-1.5 text-[#F4510B] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors border-t border-[#172B5010] mt-1 pt-2"
-                                title="Convert into registered Student under People Management -> Kids"
+                                title="Convert into registered Student under Kids"
                               >
                                 <UserPlus className="w-3.5 h-3.5" />
                                 <span>Convert to Student</span>
@@ -1881,7 +1881,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 Child and parent information, selected academy location (
                 <strong>{convertTarget.location}</strong>), and sport program (
                 <strong>{convertTarget.program}</strong>) will be transferred automatically into
-                People Management.
+                Kids.
               </div>
 
               {/* Readonly Summary */}

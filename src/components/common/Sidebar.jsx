@@ -138,12 +138,24 @@ export default function Sidebar() {
       ],
     },
     {
-      id: 'people',
-      label: 'People Management',
+      id: 'kids_management',
+      label: 'Kids',
       icon: Users,
       children: [
         { id: 'students', label: 'Kids', view: 'people', subTab: 'students' },
+        { id: 'student_attendance', label: 'Kids Attendance', view: 'attendance_compensation', subTab: 'student_attendance' },
+        { id: 'compensation_management', label: 'Compensation Classes', view: 'attendance_compensation', subTab: 'compensation_management' },
+      ],
+    },
+    {
+      id: 'coach_management',
+      label: 'Coach Management',
+      icon: CalendarCheck,
+      children: [
         { id: 'coaches', label: 'Coaches', view: 'people', subTab: 'coaches' },
+        { id: 'coach_attendance', label: 'Coach Attendance', view: 'attendance_compensation', subTab: 'coach_attendance' },
+        { id: 'coach_leave_requests', label: 'Coach Leave Requests', view: 'attendance_compensation', subTab: 'coach_leaves' },
+        { id: 'faculty_issues', label: 'Faculty Issues', view: 'attendance_compensation', subTab: 'faculty_issues' },
       ],
     },
     {
@@ -154,18 +166,6 @@ export default function Sidebar() {
         { id: 'programs', label: 'Programs', view: 'programs', subTab: 'programs' },
         { id: 'batches', label: 'Training Batches', view: 'programs', subTab: 'batches' },
         { id: 'schedules', label: 'Class Schedule', view: 'programs', subTab: 'schedules' },
-      ],
-    },
-    {
-      id: 'attendance_compensation',
-      label: 'Attendance Management',
-      icon: CalendarCheck,
-      children: [
-        { id: 'student_attendance', label: 'Kids Attendance', view: 'attendance_compensation', subTab: 'student_attendance' },
-        { id: 'coach_attendance', label: 'Coach Attendance', view: 'attendance_compensation', subTab: 'coach_attendance' },
-        { id: 'leave_requests', label: 'Leave Requests', view: 'attendance_compensation', subTab: 'leave_requests' },
-        { id: 'compensation_management', label: 'Compensation Classes', view: 'attendance_compensation', subTab: 'compensation_management' },
-        { id: 'faculty_issues', label: 'Faculty Issues', view: 'attendance_compensation', subTab: 'faculty_issues' },
       ],
     },
     {
@@ -277,18 +277,12 @@ export default function Sidebar() {
   };
 
   const isParentActive = (parent) => {
-    if (parent.id === 'people' && ['people', 'students', 'parents', 'coaches', 'kids'].includes(currentView)) {
-      return true;
-    }
     return parent.children.some(child => isChildActive(child));
   };
 
   // Accordion state: only one parent submenu open at a time
   const [expandedMenu, setExpandedMenu] = useState(() => {
     if (!isAdminPortal || currentView === 'dashboard') return null;
-    if (['people', 'students', 'parents', 'coaches', 'kids'].includes(currentView)) {
-      return 'people';
-    }
     const activeParent = adminNavStructure.find(p => isParentActive(p));
     return activeParent ? activeParent.id : null;
   });
@@ -300,13 +294,9 @@ export default function Sidebar() {
     if (lastNavKeyRef.current !== navKey) {
       lastNavKeyRef.current = navKey;
       if (isAdminPortal && currentView !== 'dashboard') {
-        if (['people', 'students', 'parents', 'coaches', 'kids'].includes(currentView)) {
-          setExpandedMenu('people');
-        } else {
-          const activeParent = adminNavStructure.find(p => isParentActive(p));
-          if (activeParent) {
-            setExpandedMenu(activeParent.id);
-          }
+        const activeParent = adminNavStructure.find(p => isParentActive(p));
+        if (activeParent) {
+          setExpandedMenu(activeParent.id);
         }
       }
     }
