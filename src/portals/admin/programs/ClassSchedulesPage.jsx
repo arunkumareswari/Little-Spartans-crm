@@ -782,6 +782,7 @@ export default function ClassSchedulesPage() {
           </p>
         </div>
 
+        {!isSuperCoach && (
         <button
           type="button"
           onClick={() => openCreateModal(focusDate)}
@@ -790,6 +791,7 @@ export default function ClassSchedulesPage() {
           <Plus className="w-4 h-4 stroke-[2.5]" />
           Schedule Class Session
         </button>
+        )}
       </div>
 
       {/* 2. Navigation Switcher & Date Controls */}
@@ -971,6 +973,7 @@ export default function ClassSchedulesPage() {
                   <p className="text-xs text-[#172B50]/60 max-w-sm mx-auto">
                     No active sessions match on {formatSessionDate(focusDate)}. You can schedule a new session or copy from another day using Quick Actions.
                   </p>
+                  {!isSuperCoach && (
                   <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
@@ -989,6 +992,7 @@ export default function ClassSchedulesPage() {
                       Copy from Another Day
                     </button>
                   </div>
+                  )}
                 </div>
               ) : (
                 <div className="relative pl-6 sm:pl-8 space-y-4 before:absolute before:left-3 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#172B50]/15">
@@ -1288,7 +1292,8 @@ export default function ClassSchedulesPage() {
               </div>
             </div>
 
-            {/* 2. Quick Actions Card */}
+            {/* 2. Quick Actions Card (creating and copying classes is the Admin's; the Super Coach assigns coaches) */}
+            {!isSuperCoach && (
             <div className="bg-white rounded-2xl border border-[#172B5014] p-5 shadow-card space-y-3">
               <div className="pb-2 border-b border-[#172B5010]">
                 <h4 className="text-sm font-black text-[#172B50]">Quick Actions</h4>
@@ -1337,6 +1342,7 @@ export default function ClassSchedulesPage() {
                 </button>
               </div>
             </div>
+            )}
 
             {/* 3. Daily Notes Card (Persistent) */}
             <div className="bg-white rounded-2xl border border-[#172B5014] p-5 shadow-card space-y-3">
