@@ -20,9 +20,13 @@ async function requireCompleter(request: FastifyRequest): Promise<void> {
   if (!auth.permissions.has('session:event') && !auth.permissions.has('session:complete')) throw new ForbiddenError();
 }
 
-/** /api/v1/class-plan: extra classes, class details, day notes. Reads `schedule:read`, writes `session:event` (admin). */
+/** /api/v1/class-plan: extra classes, class details, day notes. Reads `schedule:read`, writes `session:event` (admin) or `session:plan` (Super Coach). */
 export const classPlanRoutes: FastifyPluginAsyncZod<{ classPlanService: ClassPlanService }> = async (app, { classPlanService }) => {
-  const write = requirePermission('session:event');
+  // The Admin (`session:event`) and the Super Coach (`session:plan`) add and plan classes; holidays, cancel and move stay Admin only.
+  const write = async (request: FastifyRequest): Promise<void> => {
+    const auth = getClearedAuth(request);
+    if (!auth.permissions.has('session:event') && !auth.permissions.has('session:plan')) throw new ForbiddenError();
+  };
 
   app.get(
     '/',

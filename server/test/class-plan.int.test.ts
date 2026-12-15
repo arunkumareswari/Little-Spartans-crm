@@ -41,12 +41,13 @@ const extra = (over: object = {}) => ({ batchId, dates: ['2026-12-03'], startTim
 const sessionsOn = async (date: string) => (await admin('GET', `/sessions?from=${date}&to=${date}`)).json().items as { id: string; origin: string; status: string }[];
 
 describe('class plan', () => {
-  it('only the admin writes; coaches, parents and strangers cannot', async () => {
-    for (const role of ['SUPER_COACH', 'COACH', 'PARENT'] as const) {
+  it('only the admin and the super coach write; coaches, parents and strangers cannot', async () => {
+    for (const role of ['COACH', 'PARENT'] as const) {
       expect((await call('POST', '/class-plan/sessions', role, extra())).statusCode).toBe(403);
       expect((await call('PUT', '/class-plan/day-notes/2026-12-03', role, { note: 'x' })).statusCode).toBe(403);
       expect((await call('POST', '/class-plan/copy-day', role, { from: '2026-12-08', to: '2026-12-09' })).statusCode).toBe(403);
     }
+    expect((await call('POST', '/class-plan/sessions', 'SUPER_COACH', extra({ dates: ['2026-12-03'] }))).statusCode).toBe(201);
     expect((await call('POST', '/class-plan/sessions', null, extra())).statusCode).toBe(401);
     expect((await call('GET', '/class-plan?from=2026-12-01&to=2026-12-31', 'SUPER_COACH')).statusCode).toBe(200);
     expect((await call('GET', '/class-plan?from=2026-12-01&to=2026-12-31', 'COACH')).statusCode).toBe(403);

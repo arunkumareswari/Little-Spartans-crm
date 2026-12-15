@@ -58,7 +58,7 @@ const summarySchema = z.object({
 
 /**
  * /api/v1/coach-assignments (LLD 2.5, BR-23). Everyone with `coach_assignment:read` can look
- * (a coach only at their own); only a Super Coach holds `coach_assignment:write`.
+ * (a coach only at their own); the Admin and the Super Coach hold `coach_assignment:write`.
  */
 export const assignmentRoutes: FastifyPluginAsyncZod<{ assignmentService: AssignmentService }> = async (app, { assignmentService }) => {
   const read = requirePermission('coach_assignment:read');

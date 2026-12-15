@@ -26,7 +26,7 @@ const needReason = (reason, what) => {
 /**
  * @param focusDate  the day the page shows (YYYY-MM-DD)
  * @param replacementSessionId  the class whose replacement drawer is open: its coach availability (leave, clashes)
- *   comes from the server. Only the Super Coach may read it; the Admin gets the server's 403 message.
+ *   comes from the server. The Admin and the Super Coach may read it.
  */
 export function useSchedulePageApi(focusDate, replacementSessionId = null) {
   const qc = useQueryClient();
@@ -115,14 +115,14 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
     }
   };
 
-  /** Super Coach: give the class this lead coach (adds, or swaps the one it has; a swap needs a reason). */
+  /** Admin or Super Coach: give the class this lead coach (adds, or swaps the one it has; a swap needs a reason). */
   const setCoach = async (schedule, coachId, reason) => {
     if (!coachId || coachId === schedule.coachId) return;
     if (schedule.assignmentId) await changeAssignment(schedule.assignmentId, { coachId, confirm: true, reason: needReason(reason, 'coach change') });
     else await assignCoach({ coachId, role: 'COACH_1', sessionIds: [schedule.id] });
   };
-  const coachNote = (payload, current = '') => {
-    if (payload.coachId && payload.coachId !== current) addToast('The coach was not assigned: the Super Coach assigns coaches.', 'warning');
+  const coachNote = (payload) => {
+    if (payload.coachId) addToast('The coach was not assigned while adding: use Assign Coach on the class.', 'warning');
   };
 
   const create = (payload) =>
@@ -152,6 +152,7 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
       if (payload.batch !== current.batch || payload.location !== current.location) {
         throw new Error('A class cannot move to another batch or location. Cancel it and add a new class.');
       }
+      if (payload.coachId && payload.coachId !== current.coachId) await setCoach(current, payload.coachId, payload.reason); // before a move: the coach follows the class
       let target = id;
       if (payload.date !== current.date || payload.startTime !== current.startTime || payload.endTime !== current.endTime) {
         const reason = needReason(payload.reason, 'reschedule');
@@ -159,7 +160,6 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
         target = moved.to.id;
       }
       await saveClassDetails(target, { title: payload.className || null, venue: payload.venue || null, notes: payload.notes || null });
-      coachNote(payload, current.coachId);
       return undefined;
     }, 'Class updated.');
   };

@@ -51,8 +51,8 @@ beforeEach(async () => {
   meena = await makeCoach('meena@academy.test', 'Meena S', '98400 22222');
 });
 
-describe('BR-23: only a Super Coach assigns', () => {
-  it.each<[RoleName, number]>([['SUPER_COACH', 201], ['ADMIN', 403], ['COACH', 403], ['PARENT', 403]])('%s POST /coach-assignments → %i', async (role, expected) => {
+describe('who may assign coaches: the Admin and the Super Coach', () => {
+  it.each<[RoleName, number]>([['SUPER_COACH', 201], ['ADMIN', 201], ['COACH', 403], ['PARENT', 403]])('%s POST /coach-assignments → %i', async (role, expected) => {
     const res = await api('POST', '/coach-assignments', await as(role), { coachId: ravi, role: 'COACH_1', batchId: batchA, ...range });
     expect(res.statusCode, res.body).toBe(expected);
   });
@@ -61,10 +61,11 @@ describe('BR-23: only a Super Coach assigns', () => {
     expect((await api('GET', '/coach-assignments?from=2026-12-01&to=2026-12-15', await as(role))).statusCode).toBe(expected);
   });
 
-  it('the database itself refuses an assignment written by someone who is not a Super Coach', async () => {
+  it('the database itself refuses an assignment written by someone who is neither Admin nor Super Coach', async () => {
     const [session] = await sessionsOf(batchA);
-    const admin = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'admin@test.local' } });
-    await expect(ctx.prisma.coachAssignment.create({ data: { sessionId: session!.id, coachId: ravi, role: 'COACH_1', assignedBy: admin.id } })).rejects.toThrow(/Super Coach/);
+    await as('COACH'); // makes the user
+    const coachUser = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'coach@test.local' } });
+    await expect(ctx.prisma.coachAssignment.create({ data: { sessionId: session!.id, coachId: ravi, role: 'COACH_1', assignedBy: coachUser.id } })).rejects.toThrow(/Admin or a Super Coach/);
   });
 });
 
@@ -149,7 +150,7 @@ describe('availability, change and remove', () => {
     const items = res.json().items as { name: string; free: boolean; busyWith: { batchName: string } | null }[];
     expect(items.find((i) => i.name === 'Ravi Kumar')).toMatchObject({ free: false, busyWith: { batchName: 'Movers KK' } });
     expect(items.find((i) => i.name === 'Meena S')).toMatchObject({ free: true, busyWith: null });
-    expect((await api('GET', `/coach-assignments/availability?sessionId=${dec1!.id}`, await as('ADMIN'))).statusCode).toBe(403);
+    expect((await api('GET', `/coach-assignments/availability?sessionId=${dec1!.id}`, await as('ADMIN'))).statusCode).toBe(200);
   });
 
   it('A-05 a swap or role change needs a reason, is audited, and respects clashes and slots', async () => {

@@ -94,7 +94,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'customer:read', 'customer:write', 'enrolment:write',
     'customer:list', 'child_sensitive:read', 'child_sensitive:write', // admin-only: parents also hold customer:read/write for their own data
     'master:write', 'session:event', 'schedule:read',
-    'coach_assignment:read', // BR-23: admin can view but never assign coaches
+    'coach_assignment:read', 'coach_assignment:write', // the Admin assigns coaches too (changed from BR-23 on the co-developer's request)
     'attendance:mark', 'attendance:override', 'attendance:read',
     'coach_attendance:read',
     'comp:request', 'comp:decide', 'comp:summary', 'break:request', 'break:decide',
@@ -112,7 +112,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
   ],
   SUPER_COACH: [
     'demo:read', 'customer:read',
-    'session:plan', 'schedule:read',
+    'session:plan', 'schedule:read', // session:plan also lets the Super Coach add classes (class-plan routes)
     'coach_assignment:read', 'coach_assignment:write',
     'attendance:read', 'coach_attendance:read',
     'coach:read', // projection without KYC/pay (BR-26)
