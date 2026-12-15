@@ -70,6 +70,7 @@ import {
   STATUS_COLORS,
   calculateDaysSince,
   formatDisplayDate,
+  statusLabel,
   resolveLeadStatus,
   calculateLeadKPIs,
   calculateLeadFunnel,
@@ -89,7 +90,6 @@ export default function EnquiryManagement() {
     setFocusedRecord,
     addToast,
   } = useCrm();
-  const [isQuickFabOpen, setIsQuickFabOpen] = useState(false);
 
   // Enquiries, demos, centres and programs come from the API (leads module).
   const api = useEnquiryApi();
@@ -125,7 +125,7 @@ export default function EnquiryManagement() {
   const [selectedCalendarDate, setSelectedCalendarDate] = useState(''); // YYYY-MM-DD
   const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
   const [activeTab, setActiveTab] = useState('All');
-  const [sortField, setSortField] = useState('enquiryDate');
+  const [sortField, setSortField] = useState('code'); // newest enquiry (highest ENQ number) first
   const [sortAsc, setSortAsc] = useState(false);
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
   const [selectedSource, setSelectedSource] = useState('All');
@@ -446,7 +446,10 @@ export default function EnquiryManagement() {
     return [...filteredEnquiries].sort((a, b) => {
       let valA = '';
       let valB = '';
-      if (sortField === 'enquiryDate') {
+      if (sortField === 'code') {
+        valA = Number(String(a.code || '').replace(/\D/g, '')) || 0;
+        valB = Number(String(b.code || '').replace(/\D/g, '')) || 0;
+      } else if (sortField === 'enquiryDate') {
         valA = a.enquiryDate || a.createdAt || '';
         valB = b.enquiryDate || b.createdAt || '';
       } else if (sortField === 'childName') {
@@ -870,7 +873,7 @@ export default function EnquiryManagement() {
       e.email || '',
       e.center || '',
       e.interestedProgram || '',
-      e.resolvedStatus || '',
+      statusLabel(e.resolvedStatus) || '',
       e.lastParentResponse || e.enquiryDate,
       e.daysSinceResponse,
     ]);
@@ -1177,7 +1180,7 @@ export default function EnquiryManagement() {
               <option value="All">All Status</option>
               <option value={LEAD_STATUS.ACTIVE}>Active</option>
               <option value={LEAD_STATUS.STALE}>Stale</option>
-              <option value={LEAD_STATUS.DEMO_REQUESTED}>Demo Requested</option>
+              <option value={LEAD_STATUS.DEMO_REQUESTED}>Demo Scheduled</option>
               <option value={LEAD_STATUS.DEMO_ATTENDED}>Demo Attended</option>
               <option value={LEAD_STATUS.CONVERTED}>Converted</option>
               <option value={LEAD_STATUS.LOST}>Lost</option>
@@ -1315,33 +1318,34 @@ export default function EnquiryManagement() {
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-[#FFF9F5] text-[#172B50] border-b border-[#172B5010]">
-                {/* 1. Enquiry ID */}
+                {/* 1. Enquiry ID (the only sortable column; newest first by default) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
-                  Enquiry ID
+                  <button
+                    type="button"
+                    onClick={() => handleSort('code')}
+                    className="inline-flex items-center gap-1 hover:text-[#F4510B] cursor-pointer"
+                  >
+                    <span>Enquiry ID</span>
+                    <ArrowUpDown className="w-3 h-3 text-[#172B50]/50" />
+                  </button>
                 </th>
 
                 {/* 2. Enquiry Date (Sortable) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('enquiryDate')}
-                    className="inline-flex items-center gap-1 hover:text-[#F4510B] cursor-pointer"
-                  >
-                    <span>Enquiry Date</span>
-                    <ArrowUpDown className="w-3 h-3 text-[#172B50]/50" />
-                  </button>
+                  <span>Enquiry Date</span>
                 </th>
 
-                {/* 3. Child Name & Age (Sortable) */}
+                {/* 3. Child Name (Sortable) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('childName')}
-                    className="inline-flex items-center gap-1 hover:text-[#F4510B] cursor-pointer"
-                  >
-                    <span>Child Name &amp; Age</span>
-                    <ArrowUpDown className="w-3 h-3 text-[#172B50]/50" />
-                  </button>
+                  <span>Child Name</span>
+                </th>
+
+                {/* 3b. Age */}
+                <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">Age</th>
+
+                {/* 3c. Parent Name (Sortable) */}
+                <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
+                  <span>Parent Name</span>
                 </th>
 
                 {/* 4. Program */}
@@ -1356,14 +1360,7 @@ export default function EnquiryManagement() {
 
                 {/* 6. Status (Sortable) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => handleSort('resolvedStatus')}
-                    className="inline-flex items-center gap-1 hover:text-[#F4510B] cursor-pointer"
-                  >
-                    <span>Status</span>
-                    <ArrowUpDown className="w-3 h-3 text-[#172B50]/50" />
-                  </button>
+                  <span>Status</span>
                 </th>
 
                 {/* 7. Actions */}
@@ -1376,7 +1373,7 @@ export default function EnquiryManagement() {
             <tbody className="divide-y divide-[#172B500C]">
               {paginatedEnquiries.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 px-4 text-center">
+                  <td colSpan={9} className="py-16 px-4 text-center">
                     <div className="max-w-md mx-auto flex flex-col items-center">
                       <div className="w-16 h-16 rounded-2xl bg-[#FFF5ED] flex items-center justify-center text-[#F4510B] mb-3 shadow-2xs">
                         <Inbox className="w-8 h-8" />
@@ -1400,7 +1397,7 @@ export default function EnquiryManagement() {
                 paginatedEnquiries.map((enq) => {
                   const isMenuOpen = activeMenuId === enq.id;
                   const status = enq.resolvedStatus;
-                  const ageDisplay = `${enq.childAge || 6} Y`;
+                  const ageDisplay = enq.childAge === '' || enq.childAge == null ? '-' : `${enq.childAge} Y`;
 
                   return (
                     <tr
@@ -1412,7 +1409,7 @@ export default function EnquiryManagement() {
                         <button
                           type="button"
                           onClick={() => setDetailEnquiryId(enq.id)}
-                          className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left font-mono text-xs"
+                          className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left"
                           title="Click to view full enquiry details"
                         >
                           {enq.code}
@@ -1424,17 +1421,23 @@ export default function EnquiryManagement() {
                         {formatDisplayDate(enq.enquiryDate || enq.createdAt)}
                       </td>
 
-                      {/* 3. Child Name & Age */}
+                      {/* 3. Child Name */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setDetailEnquiryId(enq.id)}
-                            className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left"
-                            title="Click to view full enquiry details"
-                          >
-                            {enq.childName}
-                          </button>
+                        <button
+                          type="button"
+                          onClick={() => setDetailEnquiryId(enq.id)}
+                          className="font-black text-[#172B50] hover:text-[#F4510B] cursor-pointer text-left"
+                          title="Click to view full enquiry details"
+                        >
+                          {enq.childName}
+                        </button>
+                      </td>
+
+                      {/* 3b. Age */}
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        {enq.childAge === '' || enq.childAge == null ? (
+                          <span className="text-[#172B50]/50">-</span>
+                        ) : (
                           <span
                             className={`inline-block px-1.5 py-0.5 rounded text-[10.5px] font-extrabold ${getAgeBadgeStyle(
                               enq.childAge
@@ -1442,7 +1445,12 @@ export default function EnquiryManagement() {
                           >
                             {ageDisplay}
                           </span>
-                        </div>
+                        )}
+                      </td>
+
+                      {/* 3c. Parent Name */}
+                      <td className="py-3.5 px-3 whitespace-nowrap text-[#172B50] font-medium">
+                        {enq.parentName || '-'}
                       </td>
 
                       {/* 4. Program */}
@@ -1474,7 +1482,7 @@ export default function EnquiryManagement() {
                         {status === LEAD_STATUS.DEMO_REQUESTED && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-[#DCEEFA] text-[#2563EB] border border-[#BAE6FD]">
                             <Calendar className="w-3 h-3 text-[#2563EB]" />
-                            <span>Demo Requested</span>
+                            <span>Demo Scheduled</span>
                           </span>
                         )}
                         {status === LEAD_STATUS.STALE && (
@@ -1763,10 +1771,10 @@ export default function EnquiryManagement() {
                     }}
                     className="w-[88%] mx-auto py-2.5 px-3 bg-[#DCEEFA] text-[#172B50] rounded-xl flex items-center justify-center font-extrabold text-xs shadow-2xs transition-all hover:scale-[1.02] hover:brightness-95 cursor-pointer select-none"
                     style={{ clipPath: 'polygon(3% 0%, 97% 0%, 93% 100%, 7% 100%)' }}
-                    title="Click to filter Demo Requested leads"
+                    title="Click to filter Demo Scheduled leads"
                   >
                     <span>
-                      <strong className="text-sm font-black mr-2">{funnelData.stages.demoRequested}</strong> Demo Requested ({funnelData.percentages.demoRequested}%)
+                      <strong className="text-sm font-black mr-2">{funnelData.stages.demoRequested}</strong> Demo Scheduled ({funnelData.percentages.demoRequested}%)
                     </span>
                   </div>
 
@@ -1913,7 +1921,7 @@ export default function EnquiryManagement() {
                     const statusTarget =
                       slice.label.startsWith('Active') ? 'Active' :
                       slice.label.startsWith('Stale') ? 'Stale' :
-                      slice.label.startsWith('Demo Requested') ? 'Demo Requested' :
+                      slice.label.startsWith('Demo Scheduled') ? 'Demo Requested' :
                       slice.label.startsWith('Demo Attended') ? 'Demo Attended' :
                       slice.label.startsWith('Converted') ? 'Converted' :
                       slice.label.startsWith('Lost') ? 'Lost' : 'All';
@@ -2741,7 +2749,7 @@ export default function EnquiryManagement() {
                 >
                   <option value={LEAD_STATUS.ACTIVE}>Active Lead (0-14 days)</option>
                   <option value={LEAD_STATUS.STALE}>Stale Lead (&gt; 14 days)</option>
-                  <option value={LEAD_STATUS.DEMO_REQUESTED}>Demo Requested</option>
+                  <option value={LEAD_STATUS.DEMO_REQUESTED}>Demo Scheduled</option>
                   <option value={LEAD_STATUS.DEMO_ATTENDED}>Demo Attended</option>
                   <option value={LEAD_STATUS.CONVERTED}>Converted (Enrolled)</option>
                   <option value={LEAD_STATUS.LOST}>Lost Lead</option>
@@ -2794,7 +2802,7 @@ export default function EnquiryManagement() {
             <div className="p-3 rounded-xl bg-[#FFF9F5] border border-[#F4510B20] flex items-center justify-between text-xs">
               <span className="font-bold text-[#172B50]">
                 Current Status:{' '}
-                <strong className="text-[#F4510B]">{activityHistoryEnquiry.resolvedStatus}</strong>
+                <strong className="text-[#F4510B]">{statusLabel(activityHistoryEnquiry.resolvedStatus)}</strong>
               </span>
               <span className="text-[#172B50]/70">
                 Inactivity:{' '}
@@ -2941,7 +2949,7 @@ export default function EnquiryManagement() {
         title={detailEnquiry ? `Child Journey Details: ${detailEnquiry.code}` : 'Enquiry Details'}
         subtitle={
           detailEnquiry
-            ? `${detailEnquiry.center} • ${detailEnquiry.interestedProgram} • Status: ${detailEnquiry.resolvedStatus}`
+            ? `${detailEnquiry.center} • ${detailEnquiry.interestedProgram} • Status: ${statusLabel(detailEnquiry.resolvedStatus)}`
             : ''
         }
         maxWidth="max-w-2xl"
@@ -2978,7 +2986,7 @@ export default function EnquiryManagement() {
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-bold uppercase text-[#172B50]/60">Status:</span>
                   <span className="px-2.5 py-1 rounded-full text-xs font-black bg-[#172B50] text-white">
-                    {detailEnquiry.resolvedStatus}
+                    {statusLabel(detailEnquiry.resolvedStatus)}
                   </span>
                 </div>
               </div>
@@ -3173,7 +3181,7 @@ export default function EnquiryManagement() {
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#F4510B35] bg-[#FFF4E8] text-[#F4510B] hover:bg-[#FFE8D5] text-xs font-extrabold cursor-pointer shadow-2xs"
                         >
-                          <span>View in Demo ({detailLinkedDemo.code})</span>
+                          <span>View in Demo{detailLinkedDemo.demoCount > 1 ? ` (Demo ${detailLinkedDemo.demoNo})` : ""}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       );
@@ -3374,77 +3382,6 @@ export default function EnquiryManagement() {
           )
         )}
       </Modal>
-
-      {/* Floating (+) Quick-Action Menu (Portaled to document.body to bypass transform containing blocks) */}
-      {typeof document !== 'undefined' && createPortal(
-        <>
-          {isQuickFabOpen && (
-            <div
-              className="fixed inset-0 z-[9998]"
-              onClick={() => setIsQuickFabOpen(false)}
-            />
-          )}
-          <div className="fixed bottom-6 right-6 z-[9999] flex flex-col items-end gap-2.5">
-            {isQuickFabOpen && (
-              <div className="bg-white rounded-2xl border border-[#172B5018] shadow-xl p-2 w-48 space-y-1 animate-in fade-in slide-in-from-bottom-2 duration-150">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsQuickFabOpen(false);
-                    handleOpenAddModal();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
-                >
-                  <UserPlus className="w-4 h-4 text-[#F4510B]" />
-                  <span>Add Enquiry</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsQuickFabOpen(false);
-                    setCurrentView('students');
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
-                >
-                  <Users className="w-4 h-4 text-[#F4510B]" />
-                  <span>Add Kid</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsQuickFabOpen(false);
-                    setCurrentView('students'); // kids are enrolled on the Kids page
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
-                >
-                  <GraduationCap className="w-4 h-4 text-[#F4510B]" />
-                  <span>Enroll Kid</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsQuickFabOpen(false);
-                    setCurrentView('demos');
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
-                >
-                  <Calendar className="w-4 h-4 text-[#F4510B]" />
-                  <span>Schedule Demo</span>
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsQuickFabOpen((prev) => !prev)}
-              aria-label="Quick Add Actions"
-              className="w-16 h-16 rounded-full bg-[#F4510B] hover:bg-[#d94406] text-white shadow-xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
-            >
-              <Plus className={`w-7 h-7 transition-transform duration-200 ${isQuickFabOpen ? 'rotate-45' : ''}`} />
-            </button>
-          </div>
-        </>,
-        document.body
-      )}
     </div>
   );
 }
