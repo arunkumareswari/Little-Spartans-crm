@@ -1,20 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, ChevronRight, CreditCard, Receipt, Sparkles, Wallet } from 'lucide-react';
+import { Bell, CheckCircle2, ChevronRight, CreditCard, Sparkles } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import MembershipPlansTab from './MembershipPlansTab';
 import OffersTab from './OffersTab';
 import PaymentsTab from './PaymentsTab';
 
-const TABS = [
-  { id: 'payments', label: 'Payments', Icon: Wallet },
-  { id: 'plans', label: 'Membership Plans', Icon: CreditCard },
-  { id: 'offers', label: 'Offers', Icon: Sparkles },
-  { id: 'gateway', label: 'Payment Gateway & Invoices', Icon: Receipt, soon: true },
-];
-const TAB_IDS = TABS.map((t) => t.id);
+// The sidebar picks which of these screens shows.
+const TAB_IDS = ['payments', 'plans', 'offers', 'gateway'];
 
 export default function FeesPaymentsModule() {
-  const { activeSubTab, setActiveSubTab, addToast } = useCrm();
+  const { activeSubTab, addToast } = useCrm();
   const [isNotified, setIsNotified] = useState(false);
   const [activeTab, setActiveTab] = useState(() => (TAB_IDS.includes(activeSubTab) ? activeSubTab : 'payments'));
 
@@ -22,11 +17,6 @@ export default function FeesPaymentsModule() {
   useEffect(() => {
     if (TAB_IDS.includes(activeSubTab)) setActiveTab(activeSubTab);
   }, [activeSubTab]);
-
-  const handleTabChange = (tabId) => {
-    setActiveTab(tabId);
-    if (setActiveSubTab) setActiveSubTab(tabId);
-  };
 
   const handleNotifyMe = () => {
     setIsNotified(true);
@@ -51,25 +41,6 @@ export default function FeesPaymentsModule() {
               <p className="text-xs text-[#172B50]/70 font-medium mt-0.5 leading-snug">Record the fees parents pay, and manage membership plans and offers</p>
             </div>
           </div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        <div className="inline-flex items-center p-1 bg-[#172B50]/[0.05] rounded-2xl border border-[#172B50]/10">
-          {TABS.map(({ id, label, Icon, soon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => handleTabChange(id)}
-              className={`px-4 py-2 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === id ? 'bg-[#172B50] text-white shadow-xs' : 'text-[#172B50]/70 hover:text-[#172B50] hover:bg-white/60'
-              }`}
-            >
-              <Icon className={`w-3.5 h-3.5 ${activeTab === id ? 'text-[#F4510B]' : 'text-[#172B50]/60'}`} />
-              <span>{label}</span>
-              {soon && <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B30]">Coming Soon</span>}
-            </button>
-          ))}
         </div>
       </div>
 

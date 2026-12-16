@@ -68,6 +68,29 @@ describe('PaymentsTab', () => {
     expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ childId: 'k1', programId: 'pr1', planId: 'p2', offerId: 'o1', amountInr: 6750, discountInr: 750, method: 'CASH' }));
   });
 
+  it('the kid list works with the arrow keys and Enter, without submitting the form', async () => {
+    paymentsApi.searchKids.mockResolvedValue([
+      { id: 'k1', code: 'LS-KID-26001', firstName: 'Aarav', lastName: null, primaryGuardian: null, current: null },
+      { id: 'k2', code: 'LS-KID-26002', firstName: 'Aadhya', lastName: null, primaryGuardian: null, current: null },
+    ]);
+    renderTab();
+    await screen.findByText('LS-RCPT-2627-0001');
+    fireEvent.click(screen.getByText('Add Payment'));
+    const input = screen.getByPlaceholderText(/Type the kid/);
+    fireEvent.change(input, { target: { value: 'aa' } });
+    await screen.findByText('Aadhya');
+    const selected = () => screen.getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true').map((o) => o.id);
+    expect(selected()).toEqual(['pay-kid-k1']);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(selected()).toEqual(['pay-kid-k2']);
+    fireEvent.keyDown(input, { key: 'ArrowDown' }); // wraps to the first
+    fireEvent.keyDown(input, { key: 'ArrowUp' }); // and back to the last
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.queryByPlaceholderText(/Type the kid/)).toBeNull();
+    expect(screen.getByText('LS-KID-26002')).toBeTruthy();
+    expect(paymentsApi.recordPayment).not.toHaveBeenCalled();
+  });
+
   it('voiding needs a reason and keeps the payment', async () => {
     renderTab();
     await screen.findByText('LS-RCPT-2627-0001');
