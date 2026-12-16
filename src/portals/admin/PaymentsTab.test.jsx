@@ -103,12 +103,12 @@ describe('PaymentsTab', () => {
   it('shows collected with trend, estimated outstanding and rate, renewals and overdue; pays from a list', async () => {
     renderTab();
     expect(await screen.findByText('Rs 9,000')).toBeTruthy();
-    expect(screen.getByText(/▲ 50% vs Nov 2026/)).toBeTruthy();
+    expect(screen.getByText('▲ 50%')).toBeTruthy();
+    expect(screen.getByText('2 payments · Nov 2026: Rs 6,000')).toBeTruthy();
     expect(screen.getByText('Rs 2,500')).toBeTruthy();
-    expect(screen.getByText('75% collected')).toBeTruthy();
-    expect(screen.getByText('Next: Kabir, paid until 31 Dec 2026')).toBeTruthy();
-    expect(screen.getByText('Longest: Diya, 16 days')).toBeTruthy();
-    expect(screen.getByText(/UPI Rs 7,000 · Cash Rs 2,000/)).toBeTruthy();
+    expect(screen.getByText('75% of Rs 10,000 collected')).toBeTruthy();
+    expect(screen.getByText('Next: Kabir, 31 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('16d longest')).toBeTruthy();
 
     // From the renewals list, the payment starts with the month after the paid months.
     fireEvent.click(screen.getAllByText('View 1 kid →')[1]);
