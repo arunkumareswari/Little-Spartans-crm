@@ -390,7 +390,7 @@ export default function ReportsSettingsModule() {
                 <tbody className="divide-y divide-[#172B500C]">
                   {backups.map((backup) => (
                     <tr key={backup.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#172B50]">
+                      <td className="py-3.5 px-4 font-bold text-[#172B50]">
                         {backup.id}
                       </td>
                       <td className="py-3.5 px-4">
@@ -408,7 +408,7 @@ export default function ReportsSettingsModule() {
                       <td className="py-3.5 px-4 text-[#172B50] font-bold">
                         {backup.size}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-[10px] text-gray-500">
+                      <td className="py-3.5 px-4 text-[10px] text-gray-500">
                         {backup.checksum || 'sha256-verified'}
                       </td>
                       <td className="py-3.5 px-4">

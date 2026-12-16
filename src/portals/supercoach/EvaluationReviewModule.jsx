@@ -1413,7 +1413,7 @@ export default function EvaluationReviewModule() {
                   Evaluation Review
                 </h3>
                 <div className="text-xs font-bold text-[#172B50]/60 flex items-center gap-1">
-                  <span>Evaluation ID: <strong className="font-mono text-[#172B50]">{selectedEval.id}</strong></span>
+                  <span>Evaluation ID: <strong className="text-[#172B50]">{selectedEval.id}</strong></span>
                   <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
                 </div>
               </div>

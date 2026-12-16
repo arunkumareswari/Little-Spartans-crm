@@ -8,6 +8,9 @@ import { PrismaRowLockRepository, type RowLockRepository } from './row-locks.js'
 import { PrismaReportsRepository, type ReportsRepository } from '../modules/reports/reports.repository.js';
 import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
 import { PrismaCenterRepository, type CenterRepository } from '../modules/centers/center.repository.js';
+import { PrismaPlanRepository, type PlanRepository } from '../modules/plans/plan.repository.js';
+import { PrismaOfferRepository, type OfferRepository } from '../modules/offers/offer.repository.js';
+import { PrismaPaymentRepository, type PaymentRepository } from '../modules/payments/payment.repository.js';
 import {
   PrismaSessionRepository,
   PrismaUserRepository,
@@ -42,6 +45,9 @@ export interface Repositories {
   audit: AuditRepository;
   auditLog: AuditReadRepository;
   centers: CenterRepository;
+  plans: PlanRepository;
+  offers: OfferRepository;
+  payments: PaymentRepository;
   programs: ProgramRepository;
   users: UserRepository;
   /** Login sessions (identity). */
@@ -94,6 +100,9 @@ export function createRepositories(db: DbClient): Repositories {
     audit: new PrismaAuditRepository(db),
     auditLog: new PrismaAuditReadRepository(db),
     centers: new PrismaCenterRepository(db),
+    plans: new PrismaPlanRepository(db),
+    offers: new PrismaOfferRepository(db),
+    payments: new PrismaPaymentRepository(db),
     programs: new PrismaProgramRepository(db),
     users: new PrismaUserRepository(db),
     sessions: new PrismaSessionRepository(db),

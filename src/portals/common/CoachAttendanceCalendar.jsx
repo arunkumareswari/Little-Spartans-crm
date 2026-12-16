@@ -957,7 +957,7 @@ export default function CoachAttendanceCalendar({
                                     <Clock className="w-3 h-3 text-[#F4510B]" />
                                     <span>{ev.checkInTime} → {ev.checkOutTime || 'Active'}</span>
                                   </div>
-                                  <span className="font-mono font-bold text-[11px] text-[#F4510B]">
+                                  <span className="font-bold text-[11px] text-[#F4510B]">
                                     {ev.totalDuration}
                                   </span>
                                 </div>
@@ -1139,19 +1139,19 @@ export default function CoachAttendanceCalendar({
                         </td>
 
                         <td className="py-3 px-3.5">
-                          <span className="font-mono font-bold text-[#172B50]">
+                          <span className="font-bold text-[#172B50]">
                             {ev.checkInTime || '--:--'}
                           </span>
                         </td>
 
                         <td className="py-3 px-3.5">
-                          <span className="font-mono font-bold text-[#172B50]">
+                          <span className="font-bold text-[#172B50]">
                             {ev.checkOutTime || (ev.status === 'checked_in' ? 'Active' : '--:--')}
                           </span>
                         </td>
 
                         <td className="py-3 px-3.5">
-                          <span className="font-mono font-black text-[#F4510B]">
+                          <span className="font-black text-[#F4510B]">
                             {ev.totalDuration}
                           </span>
                         </td>
@@ -1266,7 +1266,7 @@ export default function CoachAttendanceCalendar({
                   <span className="text-[10px] font-bold text-[#172B50]/60 uppercase tracking-wider block">
                     TOTAL DURATION
                   </span>
-                  <span className="text-xs font-black text-[#F4510B] font-mono mt-0.5 block">
+                  <span className="text-xs font-black text-[#F4510B] mt-0.5 block">
                     {inspectModalEntry.totalDuration}
                   </span>
                 </div>
@@ -1339,7 +1339,7 @@ export default function CoachAttendanceCalendar({
                         <span className="w-2 h-2 rounded-full bg-emerald-500" />
                         Check-In Photo
                       </span>
-                      <span className="text-[10.5px] font-mono font-bold text-[#172B50]/70">
+                      <span className="text-[10.5px] font-bold text-[#172B50]/70">
                         {inspectModalEntry.checkInTime}
                       </span>
                     </div>
@@ -1398,7 +1398,7 @@ export default function CoachAttendanceCalendar({
                         <span className="w-2 h-2 rounded-full bg-orange-500" />
                         Check-Out Photo
                       </span>
-                      <span className="text-[10.5px] font-mono font-bold text-[#172B50]/70">
+                      <span className="text-[10.5px] font-bold text-[#172B50]/70">
                         {inspectModalEntry.checkOutTime || 'Pending'}
                       </span>
                     </div>

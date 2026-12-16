@@ -6,10 +6,11 @@ import { formatKidCode, kidSequenceName, kidYear } from './kid-code.js';
 import type { HolidayView } from '../scheduling/calendar.js';
 
 describe('K-01 kid code', () => {
-  it('pads to 4 digits and grows after 9999', () => {
-    expect(formatKidCode(2026, 1)).toBe('LS-2026-0001');
-    expect(formatKidCode(2026, 9999)).toBe('LS-2026-9999');
-    expect(formatKidCode(2026, 10000)).toBe('LS-2026-10000');
+  it('is LS-KID-<yy><number>: pads to 3 digits and grows after 999', () => {
+    expect(formatKidCode(2026, 1)).toBe('LS-KID-26001');
+    expect(formatKidCode(2027, 42)).toBe('LS-KID-27042');
+    expect(formatKidCode(2026, 999)).toBe('LS-KID-26999');
+    expect(formatKidCode(2026, 1000)).toBe('LS-KID-261000');
   });
   it('uses the IST year (31 Dec 20:00 UTC is already 1 Jan in Chennai)', () => {
     expect(kidYear(new Date('2026-12-31T20:00:00Z'))).toBe(2027);

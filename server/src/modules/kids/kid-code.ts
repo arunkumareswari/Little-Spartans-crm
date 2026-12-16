@@ -1,8 +1,8 @@
 import { todayIst } from '../../lib/time-ist.js';
 
-/** K-01: "LS-2026-0001". The counter pads to 4 digits and simply grows after 9999. */
+/** K-01: "LS-KID-26001" (brand, KID, two-digit join year glued to the yearly counter). The counter pads to 3 digits and simply grows after 999. */
 export function formatKidCode(year: number, sequence: number): string {
-  return `LS-${year}-${String(sequence).padStart(4, '0')}`;
+  return `LS-KID-${String(year % 100).padStart(2, '0')}${String(sequence).padStart(3, '0')}`;
 }
 
 /** The IST year a kid is created in; also the name of the counter ("kid:2026"). */

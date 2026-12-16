@@ -173,7 +173,9 @@ export default function Sidebar() {
       label: 'Fees & Payments',
       icon: CreditCard,
       children: [
-        { id: 'packages', label: 'Students Class Packages', view: 'fees_payments', subTab: 'packages' },
+        { id: 'payments', label: 'Payments', view: 'fees_payments', subTab: 'payments' },
+        { id: 'plans', label: 'Membership Plans', view: 'fees_payments', subTab: 'plans' },
+        { id: 'offers', label: 'Offers', view: 'fees_payments', subTab: 'offers' },
         { id: 'gateway', label: 'Payments Features', view: 'fees_payments', subTab: 'gateway' },
       ],
     },
@@ -266,7 +268,7 @@ export default function Sidebar() {
       if (child.view === 'people' && !activeSubTab) return child.subTab === 'students';
       if (child.view === 'programs' && !activeSubTab) return child.subTab === 'programs';
       if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'student_attendance';
-      if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'packages';
+      if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'payments';
       if (child.view === 'equipment' && !activeSubTab) return child.subTab === 'inventory';
       if (child.view === 'access_management' && !activeSubTab) return child.subTab === 'overview';
       if (child.view === 'communication' && !activeSubTab) return child.subTab === 'inbox';
@@ -511,9 +513,9 @@ export default function Sidebar() {
         setActiveSubTab('student_attendance');
       }
     } else if (itemId === 'fees_payments' && setActiveSubTab) {
-      const validFeeTabs = ['packages', 'gateway'];
+      const validFeeTabs = ['payments', 'plans', 'offers', 'gateway'];
       if (!validFeeTabs.includes(activeSubTab)) {
-        setActiveSubTab('packages');
+        setActiveSubTab('payments');
       }
     } else if (itemId === 'access_management' && setActiveSubTab) {
       const validAccessTabs = ['overview', 'accounts', 'locations', 'permissions', 'activity'];

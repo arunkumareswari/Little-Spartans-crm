@@ -967,7 +967,7 @@ export default function EquipmentManagementModule({
                               <span className="font-black text-[#172B50] block text-xs">
                                 {item.name}
                               </span>
-                              <span className="text-[10px] font-mono text-[#F4510B] font-bold">
+                              <span className="text-[10px] text-[#F4510B] font-bold">
                                 {item.id}
                               </span>
                             </div>
@@ -1140,7 +1140,7 @@ export default function EquipmentManagementModule({
                               <span className="block text-xs font-bold text-[#172B50]">
                                 {req.coachName || req.submittedBy}
                               </span>
-                              <span className="text-[10px] font-mono text-[#F4510B] font-semibold">
+                              <span className="text-[10px] text-[#F4510B] font-semibold">
                                 {req.id}
                               </span>
                             </div>
@@ -1159,7 +1159,7 @@ export default function EquipmentManagementModule({
                         <td className="py-3.5 px-3 font-bold text-[#172B50]">
                           <span>{req.equipmentName}</span>
                           {req.equipmentId && (
-                            <span className="block text-[10px] font-mono text-[#172B50]/50">
+                            <span className="block text-[10px] text-[#172B50]/50">
                               Ref: {req.equipmentId}
                             </span>
                           )}
@@ -1317,7 +1317,7 @@ export default function EquipmentManagementModule({
                     const stColor = STATUS_COLORS[req.status] || STATUS_COLORS['Pending Review'];
                     return (
                       <tr key={req.id} className="hover:bg-[#FFF9F5]/50 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-[#F4510B]">
+                        <td className="py-3.5 px-4 font-bold text-[#F4510B]">
                           {req.id}
                         </td>
                         <td className="py-3.5 px-3 font-black text-[#172B50]">

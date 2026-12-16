@@ -474,7 +474,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
 
                     return (
                       <tr key={req.id} className="hover:bg-orange-50/30 transition-colors">
-                        <td className="py-3.5 px-4 font-mono text-xs font-bold text-[#172B50] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-xs font-bold text-[#172B50] whitespace-nowrap">
                           {req.id}
                         </td>
                         <td className="py-3.5 px-4">
@@ -598,7 +598,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                     const childInfo = getChildInfo(enr);
                     return (
                       <tr key={enr.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-3.5 px-4 font-mono text-xs font-bold text-[#172B50] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-xs font-bold text-[#172B50] whitespace-nowrap">
                           {enr.id}
                         </td>
                         <td className="py-3.5 px-4">
@@ -617,7 +617,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-semibold text-[#172B50]">{enr.batchName || enr.batchId}</div>
-                          <div className="text-[11px] font-mono text-slate-400">{enr.batchId}</div>
+                          <div className="text-[11px] text-slate-400">{enr.batchId}</div>
                         </td>
                         <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
                           {enr.confirmationDate || enr.enrollmentDate || '—'}

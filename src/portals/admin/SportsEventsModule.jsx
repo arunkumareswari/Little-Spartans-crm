@@ -185,7 +185,7 @@ export default function SportsEventsModule() {
                     <div className="w-10 h-10 rounded-xl bg-[#FFF4E8] group-hover:bg-[#FFF0E6] flex items-center justify-center text-[#F4510B] transition-colors">
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#172B500A] text-[#172B50]/70 font-mono">
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-[#172B500A] text-[#172B50]/70">
                       {feature.badge}
                     </span>
                   </div>

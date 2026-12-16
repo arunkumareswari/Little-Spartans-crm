@@ -454,7 +454,7 @@ export default function AccessManagementModule() {
       {api.inviteLink && (
         <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-emerald-50 border-emerald-200 text-emerald-800 flex flex-wrap items-center gap-2">
           <span>Invite link for {api.inviteLink.name}:</span>
-          <code className="break-all font-mono">{api.inviteLink.url}</code>
+          <code className="break-all">{api.inviteLink.url}</code>
           <button type="button" className="px-2 py-1 rounded-lg bg-emerald-600 text-white cursor-pointer" onClick={() => { navigator.clipboard.writeText(api.inviteLink.url); addToast('Link copied.', 'success'); }}>Copy</button>
           <button type="button" className="px-2 py-1 rounded-lg border border-emerald-300 cursor-pointer" onClick={api.dismissInviteLink}>Close</button>
         </div>
@@ -1965,7 +1965,7 @@ export default function AccessManagementModule() {
               <div className="bg-white p-3 rounded-lg border border-[#172B5015] text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-[#172B50]/70">Password Storage:</span>
-                  <span className="font-mono text-[11px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                  <span className="text-[11px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                     Salted Cryptographic Hash (Protected)
                   </span>
                 </div>
@@ -2358,7 +2358,7 @@ export default function AccessManagementModule() {
                     type="text"
                     readOnly
                     value={tempGeneratedPass}
-                    className="flex-1 px-3.5 py-2.5 bg-white border border-[#172B5018] rounded-xl text-sm font-mono font-black text-[#172B50] tracking-wider select-all"
+                    className="flex-1 px-3.5 py-2.5 bg-white border border-[#172B5018] rounded-xl text-sm font-black text-[#172B50] tracking-wider select-all"
                   />
                   <button
                     type="button"

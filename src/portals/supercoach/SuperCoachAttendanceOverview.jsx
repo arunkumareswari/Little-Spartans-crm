@@ -626,7 +626,7 @@ export default function SuperCoachAttendanceOverview({
                     <td className="py-3.5 px-3 font-semibold text-[#172B50]">
                       {batch.coachName}
                     </td>
-                    <td className="py-3.5 px-3 font-mono text-[11px] text-[#172B50]/80">
+                    <td className="py-3.5 px-3 text-[11px] text-[#172B50]/80">
                       {batch.timing}
                     </td>
                     <td className="py-3.5 px-3 text-center">
@@ -726,7 +726,7 @@ export default function SuperCoachAttendanceOverview({
                   <tr key={rec.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
                     <td className="py-3.5 px-3">
                       <div className="font-bold text-[#172B50]">{rec.childName || rec.studentName}</div>
-                      <div className="text-[10px] font-mono text-[#F4510B]">{rec.childId || rec.studentId}</div>
+                      <div className="text-[10px] text-[#F4510B]">{rec.childId || rec.studentId}</div>
                     </td>
                     <td className="py-3.5 px-3 text-[#172B50]/70">
                       {rec.location} • {rec.program}
@@ -782,7 +782,7 @@ export default function SuperCoachAttendanceOverview({
               <tbody className="divide-y divide-[#172B500A]">
                 {auditLogs.map((log, idx) => (
                   <tr key={log.id || idx} className="hover:bg-[#FFF4E8]/20 transition-colors">
-                    <td className="py-3.5 px-3 font-mono text-[11px] text-[#172B50]/70">
+                    <td className="py-3.5 px-3 text-[11px] text-[#172B50]/70">
                       {log.timestamp ? new Date(log.timestamp).toLocaleString('en-GB') : '–'}
                     </td>
                     <td className="py-3.5 px-3 font-bold text-[#172B50]">

@@ -2313,7 +2313,7 @@ export default function EnquiryManagement() {
               value={csvText}
               onChange={(e) => handleCSVTextChange(e.target.value)}
               placeholder="Child Name,Parent Name,Phone,Email ID,Program,Location,Age,Notes&#10;Aarav Krishna,Rohit Krishna,+91 98765 43210,rohit@gmail.com,Football,KK NAGAR,6,Interested in trials"
-              className="w-full px-3 py-2 text-xs font-mono bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+              className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
             />
           </div>
 
@@ -2350,7 +2350,7 @@ export default function EnquiryManagement() {
                         <tr key={i} className="hover:bg-slate-50">
                           <td className="p-2 font-bold text-[#172B50]">{row.childName}</td>
                           <td className="p-2">{row.parentName}</td>
-                          <td className="p-2 font-mono">{row.phone}</td>
+                          <td className="p-2">{row.phone}</td>
                           <td className="p-2">{row.interestedProgram}</td>
                           <td className="p-2">{row.center}</td>
                         </tr>
@@ -2911,7 +2911,7 @@ export default function EnquiryManagement() {
                         {log.childName} ({log.enquiryId})
                       </td>
                       <td className="p-2.5 whitespace-nowrap">
-                        <span className="font-mono text-[11px] font-bold bg-[#172B500A] px-2 py-0.5 rounded text-[#172B50]">
+                        <span className="text-[11px] font-bold bg-[#172B500A] px-2 py-0.5 rounded text-[#172B50]">
                           {log.fromStatus} → {log.toStatus}
                         </span>
                       </td>
@@ -2967,7 +2967,7 @@ export default function EnquiryManagement() {
                 <div className="flex flex-wrap items-center gap-3">
                   <div>
                     <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Unified Journey ID</span>
-                    <span className="font-mono font-black text-sm text-[#172B50]">{detailEnquiry.code}</span>
+                    <span className="font-black text-sm text-[#172B50]">{detailEnquiry.code}</span>
                   </div>
                   <div className="h-6 w-px bg-[#172B5015]" />
                   <div>

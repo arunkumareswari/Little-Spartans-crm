@@ -1724,7 +1724,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="rounded-2xl border border-[#172B5014] bg-[#F8FAFC] p-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
               <div>
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Demo</span>
-                <span className="font-mono font-bold text-[#172B50]">{demoRef(attendConfirm)}</span>
+                <span className="font-bold text-[#172B50]">{demoRef(attendConfirm)}</span>
               </div>
               <div>
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-40">Session</span>

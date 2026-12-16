@@ -865,7 +865,7 @@ const ParentProgramsModule = ({
                         className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-bold text-slate-500">{req.id}</span>
+                          <span className="font-bold text-slate-500">{req.id}</span>
                           <span
                             className={`px-2.5 py-0.5 rounded-full font-bold border ${
                               REQUEST_BADGE_STYLES[req.status] || 'bg-slate-100 text-slate-600 border-slate-200'
