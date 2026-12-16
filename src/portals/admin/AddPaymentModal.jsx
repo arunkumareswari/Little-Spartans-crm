@@ -36,6 +36,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null })
   const [form, setForm] = useState(emptyForm());
   const [picked, setPicked] = useState(kid);
   const [search, setSearch] = useState('');
+  const [active, setActive] = useState(0); // highlighted row of the kid search list
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -48,6 +49,18 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null })
   const programs = useQuery({ queryKey: ['programs-active'], queryFn: listPrograms, enabled: isOpen });
   const plans = useQuery({ queryKey: ['membership-plans'], queryFn: () => listPlans(), enabled: isOpen });
   const offers = useQuery({ queryKey: ['offers'], queryFn: () => listOffers(), enabled: isOpen });
+
+  const matches = kids.data || [];
+  const pickKid = (k) => setPicked({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), programId: k.current?.program?.id || '' });
+  const onSearchKey = (e) => {
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
+    e.preventDefault(); // Enter picks the kid here; it must not submit the form
+    if (matches.length === 0) return;
+    if (e.key === 'Enter') return pickKid(matches[Math.min(active, matches.length - 1)]);
+    const next = (active + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length;
+    setActive(next);
+    document.getElementById(`pay-kid-${matches[next].id}`)?.scrollIntoView?.({ block: 'nearest' });
+  };
 
   // The kid's current program is the starting choice.
   useEffect(() => {
@@ -107,15 +120,27 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null })
             </div>
           ) : (
             <div className="relative">
-              <input className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Type the kid's name or ID (at least 2 letters)" />
-              {(kids.data || []).length > 0 && (
-                <ul className="absolute z-20 mt-1 w-full bg-white border border-[#172B5018] rounded-xl shadow-lg max-h-56 overflow-auto">
-                  {kids.data.map((k) => (
-                    <li key={k.id}>
+              <input
+                className={inputCls}
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setActive(0); }}
+                onKeyDown={onSearchKey}
+                placeholder="Type the kid's name or ID (at least 2 letters)"
+                role="combobox"
+                aria-expanded={matches.length > 0}
+                aria-controls="pay-kid-list"
+                aria-activedescendant={matches[active] ? `pay-kid-${matches[active].id}` : undefined}
+              />
+              {matches.length > 0 && (
+                <ul id="pay-kid-list" role="listbox" className="absolute z-20 mt-1 w-full bg-white border border-[#172B5018] rounded-xl shadow-lg max-h-56 overflow-auto">
+                  {matches.map((k, i) => (
+                    <li key={k.id} id={`pay-kid-${k.id}`} role="option" aria-selected={i === active}>
                       <button
                         type="button"
-                        onClick={() => setPicked({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), programId: k.current?.program?.id || '' })}
-                        className="w-full text-left px-3.5 py-2 text-sm text-[#172B50] hover:bg-[#FFF4E8] cursor-pointer"
+                        tabIndex={-1}
+                        onClick={() => pickKid(k)}
+                        onMouseEnter={() => setActive(i)}
+                        className={`w-full text-left px-3.5 py-2 text-sm text-[#172B50] cursor-pointer ${i === active ? 'bg-[#FFF4E8]' : ''}`}
                       >
                         <span className="font-bold">{[k.firstName, k.lastName].filter(Boolean).join(' ')}</span>
                         <span className="text-xs text-[#F4510B] ml-2">{k.code}</span>
