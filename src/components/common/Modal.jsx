@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
-export default function Modal({ isOpen, onClose, title, titleAction, subtitle, children, maxWidth = "max-w-[620px]" }) {
+export default function Modal({ isOpen, onClose, title, titleAction, subtitle, children, maxWidth = "max-w-[620px]", width }) {
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return undefined;
     const prevOverflow = document.body.style.overflow;
@@ -22,7 +22,7 @@ export default function Modal({ isOpen, onClose, title, titleAction, subtitle, c
       <div 
         className={`${maxWidth} bg-white rounded-2xl shadow-dropdown border border-[#172B501A] overflow-hidden flex flex-col`}
         style={{
-          width: 'min(620px, calc(100vw - 32px))',
+          width: width || 'min(620px, calc(100vw - 32px))',
           maxWidth: maxWidth === 'max-w-[620px]' ? '620px' : undefined,
           maxHeight: 'calc(100dvh - 32px)',
         }}

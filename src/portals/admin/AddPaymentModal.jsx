@@ -1,0 +1,193 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import Modal from '../../components/common/Modal';
+import { useQuery } from '@tanstack/react-query';
+import { listPrograms } from '../../services/catalogue';
+import { listOffers } from '../../services/offers';
+import { listPlans } from '../../services/membershipPlans';
+import { searchKids } from '../../services/payments';
+import { METHOD_LABEL } from '../../features/plans/usePaymentsApi';
+
+const inputCls = 'w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
+const pad = (n) => String(n).padStart(2, '0');
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const today = localDay;
+const thisMonth = () => today().slice(0, 7);
+
+function addMonths(ym, n) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+const emptyForm = () => ({ programId: '', planId: '', offerId: '', periodFrom: thisMonth(), periodTo: thisMonth(), amountInr: '', discountInr: '', method: 'CASH', reference: '', paidOn: today(), notes: '' });
+
+function Field({ label, children, hint }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-[13px] font-extrabold text-[#172B50]">{label}</span>
+      {children}
+      {hint && <span className="block text-xs text-[#172B50]/60 font-medium">{hint}</span>}
+    </label>
+  );
+}
+
+/** Record a payment received from a parent. With `kid` the kid is fixed (kid profile); otherwise the kid is searched. */
+export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null }) {
+  const [form, setForm] = useState(emptyForm());
+  const [picked, setPicked] = useState(kid);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+
+  useEffect(() => {
+    if (isOpen) { setForm(emptyForm()); setPicked(kid); setSearch(''); setError(''); }
+  }, [isOpen, kid]);
+
+  const kids = useQuery({ queryKey: ['payment-kid-search', search], queryFn: () => searchKids(search), enabled: isOpen && !kid && search.trim().length >= 2 });
+  const programs = useQuery({ queryKey: ['programs-active'], queryFn: listPrograms, enabled: isOpen });
+  const plans = useQuery({ queryKey: ['membership-plans'], queryFn: () => listPlans(), enabled: isOpen });
+  const offers = useQuery({ queryKey: ['offers'], queryFn: () => listOffers(), enabled: isOpen });
+
+  // The kid's current program is the starting choice.
+  useEffect(() => {
+    const id = picked?.programId;
+    if (id) setForm((f) => (f.programId ? f : { ...f, programId: id }));
+  }, [picked]);
+
+  const activePlans = (plans.data || []).filter((p) => p.status === 'ACTIVE');
+  const plan = activePlans.find((p) => p.id === form.planId) || null;
+  const runningOffers = useMemo(
+    () => (offers.data || []).filter((o) => o.state === 'RUNNING' && (!plan ? o.allPlans : o.allPlans || o.planIds.includes(plan.id))),
+    [offers.data, plan],
+  );
+  const offer = runningOffers.find((o) => o.id === form.offerId) || null;
+
+  const suggest = (nextPlan, nextOffer, from) => {
+    if (!nextPlan) return {};
+    const off = nextOffer ? (nextOffer.discountType === 'PERCENT' ? Math.round((nextPlan.priceInr * nextOffer.discountValue) / 100) : nextOffer.discountValue) : 0;
+    return { discountInr: off ? String(off) : '', amountInr: String(Math.max(0, nextPlan.priceInr - off)), periodTo: addMonths(from, nextPlan.durationMonths - 1) };
+  };
+  const pickPlan = (id) => {
+    const p = activePlans.find((x) => x.id === id) || null;
+    set({ planId: id, offerId: '', ...suggest(p, null, form.periodFrom) });
+  };
+  const pickOffer = (id) => set({ offerId: id, ...suggest(plan, runningOffers.find((o) => o.id === id) || null, form.periodFrom) });
+  const pickFrom = (from) => set({ periodFrom: from, ...(plan ? { periodTo: addMonths(from, plan.durationMonths - 1) } : form.periodTo < from ? { periodTo: from } : {}) });
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    const amount = Number(form.amountInr);
+    if (!picked) return setError('Pick the kid.');
+    if (!form.periodFrom || !form.periodTo) return setError('Pick the month(s) this payment is for.');
+    if (form.periodTo < form.periodFrom) return setError('The last month cannot be before the first month.');
+    if (!amount || amount < 1) return setError('Enter the amount received.');
+    if (!form.paidOn) return setError('Pick the date it was paid.');
+    setBusy(true);
+    setError('');
+    const res = await onSave({
+      childId: picked.id, programId: form.programId || null, planId: form.planId || null, offerId: form.offerId || null,
+      periodFrom: form.periodFrom, periodTo: form.periodTo, amountInr: amount, discountInr: Number(form.discountInr) || 0,
+      method: form.method, reference: form.reference.trim() || null, paidOn: form.paidOn, notes: form.notes.trim() || null,
+    });
+    setBusy(false);
+    if (res.success) onClose(); else setError(res.error);
+  };
+
+  return (
+    <Modal isOpen={isOpen} onClose={onClose} title="Add Payment" maxWidth="max-w-[920px]" width="min(920px, calc(100vw - 32px))">
+      <form onSubmit={save} className="space-y-5">
+        <div className="space-y-1">
+          <span className="text-[13px] font-extrabold text-[#172B50]">Kid *</span>
+          {picked ? (
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-[#172B5022] bg-[#FFF9F5]">
+              <span className="text-sm font-bold text-[#172B50]">{picked.name} <span className="text-xs text-[#F4510B] ml-1">{picked.code}</span></span>
+              {!kid && <button type="button" onClick={() => setPicked(null)} className="text-xs font-bold text-[#F4510B] cursor-pointer">Change</button>}
+            </div>
+          ) : (
+            <div className="relative">
+              <input className={inputCls} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Type the kid's name or ID (at least 2 letters)" />
+              {(kids.data || []).length > 0 && (
+                <ul className="absolute z-20 mt-1 w-full bg-white border border-[#172B5018] rounded-xl shadow-lg max-h-56 overflow-auto">
+                  {kids.data.map((k) => (
+                    <li key={k.id}>
+                      <button
+                        type="button"
+                        onClick={() => setPicked({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), programId: k.current?.program?.id || '' })}
+                        className="w-full text-left px-3.5 py-2 text-sm text-[#172B50] hover:bg-[#FFF4E8] cursor-pointer"
+                      >
+                        <span className="font-bold">{[k.firstName, k.lastName].filter(Boolean).join(' ')}</span>
+                        <span className="text-xs text-[#F4510B] ml-2">{k.code}</span>
+                        {k.primaryGuardian && <span className="text-xs text-[#172B50]/60 ml-2">{k.primaryGuardian.name}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Program">
+            <select className={inputCls} value={form.programId} onChange={(e) => set({ programId: e.target.value })}>
+              <option value="">Not specified</option>
+              {(programs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Membership plan">
+            <select className={inputCls} value={form.planId} onChange={(e) => pickPlan(e.target.value)}>
+              <option value="">No plan (other fee)</option>
+              {activePlans.map((p) => <option key={p.id} value={p.id}>{p.name} (Rs {p.priceInr.toLocaleString('en-IN')})</option>)}
+            </select>
+          </Field>
+          <Field label="Offer" hint={runningOffers.length === 0 ? 'No running offer for this plan' : undefined}>
+            <select className={inputCls} value={form.offerId} onChange={(e) => pickOffer(e.target.value)} disabled={runningOffers.length === 0}>
+              <option value="">No offer</option>
+              {runningOffers.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.discountType === 'PERCENT' ? `${o.discountValue}%` : `Rs ${o.discountValue}`} off)</option>)}
+            </select>
+          </Field>
+          <Field label="Paid for: from month *">
+            <input className={inputCls} type="month" value={form.periodFrom} onChange={(e) => pickFrom(e.target.value)} />
+          </Field>
+          <Field label="Paid for: to month *" hint={plan ? `${plan.name} covers ${plan.durationMonths} month${plan.durationMonths > 1 ? 's' : ''}` : undefined}>
+            <input className={inputCls} type="month" value={form.periodTo} min={form.periodFrom} onChange={(e) => set({ periodTo: e.target.value })} />
+          </Field>
+          <Field label="Paid on *">
+            <input className={inputCls} type="date" value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} />
+          </Field>
+          <Field label="Amount received (Rs) *" hint={offer ? `Offer: ${offer.name}` : undefined}>
+            <input className={inputCls} type="number" min="1" value={form.amountInr} onChange={(e) => set({ amountInr: e.target.value })} />
+          </Field>
+          <Field label="Discount given (Rs)">
+            <input className={inputCls} type="number" min="0" value={form.discountInr} onChange={(e) => set({ discountInr: e.target.value })} />
+          </Field>
+          <Field label="Payment method *">
+            <select className={inputCls} value={form.method} onChange={(e) => set({ method: e.target.value })}>
+              {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Reference / transaction ID" hint="UPI ref, cheque number, etc.">
+            <input className={inputCls} value={form.reference} onChange={(e) => set({ reference: e.target.value })} />
+          </Field>
+          <Field label="Notes">
+            <input className={inputCls} value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Optional" />
+          </Field>
+        </div>
+
+        {error && <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{error}</p>}
+
+        <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
+          <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed">
+            {busy ? 'Saving...' : 'Save Payment'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

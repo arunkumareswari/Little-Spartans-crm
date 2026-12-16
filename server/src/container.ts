@@ -12,6 +12,9 @@ import { Argon2PasswordHasher, type PasswordHasher } from './lib/password-hasher
 import { TokenHasher } from './lib/token-hasher.js';
 import { PrismaAuditRepository } from './modules/audit/audit.repository.js';
 import { CenterService } from './modules/centers/center.service.js';
+import { PlanService } from './modules/plans/plan.service.js';
+import { OfferService } from './modules/offers/offer.service.js';
+import { PaymentService } from './modules/payments/payment.service.js';
 import type { HealthCheck } from './modules/health/health.routes.js';
 import { AccessGatePolicy } from './modules/identity/access-gate.policy.js';
 import { AccountService } from './modules/identity/account.service.js';
@@ -69,6 +72,9 @@ export interface Container {
   userAdminService: UserAdminService;
   legalService: LegalService;
   centerService: CenterService;
+  planService: PlanService;
+  offerService: OfferService;
+  paymentService: PaymentService;
   programService: ProgramService;
   batchService: BatchService;
   holidayService: HolidayService;
@@ -145,6 +151,9 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     userAdminService: new UserAdminService({ uow, accounts: accountService, clock }),
     legalService: new LegalService({ legal, audit, gates, clock, settings: uow.repos.settings }),
     centerService: new CenterService(uow, clock),
+    planService: new PlanService(uow, clock),
+    offerService: new OfferService(uow, clock),
+    paymentService: new PaymentService(uow, clock),
     programService: new ProgramService(uow, clock),
     batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),

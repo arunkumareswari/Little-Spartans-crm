@@ -34,6 +34,7 @@ export function useKidProfileApi(kidId) {
     enrollments: (detail.data?.enrolments || []).map((e) => ({
       id: e.id,
       program: e.program.name,
+      programId: e.program.id,
       batch: e.batch.name,
       center: e.center.name,
       startDate: e.startDate,

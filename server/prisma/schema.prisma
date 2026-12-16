@@ -266,6 +266,79 @@ model Center {
   @@map("centers")
 }
 
+/// A membership plan from the rate card: one price for every program, the plan decides the duration.
+/// Edited in place by the Admin (the audit log keeps every earlier value); an enrolment will keep its own price snapshot.
+/// Offers (festival discounts) are a separate model: they point at plans and never change the plan price.
+model MembershipPlan {
+  payments Payment[]
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  name                String       @unique
+  priceInr            Int          @map("price_inr")
+  durationMonths      Int          @map("duration_months")
+  registrationFeeInr  Int          @map("registration_fee_inr")
+  reportCardFeeInr    Int          @default(0) @map("report_card_fee_inr")
+  /// null = the plan has no break option (the Monthly plan: "N/A")
+  breakFeeInr         Int?         @map("break_fee_inr")
+  jerseyIncluded      Boolean      @default(false) @map("jersey_included")
+  /// Price of the jersey when it is not included; null = "extra fee", amount decided at the sale.
+  jerseyFeeInr        Int?         @map("jersey_fee_inr")
+  batchCertificate    Boolean      @default(false) @map("batch_certificate")
+  eventsDiscountPct   Int          @default(0) @map("events_discount_pct")
+  freeClassFreeze     Boolean      @default(false) @map("free_class_freeze")
+  /// Calendar months (1-12) in which the plan may be sold; empty = any month.
+  paymentWindowMonths Int[]        @default([]) @map("payment_window_months")
+  windowEnforced      Boolean      @default(false) @map("window_enforced")
+  notes               String?
+  sortOrder           Int          @default(0) @map("sort_order")
+  status              RecordStatus @default(ACTIVE)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy           String?      @map("created_by") @db.Uuid
+
+  offers              OfferPlan[]
+
+  @@map("membership_plans")
+}
+
+enum OfferDiscountType {
+  PERCENT
+  FLAT
+}
+
+/// A time-boxed offer (a festival, a referral drive): a percentage or flat discount on chosen plans.
+/// The plan price never changes; an enrolment will record the offer and the discount it got.
+model Offer {
+  payments Payment[]
+  id             String            @id @default(uuid(7)) @db.Uuid
+  name           String            @unique
+  discountType   OfferDiscountType @map("discount_type")
+  discountValue  Int               @map("discount_value")
+  startsOn       DateTime          @map("starts_on") @db.Date
+  endsOn         DateTime?         @map("ends_on") @db.Date
+  allPlans       Boolean           @default(false) @map("all_plans")
+  promoCode      String?           @unique @map("promo_code")
+  maxRedemptions Int?              @map("max_redemptions")
+  notes          String?
+  status         RecordStatus      @default(ACTIVE)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy      String?           @map("created_by") @db.Uuid
+
+  plans          OfferPlan[]
+
+  @@map("offers")
+}
+
+model OfferPlan {
+  offerId String         @map("offer_id") @db.Uuid
+  planId  String         @map("plan_id") @db.Uuid
+  offer   Offer          @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  plan    MembershipPlan @relation(fields: [planId], references: [id])
+
+  @@id([offerId, planId])
+  @@map("offer_plans")
+}
+
 enum ProgramFamily {
   MULTI_SPORTS
   GYMNASTICS
@@ -274,6 +347,7 @@ enum ProgramFamily {
 }
 
 model Program {
+  payments             Payment[]
   badges               Badge[]
   milestones           Milestone[]
   compensationSlots    CompensationSlot[]
@@ -647,6 +721,7 @@ model BatchWaitlist {
 }
 
 model Child {
+  payments                 Payment[]
   compensationSlotBookings CompensationSlotBooking[]
   waitlist                 BatchWaitlist[]
   id                       String                    @id @default(uuid(7)) @db.Uuid
@@ -1587,4 +1662,54 @@ model ChildComment {
 
   @@index([childId, createdAt])
   @@map("child_comments")
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  CHEQUE
+}
+
+enum PaymentStatus {
+  PAID
+  VOID
+}
+
+/// A fee the front desk received from a parent. Never deleted: a wrong entry is voided with a reason.
+model Payment {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  /// "RCPT-26-0001", yearly counter.
+  receiptNo   String        @unique @map("receipt_no")
+  childId     String        @map("child_id") @db.Uuid
+  programId   String?       @map("program_id") @db.Uuid
+  programName String?       @map("program_name")
+  planId      String?       @map("plan_id") @db.Uuid
+  planName    String?       @map("plan_name")
+  offerId     String?       @map("offer_id") @db.Uuid
+  offerName   String?       @map("offer_name")
+  /// First day of the first and last month this payment covers.
+  periodFrom  DateTime      @map("period_from") @db.Date
+  periodTo    DateTime      @map("period_to") @db.Date
+  amountInr   Int           @map("amount_inr")
+  discountInr Int           @default(0) @map("discount_inr")
+  method      PaymentMethod
+  reference   String?
+  paidOn      DateTime      @map("paid_on") @db.Date
+  notes       String?
+  status      PaymentStatus @default(PAID)
+  voidReason  String?       @map("void_reason")
+  voidedAt    DateTime?     @map("voided_at") @db.Timestamptz(6)
+  createdBy   String        @map("created_by") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  child       Child         @relation(fields: [childId], references: [id], onDelete: Restrict)
+  program     Program?      @relation(fields: [programId], references: [id], onDelete: Restrict)
+  plan        MembershipPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+  offer       Offer?        @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@index([childId, paidOn])
+  @@index([paidOn])
+  @@map("payments")
 }

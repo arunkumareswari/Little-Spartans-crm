@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Award,
   Calendar,
-  CheckCircle2,
   ClipboardCheck,
   CreditCard,
   FileText,
@@ -14,11 +13,16 @@ import {
   MessageSquare,
   Package,
   Phone,
+  Plus,
   Send,
   User,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useKidProfileApi } from '../../features/people/useKidProfileApi';
+import { rupees } from '../../features/plans/useMembershipPlansApi';
+import { periodLabel, usePaymentsApi } from '../../features/plans/usePaymentsApi';
+import AddPaymentModal from './AddPaymentModal';
+import { PaymentsTable, VoidPaymentModal } from './PaymentsTab';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 
 const PROFILE_TABS = [
@@ -26,8 +30,7 @@ const PROFILE_TABS = [
   { id: 'info', label: 'Info', icon: FileText },
   { id: 'item', label: 'Item', icon: Package },
   { id: 'program', label: 'Program', icon: GraduationCap },
-  { id: 'pending', label: 'Pending', icon: CreditCard },
-  { id: 'paid', label: 'Paid', icon: CheckCircle2 },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
   { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
   { id: 'performance', label: 'Performance', icon: Award },
 ];
@@ -53,11 +56,9 @@ export default function StudentProfileView({ student, onBack }) {
 
   const studentCompensations = profile.compensations;
 
-  // Payments are out of scope, so these two tabs stay empty.
-  const studentPayments = useMemo(() => [], []);
-
-  const paidPayments = studentPayments.filter((p) => p.status === 'Paid' || p.status === 'Completed');
-  const pendingPayments = studentPayments.filter((p) => p.status === 'Pending' || p.status === 'Unpaid' || p.status === 'Overdue');
+  const paymentsApi = usePaymentsApi({ childId: student.uuid, limit: 100 });
+  const [addingPayment, setAddingPayment] = useState(false);
+  const [voidingPayment, setVoidingPayment] = useState(null);
 
   const studentEnrollments = profile.enrollments;
 
@@ -101,7 +102,7 @@ export default function StudentProfileView({ student, onBack }) {
               <h1 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight">
                 {student.name}
               </h1>
-              <span className="px-2 py-0.5 rounded-full bg-[#FFF4E8] text-[#F4510B] font-mono text-[10.5px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-[#FFF4E8] text-[#F4510B] text-[10.5px] font-bold">
                 {student.id}
               </span>
               <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">
@@ -245,10 +246,10 @@ export default function StudentProfileView({ student, onBack }) {
                 <p className="font-bold text-[#172B50]">Student Enrolled</p>
                 <p className="text-[11px] text-[#172B50]/60">{student.program || 'Program'} • {student.enrollmentDate || student.createdAt || 'Active'}</p>
               </div>
-              {studentPayments.slice(0, 3).map((p) => (
+              {paymentsApi.payments.slice(0, 3).map((p) => (
                 <div key={p.id} className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-100">
-                  <p className="font-bold text-[#172B50]">Payment {p.status}: ₹{p.amount}</p>
-                  <p className="text-[11px] text-[#172B50]/60">{p.date || p.paidOn || '—'}</p>
+                  <p className="font-bold text-[#172B50]">Payment {p.status === 'PAID' ? 'received' : 'void'}: {rupees(p.amountInr)}</p>
+                  <p className="text-[11px] text-[#172B50]/60">{periodLabel(p)} • {p.paidOn}</p>
                 </div>
               ))}
             </div>
@@ -356,79 +357,34 @@ export default function StudentProfileView({ student, onBack }) {
         </div>
       )}
 
-      {/* TAB 5: PENDING */}
-      {activeTab === 'pending' && (
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs">
-          {pendingPayments.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#172B50]/60">No pending invoices for {student.name}.</div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#172B5012] text-[10.5px] uppercase text-[#172B50]/60">
-                  <th className="py-2 pr-3">Invoice</th>
-                  <th className="py-2 pr-3">Program</th>
-                  <th className="py-2 pr-3">Amount</th>
-                  <th className="py-2 pr-3">Due Date</th>
-                  <th className="py-2">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#172B500C]">
-                {pendingPayments.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-2.5 pr-3 font-mono">{p.id}</td>
-                    <td className="py-2.5 pr-3 font-bold">{p.program || student.program}</td>
-                    <td className="py-2.5 pr-3 font-bold text-rose-700">₹{p.amount}</td>
-                    <td className="py-2.5 pr-3">{p.dueDate || p.date || '—'}</td>
-                    <td className="py-2.5"><span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10.5px] font-bold">{p.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+      {/* TAB 5: PAYMENTS */}
+      {activeTab === 'payments' && (
+        <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-hidden">
+          <div className="px-4 py-3 flex items-center justify-between gap-3 border-b border-[#172B5010]">
+            <div>
+              <h3 className="text-sm font-black text-[#172B50]">Payment History</h3>
+              <p className="text-[11px] text-[#172B50]/60 font-medium">Collected so far: {rupees(paymentsApi.collectedInr)}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAddingPayment(true)}
+              className="px-3.5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 cursor-pointer shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Payment</span>
+            </button>
+          </div>
+          {paymentsApi.isLoading ? <p className="px-4 py-6 text-xs text-[#172B50]/60">Loading payments...</p> : <PaymentsTable payments={paymentsApi.payments} showKid={false} onVoid={setVoidingPayment} />}
         </div>
       )}
 
-      {/* TAB 6: PAID */}
-      {activeTab === 'paid' && (
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs">
-          {paidPayments.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#172B50]/60">No paid receipts recorded for {student.name}.</div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#172B5012] text-[10.5px] uppercase text-[#172B50]/60">
-                  <th className="py-2 pr-3">Item / Program</th>
-                  <th className="py-2 pr-3">Paid On</th>
-                  <th className="py-2 pr-3">Amount</th>
-                  <th className="py-2 pr-3">Payment Method</th>
-                  <th className="py-2 pr-3">Transaction ID</th>
-                  <th className="py-2 text-right">Receipt</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#172B500C]">
-                {paidPayments.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-2.5 pr-3 font-bold">{p.program || student.program}</td>
-                    <td className="py-2.5 pr-3">{p.date || p.paidOn || '—'}</td>
-                    <td className="py-2.5 pr-3 font-bold text-emerald-700">₹{p.amount}</td>
-                    <td className="py-2.5 pr-3">{p.method || 'UPI'}</td>
-                    <td className="py-2.5 pr-3 font-mono text-[11px]">{p.transactionId || p.id}</td>
-                    <td className="py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="px-2.5 py-1 rounded-lg bg-[#FFF4E8] text-[#F4510B] text-[11px] font-bold hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
-                      >
-                        Download
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
+      <AddPaymentModal
+        isOpen={addingPayment}
+        onClose={() => setAddingPayment(false)}
+        onSave={paymentsApi.record}
+        kid={{ id: student.uuid, code: student.id, name: student.name, programId: profile.enrollments[0]?.programId || '' }}
+      />
+      <VoidPaymentModal payment={voidingPayment} onClose={() => setVoidingPayment(null)} onConfirm={paymentsApi.voidIt} />
 
       {/* TAB 7: ATTENDANCE (Connected to Attendance Management) */}
       {activeTab === 'attendance' && (
