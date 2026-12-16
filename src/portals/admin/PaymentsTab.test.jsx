@@ -28,6 +28,15 @@ function renderTab() {
 beforeEach(() => {
   paymentsApi.listPayments.mockResolvedValue({ items: [payment()], total: 1, collectedInr: 3000, page: 1, limit: 100 });
   paymentsApi.recordPayment.mockResolvedValue({});
+  const k = (childId, code, name, est, paidUntil, daysOverdue = 0) => ({ childId, code, name, programId: 'pr1', programName: 'Movers', estMonthlyInr: est, paidUntil, daysOverdue });
+  paymentsApi.getPaymentSummary.mockResolvedValue({
+    month: '2026-12', collectedInr: 9000, count: 2, previousInr: 6000, todayInr: 1500, todayCount: 1, cashInr: 2000, onlineInr: 7000,
+    byMethod: [{ method: 'UPI', amountInr: 7000, count: 1 }, { method: 'CASH', amountInr: 2000, count: 1 }],
+    enrolledKids: 4, expectedInr: 10000, outstandingInr: 2500,
+    notPaid: [k('k9', 'LS-KID-26009', 'Diya', 2500, '2026-11-30')],
+    renewals: [k('k5', 'LS-KID-26005', 'Kabir', 3000, '2026-12-31')],
+    overdue: [k('k9', 'LS-KID-26009', 'Diya', 2500, '2026-11-30', 16)],
+  });
   paymentsApi.voidPayment.mockResolvedValue({});
   paymentsApi.searchKids.mockResolvedValue([{ id: 'k1', code: 'LS-KID-26001', firstName: 'Aarav', lastName: null, primaryGuardian: null, current: { program: { id: 'pr1' } } }]);
   plansApi.listPlans.mockResolvedValue([{ id: 'p1', name: 'Monthly Plan', priceInr: 3000, durationMonths: 1, status: 'ACTIVE' }, { id: 'p2', name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, status: 'ACTIVE' }]);
@@ -89,6 +98,25 @@ describe('PaymentsTab', () => {
     expect(screen.queryByPlaceholderText(/Type the kid/)).toBeNull();
     expect(screen.getByText('LS-KID-26002')).toBeTruthy();
     expect(paymentsApi.recordPayment).not.toHaveBeenCalled();
+  });
+
+  it('shows collected with trend, estimated outstanding and rate, renewals and overdue; pays from a list', async () => {
+    renderTab();
+    expect(await screen.findByText('Rs 9,000')).toBeTruthy();
+    expect(screen.getByText(/▲ 50% vs Nov 2026/)).toBeTruthy();
+    expect(screen.getByText('Rs 2,500')).toBeTruthy();
+    expect(screen.getByText('75% collected')).toBeTruthy();
+    expect(screen.getByText('Next: Kabir, paid until 31 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('Longest: Diya, 16 days')).toBeTruthy();
+    expect(screen.getByText(/UPI Rs 7,000 · Cash Rs 2,000/)).toBeTruthy();
+
+    // From the renewals list, the payment starts with the month after the paid months.
+    fireEvent.click(screen.getAllByText('View 1 kid →')[1]);
+    fireEvent.click(screen.getByText('Kabir').closest('li').querySelector('button'));
+    expect(screen.getByText('LS-KID-26005')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Amount received (Rs) *'), { target: { value: '3000' } });
+    fireEvent.click(screen.getByText('Save Payment'));
+    await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ childId: 'k5', periodFrom: '2027-01', periodTo: '2027-01' })));
   });
 
   it('voiding needs a reason and keeps the payment', async () => {

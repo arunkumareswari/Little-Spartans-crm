@@ -33,6 +33,12 @@ export class PaymentService {
     return this.uow.repos.payments.list(filter, page, limit);
   }
 
+  /** Month defaults to the current IST month. */
+  summary(month?: string) {
+    const today = todayIst(this.clock.now());
+    return this.uow.repos.payments.summary(month ?? today.slice(0, 7), today);
+  }
+
   record(actor: ActorContext, input: PaymentInput): Promise<Payment> {
     return this.uow.run(async ({ payments, audit }) => {
       if (input.periodTo < input.periodFrom) throw new BusinessRuleError('PAYMENT_PERIOD', 'The last month cannot be before the first month.');
