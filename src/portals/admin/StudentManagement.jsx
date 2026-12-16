@@ -120,7 +120,7 @@ export default function StudentManagement() {
       // The centre name from the API (current.center.name). Centres are data: no hard-coded centre codes here.
       const sCenter = (s.center || '').toLowerCase();
 
-      // Check full or partial kid code (e.g. "LS-2026-0001", "2026-0001", "0001")
+      // Check full or partial kid code (e.g. "LS-KID-26001", "26001", "001")
       const matchesId =
         sId.includes(rawQuery) ||
         (cleanQuery && sIdClean.includes(cleanQuery));
@@ -322,7 +322,7 @@ export default function StudentManagement() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search by Kid ID (e.g. 2026-001 or LS-KKN-2026-001), athlete name, or parent..."
+              placeholder="Search by Kid ID (e.g. LS-KID-26001), athlete name, or parent..."
               className="w-full pl-10 pr-8 py-2.5 text-xs font-medium bg-[#FFF4E8]/30 text-[#172B50] placeholder-[#172B5060] border border-[#172B5018] rounded-2xl shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] transition-all"
             />
             {searchTerm && (
@@ -555,7 +555,7 @@ export default function StudentManagement() {
                   <tr key={student.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
                     {/* 1. Kid ID */}
                     <td className="py-3.5 px-5 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 font-black text-[#F4510B] bg-[#FFF5ED] px-2.5 py-1 rounded-lg border border-[#F4510B30] text-xs font-mono tracking-wide shadow-2xs">
+                      <span className="inline-flex items-center gap-1.5 font-black text-[#F4510B] bg-[#FFF5ED] px-2.5 py-1 rounded-lg border border-[#F4510B30] text-xs tracking-wide shadow-2xs">
                         {student.unifiedJourneyId || student.id}
                       </span>
                     </td>

@@ -78,7 +78,7 @@ describe('S1: enrol a new kid', () => {
     expect(preview.json()).toMatchObject({ firstSessionDate: '2026-12-01', endDate: '2027-02-25', sessionsTotal: 24, ageMonths: 56, outsideAgeBand: false, seatsLeft: 2, problems: [] });
 
     const kid = await enrolKid();
-    expect(kid).toMatchObject({ code: 'LS-2026-0001', ageMonths: 56 });
+    expect(kid).toMatchObject({ code: 'LS-KID-26001', ageMonths: 56 });
     expect(kid.guardians).toHaveLength(1);
     expect(kid.enrolments[0]).toMatchObject({ phase: 'UPCOMING', termNo: 1, sessionsTotal: 24, sessionsLeft: 24, firstSessionDate: '2026-12-01', endDate: '2027-02-25' });
     expect(kid.consents.map((c: { purpose: string }) => c.purpose).sort()).toEqual(['DATA_PROCESSING', 'WHATSAPP_UTILITY']);
@@ -89,7 +89,7 @@ describe('S1: enrol a new kid', () => {
     const audits = (await ctx.prisma.auditLog.findMany()).map((a) => a.action);
     expect(audits).toEqual(expect.arrayContaining(['child.create', 'enrolment.create']));
     expect(await ctx.prisma.domainEvent.count({ where: { type: 'ENROLMENT_ACTIVATED' } })).toBe(1);
-    expect((await admin('GET', '/kids')).json().items[0]).toMatchObject({ code: 'LS-2026-0001', primaryGuardian: { name: 'Priya' } });
+    expect((await admin('GET', '/kids')).json().items[0]).toMatchObject({ code: 'LS-KID-26001', primaryGuardian: { name: 'Priya' } });
   });
 
   it('K-10 refuses without data-processing consent and saves nothing', async () => {
@@ -164,11 +164,11 @@ describe('S4: same parent, renew, withdraw', () => {
   it('K-04 reuses the parent; K-28 renews as term 2; K-50 withdrawal frees the seat', async () => {
     const aarav = await enrolKid();
     const lookup = (await admin('GET', '/parents/lookup?phone=98400%2012345')).json();
-    expect(lookup).toMatchObject({ found: true, fullName: 'Priya', kids: [{ code: 'LS-2026-0001' }] });
+    expect(lookup).toMatchObject({ found: true, fullName: 'Priya', kids: [{ code: 'LS-KID-26001' }] });
 
     const diya = await enrolKid({ child: { firstName: 'Diya', dob: '2022-08-01' } });
     expect(await ctx.prisma.parent.count()).toBe(1);
-    expect(diya.code).toBe('LS-2026-0002');
+    expect(diya.code).toBe('LS-KID-26002');
 
     const renewal = await admin('POST', `/kids/${aarav.id}/enrolments`, { batchId, renewalOfId: aarav.enrolments[0].id, renewalVersion: aarav.enrolments[0].version });
     expect(renewal.statusCode, renewal.body).toBe(201);
@@ -201,7 +201,7 @@ describe('list, filters and the KPI summary', () => {
     expect((await admin('GET', '/kids?phase=RUNNING')).json().total).toBe(0);
     expect((await admin('GET', '/kids?flag=specialNeeds')).json().items.map((k: { firstName: string }) => k.firstName)).toEqual(['Diya']);
     expect((await admin('GET', '/kids?search=33333')).json().items).toHaveLength(1);
-    expect((await admin('GET', '/kids?search=LS-2026-0001')).json().items[0].firstName).toBe('Aarav');
+    expect((await admin('GET', '/kids?search=LS-KID-26001')).json().items[0].firstName).toBe('Aarav');
   });
 });
 
