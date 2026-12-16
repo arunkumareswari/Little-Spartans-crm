@@ -124,6 +124,10 @@ recreate=""
 [ "$env_changed" = 1 ] && recreate="--force-recreate"
 dc up -d --wait --remove-orphans $recreate || { dc logs --tail 40 api-migrate db-roles api web; die "the stack did not start (log above)"; }
 
+# New permissions come with new code, so every update applies them (the first install does it below, with the admin).
+step "Permissions and rate card"
+dc run --rm -T api-migrate npx tsx prisma/seed.ts --update
+
 admins="$(dc exec -T postgres psql -U "$(setting POSTGRES_USER)" -d "$(setting POSTGRES_DB)" -tAc "select count(*) from user_roles where role = 'ADMIN'" | tr -d '[:space:]')"
 if [ "$admins" = 0 ]; then
   step "First admin account"

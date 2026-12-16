@@ -89,8 +89,16 @@ async function seedAdmin(): Promise<void> {
   console.log(`✓ admin user ${email}`);
 }
 
+/**
+ * `--update` is what every later deploy runs: new permissions reach the roles, and the rate card is created if there
+ * is none yet. Centres and programs are left alone, so one the Admin renamed or removed does not come back.
+ */
 async function main(): Promise<void> {
   await seedPermissions();
+  if (process.argv.includes('--update')) {
+    if ((await prisma.membershipPlan.count()) === 0) await seedPlans();
+    return;
+  }
   await seedMasterData();
   await seedPlans();
   await seedAdmin();
