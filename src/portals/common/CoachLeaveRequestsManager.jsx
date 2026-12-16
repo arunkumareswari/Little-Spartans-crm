@@ -640,7 +640,7 @@ export default function CoachLeaveRequestsManager({
                     <tr key={req.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
                       {/* Request ID */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-mono text-xs font-black text-[#F4510B] bg-[#FFF5ED] px-2 py-0.5 rounded-md border border-[#F4510B25]">
+                        <span className="text-xs font-black text-[#F4510B] bg-[#FFF5ED] px-2 py-0.5 rounded-md border border-[#F4510B25]">
                           {req.code || req.id}
                         </span>
                       </td>
@@ -653,7 +653,7 @@ export default function CoachLeaveRequestsManager({
                           </div>
                           <div>
                             <span className="font-extrabold text-[#172B50] block">{req.coachName}</span>
-                            <span className="font-mono text-[10px] text-[#172B50]/50 font-bold block">
+                            <span className="text-[10px] text-[#172B50]/50 font-bold block">
                               {req.coachCode || req.coachId}
                             </span>
                           </div>
@@ -720,7 +720,7 @@ export default function CoachLeaveRequestsManager({
                               <span className="font-extrabold text-slate-800">
                                 {req.superCoachReview.decision}
                               </span>
-                              <span className="text-[9px] text-slate-400 font-mono">
+                              <span className="text-[9px] text-slate-400">
                                 {new Date(req.superCoachReview.timestamp).toLocaleDateString()}
                               </span>
                             </div>
@@ -922,7 +922,7 @@ export default function CoachLeaveRequestsManager({
                 type="text"
                 readOnly
                 value={`${coachProfile.code || coachProfile.name} • ${coachProfile.center || ''}`}
-                className="w-full px-3 py-1.5 text-xs font-mono font-bold text-[#F4510B] bg-white border border-[#172B5018] rounded-lg outline-none select-none cursor-default"
+                className="w-full px-3 py-1.5 text-xs font-bold text-[#F4510B] bg-white border border-[#172B5018] rounded-lg outline-none select-none cursor-default"
               />
             </div>
           </div>
@@ -1230,7 +1230,7 @@ export default function CoachLeaveRequestsManager({
                     <ShieldCheck className="w-4 h-4 text-blue-700" />
                     <span>Super Coach Recommendation: {adminActionTarget.superCoachReview.decision}</span>
                   </span>
-                  <span className="text-[10px] text-blue-700 font-mono">
+                  <span className="text-[10px] text-blue-700">
                     {new Date(adminActionTarget.superCoachReview.timestamp).toLocaleString()}
                   </span>
                 </div>
@@ -1464,7 +1464,7 @@ export default function CoachLeaveRequestsManager({
                 </div>
               </div>
 
-              <span className="font-mono text-xs font-black uppercase px-3 py-1 rounded-lg bg-white/90 border border-current self-start sm:self-auto">
+              <span className="text-xs font-black uppercase px-3 py-1 rounded-lg bg-white/90 border border-current self-start sm:self-auto">
                 {selectedDetailRequest.leaveType}
               </span>
             </div>
@@ -1551,7 +1551,7 @@ export default function CoachLeaveRequestsManager({
               <div>
                 <span className="text-[10px] font-black uppercase text-[#172B50]/60 block">Coach Details</span>
                 <p className="font-extrabold text-[#172B50] mt-0.5">{selectedDetailRequest.coachName}</p>
-                <span className="font-mono text-[10.5px] font-bold text-[#F4510B]">
+                <span className="text-[10.5px] font-bold text-[#F4510B]">
                   ID: {selectedDetailRequest.coachCode || selectedDetailRequest.coachId}
                 </span>
               </div>
@@ -1579,7 +1579,7 @@ export default function CoachLeaveRequestsManager({
               </div>
               <div>
                 <span className="text-[10px] font-black uppercase text-[#172B50]/60 block">Leave Request ID</span>
-                <p className="font-mono font-black text-[#F4510B] mt-0.5">{selectedDetailRequest.code || selectedDetailRequest.id}</p>
+                <p className="font-black text-[#F4510B] mt-0.5">{selectedDetailRequest.code || selectedDetailRequest.id}</p>
                 <span className="text-[10.5px] text-[#172B50]/60">Single Shared System Key</span>
               </div>
             </div>
@@ -1617,7 +1617,7 @@ export default function CoachLeaveRequestsManager({
                     <ShieldCheck className="w-4 h-4 text-blue-700" />
                     <span>Super Coach Review: {selectedDetailRequest.superCoachReview.decision}</span>
                   </span>
-                  <span className="text-[10px] text-blue-700 font-mono">
+                  <span className="text-[10px] text-blue-700">
                     {new Date(selectedDetailRequest.superCoachReview.timestamp).toLocaleString()}
                   </span>
                 </div>
@@ -1640,7 +1640,7 @@ export default function CoachLeaveRequestsManager({
                     <CheckCircle2 className="w-4 h-4 text-emerald-700" />
                     <span>Admin Final Determination: {selectedDetailRequest.adminReview.decision}</span>
                   </span>
-                  <span className="text-[10px] text-emerald-700 font-mono">
+                  <span className="text-[10px] text-emerald-700">
                     {new Date(selectedDetailRequest.adminReview.timestamp).toLocaleString()}
                   </span>
                 </div>
@@ -1678,7 +1678,7 @@ export default function CoachLeaveRequestsManager({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
                         <span className="font-extrabold text-[#172B50]">{item.action}</span>
-                        <span className="text-[9.5px] text-slate-400 font-mono">
+                        <span className="text-[9.5px] text-slate-400">
                           {new Date(item.timestamp).toLocaleString()}
                         </span>
                       </div>
@@ -1696,7 +1696,7 @@ export default function CoachLeaveRequestsManager({
 
             {/* Quick Action Footer in Detail Modal */}
             <div className="pt-2 flex items-center justify-between border-t border-[#172B5010]">
-              <span className="text-[10px] text-slate-400 font-mono">
+              <span className="text-[10px] text-slate-400">
                 System ID: {selectedDetailRequest.code || selectedDetailRequest.id}
               </span>
 

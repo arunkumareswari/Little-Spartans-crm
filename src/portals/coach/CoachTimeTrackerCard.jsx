@@ -167,7 +167,7 @@ export default function CoachTimeTrackerCard({
 
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight font-mono">
+              <span className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
                 {timeFormatted}
               </span>
 
@@ -225,7 +225,7 @@ export default function CoachTimeTrackerCard({
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B5070] block">
               Check-In
             </span>
-            <span className="text-xs sm:text-sm font-black text-[#172B50] font-mono mt-0.5 block">
+            <span className="text-xs sm:text-sm font-black text-[#172B50] mt-0.5 block">
               {todayAttendance?.checkInTime || '--:--'}
             </span>
           </div>
@@ -234,7 +234,7 @@ export default function CoachTimeTrackerCard({
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B5070] block">
               Check-Out
             </span>
-            <span className="text-xs sm:text-sm font-black text-[#172B50] font-mono mt-0.5 block">
+            <span className="text-xs sm:text-sm font-black text-[#172B50] mt-0.5 block">
               {todayAttendance?.checkOutTime || '--:--'}
             </span>
           </div>
@@ -244,7 +244,7 @@ export default function CoachTimeTrackerCard({
               <Timer size={11} className="text-[#F4510B]" />
               Duration
             </span>
-            <span className="text-xs sm:text-sm font-black text-[#F4510B] font-mono mt-0.5 block">
+            <span className="text-xs sm:text-sm font-black text-[#F4510B] mt-0.5 block">
               {workingDuration}
             </span>
           </div>

@@ -662,7 +662,7 @@ export default function CoachPortalView() {
 
                   {/* Digital Timer & Status in Center */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none select-none">
-                    <div className="flex items-baseline font-black tracking-tight text-xl sm:text-2xl font-mono">
+                    <div className="flex items-baseline font-black tracking-tight text-xl sm:text-2xl">
                       <span className="text-[#172B50]">{durationHHMM}</span>
                       <span className="text-[#00D09C]">{durationSS}</span>
                     </div>
@@ -1274,7 +1274,7 @@ export default function CoachPortalView() {
                       .filter(s => !athleteSearch || s.name.toLowerCase().includes(athleteSearch.toLowerCase()) || (s.id && s.id.toLowerCase().includes(athleteSearch.toLowerCase())))
                       .map(s => (
                       <tr key={s.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
-                        <td className="p-3.5 font-mono text-[11px] font-black text-[#F4510B]">{s.id}</td>
+                        <td className="p-3.5 text-[11px] font-black text-[#F4510B]">{s.id}</td>
                         <td className="p-3.5">
                           <div className="flex items-center gap-2.5">
                             <img src={s.avatar} alt={s.name} className="w-8 h-8 rounded-full object-cover ring-1 ring-[#172B5020]" />

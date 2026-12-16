@@ -740,7 +740,7 @@ export default function TermsManagementModule({ embedded = false }) {
                             })
                           : '—'}
                       </td>
-                      <td className="py-3 px-3 font-mono text-[11px] text-[#172B50]/60">
+                      <td className="py-3 px-3 text-[11px] text-[#172B50]/60">
                         {rec.ipAddress || '127.0.0.1'}
                       </td>
                       <td className="py-3 px-3">

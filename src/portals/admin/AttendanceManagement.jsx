@@ -1451,7 +1451,7 @@ export default function AttendanceManagement({
                                 className="accent-[#F4510B] w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
                               />
                             </td>
-                            <td className="py-3 px-3 font-mono font-bold text-[#F4510B] whitespace-nowrap">
+                            <td className="py-3 px-3 font-bold text-[#F4510B] whitespace-nowrap">
                               {student.id}
                             </td>
                             <td className="py-3 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
@@ -1902,7 +1902,7 @@ export default function AttendanceManagement({
                       <tr key={student.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
                         {/* 1. Kid ID */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-mono font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
                             {student.id}
                           </span>
                         </td>
@@ -2181,7 +2181,7 @@ export default function AttendanceManagement({
                       <tr key={row.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
                         {/* 1. Kid ID */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-mono font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
                             {student.id}
                           </span>
                         </td>
@@ -2789,7 +2789,7 @@ export default function AttendanceManagement({
               <div>
                 <span className="text-[#172B50]/60 font-semibold block">Athlete</span>
                 <span className="font-black text-[#172B50] text-sm">{detailsModalRow.student.name}</span>
-                <span className="block text-[11px] font-mono text-[#F4510B] font-bold">{detailsModalRow.student.id}</span>
+                <span className="block text-[11px] text-[#F4510B] font-bold">{detailsModalRow.student.id}</span>
               </div>
               <div>
                 <span className="text-[#172B50]/60 font-semibold block">Parent Contact</span>

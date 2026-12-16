@@ -72,7 +72,7 @@ export default function LiveActivityTicker() {
       </div>
 
       {/* Right Clock */}
-      <div className="flex items-center gap-1.5 text-[10.5px] font-mono font-bold text-[#172B50] opacity-75 shrink-0 bg-[#FFF4E8] px-2.5 py-0.5 rounded-lg border border-[#172B5010]">
+      <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#172B50] opacity-75 shrink-0 bg-[#FFF4E8] px-2.5 py-0.5 rounded-lg border border-[#172B5010]">
         <Clock className="w-3 h-3 text-[#F4510B]" />
         <span>{timeStr}</span>
       </div>

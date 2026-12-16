@@ -1250,7 +1250,7 @@ export default function CoachManagement() {
                         value={formData.accountNumber}
                         onChange={(e) => setFormData(prev => ({ ...prev, accountNumber: e.target.value }))}
                         placeholder="e.g. 50100234567890"
-                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none font-mono"
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       />
                     </div>
 
@@ -1263,7 +1263,7 @@ export default function CoachManagement() {
                         value={formData.ifscCode}
                         onChange={(e) => setFormData(prev => ({ ...prev, ifscCode: e.target.value.toUpperCase() }))}
                         placeholder="e.g. HDFC0001234"
-                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none uppercase font-mono"
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none uppercase"
                       />
                     </div>
 
@@ -1435,7 +1435,7 @@ export default function CoachManagement() {
                       </div>
                       <div>
                         <span className="text-[10px] text-[#172B50]/60 block">Account Number</span>
-                        <span className="font-mono text-[#172B50]">
+                        <span className="text-[#172B50]">
                           {formData.accountNumber ? `•••• ${formData.accountNumber.slice(-4)}` : '—'}
                         </span>
                       </div>
@@ -1688,7 +1688,7 @@ export default function CoachManagement() {
 
                     <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
                       <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Account Number</span>
-                      <span className="text-sm font-mono font-extrabold text-[#172B50] mt-0.5 block">
+                      <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
                         {viewingCoach.bankDetails?.accountNumber || '—'}
                       </span>
                     </div>
@@ -2038,7 +2038,7 @@ export default function CoachManagement() {
                         value={editFormData.accountNumber}
                         placeholder={editFormData.accountNumberMasked ? `Current: ${editFormData.accountNumberMasked} (leave blank to keep)` : 'Enter account number'}
                         onChange={(e) => setEditFormData(prev => ({ ...prev, accountNumber: e.target.value }))}
-                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none font-mono"
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
                       />
                     </div>
 
@@ -2048,7 +2048,7 @@ export default function CoachManagement() {
                         type="text"
                         value={editFormData.ifscCode}
                         onChange={(e) => setEditFormData(prev => ({ ...prev, ifscCode: e.target.value.toUpperCase() }))}
-                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none uppercase font-mono"
+                        className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none uppercase"
                       />
                     </div>
 
@@ -2142,7 +2142,7 @@ export default function CoachManagement() {
               readOnly
               value={inviteInfo.url}
               onFocus={(e) => e.target.select()}
-              className="mt-3 w-full px-3 py-2 text-xs font-mono bg-gray-50 text-[#172B50] border border-[#172B5025] rounded-xl outline-none"
+              className="mt-3 w-full px-3 py-2 text-xs bg-gray-50 text-[#172B50] border border-[#172B5025] rounded-xl outline-none"
             />
             <div className="flex items-center justify-end gap-2 mt-4">
               <button

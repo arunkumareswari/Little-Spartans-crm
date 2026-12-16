@@ -978,7 +978,7 @@ export default function AcademySettings() {
                       <td className="py-3 px-3 font-extrabold text-[#172B50]">
                         {center.name}
                       </td>
-                      <td className="py-3 px-3 font-mono font-bold text-[#F4510B]">
+                      <td className="py-3 px-3 font-bold text-[#F4510B]">
                         {center.code || '—'}
                       </td>
                       <td className="py-3 px-3 text-[#172B50]/80">

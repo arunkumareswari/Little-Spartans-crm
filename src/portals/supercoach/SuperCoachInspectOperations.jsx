@@ -463,7 +463,7 @@ export default function SuperCoachInspectOperations({
                   filteredStudents.map((s) => (
                     <tr key={s.id} className="hover:bg-[#FFF9F2]">
                       <td className="py-2.5 pr-3 font-bold text-[#172B50]">{s.name}</td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#F4510B]">{s.id}</td>
+                      <td className="py-2.5 pr-3 text-[11px] text-[#F4510B]">{s.id}</td>
                       <td className="py-2.5 pr-3 text-[#172B50]/80">{s.parentName || '—'}</td>
                       <td className="py-2.5 pr-3 text-[#172B50]/80">{s.program || '—'}</td>
                       <td className="py-2.5 pr-3 text-[#172B50]/80">{s.batch || s.batchName || '—'}</td>

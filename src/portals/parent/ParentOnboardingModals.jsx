@@ -207,7 +207,7 @@ export default function ParentOnboardingModals({
                 value={kidIdInput}
                 onChange={(e) => setKidIdInput(e.target.value)}
                 placeholder="Enter Kid ID (e.g. LS-KKN-2026-007)"
-                className="flex-1 px-3 py-2 rounded-xl border border-[#172B5020] font-mono text-xs outline-none focus:border-[#F4510B]"
+                className="flex-1 px-3 py-2 rounded-xl border border-[#172B5020] text-xs outline-none focus:border-[#F4510B]"
               />
               <button
                 type="submit"
@@ -232,7 +232,7 @@ export default function ParentOnboardingModals({
                     {verifiedStudent.status || 'Active'}
                   </span>
                 </div>
-                <p>Kid ID: <strong className="font-mono text-[#F4510B]">{verifiedStudent.id}</strong></p>
+                <p>Kid ID: <strong className="text-[#F4510B]">{verifiedStudent.id}</strong></p>
                 <p>Program: <strong>{verifiedStudent.program || '—'}</strong> • Location: <strong>{verifiedStudent.center || '—'}</strong></p>
                 <div className="flex justify-end gap-2 pt-2">
                   <button
@@ -281,7 +281,7 @@ export default function ParentOnboardingModals({
                 className="text-left p-3.5 rounded-2xl bg-[#FFF9F2] border border-[#F4510B]/20 hover:border-[#F4510B] hover:bg-[#FFF4E8] transition-all cursor-pointer space-y-1"
               >
                 <strong className="text-sm font-black text-[#172B50] block">{child.name}</strong>
-                <span className="text-[11px] font-mono text-[#F4510B] block">{child.id}</span>
+                <span className="text-[11px] text-[#F4510B] block">{child.id}</span>
                 <span className="text-[11px] text-[#172B50]/70 block">{child.program} • {child.center}</span>
               </button>
             ))}

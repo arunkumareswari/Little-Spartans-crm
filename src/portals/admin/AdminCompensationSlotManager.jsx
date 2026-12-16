@@ -326,7 +326,7 @@ export default function AdminCompensationSlotManager() {
                 {slots.map(slot => (
                   <tr key={slot.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
                     <td className="py-3.5 px-3">
-                      <div className="font-mono font-bold text-[#F4510B] text-[11px]">{slot.id}</div>
+                      <div className="font-bold text-[#F4510B] text-[11px]">{slot.id}</div>
                       <div className="text-xs font-bold text-[#172B50] flex items-center gap-1 mt-0.5">
                         <MapPin className="w-3 h-3 text-[#F4510B]" />
                         <span>{slot.location}</span>
@@ -338,7 +338,7 @@ export default function AdminCompensationSlotManager() {
                     </td>
                     <td className="py-3.5 px-3">
                       <div className="font-bold text-[#172B50]">{slot.date}</div>
-                      <div className="text-[11px] font-mono text-[#172B50]/80">{slot.startTime} – {slot.endTime}</div>
+                      <div className="text-[11px] text-[#172B50]/80">{slot.startTime} – {slot.endTime}</div>
                     </td>
                     <td className="py-3.5 px-3 font-semibold text-[#172B50]">
                       {slot.coachName}
@@ -415,7 +415,7 @@ export default function AdminCompensationSlotManager() {
                   <tr key={req.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
                     <td className="py-3.5 px-3">
                       <div className="font-bold text-[#172B50]">{req.childName || req.studentName}</div>
-                      <div className="text-[10px] font-mono text-[#F4510B]">{req.childId || req.studentId}</div>
+                      <div className="text-[10px] text-[#F4510B]">{req.childId || req.studentId}</div>
                     </td>
                     <td className="py-3.5 px-3">
                       <div className="font-semibold text-[#172B50]">{req.parentName}</div>
@@ -492,7 +492,7 @@ export default function AdminCompensationSlotManager() {
                     <td className="py-3.5 px-3 font-bold text-[#F4510B]">
                       {req.confirmedDate}
                     </td>
-                    <td className="py-3.5 px-3 font-mono text-[11px] text-[#172B50]">
+                    <td className="py-3.5 px-3 text-[11px] text-[#172B50]">
                       {req.confirmedTime}
                     </td>
                     <td className="py-3.5 px-3 text-[#172B50]">

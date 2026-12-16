@@ -738,7 +738,7 @@ export default function CommunicationModule() {
                           <p className="text-[10.5px] text-[#172B50]/60 font-medium truncate flex items-center gap-1">
                             <span>Parent of {conv.childName}</span>
                             {conv.kidId && (
-                              <span className="text-[#F4510B] font-mono text-[9.5px]">({conv.kidId})</span>
+                              <span className="text-[#F4510B] text-[9.5px]">({conv.kidId})</span>
                             )}
                           </p>
                           <p className="text-[11px] text-[#172B50]/75 truncate mt-0.5 font-normal">
@@ -799,7 +799,7 @@ export default function CommunicationModule() {
                         <p className="text-[11px] text-[#172B50]/65 font-medium truncate flex items-center gap-1.5 flex-wrap">
                           <span>Parent of {selectedConv.childName}</span>
                           {selectedConv.kidId && (
-                            <span className="font-mono bg-[#FFF4E8] text-[#F4510B] px-1.5 py-0.5 rounded text-[10px] font-bold">
+                            <span className="bg-[#FFF4E8] text-[#F4510B] px-1.5 py-0.5 rounded text-[10px] font-bold">
                               {selectedConv.kidId}
                             </span>
                           )}
@@ -1382,7 +1382,7 @@ export default function CommunicationModule() {
                 value={newMsgForm.kidId}
                 onChange={(e) => handleKidIdChange(e.target.value)}
                 placeholder="e.g. STU-LS-001"
-                className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50] bg-white font-medium font-mono text-[11px]"
+                className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50] bg-white font-medium text-[11px]"
               />
               <datalist id="kids-ids-directory-list">
                 {(data.students || []).map((s) => (
@@ -1883,7 +1883,7 @@ export default function CommunicationModule() {
               <p className="text-xs text-[#172B50]/80">
                 Encrypted Parent Consultation Room generated. A link has been dispatched to {videoTargetParent.parentName}.
               </p>
-              <div className="mt-2.5 p-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-mono select-all">
+              <div className="mt-2.5 p-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] select-all">
                 https://meet.littlespartans.co.in/{videoTargetParent.id.toLowerCase()}
               </div>
             </div>

@@ -430,7 +430,7 @@ export default function SportsCertificate({
           {/* Center: Official Verified Academy Seal & Certificate ID */}
           <div className="flex flex-col items-center justify-center -mb-2">
             <AcademyVerificationSeal label={certTypeMeta.sealType} />
-            <div className="mt-1 px-3 py-0.5 rounded-full bg-slate-100 text-[9.5px] sm:text-[10px] font-mono font-black text-slate-600 tracking-wider">
+            <div className="mt-1 px-3 py-0.5 rounded-full bg-slate-100 text-[9.5px] sm:text-[10px] font-black text-slate-600 tracking-wider">
               ID: {certNumber}
             </div>
           </div>

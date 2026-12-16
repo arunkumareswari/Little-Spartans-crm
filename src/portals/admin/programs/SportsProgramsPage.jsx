@@ -533,7 +533,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                   <div className="p-5 space-y-3">
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold text-slate-400">{prog.code}</span>
+                        <span className="text-[11px] font-bold text-slate-400">{prog.code}</span>
                         <span className="text-[11px] font-bold text-[#F4510B]">{prog.skillLevel}</span>
                       </div>
                       <h3 className="text-lg font-extrabold text-[#172B50] mt-0.5 leading-snug">

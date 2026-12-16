@@ -600,7 +600,7 @@ export default function ParentPortalView() {
             <span className="text-[#172B50] font-black">{currentViewBreadcrumb}</span>
             <span>•</span>
             <span className="font-bold text-[#172B50]/65">
-              Parent ID: <span className="font-mono text-[#F4510B]">{parentDisplayId}</span>
+              Parent ID: <span className="text-[#F4510B]">{parentDisplayId}</span>
             </span>
           </p>
         </div>
@@ -1625,7 +1625,7 @@ export default function ParentPortalView() {
                     <div>
                       <h3 className="text-lg font-black text-[#172B50]">{child.name}</h3>
                       <p className="text-xs font-bold text-[#F4510B]">
-                        {child.rank || 'Spartan'} • Kid ID: <span className="font-mono font-bold text-[#172B50]">{child.unifiedJourneyId || child.id}</span>
+                        {child.rank || 'Spartan'} • Kid ID: <span className="font-bold text-[#172B50]">{child.unifiedJourneyId || child.id}</span>
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-xs font-black bg-[#172B50] text-white">
@@ -1941,7 +1941,7 @@ export default function ParentPortalView() {
                     <tbody className="divide-y divide-slate-100">
                       {myPayments.map((p, idx) => (
                         <tr key={p.id || idx} className="hover:bg-[#FFF4E8]/20 transition-colors">
-                          <td className="py-3.5 px-4 font-mono font-bold text-[#F4510B]">
+                          <td className="py-3.5 px-4 font-bold text-[#F4510B]">
                             {p.invoiceNumber || p.id}
                           </td>
                           <td className="py-3.5 px-4 font-black text-[#172B50]">
@@ -2321,7 +2321,7 @@ export default function ParentPortalView() {
                     <h3 className="text-base font-black text-[#172B50]">{packageHistoryChild.name}</h3>
                     <p className="text-xs font-bold text-[#F4510B]">{packageHistoryChild.program}</p>
                     <p className="text-[11px] text-[#172B50]/60">
-                      ID: <span className="font-mono font-bold text-[#172B50]">{packageHistoryChild.id}</span> • {packageHistoryChild.center}
+                      ID: <span className="font-bold text-[#172B50]">{packageHistoryChild.id}</span> • {packageHistoryChild.center}
                     </p>
                   </div>
                 </div>
