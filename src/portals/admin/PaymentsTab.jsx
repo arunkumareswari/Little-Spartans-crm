@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Ban, Plus, Search } from 'lucide-react';
+import { AlertCircle, Ban, CalendarClock, Clock, Plus, Search, Wallet } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { METHOD_LABEL, monthLabel, periodLabel, usePaymentSummary, usePaymentsApi } from '../../features/plans/usePaymentsApi';
@@ -102,94 +102,100 @@ export function VoidPaymentModal({ payment, onClose, onConfirm }) {
   );
 }
 
-const card = 'bg-white rounded-2xl border border-[#172B5012] p-4 shadow-2xs flex flex-col gap-1.5 min-h-[148px]';
-const cardTitle = 'text-[11px] font-extrabold uppercase tracking-wide text-[#172B50]/60';
 
-/** Change against the month before, as a small coloured chip. */
-function Trend({ now, before, prevName }) {
-  if (!before) return <span className="text-xs font-medium text-[#172B50]/55">Nothing collected in {prevName}</span>;
-  const pct = Math.round(((now - before) / before) * 100);
-  const up = pct >= 0;
-  return (
-    <span className={`inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${up ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
-      {up ? '▲' : '▼'} {Math.abs(pct)}% vs {prevName} ({rupees(before)})
-    </span>
-  );
-}
-
+const chip = 'inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap';
 const sumEst = (kids) => kids.reduce((s, k) => s + k.estMonthlyInr, 0);
 const kidsText = (n) => `${n} kid${n === 1 ? '' : 's'}`;
 
-function ListLink({ count, onClick, tone }) {
+/** Same size and layout as the Admin Dashboard KPI cards: icon tile, title, number with a chip, one short line. */
+function KpiTile({ icon: Icon, tone, title, value, chipText, chipCls, chipTitle, line, link }) {
+  return (
+    <div className={`${tone.card} rounded-2xl border border-[#172B5012] shadow-xs pt-4 px-4 pb-3 flex flex-col gap-2`}>
+      <div className="flex items-center gap-3.5">
+        <div className={`w-11 h-11 rounded-xl ${tone.icon} flex items-center justify-center shrink-0`}>
+          <Icon className={`w-5 h-5 ${tone.text}`} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold text-[#172B50]/75 truncate">{title}</p>
+          <div className="flex items-center gap-2 mt-0.5">
+            <span className="text-xl font-black text-[#172B50] leading-none">{value}</span>
+            {chipText && <span className={`${chip} ${chipCls}`} title={chipTitle}>{chipText}</span>}
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#172B50]/65 min-h-[16px]">
+        <span className="truncate">{line}</span>
+        {link}
+      </div>
+    </div>
+  );
+}
+
+const TONES = {
+  orange: { card: 'bg-[#FFF1E6]', icon: 'bg-[#FFE2CC]', text: 'text-[#F4510B]' },
+  rose: { card: 'bg-[#FFF0F2]', icon: 'bg-[#FFDDE3]', text: 'text-rose-600' },
+  blue: { card: 'bg-[#E8F5FF]', icon: 'bg-[#CFEAFF]', text: 'text-sky-700' },
+  purple: { card: 'bg-[#F3EAFE]', icon: 'bg-[#E5D3FD]', text: 'text-purple-700' },
+};
+
+function ListLink({ count, onClick }) {
   if (!count) return null;
   return (
-    <button type="button" onClick={onClick} className={`mt-auto w-fit text-xs font-extrabold hover:underline cursor-pointer ${tone}`}>
+    <button type="button" onClick={onClick} className="shrink-0 font-extrabold text-[#F4510B] hover:underline cursor-pointer">
       View {kidsText(count)} →
     </button>
   );
 }
 
 function SummaryCards({ summary, monthName, prevName, onShowList }) {
-  if (!summary) return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className={`${card} animate-pulse`} />)}</div>;
+  if (!summary) return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-[96px] rounded-2xl bg-slate-100 animate-pulse" />)}</div>;
   const s = summary;
-  const coveredInr = s.expectedInr - s.outstandingInr;
-  const ratePct = s.expectedInr ? Math.round((coveredInr / s.expectedInr) * 100) : 0;
+  const ratePct = s.expectedInr ? Math.round(((s.expectedInr - s.outstandingInr) / s.expectedInr) * 100) : null;
+  const trendPct = s.previousInr ? Math.round(((s.collectedInr - s.previousInr) / s.previousInr) * 100) : null;
   const oldest = s.overdue[0];
+  const next = s.renewals[0];
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className={card}>
-          <p className={cardTitle}>Collected · {monthName}</p>
-          <p className="text-2xl font-black text-[#172B50]">{rupees(s.collectedInr)}</p>
-          <p className="text-xs font-medium text-[#172B50]/65">{s.count} payment{s.count === 1 ? '' : 's'} received</p>
-          <div className="mt-auto"><Trend now={s.collectedInr} before={s.previousInr} prevName={prevName} /></div>
-        </div>
-
-        <div className={card}>
-          <p className={cardTitle}>Outstanding · {monthName} <span className="normal-case font-bold">(est.)</span></p>
-          <p className={`text-2xl font-black ${s.outstandingInr ? 'text-rose-700' : 'text-emerald-700'}`}>{rupees(s.outstandingInr)}</p>
-          {s.expectedInr ? (
-            <>
-              <div className="h-2 rounded-full bg-rose-100 overflow-hidden" aria-hidden="true">
-                <div className="h-full bg-emerald-500" style={{ width: `${ratePct}%` }} />
-              </div>
-              <p className="text-xs font-medium text-[#172B50]/65">
-                <span className="font-extrabold text-[#172B50]">{ratePct}% collected</span> of {rupees(s.expectedInr)} expected
-              </p>
-            </>
-          ) : (
-            <p className="text-xs font-medium text-[#172B50]/55">No kids enrolled in this month</p>
-          )}
-          <ListLink count={s.notPaid.length} onClick={() => onShowList('notPaid')} tone="text-rose-700" />
-        </div>
-
-        <div className={card}>
-          <p className={cardTitle}>Renewals Due · next 30 days</p>
-          <p className="text-2xl font-black text-[#172B50]">{s.renewals.length} <span className="text-sm font-bold text-[#172B50]/60">{s.renewals.length === 1 ? 'kid' : 'kids'}</span></p>
-          <p className="text-xs font-medium text-[#172B50]/65">{s.renewals.length ? `About ${rupees(sumEst(s.renewals))} a month to renew` : 'No plan ends in the next 30 days'}</p>
-          {s.renewals[0] && <p className="text-[11px] font-medium text-[#172B50]/55">Next: {s.renewals[0].name}, paid until {formatDisplayDate(s.renewals[0].paidUntil)}</p>}
-          <ListLink count={s.renewals.length} onClick={() => onShowList('renewals')} tone="text-[#F4510B]" />
-        </div>
-
-        <div className={card}>
-          <p className={cardTitle}>Overdue · more than 7 days</p>
-          <p className={`text-2xl font-black ${s.overdue.length ? 'text-rose-700' : 'text-emerald-700'}`}>{s.overdue.length} <span className="text-sm font-bold text-[#172B50]/60">{s.overdue.length === 1 ? 'kid' : 'kids'}</span></p>
-          <p className="text-xs font-medium text-[#172B50]/65">{s.overdue.length ? `About ${rupees(sumEst(s.overdue))} a month unpaid` : 'Nobody is overdue'}</p>
-          {oldest && <p className="text-[11px] font-medium text-[#172B50]/55">Longest: {oldest.name}, {oldest.daysOverdue} days</p>}
-          <ListLink count={s.overdue.length} onClick={() => onShowList('overdue')} tone="text-rose-700" />
-        </div>
-      </div>
-
-      <p className="px-1 text-xs font-medium text-[#172B50]/65 flex flex-wrap gap-x-4 gap-y-1">
-        <span><span className="font-extrabold text-[#172B50]">Today:</span> {rupees(s.todayInr)} ({s.todayCount} payment{s.todayCount === 1 ? '' : 's'})</span>
-        {s.byMethod.length > 0 && (
-          <span>
-            <span className="font-extrabold text-[#172B50]">{monthName} by method:</span>{' '}
-            {s.byMethod.map((m) => `${METHOD_LABEL[m.method]} ${rupees(m.amountInr)}`).join(' · ')}
-          </span>
-        )}
-        <span className="text-[#172B50]/50">est. = each kid's latest plan per month, or the Monthly Plan price if they never paid</span>
-      </p>
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiTile
+          icon={Wallet}
+          tone={TONES.orange}
+          title={`Collected · ${monthName}`}
+          value={rupees(s.collectedInr)}
+          chipText={trendPct === null ? null : `${trendPct >= 0 ? '▲' : '▼'} ${Math.abs(trendPct)}%`}
+          chipCls={trendPct !== null && trendPct < 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}
+          line={`${s.count} payment${s.count === 1 ? '' : 's'} · ${prevName}: ${rupees(s.previousInr)}`}
+        />
+        <KpiTile
+          icon={AlertCircle}
+          tone={TONES.rose}
+          title={`Outstanding · ${monthName}`}
+          value={rupees(s.outstandingInr)}
+          chipText="est."
+          chipCls="bg-white text-[#172B50]/60"
+          chipTitle="Estimated from each kid's latest plan per month, or the Monthly Plan price if they never paid"
+          line={ratePct === null ? 'No kids enrolled this month' : `${ratePct}% of ${rupees(s.expectedInr)} collected`}
+          link={<ListLink count={s.notPaid.length} onClick={() => onShowList('notPaid')} />}
+        />
+        <KpiTile
+          icon={CalendarClock}
+          tone={TONES.blue}
+          title="Renewals Due · next 30 days"
+          value={s.renewals.length}
+          chipText={s.renewals.length ? `~${rupees(sumEst(s.renewals))}/mo` : null}
+          chipCls="bg-white text-sky-700"
+          line={next ? `Next: ${next.name}, ${formatDisplayDate(next.paidUntil)}` : 'No plan ends soon'}
+          link={<ListLink count={s.renewals.length} onClick={() => onShowList('renewals')} />}
+        />
+        <KpiTile
+          icon={Clock}
+          tone={TONES.purple}
+          title="Overdue · more than 7 days"
+          value={s.overdue.length}
+          chipText={oldest ? `${oldest.daysOverdue}d longest` : null}
+          chipCls="bg-white text-purple-700"
+          line={s.overdue.length ? `~${rupees(sumEst(s.overdue))}/mo unpaid` : 'Nobody is overdue'}
+          link={<ListLink count={s.overdue.length} onClick={() => onShowList('overdue')} />}
+        />
     </div>
   );
 }
