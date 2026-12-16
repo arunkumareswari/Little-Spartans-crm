@@ -2,11 +2,19 @@ import React, { useState } from 'react';
 import { Ban, Plus, Search } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
-import { METHOD_LABEL, periodLabel, usePaymentsApi } from '../../features/plans/usePaymentsApi';
+import { METHOD_LABEL, monthLabel, periodLabel, usePaymentSummary, usePaymentsApi } from '../../features/plans/usePaymentsApi';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import AddPaymentModal from './AddPaymentModal';
 
 const inputCls = 'px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
+const nextMonthOf = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
+const prevMonth = (ym) => {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+};
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
 /** The payment rows, with the Void action. Used by the Payments screen and the kid profile. */
@@ -94,30 +102,128 @@ export function VoidPaymentModal({ payment, onClose, onConfirm }) {
   );
 }
 
+const card = 'bg-white rounded-2xl border border-[#172B5012] p-4 shadow-2xs flex flex-col gap-1.5 min-h-[148px]';
+const cardTitle = 'text-[11px] font-extrabold uppercase tracking-wide text-[#172B50]/60';
+
+/** Change against the month before, as a small coloured chip. */
+function Trend({ now, before, prevName }) {
+  if (!before) return <span className="text-xs font-medium text-[#172B50]/55">Nothing collected in {prevName}</span>;
+  const pct = Math.round(((now - before) / before) * 100);
+  const up = pct >= 0;
+  return (
+    <span className={`inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${up ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+      {up ? '▲' : '▼'} {Math.abs(pct)}% vs {prevName} ({rupees(before)})
+    </span>
+  );
+}
+
+const sumEst = (kids) => kids.reduce((s, k) => s + k.estMonthlyInr, 0);
+const kidsText = (n) => `${n} kid${n === 1 ? '' : 's'}`;
+
+function ListLink({ count, onClick, tone }) {
+  if (!count) return null;
+  return (
+    <button type="button" onClick={onClick} className={`mt-auto w-fit text-xs font-extrabold hover:underline cursor-pointer ${tone}`}>
+      View {kidsText(count)} →
+    </button>
+  );
+}
+
+function SummaryCards({ summary, monthName, prevName, onShowList }) {
+  if (!summary) return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className={`${card} animate-pulse`} />)}</div>;
+  const s = summary;
+  const coveredInr = s.expectedInr - s.outstandingInr;
+  const ratePct = s.expectedInr ? Math.round((coveredInr / s.expectedInr) * 100) : 0;
+  const oldest = s.overdue[0];
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={card}>
+          <p className={cardTitle}>Collected · {monthName}</p>
+          <p className="text-2xl font-black text-[#172B50]">{rupees(s.collectedInr)}</p>
+          <p className="text-xs font-medium text-[#172B50]/65">{s.count} payment{s.count === 1 ? '' : 's'} received</p>
+          <div className="mt-auto"><Trend now={s.collectedInr} before={s.previousInr} prevName={prevName} /></div>
+        </div>
+
+        <div className={card}>
+          <p className={cardTitle}>Outstanding · {monthName} <span className="normal-case font-bold">(est.)</span></p>
+          <p className={`text-2xl font-black ${s.outstandingInr ? 'text-rose-700' : 'text-emerald-700'}`}>{rupees(s.outstandingInr)}</p>
+          {s.expectedInr ? (
+            <>
+              <div className="h-2 rounded-full bg-rose-100 overflow-hidden" aria-hidden="true">
+                <div className="h-full bg-emerald-500" style={{ width: `${ratePct}%` }} />
+              </div>
+              <p className="text-xs font-medium text-[#172B50]/65">
+                <span className="font-extrabold text-[#172B50]">{ratePct}% collected</span> of {rupees(s.expectedInr)} expected
+              </p>
+            </>
+          ) : (
+            <p className="text-xs font-medium text-[#172B50]/55">No kids enrolled in this month</p>
+          )}
+          <ListLink count={s.notPaid.length} onClick={() => onShowList('notPaid')} tone="text-rose-700" />
+        </div>
+
+        <div className={card}>
+          <p className={cardTitle}>Renewals Due · next 30 days</p>
+          <p className="text-2xl font-black text-[#172B50]">{s.renewals.length} <span className="text-sm font-bold text-[#172B50]/60">{s.renewals.length === 1 ? 'kid' : 'kids'}</span></p>
+          <p className="text-xs font-medium text-[#172B50]/65">{s.renewals.length ? `About ${rupees(sumEst(s.renewals))} a month to renew` : 'No plan ends in the next 30 days'}</p>
+          {s.renewals[0] && <p className="text-[11px] font-medium text-[#172B50]/55">Next: {s.renewals[0].name}, paid until {formatDisplayDate(s.renewals[0].paidUntil)}</p>}
+          <ListLink count={s.renewals.length} onClick={() => onShowList('renewals')} tone="text-[#F4510B]" />
+        </div>
+
+        <div className={card}>
+          <p className={cardTitle}>Overdue · more than 7 days</p>
+          <p className={`text-2xl font-black ${s.overdue.length ? 'text-rose-700' : 'text-emerald-700'}`}>{s.overdue.length} <span className="text-sm font-bold text-[#172B50]/60">{s.overdue.length === 1 ? 'kid' : 'kids'}</span></p>
+          <p className="text-xs font-medium text-[#172B50]/65">{s.overdue.length ? `About ${rupees(sumEst(s.overdue))} a month unpaid` : 'Nobody is overdue'}</p>
+          {oldest && <p className="text-[11px] font-medium text-[#172B50]/55">Longest: {oldest.name}, {oldest.daysOverdue} days</p>}
+          <ListLink count={s.overdue.length} onClick={() => onShowList('overdue')} tone="text-rose-700" />
+        </div>
+      </div>
+
+      <p className="px-1 text-xs font-medium text-[#172B50]/65 flex flex-wrap gap-x-4 gap-y-1">
+        <span><span className="font-extrabold text-[#172B50]">Today:</span> {rupees(s.todayInr)} ({s.todayCount} payment{s.todayCount === 1 ? '' : 's'})</span>
+        {s.byMethod.length > 0 && (
+          <span>
+            <span className="font-extrabold text-[#172B50]">{monthName} by method:</span>{' '}
+            {s.byMethod.map((m) => `${METHOD_LABEL[m.method]} ${rupees(m.amountInr)}`).join(' · ')}
+          </span>
+        )}
+        <span className="text-[#172B50]/50">est. = each kid's latest plan per month, or the Monthly Plan price if they never paid</span>
+      </p>
+    </div>
+  );
+}
+
+const LISTS = {
+  notPaid: { title: (m) => `Not paid · ${m}`, subtitle: 'Enrolled kids with no payment covering this month. Amounts are estimates.' },
+  renewals: { title: () => 'Renewals due · next 30 days', subtitle: 'Paid months end soon. Call the parents before the date.' },
+  overdue: { title: () => 'Overdue · more than 7 days', subtitle: 'Still enrolled, but unpaid for more than a week. Longest first.' },
+};
+
+/** The month a payment for this kid should start from. */
+function firstUnpaidMonth(kind, k, summaryMonth) {
+  if (kind === 'notPaid') return summaryMonth;
+  if (k.paidUntil) return nextMonthOf(k.paidUntil.slice(0, 7));
+  return thisMonth();
+}
+
 export default function PaymentsTab() {
   const [month, setMonth] = useState(thisMonth());
   const [method, setMethod] = useState('');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const [voiding, setVoiding] = useState(null);
-  const { payments, total, collectedInr, isLoading, error, record, voidIt } = usePaymentsApi({ month, method, q: q.trim(), limit: 100 });
+  const [list, setList] = useState(null); // 'notPaid' | 'renewals' | 'overdue'
+  const [payFor, setPayFor] = useState(null); // kid picked from the Not Paid list
+  const { data: summary } = usePaymentSummary(month);
+  const shownMonth = month || thisMonth();
+  const monthName = monthLabel(shownMonth);
+  const prevName = monthLabel(prevMonth(shownMonth));
+  const { payments, isLoading, error, record, voidIt } = usePaymentsApi({ month, method, q: q.trim(), limit: 100 });
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-white rounded-2xl border border-[#172B5012] p-4 shadow-2xs">
-          <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#172B50]/60">Collected</p>
-          <p className="text-2xl font-black text-[#172B50] mt-1">{rupees(collectedInr)}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-[#172B5012] p-4 shadow-2xs">
-          <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#172B50]/60">Payments</p>
-          <p className="text-2xl font-black text-[#172B50] mt-1">{total}</p>
-        </div>
-        <div className="bg-white rounded-2xl border border-[#172B5012] p-4 shadow-2xs">
-          <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#172B50]/60">Showing</p>
-          <p className="text-sm font-bold text-[#172B50] mt-2">{month ? `Received in ${month}` : 'All months'}{method ? `, ${METHOD_LABEL[method]}` : ''}</p>
-        </div>
-      </div>
+      <SummaryCards summary={summary} monthName={monthName} prevName={prevName} onShowList={setList} />
 
       <div className="bg-white rounded-2xl border border-[#172B5012] shadow-2xs overflow-hidden">
         <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-b border-[#172B5010]">
@@ -142,7 +248,31 @@ export default function PaymentsTab() {
         {isLoading ? <p className="px-5 py-6 text-xs font-medium text-[#172B50]/60">Loading payments...</p> : !error && <PaymentsTable payments={payments} onVoid={setVoiding} />}
       </div>
 
-      <AddPaymentModal isOpen={adding} onClose={() => setAdding(false)} onSave={record} />
+      <Modal isOpen={Boolean(list)} onClose={() => setList(null)} title={list ? LISTS[list].title(monthName) : ''} subtitle={list ? LISTS[list].subtitle : ''}>
+        <ul className="divide-y divide-[#172B500C] max-h-[60vh] overflow-auto">
+          {(list ? summary?.[list] || [] : []).map((k) => (
+            <li key={k.childId} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-sm text-[#172B50]">
+                <span className="font-bold">{k.name}</span>
+                <span className="text-xs text-[#F4510B] ml-2">{k.code}</span>
+                <span className="block text-xs text-[#172B50]/60">
+                  {k.programName} · about {rupees(k.estMonthlyInr)}/month ·{' '}
+                  {list === 'overdue' ? `${k.daysOverdue} days overdue` : k.paidUntil ? `paid until ${formatDisplayDate(k.paidUntil)}` : 'never paid'}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => { const kind = list; setList(null); setPayFor({ kid: { id: k.childId, code: k.code, name: k.name, programId: k.programId }, month: firstUnpaidMonth(kind, k, summary.month) }); setAdding(true); }}
+                className="px-3 py-1.5 rounded-lg bg-[#FFF4E8] text-[#F4510B] text-xs font-extrabold hover:bg-[#F4510B] hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                Add Payment
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Modal>
+
+      <AddPaymentModal isOpen={adding} onClose={() => { setAdding(false); setPayFor(null); }} onSave={record} kid={payFor?.kid || null} month={payFor?.month || ''} />
       <VoidPaymentModal payment={voiding} onClose={() => setVoiding(null)} onConfirm={voidIt} />
     </div>
   );

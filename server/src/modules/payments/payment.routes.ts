@@ -23,6 +23,11 @@ const paymentInput = z.object({
   notes: z.string().trim().max(500).nullable().default(null),
 });
 
+const followUpKid = z.object({
+  childId: z.string().uuid(), code: z.string(), name: z.string(), programId: z.string().uuid(), programName: z.string(),
+  estMonthlyInr: z.number().int(), paidUntil: day.nullable(), daysOverdue: z.number().int(),
+});
+
 const paymentSchema = z.object({
   id: z.string().uuid(), receiptNo: z.string(), childId: z.string().uuid(), childCode: z.string(), childName: z.string(),
   programId: z.string().nullable(), programName: z.string().nullable(), planId: z.string().nullable(), planName: z.string().nullable(),
@@ -45,6 +50,25 @@ export const paymentRoutes: FastifyPluginAsyncZod<{ paymentService: PaymentServi
       const { page, limit, ...filter } = request.query;
       return { ...(await paymentService.list(filter, page, limit)), page, limit };
     },
+  );
+
+  app.get(
+    '/summary',
+    {
+      preHandler: requirePermission('payment:read'),
+      schema: {
+        querystring: z.object({ month: month.optional() }),
+        response: {
+          200: z.object({
+            month, collectedInr: z.number().int(), count: z.number().int(), previousInr: z.number().int(), todayInr: z.number().int(), todayCount: z.number().int(),
+            cashInr: z.number().int(), onlineInr: z.number().int(), enrolledKids: z.number().int(), expectedInr: z.number().int(), outstandingInr: z.number().int(),
+            byMethod: z.array(z.object({ method, amountInr: z.number().int(), count: z.number().int() })),
+            notPaid: z.array(followUpKid), renewals: z.array(followUpKid), overdue: z.array(followUpKid),
+          }),
+        },
+      },
+    },
+    async (request) => paymentService.summary(request.query.month),
   );
 
   app.post(

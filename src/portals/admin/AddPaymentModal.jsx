@@ -32,7 +32,7 @@ function Field({ label, children, hint }) {
 }
 
 /** Record a payment received from a parent. With `kid` the kid is fixed (kid profile); otherwise the kid is searched. */
-export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null }) {
+export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, month = '' }) {
   const [form, setForm] = useState(emptyForm());
   const [picked, setPicked] = useState(kid);
   const [search, setSearch] = useState('');
@@ -42,10 +42,10 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null })
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
   useEffect(() => {
-    if (isOpen) { setForm(emptyForm()); setPicked(kid); setSearch(''); setError(''); }
-  }, [isOpen, kid]);
+    if (isOpen) { setForm({ ...emptyForm(), ...(month ? { periodFrom: month, periodTo: month } : {}) }); setPicked(kid); setSearch(''); setError(''); }
+  }, [isOpen, kid, month]);
 
-  const kids = useQuery({ queryKey: ['payment-kid-search', search], queryFn: () => searchKids(search), enabled: isOpen && !kid && search.trim().length >= 2 });
+  const kids = useQuery({ queryKey: ['payment-kid-search', search], queryFn: () => searchKids(search), enabled: isOpen && !kid && search.trim().length >= 1 });
   const programs = useQuery({ queryKey: ['programs-active'], queryFn: listPrograms, enabled: isOpen });
   const plans = useQuery({ queryKey: ['membership-plans'], queryFn: () => listPlans(), enabled: isOpen });
   const offers = useQuery({ queryKey: ['offers'], queryFn: () => listOffers(), enabled: isOpen });
@@ -125,7 +125,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null })
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setActive(0); }}
                 onKeyDown={onSearchKey}
-                placeholder="Type the kid's name or ID (at least 2 letters)"
+                placeholder="Type the kid's name or ID"
                 role="combobox"
                 aria-expanded={matches.length > 0}
                 aria-controls="pay-kid-list"

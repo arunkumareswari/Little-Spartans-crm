@@ -53,7 +53,45 @@ export interface PaymentFilter {
   q?: string | undefined;
 }
 
+/** A kid in a follow-up list, with the estimated monthly fee (see `monthlyRateInr`). */
+export interface FollowUpKid {
+  childId: string;
+  code: string;
+  name: string;
+  programId: string;
+  programName: string;
+  estMonthlyInr: number;
+  /** Last day the paid months cover, or null when the kid never paid. */
+  paidUntil: string | null;
+  /** Days past paidUntil (or the start date) for overdue kids; 0 otherwise. */
+  daysOverdue: number;
+}
+
+/** The numbers of the KPI cards. Collected, outstanding and rate are for `month`; renewals and overdue are as of today. */
+export interface PaymentSummary {
+  month: string;
+  collectedInr: number;
+  count: number;
+  previousInr: number;
+  todayInr: number;
+  todayCount: number;
+  cashInr: number;
+  onlineInr: number;
+  byMethod: { method: PaymentMethod; amountInr: number; count: number }[];
+  enrolledKids: number;
+  /** Estimated fees of all kids enrolled in the month, and the part not covered by any payment. */
+  expectedInr: number;
+  outstandingInr: number;
+  /** Kids enrolled in the month with no payment that covers it. */
+  notPaid: FollowUpKid[];
+  /** Enrolled kids whose paid months end within the next 30 days. */
+  renewals: FollowUpKid[];
+  /** Enrolled kids unpaid for more than 7 days. */
+  overdue: FollowUpKid[];
+}
+
 export interface PaymentRepository {
+  summary(month: string, today: string): Promise<PaymentSummary>;
   list(filter: PaymentFilter, page: number, limit: number): Promise<{ items: Payment[]; total: number; collectedInr: number }>;
   findById(id: string): Promise<Payment | null>;
   create(input: NewPayment, receiptNo: string, createdBy: string): Promise<Payment>;
@@ -70,6 +108,18 @@ const monthDate = (m: string): Date => new Date(`${m}-01T00:00:00.000Z`);
 const dayDate = (d: string): Date => new Date(`${d}T00:00:00.000Z`);
 const ym = (d: Date): string => d.toISOString().slice(0, 7);
 const ymd = (d: Date): string => d.toISOString().slice(0, 10);
+const addMonthsUtc = (d: Date, n: number): Date => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
+const addDaysUtc = (d: Date, n: number): Date => new Date(d.getTime() + n * 86_400_000);
+const lastDayOfMonth = (firstOfMonth: Date): Date => addDaysUtc(addMonthsUtc(firstOfMonth, 1), -1);
+
+/**
+ * Estimated monthly fee of a kid until the enrolment stores its plan price: the latest payment spread over the months it
+ * covers, before any discount (Quarterly Rs 7,500 for 3 months = Rs 2,500 a month).
+ */
+export function monthlyRateInr(p: { periodFrom: Date; periodTo: Date; amountInr: number; discountInr: number }): number {
+  const months = (p.periodTo.getUTCFullYear() - p.periodFrom.getUTCFullYear()) * 12 + p.periodTo.getUTCMonth() - p.periodFrom.getUTCMonth() + 1;
+  return Math.round((p.amountInr + p.discountInr) / Math.max(1, months));
+}
 
 type Row = Prisma.PaymentGetPayload<{ include: typeof include }>;
 
@@ -101,6 +151,85 @@ export class PrismaPaymentRepository implements PaymentRepository {
       this.db.payment.aggregate({ where: { ...where, status: 'PAID' }, _sum: { amountInr: true } }),
     ]);
     return { items: rows.map(toPayment), total, collectedInr: sum._sum.amountInr ?? 0 };
+  }
+
+  async summary(month: string, today: string): Promise<PaymentSummary> {
+    const from = monthDate(month);
+    const next = addMonthsUtc(from, 1);
+    const prev = addMonthsUtc(from, -1);
+    const todayDate = dayDate(today);
+    const paid = { status: 'PAID' as const };
+    const enrolmentSelect = { childId: true, programId: true, startDate: true, program: { select: { name: true } }, child: { select: { code: true, firstName: true, lastName: true } } } as const;
+    const [byMethod, todays, previous, inMonth, runningToday, coverage, latest, monthlyPlan] = await Promise.all([
+      this.db.payment.groupBy({ by: ['method'], where: { ...paid, paidOn: { gte: from, lt: next } }, _sum: { amountInr: true }, _count: true }),
+      this.db.payment.aggregate({ where: { ...paid, paidOn: todayDate }, _sum: { amountInr: true }, _count: true }),
+      this.db.payment.aggregate({ where: { ...paid, paidOn: { gte: prev, lt: from } }, _sum: { amountInr: true } }),
+      this.db.enrolment.findMany({ where: { status: 'ACTIVE', startDate: { lt: next }, endDate: { gte: from }, child: { status: 'ACTIVE' } }, select: enrolmentSelect, orderBy: [{ child: { firstName: 'asc' } }, { childId: 'asc' }] }),
+      this.db.enrolment.findMany({ where: { status: 'ACTIVE', startDate: { lte: todayDate }, endDate: { gte: todayDate }, child: { status: 'ACTIVE' } }, select: enrolmentSelect, orderBy: [{ child: { firstName: 'asc' } }, { childId: 'asc' }] }),
+      // Which months each kid has paid for: the payments that cover the chosen month, and the last month paid for.
+      this.db.payment.findMany({ where: { ...paid, periodTo: { gte: from } , periodFrom: { lte: from } }, select: { childId: true } }),
+      this.db.payment.findMany({ where: paid, orderBy: [{ childId: 'asc' }, { periodTo: 'desc' }, { paidOn: 'desc' }], distinct: ['childId'], select: { childId: true, periodFrom: true, periodTo: true, amountInr: true, discountInr: true } }),
+      this.db.membershipPlan.findFirst({ where: { status: 'ACTIVE', durationMonths: 1 }, orderBy: { sortOrder: 'asc' }, select: { priceInr: true } }),
+    ]);
+
+    const coveredInMonth = new Set(coverage.map((c) => c.childId));
+    const last = new Map(latest.map((p) => [p.childId, p]));
+    const fallbackInr = monthlyPlan?.priceInr ?? 0;
+    const kid = (e: (typeof inMonth)[number], daysOverdue = 0): FollowUpKid => {
+      const p = last.get(e.childId);
+      return {
+        childId: e.childId, code: e.child.code, name: [e.child.firstName, e.child.lastName].filter(Boolean).join(' '),
+        programId: e.programId, programName: e.program.name,
+        estMonthlyInr: p ? monthlyRateInr(p) : fallbackInr,
+        paidUntil: p ? ymd(lastDayOfMonth(p.periodTo)) : null,
+        daysOverdue,
+      };
+    };
+    // A kid in two programs is one kid to follow up.
+    const unique = <T extends { childId: string }>(rows: T[]) => [...new Map(rows.map((r) => [r.childId, r])).values()];
+
+    const monthKids = unique(inMonth).map((e) => kid(e));
+    const notPaid = monthKids.filter((k) => !coveredInMonth.has(k.childId));
+    const expectedInr = monthKids.reduce((s, k) => s + k.estMonthlyInr, 0);
+    const outstandingInr = notPaid.reduce((s, k) => s + k.estMonthlyInr, 0);
+
+    const in30 = addDaysUtc(todayDate, 30);
+    const renewals: FollowUpKid[] = [];
+    const overdue: FollowUpKid[] = [];
+    for (const e of unique(runningToday)) {
+      const p = last.get(e.childId);
+      const paidUntil = p ? lastDayOfMonth(p.periodTo) : null;
+      if (paidUntil && paidUntil >= todayDate) {
+        if (paidUntil <= in30) renewals.push(kid(e));
+        continue;
+      }
+      // Never paid: due from the start date. Paid before: due from the day after the paid months end.
+      const dueFrom = paidUntil ? addDaysUtc(paidUntil, 1) : e.startDate;
+      const days = Math.floor((todayDate.getTime() - dueFrom.getTime()) / 86_400_000);
+      if (days > 7) overdue.push(kid(e, days));
+    }
+    renewals.sort((a, b) => (a.paidUntil ?? '').localeCompare(b.paidUntil ?? ''));
+    overdue.sort((a, b) => b.daysOverdue - a.daysOverdue);
+
+    const collectedInr = byMethod.reduce((s, m) => s + (m._sum.amountInr ?? 0), 0);
+    const cashInr = byMethod.find((m) => m.method === 'CASH')?._sum.amountInr ?? 0;
+    return {
+      month,
+      collectedInr,
+      count: byMethod.reduce((s, m) => s + m._count, 0),
+      previousInr: previous._sum.amountInr ?? 0,
+      todayInr: todays._sum.amountInr ?? 0,
+      todayCount: todays._count,
+      cashInr,
+      onlineInr: collectedInr - cashInr,
+      byMethod: byMethod.map((m) => ({ method: m.method, amountInr: m._sum.amountInr ?? 0, count: m._count })).sort((a, b) => b.amountInr - a.amountInr),
+      enrolledKids: monthKids.length,
+      expectedInr,
+      outstandingInr,
+      notPaid,
+      renewals,
+      overdue,
+    };
   }
 
   async findById(id: string): Promise<Payment | null> {

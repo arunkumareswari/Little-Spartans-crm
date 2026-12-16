@@ -57,6 +57,41 @@ describe('payments', () => {
     expect((await api('POST', `/${first.id}/void`, admin, { confirm: true, reason: 'Again' })).statusCode).toBe(409);
   });
 
+  it('summarises: collected vs last month, estimated outstanding and collection rate, renewals and overdue kids', async () => {
+    const admin = await as('ADMIN');
+    const center = await ctx.prisma.center.create({ data: { name: 'KK Nagar', address: 'x' } });
+    const batch = await ctx.prisma.batch.create({ data: { name: 'Evening', programId, centerId: center.id, daysOfWeek: [2], startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: new Date('2026-09-01') } });
+    const enrol = async (cid: string, start: string, end: string) =>
+      ctx.prisma.enrolment.create({ data: { childId: cid, batchId: batch.id, programId, startDate: new Date(start), firstSessionDate: new Date(start), baseEndDate: new Date(end), endDate: new Date(end), sessionsTotal: 24, activatedBy: cid } });
+    const diya = (await ctx.prisma.child.create({ data: { code: 'LS-KID-26002', firstName: 'Diya', dob: new Date('2022-01-01') } })).id;
+    await enrol(childId, '2026-09-01', '2027-03-31'); // Aarav
+    await enrol(diya, '2026-11-01', '2027-03-31'); // Diya, never paid
+    const summary = async (month = '') => (await api('GET', `/summary${month ? `?month=${month}` : ''}`, admin)).json();
+
+    // Aarav: a quarterly plan, Sep to Nov, Rs 7,500 (Rs 2,500 a month). Diya never paid: the Monthly Plan rate.
+    await api('POST', '', admin, { ...body(), amountInr: 7500, periodFrom: '2026-09', periodTo: '2026-11', paidOn: '2026-09-02', method: 'CASH' });
+    let s = await summary();
+    expect(s).toMatchObject({ month: '2026-12', collectedInr: 0, previousInr: 0, enrolledKids: 2, expectedInr: 5500, outstandingInr: 5500, renewals: [] });
+    expect(s.notPaid.map((k: { name: string; estMonthlyInr: number }) => [k.name, k.estMonthlyInr])).toEqual([['Aarav', 2500], ['Diya', 3000]]);
+    // Today is 1 Dec: Aarav's months ended 30 Nov (1 day), Diya has owed since 1 Nov (30 days).
+    expect(s.overdue).toEqual([expect.objectContaining({ name: 'Diya', daysOverdue: 30, paidUntil: null })]);
+
+    // Aarav renews today for Dec to Feb, with Rs 500 off.
+    await api('POST', '', admin, { ...body(), amountInr: 7000, discountInr: 500, periodFrom: '2026-12', periodTo: '2027-02' });
+    s = await summary();
+    expect(s).toMatchObject({ collectedInr: 7000, todayInr: 7000, todayCount: 1, expectedInr: 5500, outstandingInr: 3000, notPaid: [{ name: 'Diya' }], renewals: [] });
+    expect(s.byMethod).toEqual([{ method: 'UPI', amountInr: 7000, count: 1 }]);
+    expect(await summary('2026-09')).toMatchObject({ collectedInr: 7500, cashInr: 7500, onlineInr: 0 });
+    expect(await summary('2026-10')).toMatchObject({ collectedInr: 0, previousInr: 7500 });
+
+    // Monthly payment for Diya, Dec only: her month ends 31 Dec, inside the next 30 days.
+    await api('POST', '', admin, { ...body(), childId: diya, amountInr: 3000, periodFrom: '2026-12', periodTo: '2026-12' });
+    s = await summary();
+    expect(s).toMatchObject({ outstandingInr: 0, notPaid: [], overdue: [] });
+    expect(s.renewals).toEqual([expect.objectContaining({ name: 'Diya', paidUntil: '2026-12-31', estMonthlyInr: 3000 })]);
+    expect((await api('GET', '/summary', await as('COACH'))).statusCode).toBe(403);
+  });
+
   it('checks the kid, the months and the amount', async () => {
     const admin = await as('ADMIN');
     expect((await api('POST', '', admin, { ...body(), periodFrom: '2026-12', periodTo: '2026-10' })).json()).toMatchObject({ code: 'PAYMENT_PERIOD' });
