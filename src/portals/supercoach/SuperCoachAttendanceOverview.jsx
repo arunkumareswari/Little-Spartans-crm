@@ -298,7 +298,7 @@ export default function SuperCoachAttendanceOverview({
         </div>
 
         {/* Compensation Sessions */}
-        <div className="bg-[#FAF5FF] rounded-2xl p-4 border border-[#9333EA25] shadow-card">
+        <div className="bg-[#F3EEFF] rounded-2xl p-4 border border-[#7C3AED35] shadow-xs">
           <div className="flex items-center justify-between text-purple-800 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Compensation</span>
             <ArrowLeftRight className="w-4 h-4 text-purple-600" />

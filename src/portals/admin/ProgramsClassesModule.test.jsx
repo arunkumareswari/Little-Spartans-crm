@@ -17,10 +17,35 @@ const src = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 afterEach(() => { cleanup(); activeSubTab = 'programs'; setActiveSubTab.mockClear(); });
 
 describe('Programs & Classes: Enrollment Requests hidden', () => {
-  it('shows the three tabs and no Enrollment Requests', () => {
+  it('has no tab bar (the sidebar switches pages) and no Enrollment Requests', () => {
     render(<ProgramsClassesModule />);
-    for (const name of ['Programs', 'Training Batches', 'Class Schedules']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    for (const name of ['Programs', 'Training Batches', 'Class Schedules']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.queryByText('Enrollment Requests')).toBeNull();
+  });
+
+  it.each([
+    ['programs', 'programs-stub', 'Programs'],
+    ['batches', 'batches-stub', 'Training Batches'],
+  ])('the sidebar choice "%s" opens its page and names it in the breadcrumb', (tab, stub, crumb) => {
+    activeSubTab = tab;
+    render(<ProgramsClassesModule />);
+    expect(screen.getByText(stub)).toBeTruthy();
+    expect(screen.getByText(crumb)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Programs & Classes' })).toBeTruthy();
+  });
+
+  it('Class Schedules draws the header itself (with its Schedule button), so it is not drawn twice', () => {
+    activeSubTab = 'schedules';
+    render(<ProgramsClassesModule />);
+    expect(screen.getByText('schedules-stub')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
+  });
+
+  it('the header has no greeting, no "Dashboard" subtitle and no buttons that do nothing', () => {
+    render(<ProgramsClassesModule />);
+    expect(screen.queryByText('👋')).toBeNull();
+    expect(screen.queryByText('Dashboard')).toBeNull();
+    for (const title of ['Search', 'Upload', 'Calendar']) expect(screen.queryByTitle(title)).toBeNull();
   });
 
   it('shows no made-up notification count', () => {

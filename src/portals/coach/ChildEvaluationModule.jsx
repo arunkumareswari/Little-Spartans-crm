@@ -1,3 +1,4 @@
+import PageHeader from '../../components/common/PageHeader';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   ClipboardCheck,
@@ -27,7 +28,6 @@ import {
   Activity,
   Scale,
   Award,
-  Bell,
   Check,
   X,
   History,
@@ -267,59 +267,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
   return (
     <div className="space-y-4 animate-slide-up pb-8 font-sans">
 
-      {/* ============================================================ */}
-      {/* 1. HEADER (Exact match with reference screenshot)            */}
-      {/* ============================================================ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-        {/* Left: Heading & Subtitle */}
-        <div className="text-left space-y-0.5">
-          <div className="text-[10.5px] font-black uppercase text-[#172B50]/60 tracking-wider">
-            COACH PORTAL
-          </div>
-          <h1 className="text-2xl sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-center gap-2">
-            <span>Evaluations</span>
-            <span className="w-7 h-7 rounded-lg bg-[#FFF0E6] flex items-center justify-center text-[#F4510B] border border-[#F4510B]/30">
-              <ClipboardCheck className="w-4 h-4 text-[#F4510B]" />
-            </span>
-          </h1>
-          <p className="text-xs sm:text-[13px] font-bold text-[#172B50]/65 tracking-tight text-left">
-            Evaluate assigned children, review past evaluation records, and update returned submissions.
-          </p>
-        </div>
-
-        {/* Right: Location selector, Notification, Coach Profile */}
-        <div className="flex items-center gap-2 sm:gap-3 self-start sm:self-center shrink-0">
-          
-          {/* Notification Button with Alert */}
-          <button
-            type="button"
-            onClick={() => addToast('No new faculty messages', 'info')}
-            className="w-8.5 h-8.5 rounded-full bg-white border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] transition-all cursor-pointer relative"
-            title="Notifications"
-          >
-            <Bell className="w-4 h-4 text-[#172B50]" />
-            {returnedEvaluationsList.length > 0 && (
-              <span className="w-2 h-2 rounded-full bg-[#F4510B] absolute top-2 right-2 ring-1 ring-white" />
-            )}
-          </button>
-
-          {/* Coach Profile Pill */}
-          <div className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-white border border-[#172B50]/15 shadow-2xs">
-            <div className="w-7 h-7 rounded-full overflow-hidden ring-1 ring-[#F4510B]/30 shrink-0">
-              <img
-                src={coachProfile.avatar || "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=120&auto=format&fit=crop&q=80"}
-                alt={coachProfile.name}
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="text-left leading-tight hidden sm:block">
-              <div className="text-xs font-black text-[#172B50]">{coachProfile.name || 'Coach Sam'}</div>
-              <div className="text-[10px] font-bold text-[#172B50]/60">{coachProfile.role || 'Coach'}</div>
-            </div>
-            <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/40 ml-0.5 hidden sm:block" />
-          </div>
-        </div>
-      </div>
+      <PageHeader />
 
       {/* ============================================================ */}
       {/* 2. EVALUATION TABS: PENDING | HISTORY | RETURNED             */}

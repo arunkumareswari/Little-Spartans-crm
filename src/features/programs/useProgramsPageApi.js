@@ -4,17 +4,8 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { listAllBatches } from '../../services/batches';
-import {
-  activateCenter,
-  createCenter,
-  createProgram,
-  deactivateCenter,
-  listAllCenters,
-  listAllPrograms,
-  updateCenter,
-  updateProgram as patchProgram,
-} from '../../services/masterData';
-import { toCenterBody, toLocation, toNewProgramBody, toProgram, toProgramBody } from './programAdapter';
+import { createProgram, listAllCenters, listAllPrograms, updateProgram as patchProgram } from '../../services/masterData';
+import { toLocation, toNewProgramBody, toProgram, toProgramBody } from './programAdapter';
 
 export function useProgramsPageApi() {
   const qc = useQueryClient();
@@ -64,14 +55,6 @@ export function useProgramsPageApi() {
     toggleProgramStatus: (id) => {
       const program = programs.find((p) => p.id === id);
       return runWithToast(() => patchProgram(id, { status: program.status === 'Active' ? 'INACTIVE' : 'ACTIVE' }));
-    },
-    addLocation: (form) => runWithToast(() => createCenter(toCenterBody(form))),
-    updateLocation: (id, form) => runWithToast(() => updateCenter(id, toCenterBody(form))),
-    /** Sensitive change: the page asks for a reason first ({ confirm: true, reason }); the error comes back to it. */
-    toggleLocationStatus: (id, reason) => {
-      const location = locations.find((l) => l.id === id);
-      const change = { confirm: true, reason: reason.trim() };
-      return run(() => (location.status === 'Active' ? deactivateCenter(id, change) : activateCenter(id, change)));
     },
   };
 }

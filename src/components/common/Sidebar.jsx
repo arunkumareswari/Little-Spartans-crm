@@ -1,4 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { ADMIN_NAV, isNavChildActive } from './adminNav';
+import { COACH_NAV, SUPER_COACH_NAV, isFlatNavActive, isFlatNavChildActive } from './portalNav';
 import { 
   Home, 
   Users, 
@@ -127,156 +129,9 @@ export default function Sidebar() {
   // =========================================================================
   // 1. ADMIN HIERARCHICAL NAVIGATION (9 Master Modules with Submenus)
   // =========================================================================
-  const adminNavStructure = [
-    {
-      id: 'academy_management',
-      label: 'Academy Management',
-      icon: Sparkles,
-      children: [
-        { id: 'enquiries', label: 'Enquiries', view: 'enquiries' },
-        { id: 'demos', label: 'Demo', view: 'demos' },
-      ],
-    },
-    {
-      id: 'kids_management',
-      label: 'Kids',
-      icon: Users,
-      children: [
-        { id: 'students', label: 'Kids', view: 'people', subTab: 'students' },
-        { id: 'student_attendance', label: 'Kids Attendance', view: 'attendance_compensation', subTab: 'student_attendance' },
-        { id: 'compensation_management', label: 'Compensation Classes', view: 'attendance_compensation', subTab: 'compensation_management' },
-      ],
-    },
-    {
-      id: 'coach_management',
-      label: 'Coach Management',
-      icon: CalendarCheck,
-      children: [
-        { id: 'coaches', label: 'Coaches', view: 'people', subTab: 'coaches' },
-        { id: 'coach_attendance', label: 'Coach Attendance', view: 'attendance_compensation', subTab: 'coach_attendance' },
-        { id: 'coach_leave_requests', label: 'Coach Leave Requests', view: 'attendance_compensation', subTab: 'coach_leaves' },
-        { id: 'faculty_issues', label: 'Faculty Issues', view: 'attendance_compensation', subTab: 'faculty_issues' },
-      ],
-    },
-    {
-      id: 'programs',
-      label: 'Programs & Classes',
-      icon: Calendar,
-      children: [
-        { id: 'programs', label: 'Programs', view: 'programs', subTab: 'programs' },
-        { id: 'batches', label: 'Training Batches', view: 'programs', subTab: 'batches' },
-        { id: 'schedules', label: 'Class Schedule', view: 'programs', subTab: 'schedules' },
-      ],
-    },
-    {
-      id: 'fees_payments',
-      label: 'Fees & Payments',
-      icon: CreditCard,
-      children: [
-        { id: 'payments', label: 'Payments', view: 'fees_payments', subTab: 'payments' },
-        { id: 'plans', label: 'Membership Plans', view: 'fees_payments', subTab: 'plans' },
-        { id: 'offers', label: 'Offers', view: 'fees_payments', subTab: 'offers' },
-        { id: 'gateway', label: 'Payments Features', view: 'fees_payments', subTab: 'gateway' },
-      ],
-    },
-    // Communication is out of scope for this delivery (messaging comes last), so it stays hidden.
-    {
-      id: 'equipment',
-      label: 'Equipment Management',
-      icon: Package,
-      children: [
-        { id: 'inventory', label: 'Location Inventory', view: 'equipment', subTab: 'inventory' },
-        { id: 'reports', label: 'Condition Reports', view: 'equipment', subTab: 'reports' },
-      ],
-    },
-    {
-      id: 'access_management',
-      label: 'Access Management',
-      icon: ShieldCheck,
-      children: [
-        { id: 'overview', label: 'Access Overview', view: 'access_management', subTab: 'overview' },
-        { id: 'accounts', label: 'Accounts Directory', view: 'access_management', subTab: 'accounts' },
-        { id: 'locations', label: 'Location Access', view: 'access_management', subTab: 'locations' },
-        { id: 'permissions', label: 'Roles & Permissions', view: 'access_management', subTab: 'permissions' },
-        { id: 'activity', label: 'Activity History', view: 'access_management', subTab: 'activity' },
-      ],
-    },
-    {
-      id: 'reports_settings',
-      label: 'Reports',
-      icon: BarChart2,
-      children: [
-        { id: 'analytics', label: 'Academy Analytics', view: 'reports_settings', subTab: 'analytics' },
-        { id: 'export', label: 'Raw Data Export', view: 'reports_settings', subTab: 'export' },
-        { id: 'backup', label: 'Backup & Recovery', view: 'reports_settings', subTab: 'backup' },
-      ],
-    },
-    {
-      id: 'settings',
-      label: 'Settings',
-      icon: Settings,
-      children: [
-        { id: 'academy_settings', label: 'Academy Settings', view: 'settings', subTab: 'academy' },
-        { id: 'brand_identity', label: 'Brand & Identity', view: 'settings', subTab: 'brand' },
-        { id: 'center_management', label: 'Center Management', view: 'settings', subTab: 'centers' },
-        { id: 'academic_calendar', label: 'Academic Calendar', view: 'settings', subTab: 'calendar' },
-        { id: 'terms_conditions', label: 'Terms & Conditions', view: 'settings', subTab: 'terms' },
-        { id: 'settings_audit', label: 'Settings Audit Log', view: 'settings', subTab: 'audit' },
-      ],
-    },
-  ];
+  const adminNavStructure = ADMIN_NAV;
 
-  const isChildActive = (child) => {
-    // People Management: Kids (students), Parents, Coaches
-    if (child.view === 'people' || ['students', 'parents', 'coaches', 'kids'].includes(child.id)) {
-      if (['people', 'students', 'parents', 'coaches', 'kids'].includes(currentView)) {
-        if (child.id === 'students' || child.subTab === 'students') {
-          return (
-            currentView === 'students' ||
-            currentView === 'kids' ||
-            (currentView === 'people' && (!activeSubTab || activeSubTab === 'students'))
-          );
-        }
-        if (child.id === 'parents' || child.subTab === 'parents') {
-          return currentView === 'parents' || (currentView === 'people' && activeSubTab === 'parents');
-        }
-        if (child.id === 'coaches' || child.subTab === 'coaches') {
-          return currentView === 'coaches' || (currentView === 'people' && activeSubTab === 'coaches');
-        }
-      }
-    }
-    if (child.view === 'programs' && ['batches', 'schedules'].includes(currentView)) {
-      return (child.subTab || child.id) === currentView;
-    }
-    if (child.view === 'attendance_compensation' && ['student_attendance', 'coach_attendance', 'leave_requests', 'compensation_management', 'coach_leaves', 'student_compensation', 'faculty_issues'].includes(currentView)) {
-      return (child.subTab || child.id) === currentView;
-    }
-    if (child.view === 'settings' || child.view === 'terms_policies') {
-      if (['settings', 'academy_settings', 'terms_policies', 'terms', 'policies'].includes(currentView)) {
-        if (child.subTab === 'terms' && ['terms', 'dos_donts', 'acceptances'].includes(activeSubTab)) {
-          return true;
-        }
-        if (child.subTab === 'academy' && (!activeSubTab || activeSubTab === 'academy' || activeSubTab === 'settings')) {
-          return true;
-        }
-        return activeSubTab === child.subTab;
-      }
-      return false;
-    }
-    if (child.view !== currentView) return false;
-    if (child.subTab) {
-      if (child.view === 'people' && !activeSubTab) return child.subTab === 'students';
-      if (child.view === 'programs' && !activeSubTab) return child.subTab === 'programs';
-      if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'student_attendance';
-      if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'payments';
-      if (child.view === 'equipment' && !activeSubTab) return child.subTab === 'inventory';
-      if (child.view === 'access_management' && !activeSubTab) return child.subTab === 'overview';
-      if (child.view === 'communication' && !activeSubTab) return child.subTab === 'inbox';
-      if (child.view === 'reports_settings' && !activeSubTab) return child.subTab === 'analytics';
-      return activeSubTab === child.subTab;
-    }
-    return true;
-  };
+  const isChildActive = (child) => isNavChildActive(child, currentView, activeSubTab);
 
   const isParentActive = (parent) => {
     return parent.children.some(child => isChildActive(child));
@@ -362,27 +217,12 @@ export default function Sidebar() {
   // =========================================================================
   // 2. SUPER COACH NAVIGATION: MULTI-LOCATION MANAGEMENT
   // =========================================================================
-  const superCoachNavItems = [
-    { id: 'evaluations', label: 'Evaluation Review', icon: ShieldCheck },
-    { id: 'locations', label: 'Multi-Location Hub', icon: MapPin },
-    { id: 'coaches', label: 'Coach Management', icon: UserCheck },
-    { id: 'equipment', label: 'Equipment Management', icon: Package },
-    { id: 'schedules', label: 'Class & Schedules', icon: Calendar },
-    { id: 'attendance', label: 'Attendance & Progress', icon: CalendarCheck },
-    { id: 'reports', label: 'Reports & Analytics', icon: BarChart2 },
-  ];
+  const superCoachNavItems = SUPER_COACH_NAV;
 
   // =========================================================================
   // 3. COACH NAVIGATION: CLEANED & CONSOLIDATED NAVIGATION
   // =========================================================================
-  const coachNavItems = [
-    { id: 'batches', label: 'My Batches', icon: Layers },
-    { id: 'attendance', label: 'My Attendance', icon: CalendarCheck },
-    { id: 'kids_attendance', label: 'Kids Attendance', icon: Users },
-    { id: 'evaluations', label: 'Evaluations', icon: ClipboardCheck },
-    { id: 'equipment', label: 'Equipment Check', icon: Package },
-    { id: 'profile', label: 'My Profile', icon: User },
-  ];
+  const coachNavItems = COACH_NAV;
 
   // =========================================================================
   // 4. PARENT NAVIGATION (Matching Reference Screenshot & Consolidated Order)
@@ -820,21 +660,74 @@ export default function Sidebar() {
               .filter((item) => item.id !== 'dashboard')
               .map((item) => {
               const Icon = item.icon;
-              const isActive =
-                currentView === item.id ||
-                (item.id === 'batches' && (currentView === 'batches' || currentView === 'classes' || currentView === 'schedule' || currentView === 'schedules')) ||
-                (item.id === 'attendance' && (currentView === 'attendance' || currentView === 'attendance_leave' || currentView === 'leave_requests' || currentView === 'compensation_class' || currentView === 'leaves' || currentView === 'compensation' || currentView === 'attendance_compensation')) ||
-                (item.id === 'evaluations' && (currentView === 'evaluations' || currentView === 'child_evaluations' || currentView === 'evaluation_history' || currentView === 'returned_evaluations')) ||
-                (item.id === 'child_evaluations' && currentView === 'evaluations') ||
-                (item.id === 'programs' && (currentView === 'programs' || (currentView === 'programs_achievements' && activeSubTab === 'explore'))) ||
-                (item.id === 'achievements' && (currentView === 'achievements' || currentView === 'progress' || currentView === 'children' || (currentView === 'programs_achievements' && activeSubTab !== 'explore') || currentView === 'learning_journey')) ||
-                (item.id === 'communication' && (currentView === 'communication' || currentView === 'announcements')) ||
-                (item.id === 'feedback' && currentView === 'feedback') ||
-                (item.id === 'fees_payments' && (currentView === 'fees_payments' || currentView === 'payments')) ||
-                (item.id === 'classes' && currentView === 'schedule') ||
-                (item.id === 'leave_requests' && (currentView === 'leaves' || currentView === 'workspace' || currentView === 'leave_requests')) ||
-                (item.id === 'compensation_class' && (currentView === 'compensation_class' || currentView === 'compensation')) ||
-                (item.id === 'profile' && (currentView === 'profile' || currentView === 'workspace'));
+              const isActive = isFlatNavActive(item, currentView, activeSubTab);
+
+              // An entry with sub-pages (Super Coach › Coach Management): opens like the Admin groups.
+              if (item.children?.length) {
+                const isMenuExpanded = expandedMenu === item.id || currentView === item.id;
+                return (
+                  <div key={item.id} className={`flex flex-col space-y-1 ${isFullView ? 'w-full' : 'items-center'}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedMenu((prev) => (prev === item.id ? null : item.id));
+                        if (currentView !== item.id) {
+                          handleNavItemClick(item.id);
+                          if (setActiveSubTab) setActiveSubTab(item.children[0].subTab);
+                        }
+                      }}
+                      className={`flex items-center justify-between transition-all duration-200 group cursor-pointer ${
+                        isFullView
+                          ? 'w-full px-3 py-2 rounded-xl text-[13.5px]'
+                          : 'w-11 h-11 justify-center mx-auto rounded-xl shrink-0'
+                      } ${
+                        isActive
+                          ? 'bg-[#F4510B] text-white font-semibold shadow-md shadow-[#F4510B]/35'
+                          : 'text-white/85 hover:text-white hover:bg-white/10'
+                      }`}
+                      title={!isFullView ? item.label : undefined}
+                      aria-expanded={isMenuExpanded}
+                    >
+                      <div className={`flex items-center ${isFullView ? 'gap-3 min-w-0' : 'justify-center'}`}>
+                        <div className="w-6 h-6 flex items-center justify-center shrink-0">
+                          <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-white' : 'text-white/80 group-hover:text-white'}`} strokeWidth={1.75} />
+                        </div>
+                        {isFullView && <span className="truncate whitespace-nowrap font-medium text-white">{item.label}</span>}
+                      </div>
+                      {isFullView && (
+                        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform duration-200 ${isMenuExpanded ? 'rotate-180' : ''}`} />
+                      )}
+                    </button>
+
+                    {isFullView && isMenuExpanded && (
+                      <div className="pl-4 space-y-1">
+                        {item.children.map((child) => {
+                          const childActive = isFlatNavChildActive(child, currentView, activeSubTab);
+                          return (
+                            <button
+                              key={child.id}
+                              type="button"
+                              onClick={() => {
+                                setCurrentView(child.view);
+                                if (setActiveSubTab) setActiveSubTab(child.subTab);
+                                setSidebarOpen(false);
+                              }}
+                              className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-[13px] transition-all cursor-pointer ${
+                                childActive
+                                  ? 'bg-[#F4510B] text-white font-semibold shadow-sm'
+                                  : 'text-white/75 hover:text-white hover:bg-white/10'
+                              }`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${childActive ? 'bg-white' : 'bg-white/50'}`} />
+                              <span className="truncate">{child.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
 
               return (
                 <button

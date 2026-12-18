@@ -1,3 +1,4 @@
+import PageHeader from '../../../components/common/PageHeader';
 import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -567,6 +568,13 @@ export default function ClassSchedulesPage() {
       ? [{ coachId: coach2Obj.id, coachName: coach2Obj.name, coachAvatar: coach2Obj.avatar || null }]
       : [];
 
+    if (scheduleForm.startTime && scheduleForm.endTime && scheduleForm.endTime <= scheduleForm.startTime) {
+      if (typeof addToast === 'function') {
+        addToast('End Time must be later than Start Time.', 'error');
+      }
+      return;
+    }
+
     const formatTime12h = (time24) => {
       if (!time24) return '';
       const [h, m] = time24.split(':').map(Number);
@@ -756,42 +764,19 @@ export default function ClassSchedulesPage() {
         </div>
       )}
 
-      {/* 1. Header Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#172B5012] shadow-card">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4510B]">
-            <Clock className="w-3.5 h-3.5" /> Module 3 • Timetable, Venues &amp; Conflict Guard
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight mt-0.5">
-            {viewMode === 'daily'
-              ? 'Class Schedule – Daily View'
-              : viewMode === 'weekly'
-              ? 'Class Schedule – Weekly Timetable'
-              : viewMode === 'calendar'
-              ? 'Class Schedule – Monthly Calendar'
-              : 'Emergency Coach Replacement Audit History'}
-          </h2>
-          <p className="text-xs text-[#172B50] opacity-70 mt-0.5">
-            {viewMode === 'daily'
-              ? 'View and manage all class sessions for a single day.'
-              : viewMode === 'weekly'
-              ? 'Schedule location-specific sessions by batch, weekday, date, time & court. Every change automatically syncs to Coach Portal.'
-              : viewMode === 'calendar'
-              ? 'Comprehensive monthly overview of scheduled academy sessions and venue occupancies.'
-              : 'Historical audit trail of emergency coach substitutions, assignments, and attendance logs.'}
-          </p>
-        </div>
-
-                <button
-          type="button"
-          onClick={() => openCreateModal(focusDate)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-sm hover:bg-[#d84306] transition-all cursor-pointer self-start lg:self-auto"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          Schedule Class Session
-        </button>
-        
-      </div>
+      {/* 1. The shared page header, with this page's button (Admin: Programs & Classes; Super Coach: Class & Schedules) */}
+      <PageHeader
+        actions={
+          <button
+            type="button"
+            onClick={() => openCreateModal(focusDate)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-sm hover:bg-[#d84306] transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            Schedule Class Session
+          </button>
+        }
+      />
 
       {/* 2. Navigation Switcher & Date Controls */}
       <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card space-y-3.5">

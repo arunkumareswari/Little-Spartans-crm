@@ -22,6 +22,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import PageHeader from '../../components/common/PageHeader';
 import ReportsAnalytics from './ReportsAnalytics';
 import { useQuery } from '@tanstack/react-query';
 import { analyticsSummary, exportRows } from '../../services/reports';
@@ -96,24 +97,8 @@ export default function ReportsSettingsModule() {
         </div>
       )}
       
-      {/* Top Banner / Navigation Tabs */}
-      <div className="bg-white rounded-2xl p-4 border border-[#172B501A] shadow-card">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#F4510B]/10 text-[#F4510B]">
-                Module 9
-              </span>
-              <h1 className="text-2xl font-black text-[#172B50] tracking-tight">
-                Reports
-              </h1>
-            </div>
-            <p className="text-xs text-[#172B50] opacity-75 mt-0.5">
-              Academy performance analytics, multi-entity data export, automated cloud backups and security permissions
-            </p>
-          </div>
-
-          {/* Sub-tab Pills */}
+      <PageHeader
+        actions={
           <div className="flex items-center flex-wrap gap-1.5 p-1 bg-[#FFF4E8] rounded-xl border border-[#172B5015]">
             <button
               onClick={() => setActiveSubTab('analytics')}
@@ -151,8 +136,8 @@ export default function ReportsSettingsModule() {
               <span>Backup &amp; Recovery</span>
             </button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* SUB-TAB 1: ANALYTICS */}
       {currentTab === 'analytics' && (

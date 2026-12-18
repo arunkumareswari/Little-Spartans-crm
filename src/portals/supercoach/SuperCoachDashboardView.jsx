@@ -108,14 +108,14 @@ export default function SuperCoachDashboardView({
         {/* 1. Authorized Locations */}
         <div 
           onClick={() => setActiveTab('locations')}
-          className="bg-[#FFF9F5] rounded-2xl p-3.5 border border-[#F4510B18] shadow-2xs flex items-center justify-between hover:border-[#F4510B35] transition-all cursor-pointer group"
+          className="bg-[#FFF4E8] rounded-2xl p-3.5 border border-[#F4510B30] shadow-xs flex items-center justify-between hover:border-[#F4510B60] hover:shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B22] flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-[#F4510B]/15 text-[#F4510B] border border-[#F4510B30] flex items-center justify-center shrink-0 shadow-2xs">
               <MapPin className="w-4.5 h-4.5 text-[#F4510B]" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#172B50]/70 block leading-tight">
+              <span className="text-[11px] font-bold text-[#172B50]/85 block leading-tight">
                 Authorized Locations
               </span>
               <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none mt-1 block">
@@ -123,7 +123,7 @@ export default function SuperCoachDashboardView({
               </span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
+          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
             Active
           </span>
         </div>
@@ -131,14 +131,14 @@ export default function SuperCoachDashboardView({
         {/* 2. Faculty & Coaches */}
         <div 
           onClick={() => setActiveTab('coaches')}
-          className="bg-[#FAF5FF] rounded-2xl p-3.5 border border-[#8B5CF618] shadow-2xs flex items-center justify-between hover:border-[#8B5CF635] transition-all cursor-pointer group"
+          className="bg-[#F3EEFF] rounded-2xl p-3.5 border border-[#7C3AED30] shadow-xs flex items-center justify-between hover:border-[#7C3AED60] hover:shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#F5F3FF] text-[#7C3AED] border border-[#DDD6FE] flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-[#7C3AED]/15 text-[#7C3AED] border border-[#7C3AED30] flex items-center justify-center shrink-0 shadow-2xs">
               <Users className="w-4.5 h-4.5 text-[#7C3AED]" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#172B50]/70 block leading-tight">
+              <span className="text-[11px] font-bold text-[#172B50]/85 block leading-tight">
                 Faculty & Coaches
               </span>
               <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none mt-1 block">
@@ -146,7 +146,7 @@ export default function SuperCoachDashboardView({
               </span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-[#EDE9FE] text-[#7C3AED] border border-[#DDD6FE]">
+          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-[#EDE9FE] text-[#6D28D9] border border-[#C4B5FD]">
             {locationFilteredCoaches.length === 0 ? 'Unassigned' : 'Assigned'}
           </span>
         </div>
@@ -154,14 +154,14 @@ export default function SuperCoachDashboardView({
         {/* 3. Class Schedule */}
         <div 
           onClick={() => setActiveTab('schedules')}
-          className="bg-[#F4FDF7] rounded-2xl p-3.5 border border-[#16A34A18] shadow-2xs flex items-center justify-between hover:border-[#16A34A35] transition-all cursor-pointer group"
+          className="bg-[#ECFDF3] rounded-2xl p-3.5 border border-[#16A34A30] shadow-xs flex items-center justify-between hover:border-[#16A34A60] hover:shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#F0FDF4] text-[#16A34A] border border-[#BBF7D0] flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-[#16A34A]/15 text-[#16A34A] border border-[#16A34A30] flex items-center justify-center shrink-0 shadow-2xs">
               <Calendar className="w-4.5 h-4.5 text-[#16A34A]" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-[#172B50]/70 block leading-tight">
+              <span className="text-[11px] font-bold text-[#172B50]/85 block leading-tight">
                 Class Schedule
               </span>
               <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none mt-1 block">
@@ -169,7 +169,7 @@ export default function SuperCoachDashboardView({
               </span>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">
+          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-black bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
             Today
           </span>
         </div>
@@ -177,17 +177,17 @@ export default function SuperCoachDashboardView({
         {/* 4. Operations Command */}
         <div 
           onClick={() => setActiveTab('reports')}
-          className="bg-[#FFF9F5] rounded-2xl p-3.5 border border-[#F4510B18] shadow-2xs flex items-center justify-between hover:border-[#F4510B35] transition-all cursor-pointer group"
+          className="bg-[#FFF4E8] rounded-2xl p-3.5 border border-[#F4510B30] shadow-xs flex items-center justify-between hover:border-[#F4510B60] hover:shadow-sm transition-all cursor-pointer group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B22] flex items-center justify-center shrink-0 shadow-2xs">
-              <Activity className="w-4.5 h-4.5 text-[#F4510B]" />
+            <div className="w-9 h-9 rounded-xl bg-[#F4510B]/15 text-[#F4510B] border border-[#F4510B30] flex items-center justify-center shrink-0 shadow-2xs">
+              <Activity className="w-4.5 h-4.5 text-[#2563EB]" />
             </div>
             <div>
               <span className="text-xs font-black text-[#172B50] block leading-tight">
                 Operations Command
               </span>
-              <span className="text-[11px] font-medium text-[#172B50]/60 block leading-tight mt-0.5">
+              <span className="text-[11px] font-semibold text-[#172B50]/75 block leading-tight mt-0.5">
                 Super Coach execution
               </span>
             </div>
@@ -201,11 +201,11 @@ export default function SuperCoachDashboardView({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 items-stretch">
         
         {/* Card A: My Classes (Conducting vs Supervised) */}
-        <div className="bg-[#FFF9F5] rounded-[22px] p-4 border border-[#F4510B18] shadow-2xs flex flex-col justify-between h-[300px]">
+        <div className="bg-[#FFF4E8] rounded-[22px] p-4 border border-[#F4510B30] shadow-xs flex flex-col justify-between h-[300px]">
           <div>
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#172B500C]">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#F4510B18]">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="w-7 h-7 rounded-lg bg-[#F4510B]/15 text-[#F4510B] border border-[#F4510B25] flex items-center justify-center shrink-0 shadow-2xs">
                   <CalendarDays className="w-3.5 h-3.5 text-[#F4510B]" />
                 </div>
                 <h3 className="text-sm font-black text-[#172B50] tracking-tight">
@@ -302,7 +302,7 @@ export default function SuperCoachDashboardView({
         {/* Card B: Faculty & Coaches */}
         <div className="bg-[#F4FAFF] rounded-[22px] p-4 border border-[#0284C718] shadow-2xs flex flex-col justify-between h-[300px]">
           <div>
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#172B500C]">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-[#16A34A18]">
               <div className="w-7 h-7 rounded-lg bg-white text-[#0284C7] flex items-center justify-center shrink-0 shadow-2xs">
                 <UserCheck className="w-3.5 h-3.5 text-[#0284C7]" />
               </div>
@@ -368,10 +368,10 @@ export default function SuperCoachDashboardView({
         </div>
 
         {/* Card C: Class Schedule */}
-        <div className="bg-[#F4FDF7] rounded-[22px] p-4 border border-[#16A34A18] shadow-2xs flex flex-col justify-between h-[300px]">
+        <div className="bg-[#ECFDF3] rounded-[22px] p-4 border border-[#16A34A30] shadow-xs flex flex-col justify-between h-[300px]">
           <div>
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#172B500C]">
-              <div className="w-7 h-7 rounded-lg bg-white text-[#16A34A] flex items-center justify-center shrink-0 shadow-2xs">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-[#16A34A18]">
+              <div className="w-7 h-7 rounded-lg bg-[#16A34A]/15 text-[#16A34A] border border-[#16A34A25] flex items-center justify-center shrink-0 shadow-2xs">
                 <Calendar className="w-3.5 h-3.5 text-[#16A34A]" />
               </div>
               <h3 className="text-sm font-black text-[#172B50] tracking-tight">
@@ -437,7 +437,7 @@ export default function SuperCoachDashboardView({
         {/* Card D: Operations Command */}
         <div className="bg-white rounded-[22px] p-4 border border-[#172B5012] shadow-2xs flex flex-col justify-between h-[300px]">
           <div>
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#172B500C]">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-[#16A34A18]">
               <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
                 <Activity className="w-3.5 h-3.5 text-[#F4510B]" />
               </div>
@@ -537,7 +537,7 @@ export default function SuperCoachDashboardView({
         {/* Bottom Card A: Today's Classes */}
         <div className="bg-white rounded-[22px] p-4 sm:p-4.5 border border-[#172B5012] shadow-2xs flex flex-col justify-between h-[230px]">
           <div>
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#172B500C]">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-[#16A34A18]">
               <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
                 <CalendarDays className="w-3.5 h-3.5 text-[#F4510B]" />
               </div>
@@ -611,7 +611,7 @@ export default function SuperCoachDashboardView({
           <div>
             <div className="flex items-center justify-between pb-2.5 border-b border-[#172B500C]">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="w-7 h-7 rounded-lg bg-[#F4510B]/15 text-[#F4510B] border border-[#F4510B25] flex items-center justify-center shrink-0 shadow-2xs">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#F4510B]" />
                 </div>
                 <div>
@@ -692,7 +692,7 @@ export default function SuperCoachDashboardView({
         {/* Bottom Card C: Academy Operations */}
         <div className="bg-white rounded-[22px] p-4 sm:p-4.5 border border-[#172B5012] shadow-2xs flex flex-col justify-between h-[230px]">
           <div>
-            <div className="flex items-center gap-2 pb-2.5 border-b border-[#172B500C]">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-[#16A34A18]">
               <div className="w-7 h-7 rounded-lg bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
                 <Building2 className="w-3.5 h-3.5 text-[#F4510B]" />
               </div>

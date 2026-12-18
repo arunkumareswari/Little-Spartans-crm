@@ -46,8 +46,6 @@ const renderPage = () => {
 };
 const ready = () => screen.findAllByText('Junior Gymnastics');
 const click = (el) => act(async () => { fireEvent.click(el); });
-const openLocations = async () => click(screen.getByRole('button', { name: /Academy Locations/ }));
-const locationRow = (name) => screen.getAllByText(name).map((el) => el.closest('div.rounded-xl')).find((row) => row && within(row).queryByText(/Activate|Deactivate/));
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -62,7 +60,6 @@ describe('SportsProgramsPage', () => {
     renderPage();
     expect((await ready()).length).toBeGreaterThan(0);
     expect(api.listAllPrograms).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /Academy Locations \(1\)/ })).toBeTruthy();
   });
 
   it('renders while loading and the empty state when there are no programs', async () => {
@@ -120,41 +117,12 @@ describe('SportsProgramsPage', () => {
     expect(api.updateProgram.mock.calls[0][1]).toEqual(expect.objectContaining({ minAgeMonths: 18, maxAgeMonths: 30 }));
   });
 
-  it('deactivates a location only with confirm and the reason typed in the row', async () => {
-    api.deactivateCenter.mockResolvedValue(center(CENTER_A, 'Riverside Arena', 'INACTIVE'));
+  it('the header has one action, Add New Program: batches and centres live in their own screens', async () => {
     renderPage();
     await ready();
-    await openLocations();
-    await click(within(locationRow('Riverside Arena')).getByRole('button', { name: 'Deactivate' }));
-    expect(api.deactivateCenter).not.toHaveBeenCalled();
-    await click(screen.getByRole('button', { name: 'Confirm Deactivate' }));
-    expect(api.deactivateCenter).not.toHaveBeenCalled(); // no reason yet
-    fireEvent.change(screen.getByPlaceholderText('Reason (saved in the audit log)'), { target: { value: 'Venue lease ended' } });
-    await click(screen.getByRole('button', { name: 'Confirm Deactivate' }));
-    expect(api.deactivateCenter).toHaveBeenCalledWith(CENTER_A, { confirm: true, reason: 'Venue lease ended' });
-  });
-
-  it('activates a location with confirm and reason', async () => {
-    api.activateCenter.mockResolvedValue(center(CENTER_B, 'Hilltop Hall'));
-    renderPage();
-    await ready();
-    await openLocations();
-    await click(within(locationRow('Hilltop Hall')).getByRole('button', { name: 'Activate' }));
-    fireEvent.change(screen.getByPlaceholderText('Reason (saved in the audit log)'), { target: { value: 'Reopened after repairs' } });
-    await click(screen.getByRole('button', { name: 'Confirm Activate' }));
-    expect(api.activateCenter).toHaveBeenCalledWith(CENTER_B, { confirm: true, reason: 'Reopened after repairs' });
-  });
-
-  it('shows the server refusal (open batches) in the page error style', async () => {
-    api.deactivateCenter.mockRejectedValue(new ApiError(422, { code: 'HAS_ACTIVE_BATCHES', detail: 'Riverside Arena still has open batches. Close them before deactivating the centre.' }));
-    renderPage();
-    await ready();
-    await openLocations();
-    await click(within(locationRow('Riverside Arena')).getByRole('button', { name: 'Deactivate' }));
-    fireEvent.change(screen.getByPlaceholderText('Reason (saved in the audit log)'), { target: { value: 'Venue lease ended' } });
-    await click(screen.getByRole('button', { name: 'Confirm Deactivate' }));
-    const message = await screen.findByText(/Close them before deactivating the centre/);
-    expect(message.closest('div').className).toContain('bg-rose-50');
+    expect(screen.getByRole('button', { name: /Add New Program/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Manage Training Batches/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Academy Locations/ })).toBeNull();
   });
 
   it('shows a load error in the page error style', async () => {

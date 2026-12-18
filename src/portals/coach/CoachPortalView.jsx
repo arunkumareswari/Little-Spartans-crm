@@ -1,3 +1,4 @@
+import PageHeader from '../../components/common/PageHeader';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Calendar, 
@@ -84,7 +85,6 @@ import { listMyAssignments } from '../../services/assignments';
 import { perfRange, sessionCompletionPct, athleteProgressPct, coachAttendancePct } from '../../features/coach/performanceAdapter';
 import { coachRegister } from '../../services/coachAttendance';
 import { listAttendance } from '../../services/attendance';
-import CoachDemoAttendanceList from './CoachDemoAttendanceList';
 import CoachClassesOverview from './CoachClassesOverview';
 import CoachMyProfile from './CoachMyProfile';
 
@@ -421,7 +421,7 @@ export default function CoachPortalView() {
       
       {/* 1. COACH DASHBOARD */}
       {currentView === 'dashboard' && (
-        <div className="space-y-4 sm:space-y-5 animate-slide-up pb-6">
+        <div className="space-y-3 sm:space-y-3.5 animate-slide-up pb-4 overflow-x-hidden">
           
           {/* ============================================================ */}
           {/* TOP HEADER: Good Morning, Coach! & Action Icons             */}
@@ -601,7 +601,7 @@ export default function CoachPortalView() {
             {/* ------------------------------------------------------------ */}
             {/* 1. TIME TRACKER CARD                                         */}
             {/* ------------------------------------------------------------ */}
-            <div className="w-full bg-white rounded-[20px] sm:rounded-[24px] p-3.5 sm:p-4 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between h-full">
+            <div className="w-full min-w-0 bg-white rounded-[20px] sm:rounded-[24px] p-3.5 sm:p-4 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between h-full">
               
               {/* Header */}
               <div>
@@ -734,7 +734,7 @@ export default function CoachPortalView() {
             {/* ------------------------------------------------------------ */}
             {/* 2. TODAY'S TRAINING SCHEDULE CARD                            */}
             {/* ------------------------------------------------------------ */}
-            <div className="w-full bg-white rounded-[20px] sm:rounded-[24px] p-3.5 sm:p-4 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between h-full">
+            <div className="w-full min-w-0 bg-white rounded-[20px] sm:rounded-[24px] p-3.5 sm:p-4 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between h-full">
               
               {/* Header */}
               <div className="flex items-center justify-between pb-2 border-b border-[#172B500C]">
@@ -814,7 +814,7 @@ export default function CoachPortalView() {
             {/* ------------------------------------------------------------ */}
             {/* 3. COACHING PERFORMANCE CARD                                 */}
             {/* ------------------------------------------------------------ */}
-            <div className="w-full bg-white rounded-[20px] sm:rounded-[24px] p-3.5 sm:p-4 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between h-full">
+            <div className="w-full min-w-0 bg-white rounded-[20px] sm:rounded-[24px] p-3.5 sm:p-4 border border-[#172B5014] shadow-[0_4px_20px_rgba(23,43,80,0.03)] flex flex-col justify-between h-full">
               
               {/* Header */}
               <div className="flex items-center justify-between pb-1.5 border-b border-[#172B500C]">
@@ -1134,22 +1134,7 @@ export default function CoachPortalView() {
       {/* 2. MY BATCHES & SCHEDULES: AUTOMATICALLY SYNCHRONIZED FROM ADMIN PORTAL */}
       {(currentView === 'classes' || currentView === 'batches' || currentView === 'schedule' || currentView === 'schedules') && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#172B5015]">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-[10.5px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  Auto-Synchronized with Admin Command Center
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight mt-1">
-                My Batches &amp; Class Schedules
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Real-time batch schedules, session details, and court allocations assigned to Coach {coachProfile.name}. Any updates or cancellations reflect instantly.
-              </p>
-            </div>
-          </div>
+          <PageHeader />
           <CoachClassesOverview
             myClasses={myClasses}
             mySchedules={mySchedules}
@@ -1323,19 +1308,7 @@ export default function CoachPortalView() {
       {/* 4A. KIDS ATTENDANCE (DEDICATED VIEW) */}
       {currentView === 'kids_attendance' && (
         <div className="space-y-5 animate-in fade-in duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#172B5015]">
-            <div>
-              <p className="text-[11px] font-bold text-[#172B50]/60 mb-0.5">
-                Dashboard / Attendance / <span className="text-[#F4510B]">Kids Attendance</span>
-              </p>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Kids Attendance
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Mark and manage attendance for children in your assigned batches.
-              </p>
-            </div>
-          </div>
+          <PageHeader />
           <CoachStudentAttendanceModule coachProfile={coachProfile} />
         </div>
       )}
@@ -1343,27 +1316,18 @@ export default function CoachPortalView() {
       {/* 4. MY ATTENDANCE (COACH) & LEAVE */}
       {(currentView === 'attendance' || currentView === 'attendance_leave' || currentView === 'leaves' || currentView === 'leave_requests') && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#172B5015]">
-            <div>
-              <p className="text-[11px] font-bold text-[#172B50]/60 mb-0.5">
-                Dashboard / Attendance / <span className="text-[#F4510B]">My Attendance</span>
-              </p>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                My Attendance (Coach)
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Track your daily check-in, check-out and attendance history.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsLeaveOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-xs hover:brightness-110 cursor-pointer self-start sm:self-auto transition-all"
-            >
-              {typeof CalendarPlus !== 'undefined' && CalendarPlus ? <CalendarPlus className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
-              <span>Apply for Leave</span>
-            </button>
-          </div>
+          <PageHeader
+            actions={
+              <button
+            type="button"
+            onClick={() => setIsLeaveOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-xs hover:brightness-110 cursor-pointer transition-all"
+          >
+            {typeof CalendarPlus !== 'undefined' && CalendarPlus ? <CalendarPlus className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
+            <span>Apply for Leave</span>
+          </button>
+            }
+          />
 
           {/* Sub-view Navigation matching Admin Module Tab Switcher */}
           <div className="flex items-center gap-2 bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start w-fit">
@@ -1376,18 +1340,7 @@ export default function CoachPortalView() {
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
               }`}
             >
-              Student Attendance
-            </button>
-            <button
-              type="button"
-              onClick={() => setCoachAttSubView('demo_attendance')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                coachAttSubView === 'demo_attendance'
-                  ? 'bg-[#F4510B] text-white shadow-xs'
-                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-              }`}
-            >
-              Demo Attendance
+              Kids Attendance
             </button>
             <button
               type="button"
@@ -1415,10 +1368,6 @@ export default function CoachPortalView() {
 
           {coachAttSubView === 'mark_session' ? (
             <CoachStudentAttendanceModule 
-              coachProfile={coachProfile}
-            />
-          ) : coachAttSubView === 'demo_attendance' ? (
-            <CoachDemoAttendanceList
               coachProfile={coachProfile}
             />
           ) : coachAttSubView === 'my_leaves' ? (
@@ -1453,16 +1402,10 @@ export default function CoachPortalView() {
       {/* 6. COMPENSATION CLASSES (Student Replacements + Coach Coverage) */}
       {currentView === 'compensation' && (
         <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Compensation Classes &amp; Replacement Assignments
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Track student makeup sessions assigned to you, mark replacement attendance, and manage substitute coverage
-              </p>
-            </div>
-          </div>
+          <PageHeader
+            title="Compensation Classes"
+            icon={RefreshCw}
+          />
 
           {/* Top 4 KPI Cards matching Admin StudentCompensation */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">

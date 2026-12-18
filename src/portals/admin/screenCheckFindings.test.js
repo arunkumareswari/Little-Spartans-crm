@@ -7,7 +7,7 @@ const src = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
 describe('screen check findings', () => {
   it('the Coach menu has no Announcements', () => {
-    const coachMenu = src('src/components/common/Sidebar.jsx').match(/const coachNavItems = \[([\s\S]*?)\];/)[1];
+    const coachMenu = src('src/components/common/portalNav.js').match(/export const COACH_NAV = \[([\s\S]*?)\];/)[1];
     expect(coachMenu).toContain("'profile'");
     expect(coachMenu).not.toContain('announcements');
   });
@@ -18,10 +18,10 @@ describe('screen check findings', () => {
     expect(page).toContain('All Centers ({ACADEMY_CENTERS.length})');
   });
 
-  it('Settings shows the signed-in user, with no stock photo or fake alert', () => {
+  it('Settings has no stock photo, fake alert or made-up profile: it uses the shared page header', () => {
     const page = src('src/portals/admin/AcademySettings.jsx');
     expect(page).not.toMatch(/images\.unsplash\.com\/photo-1535713875002|pending setting verification|>Super Admin</);
-    expect(page).toContain("currentUser?.name || 'Admin'");
+    expect(page).toContain('<PageHeader />');
   });
 
   it('shows no revenue, fee export or fee status', () => {

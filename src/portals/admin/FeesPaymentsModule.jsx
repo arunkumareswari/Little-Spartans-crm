@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, ChevronRight, CreditCard, Sparkles } from 'lucide-react';
+import { Bell, CheckCircle2, CreditCard, Sparkles } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import PageHeader from '../../components/common/PageHeader';
 import MembershipPlansTab from './MembershipPlansTab';
 import OffersTab from './OffersTab';
 import PaymentsTab from './PaymentsTab';
@@ -25,24 +26,7 @@ export default function FeesPaymentsModule() {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-4 sm:p-5">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#172B50]/60 tracking-wide uppercase">
-            <span>ZenConnect</span>
-            <ChevronRight className="w-3 h-3 text-[#172B50]/40" />
-            <span className="text-[#F4510B]">Fees &amp; Payments</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FFF5ED] to-[#FFE8D6] text-[#F4510B] border border-[#F4510B30] shadow-2xs flex items-center justify-center shrink-0">
-              <CreditCard className="w-5 h-5 text-[#F4510B]" />
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">Fees &amp; Payments</h1>
-              <p className="text-xs text-[#172B50]/70 font-medium mt-0.5 leading-snug">Record the fees parents pay, and manage membership plans and offers</p>
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageHeader />
 
       {activeTab === 'payments' && <PaymentsTab />}
 

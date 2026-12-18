@@ -38,6 +38,7 @@ import {
   Sparkles,
   Info
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { 
@@ -459,46 +460,32 @@ export default function AccessManagementModule() {
           <button type="button" className="px-2 py-1 rounded-lg border border-emerald-300 cursor-pointer" onClick={api.dismissInviteLink}>Close</button>
         </div>
       )}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-[#172B5012]">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B25] shadow-2xs flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6 text-[#F4510B]" />
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
-                Access Management
-              </h1>
-              <p className="text-xs sm:text-sm font-medium text-[#172B50]/65 mt-0.5">
-                Manage user accounts, role assignments, location access and security permissions.
-              </p>
-            </div>
-          </div>
-        </div>
+      <PageHeader
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                addToast('User directory exported as Little-Spartans-Users-Audit.csv');
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white border border-[#172B5018] text-[#172B50] text-xs font-bold flex items-center gap-2 hover:bg-[#FFF4E8] hover:border-[#F4510B30] transition-all shadow-2xs cursor-pointer active:scale-95"
+            >
+              <Download className="w-3.5 h-3.5 text-[#172B50]" />
+              <span>Export Directory</span>
+            </button>
 
-        {/* Header Action Buttons */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              addToast('User directory exported as Little-Spartans-Users-Audit.csv');
-            }}
-            className="px-3.5 py-2 rounded-xl bg-white border border-[#172B5018] text-[#172B50] text-xs font-bold flex items-center gap-2 hover:bg-[#FFF4E8] hover:border-[#F4510B30] transition-all shadow-2xs cursor-pointer active:scale-95"
-          >
-            <Download className="w-3.5 h-3.5 text-[#172B50]" />
-            <span>Export Directory</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleOpenAddUser}
+              className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+              <span>Add Account</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleOpenAddUser}
-            className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
-          >
-            <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>Add Account</span>
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* ============================================================ */}
       {/* 2. NAVIGATION SUBTABS (5 KEY PILLARS)                        */}
@@ -517,7 +504,10 @@ export default function AccessManagementModule() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setActiveSubTab(tab.id); // the sidebar and the page header follow
+              }}
               className={`px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-[#F4510B] text-white shadow-sm'

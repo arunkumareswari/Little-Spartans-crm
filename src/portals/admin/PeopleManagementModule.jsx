@@ -1,11 +1,8 @@
 import React, { useEffect } from 'react';
-import { 
-  GraduationCap, 
-  UserCheck,
-  ChevronRight
-} from 'lucide-react';
+import { GraduationCap, UserCheck } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
+import PageHeader from '../../components/common/PageHeader';
 import { listAllKids } from '../../services/kids';
 import { listAllCoaches } from '../../services/coaches';
 import StudentManagement from './StudentManagement';
@@ -36,28 +33,9 @@ export default function PeopleManagementModule() {
   }, [currentTab, activeSubTab, setActiveSubTab]);
 
   const tabConfigs = {
-    students: {
-      id: 'students',
-      label: 'Kids',
-      breadcrumb: 'Kids',
-      title: 'Kids Management',
-      subtitle: 'Manage enrolled student athletes, admission profiles, batch allocations and attendance',
-      icon: GraduationCap,
-      count: kidsQuery.data?.length || 0,
-    },
-    coaches: {
-      id: 'coaches',
-      label: 'Coaches',
-      breadcrumb: 'Coaches',
-      title: 'Coaches Management',
-      subtitle: 'Faculty roster, certifications, assigned locations, batches and evaluations',
-      icon: UserCheck,
-      count: coachesQuery.data?.length || 0,
-    },
+    students: { count: kidsQuery.data?.length || 0 },
+    coaches: { count: coachesQuery.data?.length || 0 },
   };
-
-  const currentConfig = tabConfigs[currentTab] || tabConfigs.students;
-  const ActiveIcon = currentConfig.icon;
 
   const handleSelectTab = (tabKey) => {
     if (setActiveSubTab) {
@@ -68,74 +46,38 @@ export default function PeopleManagementModule() {
 
   return (
     <div className="space-y-6">
-      {/* Top Breadcrumb Navigation */}
-      <div className="flex items-center gap-1.5 text-xs text-[#172B50]/65 font-medium select-none pt-0.5">
-        <button
-          type="button"
-          onClick={() => setCurrentView('dashboard')}
-          className="hover:text-[#F4510B] transition-colors cursor-pointer"
-        >
-          Admin Portal
-        </button>
-        <ChevronRight className="w-3.5 h-3.5 text-[#172B50]/35 shrink-0" />
-        <button
-          type="button"
-          onClick={() => handleSelectTab('students')}
-          className="hover:text-[#F4510B] transition-colors cursor-pointer"
-        >
-          {currentTab === 'coaches' ? 'Coach Management' : 'Kids'}
-        </button>
-        <ChevronRight className="w-3.5 h-3.5 text-[#172B50]/35 shrink-0" />
-        <span className="text-[#F4510B] font-bold">
-          {currentConfig.breadcrumb}
-        </span>
-      </div>
+      {/* Kids / Coaches switch kept on the right of the shared header. */}
+      <PageHeader
+        actions={
+          <div className="flex items-center gap-2 overflow-x-auto max-w-full bg-white/80 p-1 rounded-full border border-[#172B5018] shadow-2xs">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('students')}
+              className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-full transition-all cursor-pointer shadow-2xs ${
+                currentTab === 'students'
+                  ? 'bg-[#F4510B] text-white shadow-xs'
+                  : 'bg-transparent text-[#172B50] hover:bg-[#FFF4E8]'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>Kids ({tabConfigs.students.count})</span>
+            </button>
 
-      {/* Module Header & Tab Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#F4510B] text-white flex items-center justify-center shrink-0 shadow-sm">
-            <ActiveIcon className="w-5 h-5 text-white" />
+            <button
+              type="button"
+              onClick={() => handleSelectTab('coaches')}
+              className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-full transition-all cursor-pointer shadow-2xs ${
+                currentTab === 'coaches'
+                  ? 'bg-[#F4510B] text-white shadow-xs'
+                  : 'bg-transparent text-[#172B50] hover:bg-[#FFF4E8]'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              <span>Coaches ({tabConfigs.coaches.count})</span>
+            </button>
           </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-              {currentConfig.title}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#172B50]/75 mt-0.5">
-              {currentConfig.subtitle}
-            </p>
-          </div>
-        </div>
-
-        {/* Tab Switcher: Kids, Coaches */}
-        <div className="flex items-center gap-2 self-start lg:self-auto overflow-x-auto max-w-full bg-white/80 p-1 rounded-full border border-[#172B5018] shadow-2xs">
-          <button
-            type="button"
-            onClick={() => handleSelectTab('students')}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-full transition-all cursor-pointer shadow-2xs ${
-              currentTab === 'students'
-                ? 'bg-[#F4510B] text-white shadow-xs'
-                : 'bg-transparent text-[#172B50] hover:bg-[#FFF4E8]'
-            }`}
-          >
-            <GraduationCap className="w-4 h-4" />
-            <span>Kids ({tabConfigs.students.count})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleSelectTab('coaches')}
-            className={`flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-full transition-all cursor-pointer shadow-2xs ${
-              currentTab === 'coaches'
-                ? 'bg-[#F4510B] text-white shadow-xs'
-                : 'bg-transparent text-[#172B50] hover:bg-[#FFF4E8]'
-            }`}
-          >
-            <UserCheck className="w-4 h-4" />
-            <span>Coaches ({tabConfigs.coaches.count})</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Render Active Subtab Content */}
       {currentTab === 'students' && <StudentManagement />}

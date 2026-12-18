@@ -32,6 +32,7 @@ import {
   User,
   CheckSquare
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { useEquipmentModuleApi } from '../../features/equipment/useEquipmentModuleApi';
 import {
@@ -496,6 +497,61 @@ export default function EquipmentManagementModule({
     addToast('Equipment inventory exported to CSV.', 'success');
   };
 
+  // The page's own buttons, on the right of the shared page header.
+  const headerActions = (
+    <>
+      {/* Coach-only: Confirm Equipment Received */}
+      {isCoach && (
+        <button
+          type="button"
+          onClick={handleConfirmCheck}
+          className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+          title="Confirm that today's training equipment was physically verified on site"
+        >
+          <CheckSquare className="w-4 h-4" />
+          <span>Confirm Equipment Check</span>
+        </button>
+      )}
+
+      {/* Coach-only: Submit Requirement / Damage */}
+      {isCoach && (
+        <button
+          type="button"
+          onClick={() => handleOpenRequestModal()}
+          className="px-4 py-2 rounded-xl text-xs font-black bg-[#F4510B] hover:bg-[#E04505] text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Submit Request / Report Damage</span>
+        </button>
+      )}
+
+      {/* Super Coach / Admin: Add Equipment */}
+      {(isSuperCoach || isAdmin) && (
+        <button
+          type="button"
+          onClick={() => handleOpenAdd()}
+          className="px-4 py-2 rounded-xl text-xs font-black bg-[#F4510B] hover:bg-[#E04505] text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add Equipment</span>
+        </button>
+      )}
+
+      {/* Export CSV for Super Coach & Admin */}
+      {(isSuperCoach || isAdmin) && (
+        <button
+          type="button"
+          onClick={handleExportCSV}
+          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-white border border-[#172B501A] transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+        >
+          <Download className="w-4 h-4 text-[#F4510B]" />
+          <span>Export CSV</span>
+        </button>
+      )}
+  
+    </>
+  );
+
   return (
     <div className="space-y-5 animate-slide-up pb-10">
       
@@ -507,82 +563,7 @@ export default function EquipmentManagementModule({
           Could not load: {api.loadError.message}
         </div>
       )}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4 relative overflow-hidden">
-        <div className="flex items-center gap-4 relative z-10">
-          <div className="w-13 h-13 rounded-2xl bg-[#FFF5ED] border border-[#F4510B30] flex items-center justify-center shrink-0 shadow-sm text-[#F4510B]">
-            <Package className="w-6.5 h-6.5 text-[#F4510B]" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
-                {isCoach ? 'Equipment Check' : 'Equipment Management'}
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-black uppercase tracking-wider bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B30]">
-                {isCoach ? 'Coach Session Inspection' : isSuperCoach ? 'Super Coach Operations' : 'Central Inventory Oversight'}
-              </span>
-            </div>
-            <p className="text-xs text-[#172B50] opacity-70 mt-0.5">
-              {isCoach
-                ? `Location-scoped sports gear check-in, condition verification, and requirements reporting for ${availableLocations[0] || 'assigned center'}`
-                : isSuperCoach
-                ? 'Review coach requirements, maintain location-wise inventory, and calibrate sports gear across authorized centers'
-                : 'Consolidated academy-wide sports equipment, multi-location stock control, and procurement sanctions'}
-            </p>
-          </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5 relative z-10">
-          {/* Coach-only: Confirm Equipment Received */}
-          {isCoach && (
-            <button
-              type="button"
-              onClick={handleConfirmCheck}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-              title="Confirm that today's training equipment was physically verified on site"
-            >
-              <CheckSquare className="w-4 h-4" />
-              <span>Confirm Equipment Check</span>
-            </button>
-          )}
-
-          {/* Coach-only: Submit Requirement / Damage */}
-          {isCoach && (
-            <button
-              type="button"
-              onClick={() => handleOpenRequestModal()}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-[#F4510B] hover:bg-[#E04505] text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Submit Request / Report Damage</span>
-            </button>
-          )}
-
-          {/* Super Coach / Admin: Add Equipment */}
-          {(isSuperCoach || isAdmin) && (
-            <button
-              type="button"
-              onClick={() => handleOpenAdd()}
-              className="px-4 py-2 rounded-xl text-xs font-black bg-[#F4510B] hover:bg-[#E04505] text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Equipment</span>
-            </button>
-          )}
-
-          {/* Export CSV for Super Coach & Admin */}
-          {(isSuperCoach || isAdmin) && (
-            <button
-              type="button"
-              onClick={handleExportCSV}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-white border border-[#172B501A] transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
-            >
-              <Download className="w-4 h-4 text-[#F4510B]" />
-              <span>Export CSV</span>
-            </button>
-          )}
-        </div>
-      </div>
+      <PageHeader actions={headerActions} />
 
       {/* ============================================================ */}
       {/* LOCATION SCOPING & COACH ASSIGNMENT BANNER (FOR COACH)        */}

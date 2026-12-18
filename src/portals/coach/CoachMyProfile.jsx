@@ -1,3 +1,4 @@
+import PageHeader from '../../components/common/PageHeader';
 import React, { useMemo } from 'react';
 import {
   Award,
@@ -52,6 +53,8 @@ export default function CoachMyProfile({
 
   return (
     <div className="space-y-4">
+      <PageHeader />
+
       {/* 1. Profile Header */}
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
