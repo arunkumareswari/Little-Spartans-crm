@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Archive, Pencil, Plus, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MoreVertical, Pencil, Play, Plus, Square } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { useOffersApi } from '../../features/plans/useOffersApi';
@@ -56,7 +57,47 @@ const STATE_STYLE = {
   ENDED: 'bg-slate-100 text-slate-600 border-slate-200',
   ARCHIVED: 'bg-slate-100 text-slate-500 border-slate-200',
 };
-const STATE_LABEL = { RUNNING: 'Running', UPCOMING: 'Upcoming', ENDED: 'Ended', ARCHIVED: 'Archived' };
+const STATE_LABEL = { RUNNING: 'Running', UPCOMING: 'Upcoming', ENDED: 'Ended', ARCHIVED: 'Stopped' };
+
+/** The row's three-dot menu: Edit, and Stop or Start again. Closes on a click outside. */
+function RowMenu({ offer, onEdit, onStatus }) {
+  const [open, setOpen] = useState(null); // where the menu opens (fixed, so the table's scroll box does not cut it)
+  const box = useRef(null);
+  const menu = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!box.current?.contains(e.target) && !menu.current?.contains(e.target)) setOpen(null); };
+    const away = () => setOpen(null);
+    document.addEventListener('mousedown', close);
+    window.addEventListener('resize', away);
+    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('resize', away); };
+  }, [open]);
+  const toggle = (e) => {
+    if (open) return setOpen(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    return setOpen({ top: r.bottom + 4, right: window.innerWidth - r.right });
+  };
+  const item = 'w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-left hover:bg-[#FFF4E8] cursor-pointer';
+  const stopped = offer.status === 'INACTIVE';
+  return (
+    <div ref={box} className="relative inline-block">
+      <button type="button" onClick={toggle} aria-label="Offer actions" className="p-1.5 rounded-lg text-[#172B50]/70 hover:bg-slate-100 cursor-pointer">
+        <MoreVertical className="w-4 h-4" />
+      </button>
+      {open && createPortal(
+        <div ref={menu} role="menu" style={{ top: open.top, right: open.right }} className="fixed z-50 w-40 bg-white border border-[#172B5018] rounded-xl shadow-lg overflow-hidden text-[#172B50]">
+          <button type="button" role="menuitem" className={item} onClick={() => { setOpen(null); onEdit(offer); }}>
+            <Pencil className="w-3.5 h-3.5" /> Edit
+          </button>
+          <button type="button" role="menuitem" className={`${item} ${stopped ? 'text-emerald-700' : 'text-rose-600'}`} onClick={() => { setOpen(null); onStatus(offer); }}>
+            {stopped ? <Play className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />} {stopped ? 'Start again' : 'Stop'}
+          </button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
 
 function Field({ label, children, hint }) {
   return (
@@ -71,13 +112,13 @@ function Field({ label, children, hint }) {
 const inputCls = 'w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 
 export default function OffersTab() {
-  const { offers, plans, allPlans, isLoading, error, create, update, archive, activate } = useOffersApi();
+  const { offers, plans, allPlans, isLoading, error, create, update, archive, activate, stats } = useOffersApi();
+  const [details, setDetails] = useState(null); // the offer whose numbers are open
   const [editing, setEditing] = useState(null); // null | 'new' | offer
   const [form, setForm] = useState(EMPTY);
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusTarget, setStatusTarget] = useState(null);
-  const [statusReason, setStatusReason] = useState('');
 
   const isNew = editing === 'new';
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -122,9 +163,9 @@ export default function OffersTab() {
 
   const changeStatus = async (e) => {
     e.preventDefault();
-    if (busy || statusReason.trim().length < 3) return;
+    if (busy) return;
     setBusy(true);
-    const res = statusTarget.activate ? await activate(statusTarget.offer.id, statusReason.trim()) : await archive(statusTarget.offer.id, statusReason.trim());
+    const res = statusTarget.activate ? await activate(statusTarget.offer.id) : await archive(statusTarget.offer.id);
     setBusy(false);
     if (res.success) setStatusTarget(null);
   };
@@ -158,7 +199,7 @@ export default function OffersTab() {
             <table className="w-full text-left text-xs border-collapse text-[#172B50]">
               <thead>
                 <tr className="bg-[#FFF9F5] text-[#172B50] border-b border-[#172B5010]">
-                  {['Offer', 'Discount', 'Applies To', 'From', 'Until', 'Promo Code', 'Limit', 'Status'].map((h) => (
+                  {['Offer', 'Discount', 'Applies To', 'From', 'Until', 'Promo Code', 'Limit', 'Enquiries', 'Enrolled', 'Status'].map((h) => (
                     <th key={h} className="py-3.5 px-3 font-extrabold whitespace-nowrap">{h}</th>
                   ))}
                   <th className="py-3.5 px-3 font-extrabold text-right whitespace-nowrap">Actions</th>
@@ -167,7 +208,9 @@ export default function OffersTab() {
               <tbody className="divide-y divide-[#172B500C]">
                 {offers.map((o) => (
                   <tr key={o.id} className={`hover:bg-[#FFF4E8]/30 transition-colors ${o.state === 'ARCHIVED' || o.state === 'ENDED' ? 'opacity-70' : ''}`}>
-                    <td className="py-3.5 px-3 whitespace-nowrap font-black">{o.name}</td>
+                    <td className="py-3.5 px-3 whitespace-nowrap font-black">
+                      <button type="button" onClick={() => setDetails(o)} className="font-black text-left hover:text-[#F4510B] hover:underline cursor-pointer" title="See enquiries and enrolments by program">{o.name}</button>
+                    </td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-bold text-[#F4510B]">{discountText(o)}</td>
                     <td className="py-3.5 px-3 font-medium max-w-[260px]">
                       {o.allPlans ? 'All plans' : o.planIds.map((id) => planName.get(id) || 'Plan').join(', ')}
@@ -176,21 +219,13 @@ export default function OffersTab() {
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{o.endsOn ? formatDisplayDate(o.endsOn) : 'No end date'}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{o.promoCode || '-'}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{o.maxRedemptions ?? 'No limit'}</td>
+                    <td className="py-3.5 px-3 whitespace-nowrap font-bold">{stats.get(o.id)?.enquiries ?? '-'}</td>
+                    <td className="py-3.5 px-3 whitespace-nowrap font-bold">{stats.get(o.id)?.enrolled ?? '-'}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap">
                       <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${STATE_STYLE[o.state]}`}>{STATE_LABEL[o.state]}</span>
                     </td>
-                    <td className="py-3.5 px-3 whitespace-nowrap text-right space-x-1.5">
-                      <button type="button" onClick={() => openEdit(o)} className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 cursor-pointer" title="Edit offer">
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setStatusReason(''); setStatusTarget({ offer: o, activate: o.status === 'INACTIVE' }); }}
-                        className="p-1.5 rounded-lg text-[#172B50] hover:bg-slate-100 cursor-pointer"
-                        title={o.status === 'ACTIVE' ? 'Archive offer (stop it applying to new sales)' : 'Make the offer active again'}
-                      >
-                        {o.status === 'ACTIVE' ? <Archive className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                      </button>
+                    <td className="py-3.5 px-3 whitespace-nowrap text-right">
+                      <RowMenu offer={o} onEdit={openEdit} onStatus={(x) => setStatusTarget({ offer: x, activate: x.status === 'INACTIVE' })} />
                     </td>
                   </tr>
                 ))}
@@ -285,20 +320,57 @@ export default function OffersTab() {
       <Modal
         isOpen={Boolean(statusTarget)}
         onClose={() => setStatusTarget(null)}
-        title={statusTarget?.activate ? 'Make offer active again' : 'Archive offer'}
-        subtitle={statusTarget ? `${statusTarget.offer.name} ${statusTarget.activate ? 'can be used on new sales again.' : 'stops applying to new sales. Enrolments that used it are not affected.'}` : ''}
+        title={statusTarget?.activate ? 'Start offer again' : 'Stop offer'}
+        subtitle={statusTarget ? `${statusTarget.offer.name} ${statusTarget.activate ? 'can be used on new payments again.' : 'stops applying to new payments. Payments that already used it are not affected.'}` : ''}
       >
         <form onSubmit={changeStatus} className="space-y-4">
-          <Field label="Reason *">
-            <input className={inputCls} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="Why?" />
-          </Field>
-          <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
+          <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setStatusTarget(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
-            <button type="submit" disabled={busy || statusReason.trim().length < 3} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#172B50] text-white hover:bg-[#F4510B] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-              {statusTarget?.activate ? 'Make Active' : 'Archive'}
+            <button type="submit" disabled={busy} className={`px-5 py-2 rounded-xl text-xs font-extrabold text-white ${statusTarget?.activate ? 'bg-emerald-600' : 'bg-rose-600'} hover:brightness-110 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed`}>
+              {statusTarget?.activate ? 'Start Again' : 'Stop Offer'}
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(details)} onClose={() => setDetails(null)} title={details ? `${details.name}: how it did` : ''} subtitle={details ? `Enquiries from ${formatDisplayDate(details.startsOn)} to ${details.endsOn ? formatDisplayDate(details.endsOn) : 'today'}; enrolled = paid with this offer` : ''}>
+        {details && (() => {
+          const s = stats.get(details.id);
+          if (!s) return <p className="text-xs text-[#172B50]/60">Loading...</p>;
+          const card = (label, value, sub) => (
+            <div className="rounded-xl border border-[#172B5012] bg-[#FFF9F5] px-3.5 py-3">
+              <p className="text-[11px] font-bold text-[#172B50]/60">{label}</p>
+              <p className="text-xl font-black text-[#172B50]">{value}</p>
+              {sub && <p className="text-[11px] font-semibold text-[#172B50]/55">{sub}</p>}
+            </div>
+          );
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                {card('Enquiries', s.enquiries)}
+                {card('Enrolled', s.enrolled, s.discountInr ? `${rupees(s.discountInr)} off in all` : null)}
+              </div>
+              {s.byProgram.length === 0 ? <p className="text-xs text-[#172B50]/60 text-center py-4">No enquiries or payments yet.</p> : (
+                <table className="w-full text-left text-xs text-[#172B50] border-collapse">
+                  <thead>
+                    <tr className="bg-[#FFF9F5] border-b border-[#172B5010]">
+                      {['Program', 'Enquiries', 'Enrolled'].map((h) => <th key={h} className="py-2.5 px-3 font-extrabold">{h}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#172B500C]">
+                    {s.byProgram.map((r) => (
+                      <tr key={r.programName}>
+                        <td className="py-2.5 px-3 font-bold">{r.programName}</td>
+                        <td className="py-2.5 px-3">{r.enquiries}</td>
+                        <td className="py-2.5 px-3">{r.enrolled}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
     </div>
   );

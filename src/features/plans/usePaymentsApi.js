@@ -1,7 +1,7 @@
 // API data and actions of the Payments screen and the kid profile's Payments tab.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { getPaymentSummary, listPayments, recordPayment, voidPayment } from '../../services/payments';
+import { getPaymentSummary, listPayments, recordPayment, updatePayment, voidPayment } from '../../services/payments';
 
 export const METHOD_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', BANK_TRANSFER: 'Bank Transfer', CHEQUE: 'Cheque' };
 
@@ -11,7 +11,9 @@ export function monthLabel(ym) {
   const [y, m] = ym.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
-export const periodLabel = (p) => (p.periodFrom === p.periodTo ? monthLabel(p.periodFrom) : `${monthLabel(p.periodFrom)} – ${monthLabel(p.periodTo)}`);
+/** "2026-12" → "Dec 26": short, for the months a payment covers. */
+export const shortMonthLabel = (ym) => monthLabel(ym).replace(/ \d{2}(\d{2})$/, ' $1');
+export const periodLabel = (p) => (p.periodFrom === p.periodTo ? shortMonthLabel(p.periodFrom) : `${shortMonthLabel(p.periodFrom)} – ${shortMonthLabel(p.periodTo)}`);
 
 export const usePaymentSummary = (month) =>
   useQuery({ queryKey: ['payments', 'summary', month], queryFn: () => getPaymentSummary(month), placeholderData: (prev) => prev });
@@ -40,6 +42,7 @@ export function usePaymentsApi(filter = {}) {
     isLoading: query.isLoading,
     error: query.error || null,
     record: (body) => run(() => recordPayment(body), 'Payment recorded.'),
+    edit: (id, body) => run(() => updatePayment(id, body), 'Payment updated.'),
     voidIt: (id, reason) => run(() => voidPayment(id, reason), 'Payment voided. It stays on record.'),
   };
 }

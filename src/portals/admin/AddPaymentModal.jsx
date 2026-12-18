@@ -6,6 +6,7 @@ import { listOffers } from '../../services/offers';
 import { listPlans } from '../../services/membershipPlans';
 import { searchKids } from '../../services/payments';
 import { METHOD_LABEL } from '../../features/plans/usePaymentsApi';
+import { ProofPicker, proofUrl } from './PaymentProof';
 
 const inputCls = 'w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 const pad = (n) => String(n).padStart(2, '0');
@@ -19,7 +20,7 @@ function addMonths(ym, n) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-const emptyForm = () => ({ programId: '', planId: '', offerId: '', periodFrom: thisMonth(), periodTo: thisMonth(), amountInr: '', discountInr: '', method: 'CASH', reference: '', paidOn: today(), notes: '' });
+const emptyForm = () => ({ programId: '', planId: '', offerId: '', periodFrom: thisMonth(), periodTo: thisMonth(), amountInr: '', discountInr: '', method: 'CASH', reference: '', paidOn: today(), notes: '', proof: null });
 
 function Field({ label, children, hint }) {
   return (
@@ -31,8 +32,20 @@ function Field({ label, children, hint }) {
   );
 }
 
-/** Record a payment received from a parent. With `kid` the kid is fixed (kid profile); otherwise the kid is searched. */
-export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, month = '' }) {
+// The fields Edit compares; only the changed ones are sent (server: PaymentService.edit).
+const EDITABLE = ['childId', 'programId', 'planId', 'offerId', 'periodFrom', 'periodTo', 'amountInr', 'discountInr', 'method', 'paidOn', 'reference', 'notes'];
+
+const formOf = (p) => ({
+  programId: p.programId || '', planId: p.planId || '', offerId: p.offerId || '', periodFrom: p.periodFrom, periodTo: p.periodTo,
+  amountInr: String(p.amountInr), discountInr: p.discountInr ? String(p.discountInr) : '', method: p.method, reference: p.reference || '',
+  paidOn: p.paidOn, notes: p.notes || '', proof: null,
+});
+
+/**
+ * Record a payment received from a parent. With `kid` the kid is fixed (kid profile); otherwise the kid is searched.
+ * With `payment` it edits that payment (the audit log keeps before and after). `onVoid` offers Void for a payment entered by mistake.
+ */
+export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, month = '', payment = null, onVoid = null }) {
   const [form, setForm] = useState(emptyForm());
   const [picked, setPicked] = useState(kid);
   const [search, setSearch] = useState('');
@@ -42,8 +55,16 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
   useEffect(() => {
-    if (isOpen) { setForm({ ...emptyForm(), ...(month ? { periodFrom: month, periodTo: month } : {}) }); setPicked(kid); setSearch(''); setError(''); }
-  }, [isOpen, kid, month]);
+    if (!isOpen) return;
+    if (payment) {
+      setForm(formOf(payment));
+      setPicked({ id: payment.childId, code: payment.childCode, name: payment.childName, programId: payment.programId || '' });
+    } else {
+      setForm({ ...emptyForm(), ...(month ? { periodFrom: month, periodTo: month } : {}) });
+      setPicked(kid);
+    }
+    setSearch(''); setError('');
+  }, [isOpen, kid, month, payment]);
 
   const kids = useQuery({ queryKey: ['payment-kid-search', search], queryFn: () => searchKids(search), enabled: isOpen && !kid && search.trim().length >= 1 });
   const programs = useQuery({ queryKey: ['programs-active'], queryFn: listPrograms, enabled: isOpen });
@@ -88,6 +109,19 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
   const pickOffer = (id) => set({ offerId: id, ...suggest(plan, runningOffers.find((o) => o.id === id) || null, form.periodFrom) });
   const pickFrom = (from) => set({ periodFrom: from, ...(plan ? { periodTo: addMonths(from, plan.durationMonths - 1) } : form.periodTo < from ? { periodTo: from } : {}) });
 
+  const current = () => ({
+    childId: picked?.id, programId: form.programId || null, planId: form.planId || null, offerId: form.offerId || null,
+    periodFrom: form.periodFrom, periodTo: form.periodTo, amountInr: Number(form.amountInr), discountInr: Number(form.discountInr) || 0,
+    method: form.method, reference: form.reference.trim() || null, paidOn: form.paidOn, notes: form.notes.trim() || null,
+  });
+  // Edit sends only what changed.
+  const editBody = () => {
+    const now = current();
+    const out = {};
+    for (const k of EDITABLE) if (now[k] !== (payment[k] ?? null)) out[k] = now[k];
+    return { ...out, ...(form.proof ? { proof: form.proof.dataUrl } : {}) };
+  };
+
   const save = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -99,17 +133,16 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
     if (!form.paidOn) return setError('Pick the date it was paid.');
     setBusy(true);
     setError('');
-    const res = await onSave({
-      childId: picked.id, programId: form.programId || null, planId: form.planId || null, offerId: form.offerId || null,
-      periodFrom: form.periodFrom, periodTo: form.periodTo, amountInr: amount, discountInr: Number(form.discountInr) || 0,
-      method: form.method, reference: form.reference.trim() || null, paidOn: form.paidOn, notes: form.notes.trim() || null,
+    const res = await onSave(payment ? editBody() : {
+      ...current(),
+      ...(form.proof ? { proof: form.proof.dataUrl } : {}),
     });
     setBusy(false);
     if (res.success) onClose(); else setError(res.error);
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add Payment" maxWidth="max-w-[920px]" width="min(920px, calc(100vw - 32px))">
+    <Modal isOpen={isOpen} onClose={onClose} title={payment ? `Edit Payment · ${payment.receiptNo}` : 'Add Payment'} maxWidth="max-w-[920px]" width="min(920px, calc(100vw - 32px))">
       <form onSubmit={save} className="space-y-5">
         <div className="space-y-1">
           <span className="text-[13px] font-extrabold text-[#172B50]">Kid *</span>
@@ -165,12 +198,14 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
             <select className={inputCls} value={form.planId} onChange={(e) => pickPlan(e.target.value)}>
               <option value="">No plan (other fee)</option>
               {activePlans.map((p) => <option key={p.id} value={p.id}>{p.name} (Rs {p.priceInr.toLocaleString('en-IN')})</option>)}
+              {payment?.planId && form.planId === payment.planId && !plan && <option value={payment.planId}>{payment.planName}</option>}
             </select>
           </Field>
-          <Field label="Offer" hint={runningOffers.length === 0 ? 'No running offer for this plan' : undefined}>
-            <select className={inputCls} value={form.offerId} onChange={(e) => pickOffer(e.target.value)} disabled={runningOffers.length === 0}>
+          <Field label="Offer" hint={runningOffers.length === 0 && !form.offerId ? 'No running offer for this plan' : undefined}>
+            <select className={inputCls} value={form.offerId} onChange={(e) => pickOffer(e.target.value)} disabled={runningOffers.length === 0 && !form.offerId}>
               <option value="">No offer</option>
               {runningOffers.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.discountType === 'PERCENT' ? `${o.discountValue}%` : `Rs ${o.discountValue}`} off)</option>)}
+              {payment?.offerId && form.offerId === payment.offerId && !offer && <option value={payment.offerId}>{payment.offerName}</option>}
             </select>
           </Field>
           <Field label="Paid for: from month *">
@@ -195,21 +230,32 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
           </Field>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Reference / transaction ID" hint="UPI ref, cheque number, etc.">
-            <input className={inputCls} value={form.reference} onChange={(e) => set({ reference: e.target.value })} />
+            <input className={inputCls} value={form.reference} onChange={(e) => set({ reference: e.target.value })} placeholder={payment ? 'Add it when the parent sends it' : 'Optional'} />
           </Field>
+          {/* A UPI screenshot, a cheque scan or a photo of the cash receipt. */}
+          <div className="block space-y-1">
+            <span className="text-[13px] font-extrabold text-[#172B50]">Payment proof</span>
+            <ProofPicker proof={form.proof} onChange={(proof) => { setError(''); set({ proof }); }} onError={setError} existingUrl={payment?.hasProof ? proofUrl(payment.id) : null} />
+          </div>
           <Field label="Notes">
             <input className={inputCls} value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Optional" />
           </Field>
         </div>
 
+
         {error && <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">{error}</p>}
 
-        <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#172B5014]">
+          {payment && onVoid && (
+            <button type="button" onClick={() => onVoid(payment)} className="mr-auto px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer" title="Entered by mistake or twice: keep it on record as void">
+              Void this payment
+            </button>
+          )}
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
           <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed">
-            {busy ? 'Saving...' : 'Save Payment'}
+            {busy ? 'Saving...' : payment ? 'Save Changes' : 'Save Payment'}
           </button>
         </div>
       </form>

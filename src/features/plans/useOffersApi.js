@@ -1,13 +1,14 @@
 // API data and actions of the Offers tab (Fees & Payments).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { activateOffer, archiveOffer, createOffer, listOffers, updateOffer } from '../../services/offers';
+import { activateOffer, archiveOffer, createOffer, listOffers, offerStats, updateOffer } from '../../services/offers';
 import { listPlans } from '../../services/membershipPlans';
 
 export function useOffersApi() {
   const qc = useQueryClient();
   const { addToast } = useCrm();
   const offersQuery = useQuery({ queryKey: ['offers'], queryFn: () => listOffers() });
+  const statsQuery = useQuery({ queryKey: ['offers', 'stats'], queryFn: offerStats });
   const plansQuery = useQuery({ queryKey: ['membership-plans'], queryFn: () => listPlans() });
 
   const run = async (call, message) => {
@@ -23,6 +24,7 @@ export function useOffersApi() {
   };
 
   return {
+    stats: new Map((statsQuery.data || []).map((x) => [x.offerId, x])),
     offers: offersQuery.data || [],
     plans: (plansQuery.data || []).filter((p) => p.status === 'ACTIVE'),
     allPlans: plansQuery.data || [],
@@ -30,7 +32,7 @@ export function useOffersApi() {
     error: offersQuery.error || null,
     create: (body) => run(() => createOffer(body), 'Offer added.'),
     update: (id, body) => run(() => updateOffer(id, body), 'Offer updated.'),
-    archive: (id, reason) => run(() => archiveOffer(id, reason), 'Offer archived. It stops applying to new sales.'),
-    activate: (id, reason) => run(() => activateOffer(id, reason), 'Offer is active again.'),
+    archive: (id) => run(() => archiveOffer(id), 'Offer stopped. It no longer applies to new payments.'),
+    activate: (id) => run(() => activateOffer(id), 'Offer started again.'),
   };
 }
