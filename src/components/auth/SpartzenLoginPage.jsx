@@ -339,7 +339,7 @@ export default function SpartzenLoginPage() {
 
       {/* Forgot Password Modal */}
       {isForgotPasswordOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#172B5066] backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#172B5066] backdrop-blur-md animate-in fade-in duration-200">
           <div className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-7 border border-[#172B501A] shadow-dropdown relative font-sans">
             <button
               onClick={() => setIsForgotPasswordOpen(false)}

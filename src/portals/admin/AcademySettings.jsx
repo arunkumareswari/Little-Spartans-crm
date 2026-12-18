@@ -1372,7 +1372,7 @@ export default function AcademySettings() {
       {/* 9. MODAL: CONFIRM GENERAL INFO SAVE                          */}
       {/* ============================================================ */}
       {isConfirmSaveOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <div className="p-2.5 rounded-xl bg-amber-100">
@@ -1408,7 +1408,7 @@ export default function AcademySettings() {
       )}
 
       {pendingChange && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <div className="p-2.5 rounded-xl bg-amber-100">
@@ -1466,7 +1466,7 @@ export default function AcademySettings() {
       {/* 10. MODAL: ADD ACADEMIC HOLIDAY                             */}
       {/* ============================================================ */}
       {isHolidayModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-sm w-full p-5 border border-[#172B5014] shadow-2xl space-y-3.5">
             <div className="flex items-center justify-between pb-2 border-b border-[#172B5014]">
               <h3 className="text-sm font-black text-[#172B50]">Add Scheduled Holiday</h3>

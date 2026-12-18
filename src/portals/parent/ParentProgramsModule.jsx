@@ -1101,7 +1101,7 @@ const ParentProgramsModule = ({
           VIEW PROGRAM DETAILS MODAL
          ============================================================ */}
       {viewProgramModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-md p-4">
           <div className="bg-white rounded-2xl border border-[#F5D5B8] max-w-2xl w-full shadow-2xl overflow-hidden">
             <div className="bg-[#172B50] text-white px-6 py-4 flex items-center justify-between">
               <div>
@@ -1261,7 +1261,7 @@ const ParentProgramsModule = ({
           6-STEP ENROLLMENT REQUEST WORKFLOW MODAL
          ============================================================ */}
       {enrollModalProgram && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-md p-4">
           <div className="bg-white rounded-2xl border border-[#F5D5B8] max-w-xl w-full shadow-2xl overflow-hidden">
             <div className="bg-[#172B50] text-white px-6 py-4 flex items-center justify-between">
               <div>

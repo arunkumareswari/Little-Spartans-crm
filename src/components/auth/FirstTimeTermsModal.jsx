@@ -132,7 +132,7 @@ export default function FirstTimeTermsModal({ isOpen = true, currentUser, curren
       role="dialog"
       aria-modal="true"
       aria-labelledby="terms-modal-heading"
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-[#172B50]/65 backdrop-blur-xs animate-in fade-in duration-200 select-none overflow-y-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-[#172B50]/65 backdrop-blur-md animate-in fade-in duration-200 select-none overflow-y-auto"
     >
       {/* Modal Container */}
       <div className="relative w-full max-w-3xl bg-white rounded-[28px] sm:rounded-[32px] border border-[#172B5014] shadow-[0_25px_70px_rgba(23,43,80,0.22)] p-6 sm:p-8 overflow-hidden my-auto animate-in zoom-in-95 duration-150">

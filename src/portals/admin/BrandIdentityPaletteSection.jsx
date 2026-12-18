@@ -583,7 +583,7 @@ export default function BrandIdentityPaletteSection({
       {/* 5. CONFIRMATION MODAL BEFORE APPLYING GLOBALLY       */}
       {/* ---------------------------------------------------- */}
       {isConfirmModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[#172B5015] space-y-5 animate-scaleUp">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">

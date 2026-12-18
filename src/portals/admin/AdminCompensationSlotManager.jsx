@@ -697,7 +697,7 @@ export default function AdminCompensationSlotManager() {
 
 
       {pendingCancel && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div role="dialog" aria-label="Cancel compensation slot" className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <div className="p-2.5 rounded-xl bg-amber-100">

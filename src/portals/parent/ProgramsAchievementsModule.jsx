@@ -1328,7 +1328,7 @@ export default function ProgramsAchievementsModule({
       {selectedBadgeModal && typeof document !== 'undefined' && createPortal(
         <div
           onClick={() => setSelectedBadgeModal(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#172B50]/65 backdrop-blur-xs animate-in fade-in duration-200 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#172B50]/65 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="badge-modal-title"

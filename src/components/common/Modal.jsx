@@ -17,7 +17,7 @@ export default function Modal({ isOpen, onClose, title, titleAction, subtitle, c
   const modalContent = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#172B5070] backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#172B5070] backdrop-blur-md animate-in fade-in duration-200"
     >
       <div 
         className={`${maxWidth} bg-white rounded-2xl shadow-dropdown border border-[#172B501A] overflow-hidden flex flex-col`}
