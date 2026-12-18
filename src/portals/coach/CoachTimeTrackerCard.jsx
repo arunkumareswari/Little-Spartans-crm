@@ -336,7 +336,7 @@ export default function CoachTimeTrackerCard({
 
       {/* Full-Resolution Photo Zoom Modal */}
       {isPhotoZoomOpen && zoomPhotoData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#172B5020]">
             <div className="px-5 py-3.5 border-b border-[#172B5012] flex items-center justify-between bg-[#F8FAFC]">
               <div>

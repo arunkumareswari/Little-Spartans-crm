@@ -68,6 +68,9 @@ export function toUiBatch(b, { coach } = {}) {
     availableDays,
     startTime,
     endTime,
+    // "HH:MM" as the server keeps them, for time inputs.
+    startTime24: b.startTime,
+    endTime24: b.endTime,
     schedule,
     timing: schedule,
     // The batch's regular coach; a batch without one shows who takes most of its classes this month.

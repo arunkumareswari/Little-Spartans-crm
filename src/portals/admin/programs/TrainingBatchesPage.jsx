@@ -28,7 +28,7 @@ const RATIOS = [3, 4, 5, 6, 8, 10, 12];
 const shortDate = (iso) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
-export default function TrainingBatchesPage({ onNavigateModule }) {
+export default function TrainingBatchesPage({ onNavigateModule, initialProgram = 'All' }) {
   const { data, loadError, getRoster, createBatch, updateBatch, toggleBatchStatus, deleteBatch, enrol, wait, unwait, withdraw } =
     useBatchesPageApi();
 
@@ -36,7 +36,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
   const activePrograms = (data.programs || []).filter((p) => (p.status || 'Active') === 'Active');
 
   const [locationFilter, setLocationFilter] = useState('All');
-  const [programFilter, setProgramFilter] = useState('All');
+  const [programFilter, setProgramFilter] = useState(initialProgram);
   const [statusFilter, setStatusFilter] = useState('All');
   const [searchTerm, setSearchTerm] = useState('');
 

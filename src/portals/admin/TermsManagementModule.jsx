@@ -788,7 +788,7 @@ export default function TermsManagementModule({ embedded = false }) {
       {/* 7. Modal: Add / Edit Terms Section                       */}
       {/* ======================================================== */}
       {isSectionModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-xl w-full p-6 border border-[#172B5014] shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#172B5014]">
               <div className="flex items-center gap-2">
@@ -906,7 +906,7 @@ export default function TermsManagementModule({ embedded = false }) {
       {/* 8. Modal: Add / Edit Conduct Rule                        */}
       {/* ======================================================== */}
       {isRuleModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#172B5014]">
               <div className="flex items-center gap-2">
@@ -991,7 +991,7 @@ export default function TermsManagementModule({ embedded = false }) {
       {/* 9. Modal: Edit Acknowledgement Statement                 */}
       {/* ======================================================== */}
       {isAckModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#172B5014]">
               <div className="flex items-center gap-2">
@@ -1048,7 +1048,7 @@ export default function TermsManagementModule({ embedded = false }) {
       {/* 10. Modal: Publish New Revision                          */}
       {/* ======================================================== */}
       {isPublishModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-[#172B50]/60 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-[#172B5014] shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#172B5014]">
               <div className="flex items-center gap-2">

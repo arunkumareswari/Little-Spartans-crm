@@ -18,6 +18,7 @@ import {
   Target,
 } from 'lucide-react';
 import { useProgramsPageApi } from '../../../features/programs/useProgramsPageApi';
+import PageHeader from '../../../components/common/PageHeader';
 import Modal from '../../../components/common/Modal';
 import {
   PROGRAM_CATEGORIES,
@@ -278,32 +279,20 @@ export default function SportsProgramsPage({ onNavigateModule }) {
   // Location Manager helpers (preserved)
   return (
     <div className="space-y-6">
-      {/* Program Management Dashboard Hero */}
-      <div className="bg-white rounded-2xl border border-[#F5D5B8] p-5 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF4E8] text-[#F4510B] text-xs font-bold mb-2">
-              <Award className="w-3.5 h-3.5" /> Program Management Dashboard
-            </div>
-            <h2 className="text-xl font-extrabold text-[#172B50]">Academy Sports & Activity Programs</h2>
-            <p className="text-sm text-slate-500 mt-0.5">
-              Single source of truth for curriculum, age eligibility, academy locations, and Parent Portal discovery.
-            </p>
-          </div>
+      <PageHeader
+        actions={(
+          <button
+            type="button"
+            onClick={openAddProgramModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] hover:bg-orange-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Add New Program
+          </button>
+        )}
+      />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={openAddProgramModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] hover:bg-orange-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add New Program
-            </button>
-          </div>
-        </div>
-
-        {/* 6 KPI Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5 pt-4 border-t border-slate-100">
+      {/* KPI summary cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div className="bg-[#FFF4E8] rounded-xl p-3 border border-[#F5D5B8]">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Programs</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalPrograms}</p>
@@ -324,7 +313,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4510B]">Total Enrollments</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalEnrollments}</p>
           </div>
-        </div>
       </div>
 
       {loadError && (
@@ -544,7 +532,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                     {onNavigateModule && (
                       <button
                         type="button"
-                        onClick={() => onNavigateModule('batches')}
+                        onClick={() => onNavigateModule('batches', prog.name)}
                         className="px-3 py-1.5 rounded-xl bg-[#FFF4E8] hover:bg-orange-100 text-[#172B50] border border-[#F5D5B8] text-xs font-bold cursor-pointer"
                       >
                         Batches
@@ -575,7 +563,8 @@ export default function SportsProgramsPage({ onNavigateModule }) {
         onClose={() => setIsProgramModalOpen(false)}
         title={editingProgram ? `Edit Program: ${editingProgram.name}` : 'Create New Sports Program'}
         subtitle="Configure program curriculum, cover image, age eligibility, and academy locations."
-        maxWidth="max-w-3xl"
+        maxWidth="max-w-[1200px]"
+        width="min(1200px, calc(100vw - 32px))"
       >
         <form onSubmit={handleSaveProgram} className="space-y-5 max-h-[75vh] overflow-y-auto pr-1">
           {programFormError && (
@@ -585,6 +574,8 @@ export default function SportsProgramsPage({ onNavigateModule }) {
             </div>
           )}
 
+          {/* Two columns on a wide screen: section 1 on the left, sections 2 and 3 on the right */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           {/* Section 1: Basic Information */}
           <div className="bg-[#FFF4E8]/60 rounded-2xl p-4 border border-[#F5D5B8] space-y-4">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#F4510B]">
@@ -716,12 +707,13 @@ export default function SportsProgramsPage({ onNavigateModule }) {
             </div>
           </div>
 
+          <div className="space-y-5">
           {/* Section 2: Eligibility */}
           <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">
               2. Age & Skill Eligibility
             </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Minimum Age (yrs) *</label>
                 <input
@@ -839,7 +831,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               <label className="block text-xs font-bold text-[#172B50] mb-1.5">
                 Available Academy Locations * (Only Active locations can be assigned)
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {activeLocations.map((loc) => {
                   const isChecked = programForm.locations.some(
                     (l) => normalizeLoc(l) === normalizeLoc(loc.name)
@@ -873,6 +865,9 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                 })}
               </div>
             </div>
+          </div>
+
+          </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">

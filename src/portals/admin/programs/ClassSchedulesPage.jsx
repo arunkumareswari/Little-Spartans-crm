@@ -225,8 +225,6 @@ export default function ClassSchedulesPage() {
     recurringWeeks: '1',
     coachId: '',
     coach2Id: '',
-    programType: 'After School Program',
-    capacity: '15',
     notes: '',
     attachment: null,
   });
@@ -250,14 +248,27 @@ export default function ClassSchedulesPage() {
     return [];
   }, [scheduleForm.location, data.locations]);
 
-  // Dependent Batches for the selected Location
-  const currentBatchesForLocation = useMemo(() => {
-    const locLower = (scheduleForm.location || '').toLowerCase().trim();
-    const fromClasses = (data.classes || [])
-      .filter((c) => (c.center || c.location || '').toLowerCase().trim() === locLower)
-      .map((c) => c.name);
-    return fromClasses;
-  }, [scheduleForm.location, data.classes]);
+  // The batches of a location (and program): a class always belongs to one, and takes its time and coaches.
+  const batchesAt = (location, program) => {
+    const locLower = (location || '').toLowerCase().trim();
+    return (data.classes || []).filter((c) => (c.center || c.location || '').toLowerCase().trim() === locLower && (!program || c.program === program));
+  };
+  const programsForLocation = useMemo(
+    () => [...new Set(batchesAt(scheduleForm.location).map((c) => c.program))],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scheduleForm.location, data.classes],
+  );
+  const currentBatchesForLocation = useMemo(
+    () => batchesAt(scheduleForm.location, scheduleForm.program),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scheduleForm.location, scheduleForm.program, data.classes],
+  );
+  const selectedBatch = (data.classes || []).find((c) => c.id === scheduleForm.batchId) || null;
+  /** The form's fields that come from the batch: its time and its regular coaches (both can be changed). */
+  const fromBatch = (b) => (b ? {
+    batchId: b.id, batch: b.name, program: b.program, className: `${b.program} - ${b.name}`,
+    startTime: b.startTime24 || '17:00', endTime: b.endTime24 || '18:00', coachId: b.coach1Id || '', coach2Id: b.coach2Id || '',
+  } : { batchId: '', batch: '', coachId: '', coach2Id: '' });
 
   // Available Coaches for the selected Location
   const availableCoachesForLocation = useMemo(() => {
@@ -409,19 +420,13 @@ export default function ClassSchedulesPage() {
     const weekday = WEEKDAYS[new Date(`${presetDate}T00:00:00`).getDay()];
     const first = data.classes[0];
     const defaultLoc = first?.center || allFilterLocations[0] || '';
-    const defaultProg = first?.program || availableProgramsList[0] || '';
-    const defaultBatch = first?.name || '';
-    const locCoaches = (data.coaches || []).filter(
-      (c) => (c.center || '').toLowerCase().trim() === defaultLoc.toLowerCase().trim()
-    );
-    const defaultCoachId = locCoaches[0]?.id || '';
 
     setEditingSchedule(null);
     setScheduleForm({
-      className: `${defaultProg} - ${defaultBatch}`,
+      className: '',
       location: defaultLoc,
-      program: defaultProg,
-      batch: defaultBatch,
+      program: '',
+      batch: '',
       batchId: '',
       startTime: '17:00',
       endTime: '18:00',
@@ -431,11 +436,11 @@ export default function ClassSchedulesPage() {
       date: presetDate,
       weekday: weekday || 'Sunday',
       recurringWeeks: '1',
-      coachId: defaultCoachId,
+      coachId: '',
       coach2Id: '',
-      capacity: '15',
       notes: '',
       attachment: null,
+      ...fromBatch(first),
     });
     setChangeReason('');
     setIsScheduleModalOpen(true);
@@ -460,7 +465,6 @@ export default function ClassSchedulesPage() {
       recurringWeeks: '1',
       coachId: sch.coachId || '',
       coach2Id: sch.additionalCoaches?.[0]?.coachId || '',
-      capacity: String(sch.capacity || 15),
       notes: sch.notes || '',
       attachment: sch.attachment || null,
     });
@@ -487,7 +491,6 @@ export default function ClassSchedulesPage() {
       recurringWeeks: '1',
       coachId: sch.coachId || '',
       coach2Id: sch.additionalCoaches?.[0]?.coachId || '',
-      capacity: String(sch.capacity || 15),
       notes: sch.notes ? `[Rescheduled] ${sch.notes}` : 'Rescheduled session time/venue.',
       attachment: sch.attachment || null,
     });
@@ -496,29 +499,15 @@ export default function ClassSchedulesPage() {
   };
 
   const handleLocationChange = (newLoc) => {
-    const locLower = (newLoc || '').toLowerCase().trim();
-    const locCoaches = (data.coaches || []).filter(
-      (c) => (c.center || '').toLowerCase().trim() === locLower
-    );
-    const fromClasses = (data.classes || [])
-      .filter((c) => (c.center || c.location || '').toLowerCase().trim() === locLower)
-      .map((c) => c.name);
-    const newBatch = fromClasses[0] || '';
-    setScheduleForm((prev) => ({
-      ...prev,
-      location: newLoc,
-      batch: newBatch,
-      coachId: locCoaches[0]?.id || prev.coachId,
-      className: `${prev.program} - ${newBatch}`,
-    }));
+    setScheduleForm((prev) => ({ ...prev, location: newLoc, ...fromBatch(batchesAt(newLoc)[0]) }));
   };
 
-  const handleBatchChange = (newBatch) => {
-    setScheduleForm((prev) => ({
-      ...prev,
-      batch: newBatch,
-      className: `${prev.program} - ${newBatch}`,
-    }));
+  const handleProgramChange = (program) => {
+    setScheduleForm((prev) => ({ ...prev, program, ...fromBatch(batchesAt(prev.location, program)[0]) }));
+  };
+
+  const handleBatchChange = (batchId) => {
+    setScheduleForm((prev) => ({ ...prev, ...fromBatch((data.classes || []).find((c) => c.id === batchId)) }));
   };
 
   const handleDateChange = (newDate) => {
@@ -551,7 +540,8 @@ export default function ClassSchedulesPage() {
       (scheduleForm.date !== editingSchedule.date ||
         scheduleForm.startTime !== editingSchedule.startTime ||
         scheduleForm.endTime !== editingSchedule.endTime ||
-        (isSuperCoach && editingSchedule.assignmentId && scheduleForm.coachId !== editingSchedule.coachId))
+        (editingSchedule.assignmentId && scheduleForm.coachId !== editingSchedule.coachId) ||
+        (editingSchedule.additionalCoaches?.[0]?.assignmentId && scheduleForm.coach2Id && scheduleForm.coach2Id !== editingSchedule.additionalCoaches[0].coachId))
   );
 
   const handleSaveSchedule = async (e) => {
@@ -586,7 +576,7 @@ export default function ClassSchedulesPage() {
     const timingDisplay = `${formatTime12h(scheduleForm.startTime)} – ${formatTime12h(scheduleForm.endTime)}`;
 
     const payload = {
-      className: scheduleForm.className || `${scheduleForm.program} (${scheduleForm.batch})`,
+      className: scheduleForm.className || `${scheduleForm.program} - ${scheduleForm.batch}`,
       location: scheduleForm.location,
       program: scheduleForm.program,
       batch: scheduleForm.batch,
@@ -597,8 +587,8 @@ export default function ClassSchedulesPage() {
       endTime: scheduleForm.endTime,
       timingDisplay,
       venue: scheduleForm.venue || '',
-      capacity: parseInt(scheduleForm.capacity, 10) || 15,
       coachId: scheduleForm.coachId,
+      coach2Id: scheduleForm.coach2Id,
       coachName: coachObj?.name || 'Unassigned Coach',
       coachAvatar: coachObj?.avatar || null,
       additionalCoaches,
@@ -1929,55 +1919,11 @@ export default function ClassSchedulesPage() {
             </div>
           )}
 
-          {/* 0. Program Type Selector */}
-          <div>
-            <label className="block text-xs font-bold text-[#172B50] mb-1.5">
-              Program Type *
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {['After School Program', 'School Program'].map((type) => {
-                const active = (scheduleForm.programType || 'After School Program') === type;
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => {
-                      if (type === 'School Program') {
-                        setScheduleForm({
-                          ...scheduleForm,
-                          programType: 'School Program',
-                          program: '',
-                          batch: '',
-                          capacity: '',
-                        });
-                      } else {
-                        setScheduleForm({
-                          ...scheduleForm,
-                          programType: 'After School Program',
-                          program: availableProgramsList[0] || 'Foundational Movement',
-                          batch: currentBatchesForLocation[0] || 'Batch Alpha',
-                          capacity: '15',
-                        });
-                      }
-                    }}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      active
-                        ? 'bg-[#F4510B] text-white border-[#F4510B] shadow-xs'
-                        : 'bg-white text-[#172B50] border-[#172B5022] hover:bg-[#FFF4E8]'
-                    }`}
-                  >
-                    {type}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* 1. Location */}
           <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
-                {scheduleForm.programType === 'School Program' ? 'School Location *' : 'Academy Location *'}
+                Academy Location *
               </label>
               <select
                 required
@@ -1987,14 +1933,6 @@ export default function ClassSchedulesPage() {
               >
                 <option value="">Select Location</option>
                 {allFilterLocations
-                  .filter((loc) => {
-                    const targetType = scheduleForm.programType || 'After School Program';
-                    const details = (data.academy?.centersDetails || data.locations || []).find(
-                      (c) => (c.name || c) === loc || c.code === loc
-                    );
-                    const types = details?.programTypes || details?.program_types || ['After School Program'];
-                    return types.includes(targetType);
-                  })
                   .map((loc) => (
                     <option key={loc} value={loc}>
                       {loc}
@@ -2004,8 +1942,7 @@ export default function ClassSchedulesPage() {
             </div>
           </div>
 
-          {/* 3. Program & Batch (After School Program only) */}
-          {scheduleForm.programType !== 'School Program' && (
+          {/* 3. Program & Batch: the class takes the batch's time and coaches */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
@@ -2014,17 +1951,11 @@ export default function ClassSchedulesPage() {
               <select
                 required
                 value={scheduleForm.program}
-                onChange={(e) => {
-                  const p = e.target.value;
-                  setScheduleForm({
-                    ...scheduleForm,
-                    program: p,
-                    className: scheduleForm.className ? scheduleForm.className : `${p} (${scheduleForm.batch || 'Batch Alpha'})`,
-                  });
-                }}
+                onChange={(e) => handleProgramChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
-                {availableProgramsList.map((p) => (
+                {programsForLocation.length === 0 && <option value="">No batches at this location</option>}
+                {programsForLocation.map((p) => (
                   <option key={p} value={p}>
                     {p}
                   </option>
@@ -2037,19 +1968,24 @@ export default function ClassSchedulesPage() {
                 Batch / Cohort *
               </label>
               <select
-                value={scheduleForm.batch}
+                required
+                value={scheduleForm.batchId}
                 onChange={(e) => handleBatchChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
                 {currentBatchesForLocation.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
+                  <option key={b.id} value={b.id}>
+                    {b.name}
                   </option>
                 ))}
               </select>
+              {selectedBatch && (
+                <p className="mt-1 text-[11px] font-medium text-[#172B50]/60">
+                  {selectedBatch.schedule} · {selectedBatch.capacity} kids
+                </p>
+              )}
             </div>
           </div>
-          )}
 
           {/* 4. Date, Start Time & End Time */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2093,8 +2029,8 @@ export default function ClassSchedulesPage() {
             </div>
           </div>
 
-          {/* 5. Location (Venue) & Capacity */}
-          <div className={`grid grid-cols-1 ${scheduleForm.programType !== 'School Program' ? 'sm:grid-cols-2' : ''} gap-3`}>
+          {/* 5. Location (Venue) */}
+          <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Location
@@ -2111,25 +2047,9 @@ export default function ClassSchedulesPage() {
                 ))}
               </select>
             </div>
-
-            {scheduleForm.programType !== 'School Program' && (
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">
-                Athlete Capacity
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="50"
-                value={scheduleForm.capacity}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, capacity: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
-              />
-            </div>
-            )}
           </div>
 
-          {/* 5b. Coach 1 & Coach 2 (Optional) */}
+          {/* 5b. Coach 1 & Coach 2: the batch's regular coaches to start with */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="flex items-center gap-1.5 text-xs font-bold text-[#172B50] mb-1">
@@ -2331,7 +2251,7 @@ export default function ClassSchedulesPage() {
       {replacementDrawerSchedule && (
         <div className="fixed inset-0 z-50 flex justify-end animate-in fade-in duration-200">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-md transition-opacity"
             onClick={() => setReplacementDrawerSchedule(null)}
           />
 

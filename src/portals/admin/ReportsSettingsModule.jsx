@@ -511,7 +511,7 @@ export default function ReportsSettingsModule() {
 
       {/* RESTORE MODAL */}
       {restoreModalOpen && selectedBackupToRestore && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#172B501A] space-y-4">
             <div className="flex items-center gap-3 text-amber-600">
               <div className="p-2.5 rounded-xl bg-amber-100">

@@ -1211,7 +1211,7 @@ export default function CoachAttendanceCalendar({
       {/* 4. DETAILED ATTENDANCE MODAL WITH PHOTOS (Requirement 4)      */}
       {/* ============================================================ */}
       {inspectModalEntry && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl border border-[#172B5015] flex flex-col max-h-[90vh]">
             
             {/* Modal Header */}
