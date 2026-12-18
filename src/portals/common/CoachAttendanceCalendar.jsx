@@ -1534,7 +1534,7 @@ export default function CoachAttendanceCalendar({
       {/* 5. FULL-SCREEN PHOTO PREVIEW LIGHTBOX MODAL                   */}
       {/* ============================================================ */}
       {lightboxData && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
           <div className="relative w-full max-w-4xl max-h-[95vh] flex flex-col items-center">
             
             {/* Top Bar */}
