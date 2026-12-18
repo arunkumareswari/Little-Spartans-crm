@@ -51,7 +51,7 @@ export const classPlanRoutes: FastifyPluginAsyncZod<{ classPlanService: ClassPla
       preHandler: write,
       schema: {
         body: z.object({ batchId: uuid, dates: z.array(isoDate).min(1).max(60), startTime: clockTime, endTime: clockTime, ...details }),
-        response: { 201: z.object({ created: z.number().int(), skipped: z.array(z.object({ date: isoDate, reason: z.enum(['HOLIDAY', 'CLASH']) })) }) },
+        response: { 201: z.object({ created: z.number().int(), sessionIds: z.array(uuid), skipped: z.array(z.object({ date: isoDate, reason: z.enum(['HOLIDAY', 'CLASH']) })) }) },
       },
     },
     async (request, reply) => reply.status(201).send(await classPlanService.addClasses(getAuth(request), request.body, idempotencyOf(request))),
