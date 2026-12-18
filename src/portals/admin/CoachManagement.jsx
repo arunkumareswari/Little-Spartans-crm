@@ -2101,7 +2101,7 @@ export default function CoachManagement() {
 
       {/* Confirmation Dialog before Saving Profile Edits */}
       {showConfirmSaveModal && createPortal(
-        <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A] text-center animate-in fade-in zoom-in-95">
             <div className="w-12 h-12 rounded-full bg-[#FFF4E8] text-[#F4510B] mx-auto flex items-center justify-center mb-3">
               <AlertCircle className="w-6 h-6 text-[#F4510B]" />
@@ -2134,7 +2134,7 @@ export default function CoachManagement() {
 
       {/* Invite link: the coach sets their own password with it */}
       {inviteInfo && createPortal(
-        <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-[#172B501A]">
             <h3 className="text-base font-extrabold text-[#172B50]">Invite link for {inviteInfo.name}</h3>
             <p className="text-xs text-[#172B50]/70 mt-1">Share this link with the coach so they can set a password and sign in. It stops working after it is used or expires.</p>
@@ -2165,7 +2165,7 @@ export default function CoachManagement() {
 
       {/* Deactivate / activate: a reason is required and is kept in the history */}
       {statusDialog && createPortal(
-        <div className="fixed inset-0 z-60 bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A]">
             <div className="w-12 h-12 rounded-full bg-[#FFF4E8] text-[#F4510B] mx-auto flex items-center justify-center mb-3">
               <AlertCircle className="w-6 h-6 text-[#F4510B]" />
