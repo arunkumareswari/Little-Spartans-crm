@@ -9,6 +9,8 @@ import type { LeaveFilter, LeaveHalf, LeaveStatus, LeaveType, LeaveView } from '
 export type LeaveRepos = Pick<Repositories, 'leaves' | 'coaches' | 'assignments' | 'audit' | 'events'>;
 
 export interface LeaveInput {
+  /** LV-08: the Super Coach may ask on a coach's behalf; without it, the leave is the asker's own. */
+  coachId?: string | undefined;
   dateFrom: string;
   dateTo: string;
   leaveType: LeaveType;
@@ -24,14 +26,19 @@ function leaveAudit(leave: { dateFrom: string; dateTo: string; leaveType: LeaveT
 const NOT_PENDING = 'This leave request has already moved on. Refresh and check its status.';
 
 /**
- * Coach leave (COACH-04, BR-24, BR-25). Two-step approval: the Super Coach recommends, returns or rejects; the Admin approves or rejects.
+ * Coach leave (COACH-04, BR-24, BR-25). Either the Super Coach or the Admin gives the final answer (changed from two-step approval
+ * on the user's request, 2026-12-18): the Super Coach approves, rejects, returns, or recommends it to the Admin; the Admin approves or
+ * rejects a pending leave at either step. Nobody decides their own leave.
  *  LV-01 A coach requests leave from today onwards; a half day is a single day with MORNING or EVENING.
  *  LV-02 A new request may not overlap the coach's other live leave (pending, returned or approved).
- *  LV-03 Super Coach review: RECOMMEND sends it to the Admin; RETURN (comment required) hands it back to the coach; REJECT (comment required) ends it.
+ *  LV-03 Super Coach review of a leave waiting for them: APPROVE ends it approved; RECOMMEND sends it to the Admin; RETURN (comment required)
+ *        hands it back to the coach; REJECT (comment required) ends it.
  *  LV-04 A returned leave can be edited by its coach and goes back to the Super Coach.
- *  LV-05 Admin decision on a recommended leave: APPROVE, or REJECT (comment required).
+ *  LV-05 Admin decision on a leave waiting for the Super Coach or recommended to the Admin: APPROVE, or REJECT (comment required).
  *  LV-06 A coach cancels their own leave until it is over for them: pending and returned any time, approved only before it starts.
  *  LV-07 Approved leave takes the coach off the assignment list for those dates (BR-24) and the Super Coach is told about assignments already in the range.
+ *  LV-08 The Super Coach asks for leave for a coach, or for themself if they have a coach profile; it then waits for review like any other.
+ *  LV-09 Nobody reviews or decides a leave of their own coach profile.
  */
 export class LeaveService {
   constructor(private readonly deps: { uow: UnitOfWork<LeaveRepos>; clock: Clock }) {}
@@ -46,6 +53,19 @@ export class LeaveService {
     return coach.id;
   }
 
+  /** LV-09. */
+  private async refuseOwn(actor: ActorContext, coachId: string): Promise<void> {
+    const own = await this.repos.coaches.findByUserId(actor.userId);
+    if (own && own.id === coachId) throw new ForbiddenError('You cannot decide your own leave.');
+  }
+
+  /** LV-07: approved leave counts the assignments already inside it, and tells the Super Coach about them. */
+  private async approved(repos: LeaveRepos, leave: { coachId: string; dateFrom: string; dateTo: string }, id: string): Promise<number> {
+    const conflicts = (await repos.assignments.list({ from: leave.dateFrom, to: leave.dateTo, coachId: leave.coachId })).length;
+    if (conflicts > 0) await repos.events.append('LEAVE_CONFLICT', { leaveId: id, coachId: leave.coachId, from: leave.dateFrom, to: leave.dateTo, assignments: conflicts });
+    return conflicts;
+  }
+
   /** Coaches see their own leave, the Super Coach and Admin see everyone's. */
   async list(actor: ActorContext, filter: LeaveFilter): Promise<LeaveView[]> {
     const own = actor.role === 'COACH' ? await this.ownCoachId(actor) : null;
@@ -57,15 +77,23 @@ export class LeaveService {
     return this.repos.leaves.list({ status: 'APPROVED', from, to });
   }
 
-  /** LV-01, LV-02. */
+  /** LV-01, LV-02, LV-08. */
   request(actor: ActorContext, input: LeaveInput, idempotency?: IdempotencyRequest): Promise<string> {
     return this.deps.uow.run(async ({ leaves, coaches, audit, events }) => {
-      const coach = await coaches.findByUserId(actor.userId);
-      if (!coach) throw new ForbiddenError();
+      const own = await coaches.findByUserId(actor.userId);
+      const forOther = Boolean(input.coachId && input.coachId !== own?.id);
+      if (forOther && actor.role !== 'SUPER_COACH') throw new ForbiddenError();
+      const coach = forOther ? await coaches.findById(input.coachId!) : own;
+      if (!coach) {
+        if (forOther) throw new NotFoundError('Coach', input.coachId!);
+        throw new BusinessRuleError('NO_COACH_PROFILE', 'You have no coach profile to take leave on. Ask the Admin to add one.');
+      }
+      if (forOther && coach.status !== 'ACTIVE') throw new BusinessRuleError('COACH_INACTIVE', 'This coach is not active.');
       this.validate(input);
-      if (await leaves.overlapping(coach.id, input.dateFrom, input.dateTo)) throw new CodedConflictError('LEAVE_OVERLAP', 'You already have leave on some of these days.');
+      const whose = forOther ? 'This coach already has' : 'You already have';
+      if (await leaves.overlapping(coach.id, input.dateFrom, input.dateTo)) throw new CodedConflictError('LEAVE_OVERLAP', `${whose} leave on some of these days.`);
       const id = await leaves.create({ coachId: coach.id, dateFrom: input.dateFrom, dateTo: input.dateTo, leaveType: input.leaveType, half: input.leaveType === 'HALF_DAY' ? (input.half ?? null) : null, reason: input.reason.trim() });
-      await audit.append(auditFrom(actor, { action: 'coach_leave.request', entityType: 'coach_leave', entityId: id, after: leaveAudit(input) }));
+      await audit.append(auditFrom(actor, { action: 'coach_leave.request', entityType: 'coach_leave', entityId: id, after: { ...leaveAudit(input), ...(forOther ? { onBehalfOf: coach.id } : {}) } }));
       await events.append('LEAVE_REQUESTED', { leaveId: id, coachId: coach.id, from: input.dateFrom, to: input.dateTo });
       return id;
     }, idempotency);
@@ -92,41 +120,46 @@ export class LeaveService {
     });
   }
 
-  /** LV-03. */
-  review(actor: ActorContext, id: string, decision: { decision: 'RECOMMEND' | 'RETURN' | 'REJECT'; comment?: string | undefined }): Promise<void> {
-    return this.deps.uow.run(async ({ leaves, audit, events }) => {
+  /** LV-03, LV-07, LV-09. Returns how many assignments already sit inside a leave the Super Coach approved. */
+  review(actor: ActorContext, id: string, decision: { decision: 'APPROVE' | 'RECOMMEND' | 'RETURN' | 'REJECT'; comment?: string | undefined }): Promise<{ conflicts: number }> {
+    return this.deps.uow.run(async (repos) => {
+      const { leaves, audit, events } = repos;
       const leave = await leaves.find(id);
       if (!leave) throw new NotFoundError('Leave request', id);
+      await this.refuseOwn(actor, leave.coachId);
       if (leave.status !== 'PENDING_SUPER_COACH') throw new CodedConflictError('LEAVE_NOT_PENDING', NOT_PENDING);
       const comment = decision.comment?.trim() || null;
-      if (decision.decision !== 'RECOMMEND' && !comment) throw new BusinessRuleError('REASON_REQUIRED', 'Add a comment so the coach knows why.');
-      const next: LeaveStatus = decision.decision === 'RECOMMEND' ? 'PENDING_ADMIN' : decision.decision === 'RETURN' ? 'RETURNED' : 'REJECTED_BY_SUPER_COACH';
+      if ((decision.decision === 'RETURN' || decision.decision === 'REJECT') && !comment) throw new BusinessRuleError('REASON_REQUIRED', 'Add a comment so the coach knows why.');
+      const next: LeaveStatus = { APPROVE: 'APPROVED', RECOMMEND: 'PENDING_ADMIN', RETURN: 'RETURNED', REJECT: 'REJECTED_BY_SUPER_COACH' }[decision.decision] as LeaveStatus;
       if (!(await leaves.transition(id, ['PENDING_SUPER_COACH'], { status: next, scActorId: actor.userId, scAt: this.deps.clock.now(), scComment: comment }))) {
         throw new CodedConflictError('LEAVE_NOT_PENDING', NOT_PENDING);
       }
-      await audit.append(auditFrom(actor, { action: `coach_leave.${decision.decision.toLowerCase()}`, entityType: 'coach_leave', entityId: id, before: { status: leave.status }, after: { status: next }, reason: comment }));
+      const conflicts = next === 'APPROVED' ? await this.approved(repos, leave, id) : 0;
+      await audit.append(auditFrom(actor, { action: `coach_leave.${decision.decision.toLowerCase()}`, entityType: 'coach_leave', entityId: id, before: { status: leave.status }, after: { status: next, ...(next === 'APPROVED' ? { conflicts } : {}) }, reason: comment }));
       await events.append('LEAVE_DECISION', { leaveId: id, coachId: leave.coachId, status: next, step: 'SUPER_COACH' });
+      return { conflicts };
     });
   }
 
-  /** LV-05, LV-07. Returns how many assignments already sit inside an approved leave. */
+  /** LV-05, LV-07, LV-09. Returns how many assignments already sit inside an approved leave. */
   decide(actor: ActorContext, id: string, decision: { decision: 'APPROVE' | 'REJECT'; comment?: string | undefined }): Promise<{ conflicts: number }> {
-    return this.deps.uow.run(async ({ leaves, assignments, audit, events }) => {
+    return this.deps.uow.run(async (repos) => {
+      const { leaves, audit, events } = repos;
       const leave = await leaves.find(id);
       if (!leave) throw new NotFoundError('Leave request', id);
-      if (leave.status !== 'PENDING_ADMIN') throw new CodedConflictError('LEAVE_NOT_PENDING', 'This request is not waiting for the Admin.');
+      await this.refuseOwn(actor, leave.coachId);
+      const pending: LeaveStatus[] = ['PENDING_SUPER_COACH', 'PENDING_ADMIN'];
+      if (!pending.includes(leave.status)) throw new CodedConflictError('LEAVE_NOT_PENDING', NOT_PENDING);
       const approve = decision.decision === 'APPROVE';
       const comment = decision.comment?.trim() || null;
       if (!approve && !comment) throw new BusinessRuleError('REASON_REQUIRED', 'Say why the leave is rejected.');
       const status: LeaveStatus = approve ? 'APPROVED' : 'REJECTED';
-      if (!(await leaves.transition(id, ['PENDING_ADMIN'], { status, adminActorId: actor.userId, adminAt: this.deps.clock.now(), adminComment: comment }))) {
+      if (!(await leaves.transition(id, pending, { status, adminActorId: actor.userId, adminAt: this.deps.clock.now(), adminComment: comment }))) {
         throw new CodedConflictError('LEAVE_NOT_PENDING', NOT_PENDING);
       }
-      let conflicts = 0;
-      if (approve) conflicts = (await assignments.list({ from: leave.dateFrom, to: leave.dateTo, coachId: leave.coachId })).length;
+      const conflicts = approve ? await this.approved(repos, leave, id) : 0;
       await audit.append(auditFrom(actor, { action: approve ? 'coach_leave.approve' : 'coach_leave.reject', entityType: 'coach_leave', entityId: id, before: { status: leave.status }, after: { status, conflicts }, reason: comment }));
       await events.append('LEAVE_DECISION', { leaveId: id, coachId: leave.coachId, status, step: 'ADMIN' });
-      if (approve && conflicts > 0) await events.append('LEAVE_CONFLICT', { leaveId: id, coachId: leave.coachId, from: leave.dateFrom, to: leave.dateTo, assignments: conflicts });
       return { conflicts };
     });
   }
