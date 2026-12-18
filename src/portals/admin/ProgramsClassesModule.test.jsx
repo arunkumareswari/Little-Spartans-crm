@@ -24,7 +24,6 @@ describe('Programs & Classes: Enrollment Requests hidden', () => {
   });
 
   it.each([
-    ['programs', 'programs-stub', 'Programs'],
     ['batches', 'batches-stub', 'Training Batches'],
   ])('the sidebar choice "%s" opens its page and names it in the breadcrumb', (tab, stub, crumb) => {
     activeSubTab = tab;
@@ -34,10 +33,13 @@ describe('Programs & Classes: Enrollment Requests hidden', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Programs & Classes' })).toBeTruthy();
   });
 
-  it('Class Schedules draws the header itself (with its Schedule button), so it is not drawn twice', () => {
-    activeSubTab = 'schedules';
+  it.each([
+    ['schedules', 'schedules-stub'],
+    ['programs', 'programs-stub'],
+  ])('"%s" draws the header itself (with its own button), so it is not drawn twice', (tab, stub) => {
+    activeSubTab = tab;
     render(<ProgramsClassesModule />);
-    expect(screen.getByText('schedules-stub')).toBeTruthy();
+    expect(screen.getByText(stub)).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull();
   });
 
