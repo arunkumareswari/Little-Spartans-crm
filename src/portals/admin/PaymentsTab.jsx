@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { AlertCircle, Ban, CalendarClock, Clock, Plus, Search, Wallet } from 'lucide-react';
+import { AlertCircle, CalendarClock, Clock, Paperclip, Plus, SquarePen, Search, Wallet } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { METHOD_LABEL, monthLabel, periodLabel, usePaymentSummary, usePaymentsApi } from '../../features/plans/usePaymentsApi';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import AddPaymentModal from './AddPaymentModal';
+import { proofUrl } from './PaymentProof';
 
 const inputCls = 'px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 const nextMonthOf = (ym) => {
@@ -17,27 +18,35 @@ const prevMonth = (ym) => {
 };
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
-/** The payment rows, with the Void action. Used by the Payments screen and the kid profile. */
-export function PaymentsTable({ payments, showKid = true, onVoid }) {
+/** "2026-12-18" → "18 Dec 26": short, for the table. */
+const shortDate = (ymd) => {
+  const [y, m, d] = (ymd || '').split('-').map(Number);
+  if (!y || !m || !d) return ymd || '';
+  return `${d} ${new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${String(y).slice(2)}`;
+};
+
+/** The payment rows, with the Edit action. Used by the Payments screen and the kid profile. */
+export function PaymentsTable({ payments, showKid = true, onEdit }) {
   if (payments.length === 0) return <p className="px-5 py-8 text-xs font-medium text-[#172B50]/60 text-center">No payments recorded yet.</p>;
-  const heads = ['Receipt', 'Paid On', ...(showKid ? ['Kid'] : []), 'Program', 'Plan', 'For Month', 'Method', 'Amount', 'Status'];
+  const heads = ['Receipt', 'Paid On', ...(showKid ? ['Kid'] : []), 'Program', 'Plan', 'For Month', 'Method', 'Proof', 'Amount', 'Notes'];
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs border-collapse text-[#172B50]">
         <thead>
           <tr className="bg-[#FFF9F5] border-b border-[#172B5010]">
             {heads.map((h) => <th key={h} className={`py-3.5 px-3 font-extrabold whitespace-nowrap ${h === 'Amount' ? 'text-right' : ''}`}>{h}</th>)}
-            {onVoid && <th className="py-3.5 px-3 font-extrabold text-right">Actions</th>}
+            {onEdit && <th className="py-3.5 px-3 font-extrabold text-right">Actions</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-[#172B500C]">
           {payments.map((p) => (
             <tr key={p.id} className={`hover:bg-[#FFF4E8]/30 ${p.status === 'VOID' ? 'opacity-60' : ''}`}>
               <td className="py-3.5 px-3 whitespace-nowrap font-bold">{p.receiptNo}</td>
-              <td className="py-3.5 px-3 whitespace-nowrap font-medium">{formatDisplayDate(p.paidOn)}</td>
+              <td className="py-3.5 px-3 whitespace-nowrap font-medium">{shortDate(p.paidOn)}</td>
               {showKid && (
                 <td className="py-3.5 px-3 whitespace-nowrap">
-                  <span className="font-black">{p.childName}</span> <span className="text-[10.5px] text-[#F4510B] ml-1">{p.childCode}</span>
+                  <span className="block font-black">{p.childName}</span>
+                  <span className="block text-[10.5px] text-[#F4510B]">{p.childCode}</span>
                 </td>
               )}
               <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.programName || '-'}</td>
@@ -48,20 +57,27 @@ export function PaymentsTable({ payments, showKid = true, onVoid }) {
               <td className="py-3.5 px-3 whitespace-nowrap font-medium">{periodLabel(p)}</td>
               <td className="py-3.5 px-3 whitespace-nowrap font-medium">
                 {METHOD_LABEL[p.method]}
-                {p.reference && <span className="block text-[10.5px] text-[#172B50]/55">{p.reference}</span>}
+              </td>
+              <td className="py-3.5 px-3 whitespace-nowrap">
+                {p.hasProof ? (
+                  <a href={proofUrl(p.id)} target="_blank" rel="noopener noreferrer" aria-label="View proof" title="View proof" className="inline-flex p-1.5 rounded-lg text-[#F4510B] hover:bg-[#FFF4E8]">
+                    <Paperclip className="w-4 h-4" />
+                  </a>
+                ) : <span className="text-[#172B50]/35">-</span>}
               </td>
               <td className={`py-3.5 px-3 whitespace-nowrap text-right font-black ${p.status === 'VOID' ? 'line-through' : ''}`}>{rupees(p.amountInr)}</td>
-              <td className="py-3.5 px-3 whitespace-nowrap">
-                <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${p.status === 'PAID' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                  {p.status === 'PAID' ? 'Paid' : 'Void'}
-                </span>
+              <td className="py-3.5 px-3 max-w-[180px]">
+                {p.status === 'VOID' ? (
+                  <span className="block truncate font-medium text-slate-500" title={p.voidReason || ''}>Void{p.voidReason ? `: ${p.voidReason}` : ''}</span>
+                ) : p.notes ? (
+                  <span className="block truncate font-medium" title={p.notes}>{p.notes}</span>
+                ) : <span className="text-[#172B50]/35">-</span>}
               </td>
-              {onVoid && (
+              {onEdit && (
                 <td className="py-3.5 px-3 whitespace-nowrap text-right">
                   {p.status === 'PAID' && (
-                    <button type="button" onClick={() => onVoid(p)} className="px-2.5 py-1.5 rounded-lg text-rose-600 text-[11px] font-extrabold hover:bg-rose-50 cursor-pointer inline-flex items-center gap-1" title="Void this payment (entered by mistake)">
-                      <Ban className="w-3.5 h-3.5" />
-                      <span>Void</span>
+                    <button type="button" onClick={() => onEdit(p)} aria-label="Edit" title="Edit: add the reference or proof, or correct this payment" className="p-2 rounded-lg text-[#172B50]/70 hover:text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer inline-flex items-center justify-center">
+                      <SquarePen className="w-4 h-4" />
                     </button>
                   )}
                 </td>
@@ -225,7 +241,8 @@ export default function PaymentsTab() {
   const shownMonth = month || thisMonth();
   const monthName = monthLabel(shownMonth);
   const prevName = monthLabel(prevMonth(shownMonth));
-  const { payments, isLoading, error, record, voidIt } = usePaymentsApi({ month, method, q: q.trim(), limit: 100 });
+  const [editing, setEditing] = useState(null);
+  const { payments, isLoading, error, record, voidIt, edit } = usePaymentsApi({ month, method, q: q.trim(), limit: 100 });
 
   return (
     <div className="space-y-4">
@@ -243,7 +260,6 @@ export default function PaymentsTab() {
               <option value="">All methods</option>
               {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-            {month && <button type="button" onClick={() => setMonth('')} className="text-xs font-bold text-[#F4510B] cursor-pointer">All months</button>}
           </div>
           <button type="button" onClick={() => setAdding(true)} className="px-3.5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 cursor-pointer shadow-sm">
             <Plus className="w-3.5 h-3.5" />
@@ -251,7 +267,7 @@ export default function PaymentsTab() {
           </button>
         </div>
         {error && <p className="px-5 py-4 text-xs font-bold text-rose-700">{error.message}</p>}
-        {isLoading ? <p className="px-5 py-6 text-xs font-medium text-[#172B50]/60">Loading payments...</p> : !error && <PaymentsTable payments={payments} onVoid={setVoiding} />}
+        {isLoading ? <p className="px-5 py-6 text-xs font-medium text-[#172B50]/60">Loading payments...</p> : !error && <PaymentsTable payments={payments} onEdit={setEditing} />}
       </div>
 
       <Modal isOpen={Boolean(list)} onClose={() => setList(null)} title={list ? LISTS[list].title(monthName) : ''} subtitle={list ? LISTS[list].subtitle : ''}>
@@ -279,6 +295,7 @@ export default function PaymentsTab() {
       </Modal>
 
       <AddPaymentModal isOpen={adding} onClose={() => { setAdding(false); setPayFor(null); }} onSave={record} kid={payFor?.kid || null} month={payFor?.month || ''} />
+      <AddPaymentModal isOpen={Boolean(editing)} onClose={() => setEditing(null)} payment={editing} onSave={(body) => edit(editing.id, body)} onVoid={(p) => { setEditing(null); setVoiding(p); }} />
       <VoidPaymentModal payment={voiding} onClose={() => setVoiding(null)} onConfirm={voidIt} />
     </div>
   );

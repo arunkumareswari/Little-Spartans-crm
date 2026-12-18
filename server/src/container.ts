@@ -154,7 +154,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     centerService: new CenterService(uow, clock),
     planService: new PlanService(uow, clock),
     offerService: new OfferService(uow, clock),
-    paymentService: new PaymentService(uow, clock),
+    paymentService: new PaymentService(uow, clock, overrides.fileStore ?? new LocalFileStore(config.uploadDir)),
     programService: new ProgramService(uow, clock),
     batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),

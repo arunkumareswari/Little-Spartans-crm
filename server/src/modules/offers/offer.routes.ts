@@ -1,6 +1,5 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requireAuth, requirePermission } from '../../plugins/auth.js';
 import type { OfferService } from './offer.service.js';
 
@@ -28,6 +27,8 @@ const offerSchema = offerInput.extend({
 });
 
 const idParams = z.object({ id: z.string().uuid() });
+// Stop (archive) and start again: no reason needed; one may still be sent.
+const statusBody = z.object({ reason: z.string().trim().max(500).optional() }).optional();
 
 /** /api/v1/offers. Reads: any signed-in user. Writes: `plan:write` (admin). */
 export const offerRoutes: FastifyPluginAsyncZod<{ offerService: OfferService }> = async (app, { offerService }) => {
@@ -35,6 +36,17 @@ export const offerRoutes: FastifyPluginAsyncZod<{ offerService: OfferService }> 
     '/',
     { preHandler: requireAuth, schema: { querystring: z.object({ status: z.enum(['ACTIVE', 'INACTIVE']).optional() }), response: { 200: z.object({ items: z.array(offerSchema) }) } } },
     async (request) => ({ items: await offerService.list(request.query.status) }),
+  );
+
+  const counts = { enquiries: z.number().int(), enrolled: z.number().int(), discountInr: z.number().int() };
+  app.get(
+    '/stats',
+    {
+      // Enquiry and payment counts: the Admin's view.
+      preHandler: requirePermission('payment:read'),
+      schema: { response: { 200: z.object({ items: z.array(z.object({ offerId: z.string().uuid(), ...counts, byProgram: z.array(z.object({ programName: z.string(), ...counts })) })) }) } },
+    },
+    async () => ({ items: await offerService.stats() }),
   );
 
   app.get('/:id', { preHandler: requireAuth, schema: { params: idParams, response: { 200: offerSchema } } }, async (request) => offerService.get(request.params.id));
@@ -64,13 +76,13 @@ export const offerRoutes: FastifyPluginAsyncZod<{ offerService: OfferService }> 
 
   app.post(
     '/:id/archive',
-    { preHandler: requirePermission('plan:write'), schema: { params: idParams, body: confirmedChangeSchema, response: { 200: offerSchema } } },
-    async (request) => offerService.setStatus(getAuth(request), request.params.id, 'INACTIVE', request.body),
+    { preHandler: requirePermission('plan:write'), schema: { params: idParams, body: statusBody, response: { 200: offerSchema } } },
+    async (request) => offerService.setStatus(getAuth(request), request.params.id, 'INACTIVE', request.body?.reason),
   );
 
   app.post(
     '/:id/activate',
-    { preHandler: requirePermission('plan:write'), schema: { params: idParams, body: confirmedChangeSchema, response: { 200: offerSchema } } },
-    async (request) => offerService.setStatus(getAuth(request), request.params.id, 'ACTIVE', request.body),
+    { preHandler: requirePermission('plan:write'), schema: { params: idParams, body: statusBody, response: { 200: offerSchema } } },
+    async (request) => offerService.setStatus(getAuth(request), request.params.id, 'ACTIVE', request.body?.reason),
   );
 };

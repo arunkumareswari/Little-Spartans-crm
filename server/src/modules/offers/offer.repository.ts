@@ -32,7 +32,23 @@ export interface OfferInput {
   planIds: string[];
 }
 
+/** How an offer did, overall and per program. */
+export interface OfferStatsRow {
+  programName: string;
+  /** Enquiries that came in while the offer ran (enquiries do not record an offer, so the dates decide). */
+  enquiries: number;
+  /** Kids enrolled with this offer: they paid with it on the Payments page (void payments left out). */
+  enrolled: number;
+  discountInr: number;
+}
+export interface OfferStats extends Omit<OfferStatsRow, 'programName'> {
+  offerId: string;
+  byProgram: OfferStatsRow[];
+}
+
 export interface OfferRepository {
+  /** `from` and `to` are the UTC instants of the offer's first day and the day after its last (IST). */
+  stats(offerId: string, from: Date, to: Date): Promise<OfferStats>;
   list(status?: RecordStatus): Promise<Offer[]>;
   findById(id: string): Promise<Offer | null>;
   findByName(name: string): Promise<Offer | null>;
@@ -58,6 +74,39 @@ function toOffer(row: {
 
 export class PrismaOfferRepository implements OfferRepository {
   constructor(private readonly db: DbClient) {}
+
+  async stats(offerId: string, from: Date, to: Date): Promise<OfferStats> {
+    const [leads, payments] = await Promise.all([
+      this.db.lead.findMany({ where: { createdAt: { gte: from, lt: to } }, select: { program: { select: { name: true } } } }),
+      this.db.payment.findMany({ where: { offerId, status: 'PAID' }, select: { childId: true, programName: true, discountInr: true } }),
+    ]);
+    const rows = new Map<string, OfferStatsRow & { kids: Set<string> }>();
+    const row = (name: string | null | undefined) => {
+      const key = name || 'No program';
+      if (!rows.has(key)) rows.set(key, { programName: key, enquiries: 0, enrolled: 0, discountInr: 0, kids: new Set() });
+      return rows.get(key)!;
+    };
+    for (const l of leads) {
+      row(l.program?.name).enquiries += 1;
+    }
+    const allKids = new Set<string>();
+    for (const p of payments) {
+      const r = row(p.programName);
+      r.kids.add(p.childId);
+      r.discountInr += p.discountInr;
+      allKids.add(p.childId);
+    }
+    const byProgram = [...rows.values()]
+      .map(({ kids, ...r }) => ({ ...r, enrolled: kids.size }))
+      .sort((a, b) => b.enquiries + b.enrolled - (a.enquiries + a.enrolled) || a.programName.localeCompare(b.programName));
+    return {
+      offerId,
+      enquiries: leads.length,
+      enrolled: allKids.size,
+      discountInr: payments.reduce((sum, p) => sum + p.discountInr, 0),
+      byProgram,
+    };
+  }
 
   async list(status?: RecordStatus): Promise<Offer[]> {
     const rows = await this.db.offer.findMany({ where: status ? { status } : {}, include, orderBy: [{ startsOn: 'desc' }, { name: 'asc' }] });

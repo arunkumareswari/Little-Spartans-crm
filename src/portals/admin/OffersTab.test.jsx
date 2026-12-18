@@ -25,6 +25,10 @@ beforeEach(() => {
   plansApi.listPlans.mockResolvedValue([{ id: 'p1', name: 'Monthly Plan', status: 'ACTIVE' }, { id: 'p2', name: 'Annual Plan', status: 'ACTIVE' }]);
   offersApi.updateOffer.mockResolvedValue({});
   offersApi.createOffer.mockResolvedValue({});
+  offersApi.archiveOffer.mockResolvedValue({});
+  offersApi.offerStats.mockResolvedValue([
+    { offerId: 'o1', enquiries: 14, enrolled: 6, discountInr: 1800, byProgram: [{ programName: 'Movers', enquiries: 9, enrolled: 4, discountInr: 1200 }, { programName: 'Pre-K', enquiries: 5, enrolled: 2, discountInr: 600 }] },
+  ]);
 });
 afterEach(() => {
   cleanup();
@@ -48,7 +52,8 @@ describe('OffersTab', () => {
   it('a discount change asks for a reason first; a plan change does not', async () => {
     renderTab();
     await screen.findByText('Diwali 2026');
-    fireEvent.click(screen.getAllByTitle('Edit offer')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Offer actions' })[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
     fireEvent.change(screen.getByDisplayValue('10'), { target: { value: '15' } });
     fireEvent.click(screen.getByText('Save Changes'));
     expect(await screen.findByText('Give a reason for the discount change.')).toBeTruthy();
@@ -69,5 +74,36 @@ describe('OffersTab', () => {
     fireEvent.click(screen.getAllByText('Add Offer').pop());
     await waitFor(() => expect(offersApi.createOffer).toHaveBeenCalledTimes(1));
     expect(offersApi.createOffer).toHaveBeenCalledWith(expect.objectContaining({ name: 'Pongal', discountType: 'PERCENT', discountValue: 20, startsOn: '2027-01-10', allPlans: true, planIds: [] }));
+  });
+
+  it('shows enquiries and enrolled per offer, and by program when the offer is opened', async () => {
+    renderTab();
+    expect(await screen.findByText('14')).toBeTruthy();
+    expect(screen.getByText('6')).toBeTruthy();
+    expect(screen.queryByText('Converted')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Diwali 2026' }));
+    expect(screen.getByText('Diwali 2026: how it did')).toBeTruthy();
+    expect(screen.getByText('Movers')).toBeTruthy();
+    expect(screen.getByText('Pre-K')).toBeTruthy();
+    expect(screen.getByText('Rs 1,800 off in all')).toBeTruthy();
+  });
+
+  it('the three-dot menu stops an offer without asking a reason', async () => {
+    renderTab();
+    await screen.findByText('Diwali 2026');
+    expect(screen.queryByTitle(/Archive/)).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Offer actions' })[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Stop/ }));
+    expect(screen.queryByPlaceholderText('Why?')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop Offer' }));
+    await waitFor(() => expect(offersApi.archiveOffer).toHaveBeenCalledWith('o1'));
+  });
+
+  it('a stopped offer shows as Stopped and offers Start again', async () => {
+    offersApi.listOffers.mockResolvedValue([offer({ status: 'INACTIVE', state: 'ARCHIVED' })]);
+    renderTab();
+    expect(await screen.findByText('Stopped')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Offer actions' }));
+    expect(screen.getByRole('menuitem', { name: /Start again/ })).toBeTruthy();
   });
 });

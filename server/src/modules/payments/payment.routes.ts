@@ -8,6 +8,10 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM');
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const method = z.enum(['CASH', 'UPI', 'CARD', 'BANK_TRANSFER', 'CHEQUE']);
 
+// A 5 MB file is about 6.7 MB as base64.
+const proofDataUrl = z.string().min(30).max(7_200_000);
+const PROOF_BODY_LIMIT = 8 * 1024 * 1024;
+
 const paymentInput = z.object({
   childId: z.string().uuid(),
   programId: z.string().uuid().nullable().default(null),
@@ -21,6 +25,24 @@ const paymentInput = z.object({
   reference: z.string().trim().max(80).nullable().default(null),
   paidOn: day,
   notes: z.string().trim().max(500).nullable().default(null),
+  proof: proofDataUrl.optional(),
+});
+
+// Only the fields sent are changed; no defaults here, so a missing field is never read as "clear it".
+const paymentEdit = z.object({
+  childId: z.string().uuid().optional(),
+  programId: z.string().uuid().nullable().optional(),
+  planId: z.string().uuid().nullable().optional(),
+  offerId: z.string().uuid().nullable().optional(),
+  periodFrom: month.optional(),
+  periodTo: month.optional(),
+  amountInr: z.number().int().min(1).max(10_000_000).optional(),
+  discountInr: z.number().int().min(0).max(10_000_000).optional(),
+  method: method.optional(),
+  reference: z.string().trim().max(80).nullable().optional(),
+  paidOn: day.optional(),
+  notes: z.string().trim().max(500).nullable().optional(),
+  proof: proofDataUrl.optional(),
 });
 
 const followUpKid = z.object({
@@ -32,7 +54,7 @@ const paymentSchema = z.object({
   id: z.string().uuid(), receiptNo: z.string(), childId: z.string().uuid(), childCode: z.string(), childName: z.string(),
   programId: z.string().nullable(), programName: z.string().nullable(), planId: z.string().nullable(), planName: z.string().nullable(),
   offerId: z.string().nullable(), offerName: z.string().nullable(), periodFrom: month, periodTo: month, amountInr: z.number(), discountInr: z.number(),
-  method, reference: z.string().nullable(), paidOn: day, notes: z.string().nullable(), status: z.enum(['PAID', 'VOID']), voidReason: z.string().nullable(), createdAt: z.date(),
+  method, reference: z.string().nullable(), paidOn: day, notes: z.string().nullable(), hasProof: z.boolean(), status: z.enum(['PAID', 'VOID']), voidReason: z.string().nullable(), createdAt: z.date(),
 });
 
 /** /api/v1/payments. Admin only (`payment:read`, `payment:write`). */
@@ -73,9 +95,28 @@ export const paymentRoutes: FastifyPluginAsyncZod<{ paymentService: PaymentServi
 
   app.post(
     '/',
-    { preHandler: requirePermission('payment:write'), schema: { body: paymentInput, response: { 201: paymentSchema } } },
+    { preHandler: requirePermission('payment:write'), bodyLimit: PROOF_BODY_LIMIT, schema: { body: paymentInput, response: { 201: paymentSchema } } },
     async (request, reply) => reply.status(201).send(await paymentService.record(getAuth(request), request.body)),
   );
+
+  app.patch(
+    '/:id',
+    {
+      preHandler: requirePermission('payment:write'),
+      bodyLimit: PROOF_BODY_LIMIT,
+      schema: {
+        params: z.object({ id: z.string().uuid() }),
+        body: paymentEdit,
+        response: { 200: paymentSchema },
+      },
+    },
+    async (request) => paymentService.edit(getAuth(request), request.params.id, request.body),
+  );
+
+  app.get('/:id/proof', { preHandler: requirePermission('payment:read'), schema: { params: z.object({ id: z.string().uuid() }) } }, async (request, reply) => {
+    const { data, contentType } = await paymentService.proof(request.params.id);
+    return reply.type(contentType).header('Cache-Control', 'private, no-store').header('Content-Disposition', 'inline').send(data);
+  });
 
   app.post(
     '/:id/void',

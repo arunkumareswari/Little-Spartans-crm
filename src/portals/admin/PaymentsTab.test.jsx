@@ -55,7 +55,10 @@ describe('PaymentsTab', () => {
     expect(screen.getByText('Aarav')).toBeTruthy();
     expect(screen.getByText('Movers')).toBeTruthy();
     expect(screen.getByText('Monthly Plan')).toBeTruthy();
-    expect(screen.getByText('Dec 2026')).toBeTruthy();
+    expect(screen.getByText('Dec 26')).toBeTruthy();
+    expect(screen.getByText('1 Dec 26')).toBeTruthy(); // paid on, two-digit year
+    expect(screen.getByRole('columnheader', { name: 'Proof' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit' }).textContent).toBe(''); // icon only
     expect(screen.getAllByText('UPI').length).toBeGreaterThan(1);
     expect(screen.getAllByText('Rs 3,000').length).toBeGreaterThan(0);
   });
@@ -119,14 +122,68 @@ describe('PaymentsTab', () => {
     await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ childId: 'k5', periodFrom: '2027-01', periodTo: '2027-01' })));
   });
 
-  it('voiding needs a reason and keeps the payment', async () => {
+  it('the table offers Edit, not Void; voiding is inside Edit, needs a reason and keeps the payment', async () => {
     renderTab();
     await screen.findByText('LS-RCPT-2627-0001');
-    fireEvent.click(screen.getByTitle(/Void this payment/));
+    expect(screen.queryByText('Void', { selector: 'button span' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByText('Void this payment'));
     const submit = screen.getByText('Void Payment', { selector: 'button' });
     expect(submit.disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText(/wrong kid/), { target: { value: 'Entered twice' } });
     fireEvent.click(submit);
     await waitFor(() => expect(paymentsApi.voidPayment).toHaveBeenCalledWith('pay1', 'Entered twice'));
+  });
+
+  it('payment proof: the box is there for every method; a screenshot is sent with the payment; a wrong file type is refused', async () => {
+    renderTab();
+    await screen.findByText('LS-RCPT-2627-0001');
+    fireEvent.click(screen.getByText('Add Payment'));
+    expect(screen.getByText('Upload proof')).toBeTruthy(); // cash, the default
+    fireEvent.change(screen.getByDisplayValue('Cash'), { target: { value: 'UPI' } });
+    expect(screen.getByText('Upload proof')).toBeTruthy();
+    const input = screen.getAllByTestId('proof-input').at(-1); // the form's, after the table's Add proof
+    fireEvent.change(input, { target: { files: [new File(['GIF89a'], 'a.gif', { type: 'image/gif' })] } });
+    expect(await screen.findByText(/must be a JPG, PNG or PDF/)).toBeTruthy();
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'upi.png', { type: 'image/png' })] } });
+    expect(await screen.findByText('upi.png')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText(/Type the kid/), { target: { value: 'aar' } });
+    fireEvent.click(await screen.findByText('LS-KID-26001', { selector: 'span.text-xs' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: /Amount received/ }), { target: { value: '3000' } });
+    fireEvent.click(screen.getByText('Save Payment'));
+    await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledTimes(1));
+    expect(paymentsApi.recordPayment.mock.calls[0][0]).toMatchObject({ method: 'UPI', proof: expect.stringMatching(/^data:image\/png;base64,/) });
+  });
+
+  it('shows the kid ID under the name, and links to a proof', async () => {
+    paymentsApi.listPayments.mockResolvedValue({ items: [payment({ hasProof: true })], total: 1, collectedInr: 3000, page: 1, limit: 100 });
+    renderTab();
+    const link = await screen.findByRole('link', { name: /View proof/ });
+    expect(link.getAttribute('href')).toBe('/api/v1/payments/pay1/proof');
+    const code = screen.getByText('LS-KID-26001', { selector: 'td span' });
+    expect(code.className).toContain('block');
+  });
+
+  it('editing: a reference sent later is filled in, and only what changed is sent', async () => {
+    paymentsApi.listPayments.mockResolvedValue({ items: [payment({ reference: null, hasProof: false })], total: 1, collectedInr: 3000, page: 1, limit: 100 });
+    paymentsApi.updatePayment.mockResolvedValue({});
+    renderTab();
+    await screen.findByText('LS-RCPT-2627-0001');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByText(/Edit Payment · LS-RCPT-2627-0001/)).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText(/when the parent sends it/), { target: { value: 'UTR555' } });
+    fireEvent.click(screen.getByText('Save Changes'));
+    await waitFor(() => expect(paymentsApi.updatePayment).toHaveBeenCalledWith('pay1', { reference: 'UTR555' }));
+  });
+
+  it('editing: changing the amount sends only the amount, with no reason asked', async () => {
+    paymentsApi.updatePayment.mockResolvedValue({});
+    renderTab();
+    await screen.findByText('LS-RCPT-2627-0001');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByDisplayValue('3000'), { target: { value: '2500' } });
+    expect(screen.queryByText(/Reason for the change/)).toBeNull();
+    fireEvent.click(screen.getByText('Save Changes'));
+    await waitFor(() => expect(paymentsApi.updatePayment).toHaveBeenCalledWith('pay1', { amountInr: 2500 }));
   });
 });

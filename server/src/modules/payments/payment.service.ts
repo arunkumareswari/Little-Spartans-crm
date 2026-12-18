@@ -2,6 +2,9 @@ import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
+import { randomUUID } from 'node:crypto';
+import type { FileStore } from '../../integrations/file-store.js';
+import { parseProofDataUrl } from '../../lib/image-upload.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { NewPayment, Payment, PaymentFilter, PaymentRepository } from './payment.repository.js';
@@ -13,6 +16,8 @@ export type PaymentInput = Pick<NewPayment, 'childId' | 'periodFrom' | 'periodTo
   planId?: string | null | undefined;
   offerId?: string | null | undefined;
   discountInr?: number | undefined;
+  /** Optional proof as a data URL: JPG, PNG or PDF up to 5 MB. */
+  proof?: string | undefined;
 };
 
 /** Indian financial year (April to March) of an IST date, as "2627" for 1 Apr 2026 to 31 Mar 2027. Receipt numbers restart each year. */
@@ -27,7 +32,16 @@ export class PaymentService {
   constructor(
     private readonly uow: UnitOfWork<PaymentRepos>,
     private readonly clock: Clock,
+    private readonly files: FileStore,
   ) {}
+
+  /** Checks and stores a proof file; returns its key. Stored before the row is written, so a failed save leaves no row pointing at nothing. */
+  private async storeProof(dataUrl: string): Promise<string> {
+    const proof = parseProofDataUrl(dataUrl);
+    const key = `payments/${randomUUID()}.${proof.ext}`;
+    await this.files.save(key, proof.data);
+    return key;
+  }
 
   list(filter: PaymentFilter, page: number, limit: number) {
     return this.uow.repos.payments.list(filter, page, limit);
@@ -39,7 +53,8 @@ export class PaymentService {
     return this.uow.repos.payments.summary(month ?? today.slice(0, 7), today);
   }
 
-  record(actor: ActorContext, input: PaymentInput): Promise<Payment> {
+  async record(actor: ActorContext, input: PaymentInput): Promise<Payment> {
+    const proofKey = input.proof ? await this.storeProof(input.proof) : null;
     return this.uow.run(async ({ payments, audit }) => {
       if (input.periodTo < input.periodFrom) throw new BusinessRuleError('PAYMENT_PERIOD', 'The last month cannot be before the first month.');
       if (!(await payments.childExists(input.childId))) throw new NotFoundError('Kid', input.childId);
@@ -58,7 +73,7 @@ export class PaymentService {
         {
           childId: input.childId, programId: input.programId ?? null, programName, planId: input.planId ?? null, planName, offerId: input.offerId ?? null, offerName,
           periodFrom: input.periodFrom, periodTo: input.periodTo, amountInr: input.amountInr, discountInr: input.discountInr ?? 0, method: input.method,
-          reference: input.reference, paidOn: input.paidOn, notes: input.notes,
+          reference: input.reference, paidOn: input.paidOn, notes: input.notes, proofKey,
         },
         receiptNo,
         actor.userId,
@@ -66,6 +81,60 @@ export class PaymentService {
       await audit.append(auditFrom(actor, { action: 'payment.create', entityType: 'payment', entityId: created.id, after: created }));
       return created;
     });
+  }
+
+  /**
+   * Corrects a payment or fills in what came later (parents often send the transaction ID or screenshot afterwards).
+   * No reason is asked (the Admin's decision, 2026-12-18); the audit row keeps who changed it, before and after. The
+   * receipt number stays. A void payment is closed.
+   */
+  async edit(actor: ActorContext, id: string, input: Partial<PaymentInput>): Promise<Payment> {
+    const before = await this.uow.repos.payments.findById(id);
+    if (!before) throw new NotFoundError('Payment', id);
+    if (before.status === 'VOID') throw new ConflictError(`${before.receiptNo} is void.`);
+    const next = {
+      childId: input.childId ?? before.childId, programId: input.programId !== undefined ? input.programId : before.programId,
+      planId: input.planId !== undefined ? input.planId : before.planId, offerId: input.offerId !== undefined ? input.offerId : before.offerId,
+      periodFrom: input.periodFrom ?? before.periodFrom, periodTo: input.periodTo ?? before.periodTo, amountInr: input.amountInr ?? before.amountInr,
+      discountInr: input.discountInr ?? before.discountInr, method: input.method ?? before.method, paidOn: input.paidOn ?? before.paidOn,
+      reference: input.reference !== undefined ? input.reference : before.reference, notes: input.notes !== undefined ? input.notes : before.notes,
+    };
+    const changed = (Object.keys(next) as (keyof typeof next)[]).filter((k) => next[k] !== before[k]);
+    if (next.periodTo < next.periodFrom) throw new BusinessRuleError('PAYMENT_PERIOD', 'The last month cannot be before the first month.');
+    if (changed.length === 0 && !input.proof) return before;
+    const proofKey = input.proof ? await this.storeProof(input.proof) : undefined;
+    return this.uow.run(async ({ payments, audit }) => {
+      if (next.childId !== before.childId && !(await payments.childExists(next.childId))) throw new NotFoundError('Kid', next.childId);
+      const name = async (id: string | null, find: (id: string) => Promise<string | null>, what: string) => {
+        if (!id) return null;
+        const found = await find(id);
+        if (!found) throw new NotFoundError(what, id);
+        return found;
+      };
+      const data = {
+        ...next,
+        programName: next.programId === before.programId ? before.programName : await name(next.programId, (i) => payments.programName(i), 'Program'),
+        planName: next.planId === before.planId ? before.planName : await name(next.planId, (i) => payments.planName(i), 'Plan'),
+        offerName: next.offerId === before.offerId ? before.offerName : await name(next.offerId, (i) => payments.offerName(i), 'Offer'),
+        ...(proofKey ? { proofKey } : {}),
+      };
+      const beforeKey = proofKey ? await payments.proofKey(id) : undefined;
+      const after = await payments.update(id, data);
+      await audit.append(auditFrom(actor, {
+        action: 'payment.update', entityType: 'payment', entityId: id,
+        before: { ...before, ...(proofKey ? { proofKey: beforeKey } : {}) }, after: { ...after, ...(proofKey ? { proofKey } : {}) },
+      }));
+      return after;
+    });
+  }
+
+  /** The stored proof file. */
+  async proof(id: string): Promise<{ data: Buffer; contentType: string }> {
+    const key = await this.uow.repos.payments.proofKey(id);
+    const data = key ? await this.files.read(key) : null;
+    if (!key || !data) throw new NotFoundError('Payment proof', id);
+    const contentType = key.endsWith('.pdf') ? 'application/pdf' : key.endsWith('.png') ? 'image/png' : 'image/jpeg';
+    return { data, contentType };
   }
 
   /** A wrong entry is kept on record as VOID, so receipts and totals stay traceable. */

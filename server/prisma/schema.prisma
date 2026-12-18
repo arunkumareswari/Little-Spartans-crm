@@ -1711,6 +1711,8 @@ model Payment {
   reference   String?
   paidOn      DateTime      @map("paid_on") @db.Date
   notes       String?
+  /// Key of the payment proof (screenshot or scanned receipt) in the file store.
+  proofKey    String?       @map("proof_key")
   status      PaymentStatus @default(PAID)
   voidReason  String?       @map("void_reason")
   voidedAt    DateTime?     @map("voided_at") @db.Timestamptz(6)

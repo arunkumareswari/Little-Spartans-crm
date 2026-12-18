@@ -2,9 +2,9 @@ import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
-import { todayIst } from '../../lib/time-ist.js';
+import { addDays, istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
-import type { Offer, OfferInput, OfferRepository } from './offer.repository.js';
+import type { Offer, OfferInput, OfferRepository, OfferStats } from './offer.repository.js';
 
 type OfferRepos = { offers: OfferRepository; audit: AuditRepository };
 
@@ -33,6 +33,21 @@ export class OfferService {
 
   async list(status?: 'ACTIVE' | 'INACTIVE'): Promise<OfferView[]> {
     return (await this.uow.repos.offers.list(status)).map((o) => this.view(o));
+  }
+
+  /**
+   * Per offer: enquiries while it ran (until today for one still running) and the kids enrolled with it (paid with it).
+   * An upcoming offer has had no days yet.
+   */
+  async stats(): Promise<OfferStats[]> {
+    const today = todayIst(this.clock.now());
+    const offers = await this.uow.repos.offers.list();
+    return Promise.all(offers.map((o) => {
+      const last = o.endsOn && o.endsOn < today ? o.endsOn : today;
+      const from = istDateTimeToUtc(o.startsOn, '00:00');
+      const to = last < o.startsOn ? from : istDateTimeToUtc(addDays(last, 1), '00:00');
+      return this.uow.repos.offers.stats(o.id, from, to);
+    }));
   }
 
   async get(id: string): Promise<OfferView> {
@@ -69,14 +84,17 @@ export class OfferService {
     });
   }
 
-  /** Offers are never deleted: enrolments that used one keep pointing at it. Archive stops new use. */
-  setStatus(actor: ActorContext, id: string, status: 'ACTIVE' | 'INACTIVE', change: ConfirmedChange): Promise<OfferView> {
+  /**
+   * Offers are never deleted: payments that used one keep pointing at it. Stopping (INACTIVE) ends new use. No reason is
+   * asked (the Admin's decision, 2026-12-18); the audit row records who stopped or restarted it.
+   */
+  setStatus(actor: ActorContext, id: string, status: 'ACTIVE' | 'INACTIVE', reason?: string): Promise<OfferView> {
     return this.uow.run(async ({ offers, audit }) => {
       const before = await offers.findById(id);
       if (!before) throw new NotFoundError('Offer', id);
-      if (before.status === status) throw new ConflictError(`${before.name} is already ${status === 'ACTIVE' ? 'active' : 'archived'}.`);
+      if (before.status === status) throw new ConflictError(`${before.name} is already ${status === 'ACTIVE' ? 'running' : 'stopped'}.`);
       const after = await offers.update(id, { status });
-      await audit.append(auditFrom(actor, { action: status === 'ACTIVE' ? 'offer.activate' : 'offer.archive', entityType: 'offer', entityId: id, before, after, reason: change.reason }));
+      await audit.append(auditFrom(actor, { action: status === 'ACTIVE' ? 'offer.activate' : 'offer.archive', entityType: 'offer', entityId: id, before, after, ...(reason ? { reason } : {}) }));
       return this.view(after);
     });
   }

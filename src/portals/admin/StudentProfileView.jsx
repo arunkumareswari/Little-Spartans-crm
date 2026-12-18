@@ -59,6 +59,7 @@ export default function StudentProfileView({ student, onBack }) {
   const paymentsApi = usePaymentsApi({ childId: student.uuid, limit: 100 });
   const [addingPayment, setAddingPayment] = useState(false);
   const [voidingPayment, setVoidingPayment] = useState(null);
+  const [editingPayment, setEditingPayment] = useState(null);
 
   const studentEnrollments = profile.enrollments;
 
@@ -374,7 +375,7 @@ export default function StudentProfileView({ student, onBack }) {
               <span>Add Payment</span>
             </button>
           </div>
-          {paymentsApi.isLoading ? <p className="px-4 py-6 text-xs text-[#172B50]/60">Loading payments...</p> : <PaymentsTable payments={paymentsApi.payments} showKid={false} onVoid={setVoidingPayment} />}
+          {paymentsApi.isLoading ? <p className="px-4 py-6 text-xs text-[#172B50]/60">Loading payments...</p> : <PaymentsTable payments={paymentsApi.payments} showKid={false} onEdit={setEditingPayment} />}
         </div>
       )}
 
@@ -384,6 +385,7 @@ export default function StudentProfileView({ student, onBack }) {
         onSave={paymentsApi.record}
         kid={{ id: student.uuid, code: student.id, name: student.name, programId: profile.enrollments[0]?.programId || '' }}
       />
+      <AddPaymentModal isOpen={Boolean(editingPayment)} onClose={() => setEditingPayment(null)} payment={editingPayment} onSave={(body) => paymentsApi.edit(editingPayment.id, body)} onVoid={(p) => { setEditingPayment(null); setVoidingPayment(p); }} />
       <VoidPaymentModal payment={voidingPayment} onClose={() => setVoidingPayment(null)} onConfirm={paymentsApi.voidIt} />
 
       {/* TAB 7: ATTENDANCE (Connected to Attendance Management) */}

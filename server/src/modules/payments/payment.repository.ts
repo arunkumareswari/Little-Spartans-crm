@@ -22,6 +22,8 @@ export interface Payment {
   reference: string | null;
   paidOn: string;
   notes: string | null;
+  /** A proof file is stored; read it from GET /payments/:id/proof. */
+  hasProof: boolean;
   status: PaymentStatus;
   voidReason: string | null;
   createdAt: Date;
@@ -43,6 +45,7 @@ export interface NewPayment {
   reference: string | null;
   paidOn: string;
   notes: string | null;
+  proofKey: string | null;
 }
 
 export interface PaymentFilter {
@@ -96,6 +99,9 @@ export interface PaymentRepository {
   findById(id: string): Promise<Payment | null>;
   create(input: NewPayment, receiptNo: string, createdBy: string): Promise<Payment>;
   markVoid(id: string, reason: string): Promise<Payment>;
+  proofKey(id: string): Promise<string | null>;
+  /** Changes the fields given; the receipt number never changes. */
+  update(id: string, data: Partial<NewPayment>): Promise<Payment>;
   nextReceiptNumber(financialYear: string): Promise<number>;
   childExists(id: string): Promise<boolean>;
   programName(id: string): Promise<string | null>;
@@ -129,7 +135,7 @@ function toPayment(r: Row): Payment {
     childName: [r.child.firstName, r.child.lastName].filter(Boolean).join(' '),
     programId: r.programId, programName: r.programName, planId: r.planId, planName: r.planName, offerId: r.offerId, offerName: r.offerName,
     periodFrom: ym(r.periodFrom), periodTo: ym(r.periodTo), amountInr: r.amountInr, discountInr: r.discountInr, method: r.method,
-    reference: r.reference, paidOn: ymd(r.paidOn), notes: r.notes, status: r.status, voidReason: r.voidReason, createdAt: r.createdAt,
+    reference: r.reference, paidOn: ymd(r.paidOn), notes: r.notes, hasProof: r.proofKey !== null, status: r.status, voidReason: r.voidReason, createdAt: r.createdAt,
   };
 }
 
@@ -248,6 +254,25 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
   async markVoid(id: string, reason: string): Promise<Payment> {
     return toPayment(await this.db.payment.update({ where: { id }, data: { status: 'VOID', voidReason: reason, voidedAt: new Date() }, include }));
+  }
+
+  async proofKey(id: string): Promise<string | null> {
+    return (await this.db.payment.findUnique({ where: { id }, select: { proofKey: true } }))?.proofKey ?? null;
+  }
+
+  async update(id: string, data: Partial<NewPayment>): Promise<Payment> {
+    const { periodFrom, periodTo, paidOn, ...rest } = data;
+    const row = await this.db.payment.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(periodFrom ? { periodFrom: monthDate(periodFrom) } : {}),
+        ...(periodTo ? { periodTo: monthDate(periodTo) } : {}),
+        ...(paidOn ? { paidOn: dayDate(paidOn) } : {}),
+      },
+      include,
+    });
+    return toPayment(row);
   }
 
   async nextReceiptNumber(financialYear: string): Promise<number> {
