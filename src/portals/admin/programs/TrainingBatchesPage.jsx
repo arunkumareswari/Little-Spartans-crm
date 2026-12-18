@@ -18,7 +18,15 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useBatchesPageApi } from '../../../features/programs/useBatchesPageApi';
+import { DAYS, ratioLimit, to24h } from '../../../features/programs/batchPageAdapter';
+import { todayLocalIso } from '../../../features/scheduling/batchAdapter';
 import Modal from '../../../components/common/Modal';
+
+/** Coach-to-kid ratios offered in the batch form (1 : n). */
+const RATIOS = [3, 4, 5, 6, 8, 10, 12];
+
+const shortDate = (iso) =>
+  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 export default function TrainingBatchesPage({ onNavigateModule }) {
   const { data, loadError, getRoster, createBatch, updateBatch, toggleBatchStatus, deleteBatch, enrol, wait, unwait, withdraw } =
@@ -46,10 +54,16 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
     level: 'Beginner',
     capacity: '20',
     availableDays: 'Mon, Wed, Fri',
-    startTime: '4:30 PM',
-    endTime: '5:30 PM',
-    schedule: 'Mon, Wed, Fri • 4:30 PM - 5:30 PM',
+    startTime: '16:30',
+    endTime: '17:30',
     status: 'Active',
+    validFrom: todayLocalIso(),
+    validTo: '',
+    sessionsPerTerm: '',
+    kidsPerCoach: '',
+    coach1Id: '',
+    coach2Id: '',
+    reason: '',
   });
 
   // Roster & Waitlist Modal
@@ -114,10 +128,16 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       level: defaultProgObj?.skillLevel || 'Beginner',
       capacity: '20',
       availableDays: 'Mon, Wed, Fri',
-      startTime: '4:30 PM',
-      endTime: '5:30 PM',
-      schedule: 'Mon, Wed, Fri • 4:30 PM - 5:30 PM',
+      startTime: '16:30',
+      endTime: '17:30',
       status: 'Active',
+      validFrom: todayLocalIso(),
+      validTo: '',
+      sessionsPerTerm: '',
+      kidsPerCoach: '',
+      coach1Id: '',
+      coach2Id: '',
+      reason: '',
     });
     setIsBatchModalOpen(true);
   };
@@ -137,10 +157,16 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
       level: batch.level || 'Beginner',
       capacity: String(batch.capacity || 15),
       availableDays: batch.availableDays,
-      startTime: batch.startTime,
-      endTime: batch.endTime,
-      schedule: batch.schedule || batch.timing || '',
+      startTime: to24h(batch.startTime) || '',
+      endTime: to24h(batch.endTime) || '',
       status: batch.status || 'Active',
+      validFrom: batch.validFrom || '',
+      validTo: batch.validTo || '',
+      sessionsPerTerm: batch.sessionsPerTerm ? String(batch.sessionsPerTerm) : '',
+      kidsPerCoach: batch.kidsPerCoach ? String(batch.kidsPerCoach) : '',
+      coach1Id: batch.coach1Id || '',
+      coach2Id: batch.coach2Id || '',
+      reason: '',
     });
     setIsBatchModalOpen(true);
   };
@@ -176,6 +202,22 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
 
   const getBatchRosterState = getRoster;
 
+  // Days as chips over the "Mon, Wed, Fri" text the adapter reads.
+  const formDays = String(batchForm.availableDays || '').split(',').map((d) => d.trim()).filter((d) => DAYS.includes(d));
+  const setFormDays = (days) =>
+    setBatchForm((prev) => ({ ...prev, availableDays: DAYS.filter((d) => days.includes(d)).join(', ') }));
+  const formProgram = (data.programs || []).find((p) => p.name === batchForm.program) || null;
+  const formCoachCount = (batchForm.coach1Id ? 1 : 0) + (batchForm.coach2Id ? 1 : 0);
+  const formLimit = ratioLimit(Number(batchForm.kidsPerCoach) || null, formCoachCount);
+  const formRatioNote = !formLimit
+    ? null
+    : Number(batchForm.capacity) > formLimit
+    ? {
+        warn: true,
+        text: `At 1 : ${batchForm.kidsPerCoach} with ${Math.max(1, formCoachCount)} coach${formCoachCount > 1 ? 'es' : ''}, up to ${formLimit} kids. Capacity ${batchForm.capacity} is more: add a coach or lower the capacity.`,
+      }
+    : { warn: false, text: `At 1 : ${batchForm.kidsPerCoach} with ${Math.max(1, formCoachCount)} coach${formCoachCount > 1 ? 'es' : ''}, up to ${formLimit} kids.` };
+
   // An enrolment change by the Admin is always confirmed first.
   const confirmEnrol = (studentId) => {
     if (window.confirm(`Enrol this student in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId);
@@ -201,7 +243,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
     confirmEnrol(studentId);
   };
 
-  const totalSlots = (data.classes || []).reduce((sum, b) => sum + (Number(b.capacity) || 20), 0);
+  const totalSlots = (data.classes || []).reduce((sum, b) => sum + (Number(b.capacity) || 0), 0);
   const totalEnrolled = (data.classes || []).reduce(
     (sum, b) => sum + getBatchRosterState(b).enrolledIds.length,
     0
@@ -298,7 +340,7 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-[#E8F4FD] text-[#0284C7] border border-[#0284C720] shrink-0">
-            <Armchair className="w-3.5 h-3.5" /> {batchesCount > 0 ? '20 per Batch' : '0 Capacity'}
+            <Armchair className="w-3.5 h-3.5" /> {`${totalSlots} seats in total`}
           </span>
         </div>
       </div>
@@ -455,6 +497,9 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
             const availableSlots = Math.max(0, capacity - roster.enrolledIds.length);
             const fillPct = Math.min(100, Math.round((roster.enrolledIds.length / capacity) * 100));
             const bStatus = batch.status || 'Active';
+            const coachCount = (batch.coach1Id ? 1 : 0) + (batch.coach2Id ? 1 : 0);
+            const ratioOver = Boolean(batch.kidsPerCoach) && roster.enrolledIds.length > batch.kidsPerCoach * coachCount;
+            const needCoaches = batch.kidsPerCoach ? Math.ceil(roster.enrolledIds.length / batch.kidsPerCoach) : 0;
 
             return (
               <div
@@ -486,7 +531,19 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                       <p className="text-xs text-slate-600 mt-1 line-clamp-2">{batch.description}</p>
                     )}
                     <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                      Lead Coach: <strong className="text-[#172B50]">{batch.coach || 'Unassigned'}</strong> • Level: {batch.level || 'Beginner'}
+                      Lead Coach: <strong className="text-[#172B50]">{batch.coach || 'Unassigned'}</strong>
+                      {batch.coach2 && (
+                        <>
+                          {' '}• Coach 2: <strong className="text-[#172B50]">{batch.coach2}</strong>
+                        </>
+                      )}{' '}
+                      • Level: {batch.level || 'Beginner'}
+                    </p>
+                    <p className="text-[11px] text-[#172B50]/70 mt-0.5">
+                      From {shortDate(batch.validFrom)}
+                      {batch.validTo ? ` to ${shortDate(batch.validTo)}` : ''}
+                      {batch.sessionsPerTerm ? ` • ${batch.sessionsPerTerm} classes / term` : ''}
+                      {batch.kidsPerCoach ? ` • Ratio 1 : ${batch.kidsPerCoach}` : ''}
                     </p>
                     {(batch.schedule || batch.timing) && (
                       <p className="text-[11px] font-semibold text-[#F4510B] mt-1">
@@ -527,6 +584,11 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
                       style={{ width: `${fillPct}%` }}
                     />
                   </div>
+                  {ratioOver && (
+                    <p className="text-[11px] font-semibold text-amber-800">
+                      {roster.enrolledIds.length} kids need {needCoaches} coach{needCoaches === 1 ? '' : 'es'} at 1 : {batch.kidsPerCoach}; this batch has {coachCount || 'no'} regular coach{coachCount === 1 ? '' : 'es'}.
+                    </p>
+                  )}
                   {roster.enrolledStudents.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
                       {roster.enrolledStudents.slice(0, 5).map((st) => (
@@ -728,41 +790,148 @@ export default function TrainingBatchesPage({ onNavigateModule }) {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-3 rounded-xl border border-[#172B5014] bg-[#FFF4E8]/40 p-3">
             <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Available Days *</label>
-              <input
-                type="text"
-                required
-                value={batchForm.availableDays}
-                onChange={(e) => setBatchForm({ ...batchForm, availableDays: e.target.value })}
-                placeholder="Mon, Wed, Fri"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              />
+              <span className="block text-xs font-bold text-[#172B50] mb-1">Class Days *</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {DAYS.map((d) => {
+                  const on = formDays.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setFormDays(on ? formDays.filter((x) => x !== d) : [...formDays, d])}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        on ? 'bg-[#F4510B] text-white border-[#F4510B]' : 'bg-white text-[#172B50] border-[#172B5022] hover:border-[#F4510B]/50'
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
+                <span className="w-px h-4 bg-[#172B5022] mx-1" />
+                {[
+                  ['All days', DAYS],
+                  ['Weekdays', DAYS.slice(0, 5)],
+                  ['Weekends', DAYS.slice(5)],
+                ].map(([label, days]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setFormDays(days)}
+                    className="px-2 py-1 rounded-lg text-[11px] font-bold text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Start Time *</label>
-              <input
-                type="text"
-                required
-                value={batchForm.startTime}
-                onChange={(e) => setBatchForm({ ...batchForm, startTime: e.target.value })}
-                placeholder="4:30 PM"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              />
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label htmlFor="batch-start-time" className="block text-xs font-bold text-[#172B50] mb-1">Start Time *</label>
+                <input id="batch-start-time" type="time" required value={batchForm.startTime} onChange={(e) => setBatchForm({ ...batchForm, startTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+              </div>
+              <div>
+                <label htmlFor="batch-end-time" className="block text-xs font-bold text-[#172B50] mb-1">End Time *</label>
+                <input id="batch-end-time" type="time" required value={batchForm.endTime} onChange={(e) => setBatchForm({ ...batchForm, endTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+              </div>
+              <div>
+                <label htmlFor="batch-valid-from" className="block text-xs font-bold text-[#172B50] mb-1">Start Date *</label>
+                <input id="batch-valid-from" type="date" required value={batchForm.validFrom} onChange={(e) => setBatchForm({ ...batchForm, validFrom: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+              </div>
+              <div>
+                <label htmlFor="batch-valid-to" className="block text-xs font-bold text-[#172B50] mb-1">End Date</label>
+                <input id="batch-valid-to" type="date" min={batchForm.validFrom || undefined} value={batchForm.validTo} onChange={(e) => setBatchForm({ ...batchForm, validTo: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">End Time *</label>
-              <input
-                type="text"
-                required
-                value={batchForm.endTime}
-                onChange={(e) => setBatchForm({ ...batchForm, endTime: e.target.value })}
-                placeholder="5:30 PM"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="batch-term" className="block text-xs font-bold text-[#172B50] mb-1">Classes per Term</label>
+                <input
+                  id="batch-term"
+                  type="number"
+                  min="1"
+                  max="200"
+                  value={batchForm.sessionsPerTerm}
+                  onChange={(e) => setBatchForm({ ...batchForm, sessionsPerTerm: e.target.value })}
+                  placeholder={formProgram?.defaultSessionsTotal ? `Program default: ${formProgram.defaultSessionsTotal}` : 'Program default'}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                />
+              </div>
+              <div>
+                <label htmlFor="batch-ratio" className="block text-xs font-bold text-[#172B50] mb-1">Coach : Kids Ratio</label>
+                <select id="batch-ratio" value={batchForm.kidsPerCoach} onChange={(e) => setBatchForm({ ...batchForm, kidsPerCoach: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]">
+                  <option value="">Not set</option>
+                  {RATIOS.map((n) => (
+                    <option key={n} value={String(n)}>
+                      1 : {n}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="batch-coach1" className="block text-xs font-bold text-[#172B50] mb-1">Coach 1</label>
+              <select
+                id="batch-coach1"
+                value={batchForm.coach1Id}
+                onChange={(e) => setBatchForm({ ...batchForm, coach1Id: e.target.value, coach2Id: e.target.value ? batchForm.coach2Id : '' })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+              >
+                <option value="">No regular coach</option>
+                {(data.coaches || []).map((c) => (
+                  <option key={c.id} value={c.id} disabled={c.id === batchForm.coach2Id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="batch-coach2" className="block text-xs font-bold text-[#172B50] mb-1">Coach 2</label>
+              <select
+                id="batch-coach2"
+                value={batchForm.coach2Id}
+                disabled={!batchForm.coach1Id}
+                onChange={(e) => setBatchForm({ ...batchForm, coach2Id: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] disabled:opacity-50"
+              >
+                <option value="">None</option>
+                {(data.coaches || []).map((c) => (
+                  <option key={c.id} value={c.id} disabled={c.id === batchForm.coach1Id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="text-[11px] text-[#172B50]/60 -mt-2">Every upcoming class of this batch gets these coaches, except days they are on leave or busy elsewhere.</p>
+          {formRatioNote && (
+            <p className={`text-[11px] font-semibold rounded-lg px-3 py-2 ${formRatioNote.warn ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-[#172B50]/70'}`}>
+              {formRatioNote.text}
+            </p>
+          )}
+
+          {editingBatch && (
+            <div>
+              <label htmlFor="batch-reason" className="block text-xs font-bold text-[#172B50] mb-1">Reason for change *</label>
+              <input
+                id="batch-reason"
+                type="text"
+                required
+                minLength={3}
+                value={batchForm.reason}
+                onChange={(e) => setBatchForm({ ...batchForm, reason: e.target.value })}
+                placeholder="e.g., Ravi moved to the evening batch"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
             <button

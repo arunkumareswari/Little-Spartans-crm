@@ -1,5 +1,5 @@
 // Training batches: API records <-> the fields of the Training Batches screen.
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** "Mon, Wed, Fri", "Tue/Thu" or "Mon - Fri" -> ISO weekdays (Mon = 1). */
 export function parseDays(text) {
@@ -55,6 +55,14 @@ export function toUiBatch(b, { coach } = {}) {
     ageGroup: b.ageLabel || '',
     level: b.level || 'Beginner',
     capacity: b.capacity,
+    validFrom: b.validFrom,
+    validTo: b.validTo || '',
+    daysOfWeek: b.daysOfWeek,
+    sessionsPerTerm: b.sessionsPerTerm ?? null,
+    kidsPerCoach: b.kidsPerCoach ?? null,
+    coach1Id: b.defaultCoach?.id || '',
+    coach2Id: b.defaultCoach2?.id || '',
+    coach2: b.defaultCoach2?.name || '',
     enrolled: b.enrolled,
     waitlisted: b.waitlisted,
     availableDays,
@@ -62,8 +70,9 @@ export function toUiBatch(b, { coach } = {}) {
     endTime,
     schedule,
     timing: schedule,
-    coach: coach?.name || 'Unassigned',
-    coachId: coach?.coachId || '',
+    // The batch's regular coach; a batch without one shows who takes most of its classes this month.
+    coach: b.defaultCoach?.name || coach?.name || 'Unassigned',
+    coachId: b.defaultCoach?.id || coach?.coachId || '',
     status: b.status === 'ACTIVE' ? 'Active' : 'Paused',
   };
 }
@@ -75,7 +84,14 @@ export function toBatchBody(form) {
   const endTime = to24h(form.endTime);
   if (!daysOfWeek.length) throw new Error('Enter the days like "Mon, Wed, Fri".');
   if (!startTime || !endTime) throw new Error('Enter the times like "4:30 PM".');
+  const whole = (value) => (value === '' || value == null ? null : Number(value));
   return {
+    validFrom: form.validFrom,
+    validTo: form.validTo || null,
+    defaultCoachId: form.coach1Id || null,
+    defaultCoach2Id: (form.coach1Id && form.coach2Id) || null,
+    kidsPerCoach: whole(form.kidsPerCoach),
+    sessionsPerTerm: whole(form.sessionsPerTerm),
     name: form.name.trim(),
     daysOfWeek,
     startTime,
@@ -85,4 +101,9 @@ export function toBatchBody(form) {
     ageLabel: form.ageGroup.trim() || null,
     level: form.level || null,
   };
+}
+
+/** How many kids the batch's coaches can take at its ratio; null when no ratio is set. */
+export function ratioLimit(kidsPerCoach, coachCount) {
+  return kidsPerCoach ? kidsPerCoach * Math.max(1, coachCount) : null;
 }

@@ -16,7 +16,9 @@ export function toProgram(p, { centers = [], batches = [] } = {}) {
   const mine = batches.filter((b) => b.programId === p.id);
   const minAge = years(p.minAgeMonths);
   const maxAge = years(p.maxAgeMonths);
-  const locations = centers.filter((c) => p.centerIds.includes(c.id) && c.status === 'ACTIVE').map((c) => c.name);
+  // Where the program runs: the centres picked on the program, plus every centre that has one of its batches.
+  const where = new Set([...p.centerIds, ...mine.map((b) => b.centerId)]);
+  const locations = centers.filter((c) => where.has(c.id) && c.status === 'ACTIVE').map((c) => c.name);
   return {
     id: p.id,
     code: `PRG-${p.id.slice(-6).toUpperCase()}`,
@@ -32,6 +34,7 @@ export function toProgram(p, { centers = [], batches = [] } = {}) {
     maxAge,
     ageGroup: p.ageLabel || `${minAge}-${maxAge} yrs`,
     skillLevel: p.skillLevel || 'All Levels',
+    defaultSessionsTotal: p.defaultSessionsTotal,
     programType: p.programType || 'Ongoing Term',
     duration: p.durationLabel || '60 mins / session',
     locations,
