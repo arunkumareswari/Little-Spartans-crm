@@ -121,13 +121,30 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
     if (schedule.assignmentId) await changeAssignment(schedule.assignmentId, { coachId, confirm: true, reason: needReason(reason, 'coach change') });
     else await assignCoach({ coachId, role: 'COACH_1', sessionIds: [schedule.id] });
   };
-  const coachNote = (payload) => {
-    if (payload.coachId) addToast('The coach was not assigned while adding: use Assign Coach on the class.', 'warning');
+  /** Coach 2 of a class: adds, swaps (with a reason) or leaves it. */
+  const setCoach2 = async (schedule, coachId, reason) => {
+    const current = schedule.additionalCoaches?.[0];
+    if (!coachId || coachId === current?.coachId) return;
+    if (current?.assignmentId) await changeAssignment(current.assignmentId, { coachId, confirm: true, reason: needReason(reason, 'coach change') });
+    else await assignCoach({ coachId, role: 'COACH_2', sessionIds: [schedule.id] });
+  };
+  /** New classes get the coaches chosen on the form; a coach on leave or busy then is reported, the classes stay. */
+  const coachNewClasses = async (sessionIds, payload) => {
+    const missed = [];
+    for (const [coachId, role] of [[payload.coachId, 'COACH_1'], [payload.coach2Id, 'COACH_2']]) {
+      if (!coachId || sessionIds.length === 0) continue;
+      try {
+        await assignCoach({ coachId, role, sessionIds });
+      } catch (error) {
+        missed.push(`${role === 'COACH_1' ? 'Coach 1' : 'Coach 2'}: ${error.message}`);
+      }
+    }
+    if (missed.length) addToast(`Classes added, but a coach was not assigned. ${missed.join(' ')} Use Assign Coach on the class.`, 'warning');
   };
 
   const create = (payload) =>
     run(async () => {
-      const batch = classes.find((c) => c.name === payload.batch && c.center === payload.location);
+      const batch = classes.find((c) => c.id === payload.batchId) || classes.find((c) => c.name === payload.batch && c.center === payload.location);
       if (!batch) throw new Error('Choose a batch of this location.');
       const dates = datesFor(payload, todayLocalIso());
       const res = await addClasses({
@@ -139,7 +156,7 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
         venue: payload.venue || null,
         notes: payload.notes || null,
       });
-      coachNote(payload);
+      await coachNewClasses(res.sessionIds || [], payload);
       if (payload.attachment) addToast('The attachment was not saved: file upload is not available yet.', 'warning');
       if (!res.created) throw new Error(`No class was added: ${res.skipped.map((s) => `${s.date} (${s.reason.toLowerCase()})`).join(', ')}.`);
       return `${res.created} class(es) added${res.skipped.length ? `, ${res.skipped.length} skipped (holiday or clash)` : ''}.`;
@@ -153,6 +170,7 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
         throw new Error('A class cannot move to another batch or location. Cancel it and add a new class.');
       }
       if (payload.coachId && payload.coachId !== current.coachId) await setCoach(current, payload.coachId, payload.reason); // before a move: the coach follows the class
+      await setCoach2(current, payload.coach2Id, payload.reason);
       let target = id;
       if (payload.date !== current.date || payload.startTime !== current.startTime || payload.endTime !== current.endTime) {
         const reason = needReason(payload.reason, 'reschedule');

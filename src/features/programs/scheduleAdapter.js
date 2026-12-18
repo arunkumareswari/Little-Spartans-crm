@@ -31,7 +31,7 @@ export function toUiSchedule(session, { details, assignments = [], batch, istTim
     coachId: lead?.coach.id || '',
     coachName: lead?.coach.name || 'Unassigned Coach',
     assignmentId: lead?.id || null,
-    additionalCoaches: others.map((a) => ({ coachId: a.coach.id, coachName: a.coach.name })),
+    additionalCoaches: others.map((a) => ({ coachId: a.coach.id, coachName: a.coach.name, assignmentId: a.id })),
     status: STATUS[session.status] || 'Scheduled',
   };
 }
