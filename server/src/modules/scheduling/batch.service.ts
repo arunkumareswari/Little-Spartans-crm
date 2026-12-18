@@ -2,11 +2,13 @@ import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
-import { istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
+import { addDays, istDateTimeToUtc, todayIst } from '../../lib/time-ist.js';
+import { NoLeave, type CoachLeaveChecker } from '../assignments/assignment.service.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { CenterRepository } from '../centers/center.repository.js';
 import type { DomainEventRepository } from '../events/domain-event.repository.js';
 import type { ProgramRepository } from '../programs/program.repository.js';
+import { batchCoachSlots, fillBatchCoaches, releaseBatchCoach, type BatchCoachRepos } from './batch-coaches.js';
 import { NoEnrolmentListener, type EnrolmentCalendarListener } from './enrolment-listener.js';
 import type { BatchFilter, BatchRepository } from './batch.repository.js';
 import { defaultBatchName, matchesRule, normaliseBatchShape } from './calendar.js';
@@ -24,7 +26,7 @@ export type BatchRepos = {
   audit: AuditRepository;
   centers: Pick<CenterRepository, 'findById'>;
   programs: Pick<ProgramRepository, 'findById'>;
-};
+} & Omit<BatchCoachRepos, 'classSessions'>;
 
 export interface CreateBatchInput {
   programId: string;
@@ -39,16 +41,30 @@ export interface CreateBatchInput {
   description?: string | null | undefined;
   ageLabel?: string | null | undefined;
   level?: string | null | undefined;
+  /** Regular coaches (COACH_1 / COACH_2): every upcoming class of the batch gets them. */
+  defaultCoachId?: string | null | undefined;
+  defaultCoach2Id?: string | null | undefined;
+  /** Coach-to-kid ratio 1 : kidsPerCoach. */
+  kidsPerCoach?: number | null | undefined;
+  /** Classes per term; null = the program's default. */
+  sessionsPerTerm?: number | null | undefined;
 }
 
 export type UpdateBatchInput = Partial<CreateBatchInput> & { status?: 'ACTIVE' | 'PAUSED' | undefined };
 
 /** The optional descriptive fields that were sent. */
-const details = (input: Pick<CreateBatchInput, 'description' | 'ageLabel' | 'level'>) => ({
+const details = (input: Pick<CreateBatchInput, 'description' | 'ageLabel' | 'level' | 'kidsPerCoach' | 'sessionsPerTerm'>) => ({
   ...(input.description !== undefined ? { description: input.description } : {}),
   ...(input.ageLabel !== undefined ? { ageLabel: input.ageLabel } : {}),
   ...(input.level !== undefined ? { level: input.level } : {}),
+  ...(input.kidsPerCoach !== undefined ? { kidsPerCoach: input.kidsPerCoach } : {}),
+  ...(input.sessionsPerTerm !== undefined ? { sessionsPerTerm: input.sessionsPerTerm } : {}),
 });
+
+/** How far ahead coach changes reach: past every class the generator has created. */
+const COACH_REACH_DAYS = 400;
+const COACH_CHANGED_REASON = 'Batch regular coach changed';
+const isAssignableCoach = (c: { status: string; roles: readonly string[] }) => c.status === 'ACTIVE' && (c.roles.includes('COACH') || c.roles.includes('SUPER_COACH'));
 
 const NO_LISTENER = new NoEnrolmentListener();
 const SCHEDULE_CHANGED_REASON = 'Batch schedule changed';
@@ -62,8 +78,14 @@ export class BatchService {
       dependencies: SessionDependencies;
       clock: Clock;
       enrolments?: EnrolmentCalendarListener;
+      /** BR-24: a regular coach on leave is not put on that day's classes. */
+      leave?: CoachLeaveChecker;
     },
   ) {}
+
+  private get leave(): CoachLeaveChecker {
+    return this.deps.leave ?? new NoLeave();
+  }
 
   private get listener(): EnrolmentCalendarListener {
     return this.deps.enrolments ?? NO_LISTENER;
@@ -116,11 +138,15 @@ export class BatchService {
     return this.deps.uow.run(async (repos) => {
       const { batches, audit } = repos;
       const [program, center] = await this.requireActiveParents(repos, input.programId, input.centerId);
+      const coaches = await this.checkCoaches(repos, input.defaultCoachId ?? null, input.defaultCoach2Id ?? null);
 
       const name = input.name?.trim() || defaultBatchName(program.name, shape.daysOfWeek, shape.startTime); // S-06
       if (await batches.nameTaken(input.centerId, name)) throw new ConflictError(`A batch named “${name}” already exists at ${center.name}. Choose a different name.`);
 
-      const created = await batches.create({ ...shape, ...details(input), programId: input.programId, centerId: input.centerId, name }, actor.userId);
+      const created = await batches.create(
+        { ...shape, ...details(input), ...coaches, coachesSetBy: coaches.defaultCoachId ? actor.userId : null, programId: input.programId, centerId: input.centerId, name },
+        actor.userId,
+      );
       const generatedSessions = await this.deps.generator.generate(repos, created, { skipPast: true });
       const batch = (await batches.findViewById(created.id, todayIst(this.deps.clock.now())))!;
       await audit.append(auditFrom(actor, { action: 'batch.create', entityType: 'batch', entityId: created.id, after: { ...created, generatedSessions } }));
@@ -155,17 +181,41 @@ export class BatchService {
       const daysChanged = !days(shape.daysOfWeek, before.daysOfWeek);
       const scheduleChanged = timeChanged || daysChanged || shape.validFrom !== before.validFrom || shape.validTo !== before.validTo;
 
+      const coachesSent = input.defaultCoachId !== undefined || input.defaultCoach2Id !== undefined;
+      const coaches = coachesSent
+        ? await this.checkCoaches(
+            repos,
+            input.defaultCoachId !== undefined ? input.defaultCoachId : before.defaultCoachId,
+            input.defaultCoach2Id !== undefined ? input.defaultCoach2Id : before.defaultCoach2Id,
+          )
+        : null;
+      const coachesChanged = coaches !== null && (coaches.defaultCoachId !== before.defaultCoachId || coaches.defaultCoach2Id !== before.defaultCoach2Id);
+
       const name = await this.nameAfterEdit(repos, before, input.name, shape, daysChanged || timeChanged);
       if (name.toLowerCase() !== before.name.toLowerCase() && (await batches.nameTaken(before.centerId, name, id))) {
         throw new ConflictError(`A batch named “${name}” already exists at this centre. Choose a different name.`);
       }
 
-      const after = await batches.update(id, { ...shape, ...details(input), name, ...(input.status ? { status: input.status } : {}) });
+      const after = await batches.update(id, {
+        ...shape, ...details(input), name, ...(input.status ? { status: input.status } : {}),
+        ...(coachesChanged ? { ...coaches, coachesSetBy: actor.userId } : {}),
+      });
       let removedSessions = 0;
       let addedSessions = 0;
 
+      const now = this.deps.clock.now();
+      const today = todayIst(now);
+      const reach = { from: today, to: addDays(today, COACH_REACH_DAYS) };
+      if (coachesChanged) {
+        // Classes still held by a regular coach who is no longer regular lose them; the new ones are filled below.
+        const was = new Map(batchCoachSlots(before).map((s) => [s.role, s.coachId]));
+        const is = new Map(batchCoachSlots(after).map((s) => [s.role, s.coachId]));
+        for (const [role, coachId] of was) {
+          if (is.get(role) !== coachId) await releaseBatchCoach(repos, id, { coachId, role }, reach, now, { by: actor.userId, reason: `${COACH_CHANGED_REASON}: ${change.reason}` });
+        }
+      }
+
       if (scheduleChanged) {
-        const today = todayIst(this.deps.clock.now());
         const open = await classSessions.futureRegularOpen(id, today); // S-30
         const beforeDates = new Set(open.map((s) => s.sessionDate));
 
@@ -189,6 +239,8 @@ export class BatchService {
           await events.append('BATCH_SCHEDULE_CHANGED', { batchId: id, removedDates, addedDates, timeChanged }); // S-34
         }
       }
+
+      if (coachesChanged || after.status === 'ACTIVE') await fillBatchCoaches(repos, this.leave, after, reach, now);
 
       await audit.append(
         auditFrom(actor, { action: 'batch.update', entityType: 'batch', entityId: id, before, after: { ...after, removedSessions, addedSessions }, reason: change.reason }),
@@ -244,6 +296,20 @@ export class BatchService {
     if (!batch) throw new NotFoundError('Batch', id);
     if (batch.status === 'CLOSED') throw new BusinessRuleError('BATCH_CLOSED', 'This batch is closed and can no longer be changed.'); // S-08
     return batch;
+  }
+
+  /** Regular coaches: Coach 2 needs a Coach 1, they differ, and each is an active coach. */
+  private async checkCoaches(repos: BatchRepos, coach1: string | null, coach2: string | null) {
+    const problems: { path: string; message: string }[] = [];
+    if (coach2 && !coach1) problems.push({ path: 'defaultCoachId', message: 'Choose Coach 1 before Coach 2' });
+    if (coach1 && coach2 && coach1 === coach2) problems.push({ path: 'defaultCoach2Id', message: 'Coach 2 must be a different coach' });
+    for (const [path, id] of [['defaultCoachId', coach1], ['defaultCoach2Id', coach2]] as const) {
+      if (!id || !repos.coaches) continue;
+      const coach = await repos.coaches.findById(id);
+      if (!coach || !isAssignableCoach(coach)) problems.push({ path, message: 'Choose an active coach' });
+    }
+    if (problems.length > 0) throw new ValidationError('Please fix the highlighted fields', problems);
+    return { defaultCoachId: coach1, defaultCoach2Id: coach2 };
   }
 
   /** S-05: both must exist and be ACTIVE. */

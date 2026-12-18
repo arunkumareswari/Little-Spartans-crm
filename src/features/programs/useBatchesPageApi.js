@@ -15,6 +15,7 @@ import {
 } from '../../services/batches';
 import { addEnrolment, listAllKids, withdrawEnrolment } from '../../services/kids';
 import { listAllCenters, listAllPrograms } from '../../services/masterData';
+import { listAllCoaches } from '../../services/coaches';
 import { addDaysIso } from '../scheduling/sessionAdapter';
 import { todayLocalIso } from '../scheduling/batchAdapter';
 import { toBatchBody, toUiBatch } from './batchPageAdapter';
@@ -33,6 +34,16 @@ export function useBatchesPageApi() {
   const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
   const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids });
+  const coachesQuery = useQuery({ queryKey: ['coaches', 'all'], queryFn: listAllCoaches });
+  /** Coaches who can take classes: active, with the Coach or Super Coach role. */
+  const coaches = useMemo(
+    () =>
+      (coachesQuery.data || [])
+        .filter((c) => c.status === 'ACTIVE' && (c.roles || []).some((r) => r === 'COACH' || r === 'SUPER_COACH'))
+        .map((c) => ({ id: c.id, name: c.fullName }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [coachesQuery.data],
+  );
   const summaryQuery = useQuery({
     queryKey: ['coach-assignments', 'summary', today],
     queryFn: () => getAssignmentSummary(today, addDaysIso(today, 30)),
@@ -98,18 +109,20 @@ export function useBatchesPageApi() {
   };
 
   const createBatch = async (form) => {
-    return run(() => postBatch({ ...toBatchBody(form), programId: form.programId, centerId: form.locationId, validFrom: today }));
+    return run(() => postBatch({ ...toBatchBody({ ...form, validFrom: form.validFrom || today }), programId: form.programId, centerId: form.locationId }));
   };
 
   const updateBatch = async (id, form) => {
     const status = form.status === 'Active' ? 'ACTIVE' : 'PAUSED';
-    return run(() =>
-      patchBatch(id, { ...toBatchBody(form), programId: form.programId, centerId: form.locationId, status, confirm: true, reason: REASON }),
-    );
+    return run(() => {
+      const reason = (form.reason || '').trim();
+      if (reason.length < 3) throw new Error('Enter the reason for this change.');
+      return patchBatch(id, { ...toBatchBody(form), programId: form.programId, centerId: form.locationId, status, confirm: true, reason });
+    });
   };
 
   return {
-    data: { classes, locations, programs, students },
+    data: { classes, locations, programs, students, coaches },
     loadError: batchesQuery.error || programsQuery.error || centersQuery.error || kidsQuery.error || null,
     getRoster,
     createBatch,

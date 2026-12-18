@@ -25,6 +25,8 @@ export class InMemoryBatches implements BatchRepository, ActiveBatchCounter {
       ...b,
       center: { id: b.centerId, name: this.lookups.centers.get(b.centerId)! },
       program: { id: b.programId, ...program },
+      defaultCoach: b.defaultCoachId ? { id: b.defaultCoachId, name: 'Coach' } : null,
+      defaultCoach2: b.defaultCoach2Id ? { id: b.defaultCoach2Id, name: 'Coach' } : null,
       upcomingSessions: sessions.sessions.filter((s) => s.batchId === b.id && s.status === 'SCHEDULED' && s.sessionDate >= today).length,
       enrolled: 0,
       waitlisted: 0,
@@ -62,7 +64,7 @@ export class InMemoryBatches implements BatchRepository, ActiveBatchCounter {
     return this.batches.some((b) => b.centerId === centerId && b.status !== 'CLOSED' && b.name.toLowerCase() === name.toLowerCase() && b.id !== excludeId);
   }
   async create(input: NewBatch, _createdBy?: string) {
-    const record: BatchRecord = { id: id('batch'), ...input, description: input.description ?? null, ageLabel: input.ageLabel ?? null, level: input.level ?? null, status: 'ACTIVE', generatedThrough: null, closedAt: null, createdAt: new Date() };
+    const record: BatchRecord = { id: id('batch'), ...input, description: input.description ?? null, ageLabel: input.ageLabel ?? null, level: input.level ?? null, defaultCoachId: input.defaultCoachId ?? null, defaultCoach2Id: input.defaultCoach2Id ?? null, coachesSetBy: input.coachesSetBy ?? null, kidsPerCoach: input.kidsPerCoach ?? null, sessionsPerTerm: input.sessionsPerTerm ?? null, status: 'ACTIVE', generatedThrough: null, closedAt: null, createdAt: new Date() };
     this.batches.push(record);
     return record;
   }

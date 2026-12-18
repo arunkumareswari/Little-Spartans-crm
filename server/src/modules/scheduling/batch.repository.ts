@@ -26,6 +26,11 @@ export interface NewBatch {
   description?: string | null | undefined;
   ageLabel?: string | null | undefined;
   level?: string | null | undefined;
+  defaultCoachId?: string | null | undefined;
+  defaultCoach2Id?: string | null | undefined;
+  coachesSetBy?: string | null | undefined;
+  kidsPerCoach?: number | null | undefined;
+  sessionsPerTerm?: number | null | undefined;
 }
 
 export type BatchPatch = Partial<NewBatch> & { status?: 'ACTIVE' | 'PAUSED' };
@@ -59,6 +64,7 @@ export interface BatchRepository extends ActiveBatchCounter {
 const recordSelect = {
   id: true, programId: true, centerId: true, name: true, daysOfWeek: true, startTime: true, endTime: true,
   capacity: true, validFrom: true, validTo: true, status: true, generatedThrough: true, closedAt: true, createdAt: true, description: true, ageLabel: true, level: true,
+  defaultCoachId: true, defaultCoach2Id: true, coachesSetBy: true, kidsPerCoach: true, sessionsPerTerm: true,
 } as const satisfies Prisma.BatchSelect;
 
 type RecordRow = Prisma.BatchGetPayload<{ select: typeof recordSelect }>;
@@ -72,11 +78,16 @@ export function toBatchRecord(row: RecordRow): BatchRecord {
   };
 }
 
+const coachName = { select: { id: true, user: { select: { fullName: true } } } } as const;
+const toCoachRef = (c: { id: string; user: { fullName: string } } | null) => (c ? { id: c.id, name: c.user.fullName } : null);
+
 const viewSelect = (today: string) =>
   ({
     ...recordSelect,
     center: { select: { id: true, name: true } },
     program: { select: { id: true, name: true, minAgeMonths: true, maxAgeMonths: true } },
+    defaultCoach: coachName,
+    defaultCoach2: coachName,
     _count: {
       select: {
         sessions: { where: { sessionDate: { gte: isoToDate(today) }, status: 'SCHEDULED' as const } },
@@ -87,8 +98,11 @@ const viewSelect = (today: string) =>
   }) satisfies Prisma.BatchSelect;
 
 function toBatchView(row: Prisma.BatchGetPayload<{ select: ReturnType<typeof viewSelect> }>): BatchView {
-  const { center, program, _count, ...rest } = row;
-  return { ...toBatchRecord(rest), center, program, upcomingSessions: _count.sessions, enrolled: _count.enrolments, waitlisted: _count.waitlist };
+  const { center, program, defaultCoach, defaultCoach2, _count, ...rest } = row;
+  return {
+    ...toBatchRecord(rest), center, program, defaultCoach: toCoachRef(defaultCoach), defaultCoach2: toCoachRef(defaultCoach2),
+    upcomingSessions: _count.sessions, enrolled: _count.enrolments, waitlisted: _count.waitlist,
+  };
 }
 
 export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounter {
