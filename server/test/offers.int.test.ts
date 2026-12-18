@@ -51,9 +51,9 @@ describe('offers', () => {
     expect(soon.state).toBe('UPCOMING');
     const old = (await api('POST', '', admin, { ...festival(), name: 'Old', startsOn: '2026-10-01', endsOn: '2026-11-15' })).json();
     expect(old.state).toBe('ENDED');
-    const archived = await api('POST', `/${soon.id}/archive`, admin, { confirm: true, reason: 'Cancelled' });
+    const archived = await api('POST', `/${soon.id}/archive`, admin, {}); // stop: no reason needed
     expect(archived.json()).toMatchObject({ state: 'ARCHIVED', status: 'INACTIVE' });
-    expect((await api('POST', `/${soon.id}/archive`, admin, {})).statusCode).toBe(400);
+    expect((await api('POST', `/${soon.id}/archive`, admin, {})).statusCode).toBe(409); // already stopped
   });
 
   it('checks the rules: dates, percent, plans, duplicate name and promo code', async () => {
@@ -89,5 +89,40 @@ describe('discountedPriceInr', () => {
     expect(discountedPriceInr({ discountType: 'PERCENT', discountValue: 15 }, 18000)).toBe(15300);
     expect(discountedPriceInr({ discountType: 'FLAT', discountValue: 500 }, 3000)).toBe(2500);
     expect(discountedPriceInr({ discountType: 'FLAT', discountValue: 5000 }, 3000)).toBe(0);
+  });
+
+  it('stats: enquiries in the offer days (up to today) and the kids enrolled with it, per program; Admin only', async () => {
+    const admin = await as('ADMIN');
+    const offerId = (await api('POST', '', admin, festival())).json().id;
+    const movers = (await ctx.prisma.program.create({ data: { name: 'Movers', family: 'MULTI_SPORTS', minAgeMonths: 42, maxAgeMonths: 60 } })).id;
+    let n = 0;
+    const lead = (at: string, programInterestId: string | null) => ctx.prisma.lead.create({
+      data: { code: `LD-${++n}`, source: 'PHONE', parentName: 'Parent', phoneE164: `+9198400000${n}`, lastResponseAt: new Date(at), createdAt: new Date(at), programInterestId },
+    });
+    await lead('2026-11-30T12:00:00Z', movers); // 30 Nov, before the offer
+    await lead('2026-12-01T02:00:00Z', movers); // 1 Dec 07:30 IST
+    await lead('2026-12-01T03:00:00Z', null);
+    await lead('2026-12-01T19:00:00Z', movers); // 2 Dec 00:30 IST: after today
+    const kid = async (code: string) => (await ctx.prisma.child.create({ data: { code, firstName: code, dob: new Date('2022-01-01') } })).id;
+    const [a, b] = [await kid('LS-KID-26001'), await kid('LS-KID-26002')];
+    const createdBy = (await ctx.prisma.user.findFirstOrThrow()).id;
+    const pay = (childId: string, discountInr: number, status: 'PAID' | 'VOID' = 'PAID', offer: string | null = offerId) => ctx.prisma.payment.create({
+      data: { receiptNo: `R-${++n}`, childId, programId: movers, programName: 'Movers', offerId: offer, periodFrom: new Date('2026-12-01'), periodTo: new Date('2026-12-01'),
+        amountInr: 2700, discountInr, method: 'UPI', paidOn: new Date('2026-12-01'), status, createdBy },
+    });
+    await pay(a, 300);
+    await pay(a, 300); // the same kid again: one kid
+    await pay(b, 300, 'VOID');
+    await pay(b, 0, 'PAID', null); // paid without the offer
+
+    expect((await api('GET', '/stats', await as('SUPER_COACH'))).statusCode).toBe(403);
+    const res = await api('GET', '/stats', admin);
+    expect(res.statusCode, res.body).toBe(200);
+    const stats = res.json().items.find((x: { offerId: string }) => x.offerId === offerId);
+    expect(stats).toMatchObject({ enquiries: 2, enrolled: 1, discountInr: 600 });
+    expect(stats.byProgram).toEqual([
+      { programName: 'Movers', enquiries: 1, enrolled: 1, discountInr: 600 },
+      { programName: 'No program', enquiries: 1, enrolled: 0, discountInr: 0 },
+    ]);
   });
 });

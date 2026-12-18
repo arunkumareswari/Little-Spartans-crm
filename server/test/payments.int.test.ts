@@ -1,17 +1,18 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { RoleName } from '../src/core/permissions.js';
 import { financialYear } from '../src/modules/payments/payment.service.js';
-import { FakeClock } from './fakes.js';
+import { FakeClock, MemoryFileStore } from './fakes.js';
 import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
 
 const clock = new FakeClock(new Date('2026-12-01T04:30:00Z'));
+const files = new MemoryFileStore();
 let ctx: TestContext;
 let childId: string;
 let programId: string;
 let planId: string;
 
 beforeAll(async () => {
-  ctx = await createTestContext({}, { clock });
+  ctx = await createTestContext({}, { clock, fileStore: files });
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -25,7 +26,7 @@ beforeEach(async () => {
 });
 
 const as = async (role: RoleName) => ({ cookie: await loginAs(ctx, role), origin: WEB_ORIGIN });
-const api = (method: 'GET' | 'POST', url: string, headers: Record<string, string>, payload?: object) =>
+const api = (method: 'GET' | 'POST' | 'PATCH', url: string, headers: Record<string, string>, payload?: object) =>
   ctx.app.inject({ method, url: `/api/v1/payments${url}`, headers, ...(payload ? { payload } : {}) });
 const body = () => ({ childId, programId, planId, periodFrom: '2026-12', periodTo: '2026-12', amountInr: 3000, method: 'UPI', reference: 'UTR123', paidOn: '2026-12-01' });
 
@@ -106,5 +107,90 @@ describe('financialYear', () => {
     expect(financialYear('2027-03-31')).toBe('2627');
     expect(financialYear('2027-04-01')).toBe('2728');
     expect(financialYear('2026-01-15')).toBe('2526');
+  });
+
+  describe('payment proof (a UPI screenshot or a scanned receipt)', () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
+    const pdf = Buffer.from('%PDF-1.4\n% a small test file\n');
+    const pngUrl = `data:image/png;base64,${png.toString('base64')}`;
+    const pdfUrl = `data:application/pdf;base64,${pdf.toString('base64')}`;
+
+    it('is saved with the payment and served back only to those who read payments', async () => {
+      const admin = await as('ADMIN');
+      const plain = await api('POST', '', admin, body());
+      expect(plain.json().hasProof).toBe(false);
+      const res = await api('POST', '', admin, { ...body(), proof: pngUrl });
+      expect(res.statusCode, res.body).toBe(201);
+      expect(res.json().hasProof).toBe(true);
+      const served = await api('GET', `/${res.json().id}/proof`, admin);
+      expect(served.statusCode).toBe(200);
+      expect(served.headers['content-type']).toContain('image/png');
+      expect(served.headers['cache-control']).toContain('no-store');
+      expect(served.rawPayload.equals(png)).toBe(true);
+      expect((await api('GET', `/${res.json().id}/proof`, await as('COACH'))).statusCode).toBe(403);
+      expect((await api('GET', `/${plain.json().id}/proof`, admin)).statusCode).toBe(404);
+      const listed = (await api('GET', '', admin)).json().items;
+      expect(listed.filter((p: { hasProof: boolean }) => p.hasProof)).toHaveLength(1);
+    });
+
+    it('takes a PDF; refuses other files, files that only claim a type, and files over 5 MB, saving no payment', async () => {
+      const admin = await as('ADMIN');
+      const res = await api('POST', '', admin, { ...body(), proof: pdfUrl });
+      expect(res.statusCode, res.body).toBe(201);
+      expect((await api('GET', `/${res.json().id}/proof`, admin)).headers['content-type']).toContain('application/pdf');
+      const fakePdf = `data:application/pdf;base64,${Buffer.from('just some text').toString('base64')}`;
+      const huge = `data:application/pdf;base64,${Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(5 * 1024 * 1024)]).toString('base64')}`;
+      for (const proof of ['data:image/gif;base64,R0lGODlhAQABAAAAACw=', fakePdf, huge]) {
+        const bad = await api('POST', '', admin, { ...body(), proof });
+        expect(bad.statusCode, proof.slice(0, 30)).toBe(422);
+        expect(bad.json().code).toBe('BAD_PROOF');
+      }
+      expect(await ctx.prisma.payment.count()).toBe(1);
+    });
+
+    it('is added or replaced later through Edit', async () => {
+      const admin = await as('ADMIN');
+      const id = (await api('POST', '', admin, body())).json().id;
+      const added = await api('PATCH', `/${id}`, admin, { proof: pngUrl });
+      expect(added.statusCode, added.body).toBe(200);
+      expect(added.json().hasProof).toBe(true);
+      expect((await api('PATCH', `/${id}`, admin, { proof: pdfUrl })).statusCode).toBe(200);
+      expect((await api('GET', `/${id}/proof`, admin)).headers['content-type']).toContain('application/pdf');
+      const audit = await ctx.prisma.auditLog.findMany({ where: { action: 'payment.update', entityId: id }, orderBy: { createdAt: 'asc' } });
+      expect(audit).toHaveLength(2);
+      expect(audit[1]?.before).toMatchObject({ proofKey: expect.stringMatching(/\.png$/) });
+      expect(audit[1]?.after).toMatchObject({ proofKey: expect.stringMatching(/\.pdf$/) });
+    });
+  });
+
+  describe('editing a payment', () => {
+    it('fills in a reference sent later; the receipt number stays', async () => {
+      const admin = await as('ADMIN');
+      const created = (await api('POST', '', admin, { ...body(), reference: null })).json();
+      const res = await api('PATCH', `/${created.id}`, admin, { reference: 'UTR998877', notes: 'Parent sent the UTR on WhatsApp' });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ receiptNo: created.receiptNo, reference: 'UTR998877', notes: 'Parent sent the UTR on WhatsApp', amountInr: 3000 });
+      expect(await ctx.prisma.auditLog.count({ where: { action: 'payment.update', entityId: created.id } })).toBe(1);
+    });
+
+    it('corrects what was recorded, without a reason, keeping before and after in the audit', async () => {
+      const admin = await as('ADMIN');
+      const created = (await api('POST', '', admin, body())).json();
+      const res = await api('PATCH', `/${created.id}`, admin, { amountInr: 2500, discountInr: 500, planId: null, reference: 'UTR000' });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ amountInr: 2500, discountInr: 500, planId: null, planName: null, programName: 'Movers', reference: 'UTR000', receiptNo: created.receiptNo });
+      const audit = await ctx.prisma.auditLog.findFirst({ where: { action: 'payment.update', entityId: created.id } });
+      expect(audit?.before).toMatchObject({ amountInr: 3000, planName: 'Monthly Plan', reference: 'UTR123' });
+      expect(audit?.after).toMatchObject({ amountInr: 2500, planName: null, reference: 'UTR000' });
+    });
+
+    it('checks the months; only the Admin edits; a void payment is closed', async () => {
+      const admin = await as('ADMIN');
+      const id = (await api('POST', '', admin, body())).json().id;
+      expect((await api('PATCH', `/${id}`, admin, { periodFrom: '2027-02' })).json().code).toBe('PAYMENT_PERIOD');
+      expect((await api('PATCH', `/${id}`, await as('SUPER_COACH'), { notes: 'x' })).statusCode).toBe(403);
+      await api('POST', `/${id}/void`, admin, { confirm: true, reason: 'Entered twice' });
+      expect((await api('PATCH', `/${id}`, admin, { notes: 'Late note' })).statusCode).toBe(409);
+    });
   });
 });
