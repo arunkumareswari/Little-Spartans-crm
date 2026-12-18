@@ -24,10 +24,21 @@ export interface BatchRecord {
   description: string | null;
   ageLabel: string | null;
   level: string | null;
+  /** Regular coaches: generated classes get them as COACH_1 / COACH_2. */
+  defaultCoachId: string | null;
+  defaultCoach2Id: string | null;
+  /** The user who last set the regular coaches (the assigner of their automatic assignments). */
+  coachesSetBy: string | null;
+  /** Coach-to-kid ratio 1 : kidsPerCoach. */
+  kidsPerCoach: number | null;
+  /** Classes per term in this batch; null = the program's default. */
+  sessionsPerTerm: number | null;
 }
 
 export interface BatchView extends BatchRecord {
   center: { id: string; name: string };
+  defaultCoach: { id: string; name: string } | null;
+  defaultCoach2: { id: string; name: string } | null;
   program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number };
   upcomingSessions: number;
   /** Kids holding a seat now or later: active enrolments that have not ended yet. */

@@ -269,7 +269,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     if (!startDateInRange(input.startDate, today)) {
       problems.push({ code: 'START_DATE_OUT_OF_RANGE', message: `Choose a start date between ${addDays(today, -30)} and ${addDays(today, 90)}.` }); // K-21
     }
-    const sessionsTotal = input.sessionsTotal ?? program.defaultSessionsTotal; // K-27
+    const sessionsTotal = input.sessionsTotal ?? batch.sessionsPerTerm ?? program.defaultSessionsTotal; // K-27: the batch's term length, else the program's
     if (!Number.isInteger(sessionsTotal) || sessionsTotal < 1 || sessionsTotal > 200) {
       throw new ValidationError('Please fix the highlighted fields', [{ path: 'enrolment/sessionsTotal', message: 'Enter between 1 and 200 sessions' }]);
     }

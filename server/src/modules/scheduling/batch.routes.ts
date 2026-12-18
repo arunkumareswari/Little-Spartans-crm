@@ -18,6 +18,10 @@ const batchFields = {
   description: z.string().trim().max(2000).nullable().optional(),
   ageLabel: z.string().trim().max(60).nullable().optional(),
   level: z.string().trim().max(40).nullable().optional(),
+  defaultCoachId: uuid.nullable().optional(),
+  defaultCoach2Id: uuid.nullable().optional(),
+  kidsPerCoach: z.number().int().min(1).max(50).nullable().optional(),
+  sessionsPerTerm: z.number().int().min(1).max(200).nullable().optional(),
 };
 
 /** /api/v1/batches (LLD 2.5). Reads: `schedule:read`. Writes: `master:write` (admin). */

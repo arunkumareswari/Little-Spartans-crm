@@ -444,6 +444,15 @@ model Batch {
   description      String?
   ageLabel         String?         @map("age_label")
   level            String?
+  /// The batch's regular coaches: every generated class gets them (COACH_1 / COACH_2) unless they are on leave or busy.
+  defaultCoachId   String?         @map("default_coach_id") @db.Uuid
+  defaultCoach2Id  String?         @map("default_coach2_id") @db.Uuid
+  /// Who last set the regular coaches: recorded as the assigner of the classes they get automatically.
+  coachesSetBy     String?         @map("coaches_set_by") @db.Uuid
+  /// Coach-to-kid ratio, 1 : kidsPerCoach (e.g. 3 or 6).
+  kidsPerCoach     Int?            @map("kids_per_coach")
+  /// Classes a kid gets in one term in this batch; null = the program's default.
+  sessionsPerTerm  Int?            @map("sessions_per_term")
   waitlist         BatchWaitlist[]
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -451,6 +460,8 @@ model Batch {
 
   program      Program            @relation(fields: [programId], references: [id])
   center       Center             @relation(fields: [centerId], references: [id])
+  defaultCoach  Coach?            @relation("BatchDefaultCoach", fields: [defaultCoachId], references: [id])
+  defaultCoach2 Coach?            @relation("BatchDefaultCoach2", fields: [defaultCoach2Id], references: [id])
   sessions     Session[]
   holidays     Holiday[]
   enrolments   Enrolment[]
@@ -1034,6 +1045,8 @@ model Coach {
   user              User               @relation(fields: [userId], references: [id])
   sensitive         CoachSensitive?
   assignments       CoachAssignment[]
+  defaultForBatches  Batch[]        @relation("BatchDefaultCoach")
+  defaultForBatches2 Batch[]        @relation("BatchDefaultCoach2")
   equipmentRequests EquipmentRequest[]
 
   leaves       CoachLeave[]

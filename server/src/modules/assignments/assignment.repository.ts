@@ -7,6 +7,8 @@ import type { AssignmentFilter, AssignmentRecord, AssignmentRole, AssignmentView
 /** Persistence of coach assignments (module 1, CLS-04). Services depend on this interface, not on Prisma. */
 export interface AssignmentRepository {
   createMany(rows: NewAssignment[]): Promise<void>;
+  /** True while the user may still assign coaches (the database allows only the Admin or a Super Coach). */
+  mayAssign(userId: string): Promise<boolean>;
   /** A live (ACTIVE) assignment by id. */
   findLive(id: string): Promise<AssignmentRecord | null>;
   liveForSessions(sessionIds: string[]): Promise<AssignmentRecord[]>;
@@ -75,6 +77,10 @@ export class PrismaAssignmentRepository implements AssignmentRepository, Session
 
   async createMany(rows: NewAssignment[]): Promise<void> {
     if (rows.length > 0) await this.db.coachAssignment.createMany({ data: rows });
+  }
+
+  async mayAssign(userId: string): Promise<boolean> {
+    return (await this.db.userRole.count({ where: { userId, role: { in: ['ADMIN', 'SUPER_COACH'] } } })) > 0;
   }
 
   async findLive(id: string): Promise<AssignmentRecord | null> {

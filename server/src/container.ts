@@ -141,7 +141,8 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const accountService = new AccountService({ users, tokens, sessions, audit, hasher, tokenHasher, notifier, clock, appBaseUrl: config.appBaseUrl, passwordMinLength: config.passwordMinLength });
 
   const enrolmentService = new EnrolmentService({ uow, cipher, clock });
-  const assignmentService = new AssignmentService({ uow, clock, leave: overrides.coachLeave ?? new PrismaLeaveRepository(prisma) });
+  const coachLeave = overrides.coachLeave ?? new PrismaLeaveRepository(prisma);
+  const assignmentService = new AssignmentService({ uow, clock, leave: coachLeave });
 
   return {
     authService: new AuthService({ users, sessions, tokens, permissions, audit, hasher, tokenHasher, cipher, guard, issuer, gates, clock }),
@@ -155,7 +156,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     offerService: new OfferService(uow, clock),
     paymentService: new PaymentService(uow, clock),
     programService: new ProgramService(uow, clock),
-    batchService: new BatchService({ uow, generator: new SessionGenerator(clock), dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
+    batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),

@@ -7,13 +7,14 @@ import { loadConfig } from '../config/env.js';
 import { systemClock } from '../core/context.js';
 import { PrismaUnitOfWork } from '../db/unit-of-work.js';
 import { createPrismaClient } from '../lib/prisma.js';
+import { PrismaLeaveRepository } from '../modules/leave/leave.repository.js';
 import { SessionGenerator } from '../modules/scheduling/session-generator.js';
 
 const config = loadConfig();
 const prisma = createPrismaClient(config.databaseUrl);
 
 try {
-  const result = await new SessionGenerator(systemClock).extendAll(new PrismaUnitOfWork(prisma));
+  const result = await new SessionGenerator(systemClock, new PrismaLeaveRepository(prisma)).extendAll(new PrismaUnitOfWork(prisma));
   console.log(`Sessions: checked ${result.batches} active batches, created ${result.created} sessions`);
 } finally {
   await prisma.$disconnect();
