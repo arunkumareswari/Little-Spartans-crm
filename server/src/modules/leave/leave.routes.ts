@@ -16,6 +16,7 @@ async function requireLeaveReader(request: FastifyRequest): Promise<void> {
 
 const comment = z.string().trim().max(500);
 const body = z.object({
+  coachId: uuid.optional(), // LV-08: the Super Coach asking for a coach
   dateFrom: isoDate,
   dateTo: isoDate,
   leaveType: z.enum(['FULL_DAY', 'HALF_DAY']).default('FULL_DAY'),
@@ -54,11 +55,8 @@ export const leaveRoutes: FastifyPluginAsyncZod<{ leaveService: LeaveService }> 
 
   app.post(
     '/coach-leaves/:id/review',
-    { preHandler: requirePermission('leave:review'), schema: { params: idParams, body: z.object({ decision: z.enum(['RECOMMEND', 'RETURN', 'REJECT']), comment: comment.optional() }), response: { 200: ok } } },
-    async (request) => {
-      await leaveService.review(getAuth(request), request.params.id, request.body);
-      return { ok: true as const };
-    },
+    { preHandler: requirePermission('leave:review'), schema: { params: idParams, body: z.object({ decision: z.enum(['APPROVE', 'RECOMMEND', 'RETURN', 'REJECT']), comment: comment.optional() }), response: { 200: z.object({ conflicts: z.number().int() }) } } },
+    async (request) => leaveService.review(getAuth(request), request.params.id, request.body),
   );
 
   app.post(

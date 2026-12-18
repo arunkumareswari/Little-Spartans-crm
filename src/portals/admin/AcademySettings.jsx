@@ -15,8 +15,6 @@ import {
   Edit2,
   Plus,
   CheckCircle2,
-  Search,
-  ChevronDown,
   X,
   Target,
   RotateCcw,
@@ -32,6 +30,7 @@ import {
   Layers,
   FileText
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { useCenterCalendarApi } from '../../features/settings/useCenterCalendarApi';
 import BrandIdentityPaletteSection from './BrandIdentityPaletteSection';
@@ -51,7 +50,6 @@ const SETTINGS_TABS = [
 
 export default function AcademySettings() {
   const {
-    currentUser,
     activeSubTab,
     setActiveSubTab,
     setCurrentPortal,
@@ -410,48 +408,7 @@ export default function AcademySettings() {
   return (
     <div className="space-y-6 animate-in fade-in duration-200 select-none pb-10">
       
-      {/* ============================================================ */}
-      {/* 1. TOP HEADER: Title, Subtitle, Search & Admin Profile */}
-      {/* ============================================================ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-            Settings &amp; Configuration
-          </h1>
-          <p className="text-xs sm:text-[13px] text-[#172B50]/70 font-medium mt-1">
-            Manage academy information, branding, centers, academic calendar and access governance.
-          </p>
-        </div>
-
-        {/* Top-Right Tools */}
-        <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">
-          {/* Search Icon */}
-          <button
-            type="button"
-            onClick={() => addToast('Search system configuration settings', 'info')}
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
-            title="Search settings"
-          >
-            <Search className="w-4 h-4 text-[#172B50]" />
-          </button>
-
-          {/* Admin Profile Pill */}
-          <div className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-white border border-[#172B5015] shadow-2xs">
-            {currentUser?.avatar ? (
-              <img src={currentUser.avatar} alt="" className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F4510B]/30" />
-            ) : (
-              <span className="w-7 h-7 rounded-full bg-[#172B50] text-white text-[10px] font-black flex items-center justify-center ring-1 ring-[#F4510B]/30">
-                {(currentUser?.name || 'Admin').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
-              </span>
-            )}
-            <div className="text-left hidden md:block">
-              <p className="text-xs font-black text-[#172B50] leading-tight">{currentUser?.name || 'Admin'}</p>
-              <p className="text-[10px] font-semibold text-[#172B50]/60 leading-tight">Admin</p>
-            </div>
-            <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60" />
-          </div>
-        </div>
-      </div>
+      <PageHeader />
 
       {/* ============================================================ */}
       {profileApi.loadError && (

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
-import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import {
   Shield,
+  CalendarCheck,
   MapPin,
   Users,
   User,
@@ -42,6 +42,7 @@ import {
   BarChart2,
   Building2
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { AnimatedCounter } from '../../components/common/KpiCard';
 import FloatingCard from '../../components/common/FloatingCard';
@@ -78,6 +79,7 @@ export default function SuperCoachPortalView() {
   const {
     currentView,
     setCurrentView,
+    activeSubTab,
     currentUser,
     addToast
   } = useCrm();
@@ -86,9 +88,6 @@ export default function SuperCoachPortalView() {
   const data = scApi.data;
 
   // Super Coach assigned locations (Admin-granted access)
-  // Requests waiting for this Super Coach (GET /coach-leaves).
-  const leaveApi = useCoachLeaveApi(true);
-  const scPendingLeaves = leaveApi.requests.filter((r) => r.status === 'Pending Super Coach Review').length;
 
   // Every active centre: the server has no per-Super-Coach location scope.
   const assignedLocations = useMemo(() => data.locations.map((l) => l.name), [data.locations]);
@@ -120,7 +119,13 @@ export default function SuperCoachPortalView() {
 
   // Attendance sub-view toggle: Coach Attendance Register vs Student Progression
   const [attendanceSubView, setAttendanceSubView] = useState('attendance_overview');
-  const [coachSubView, setCoachSubView] = useState('directory');
+  // Coach Management has three pages in the sidebar: Coaches, Coach Attendance and Coach Leave Requests.
+  const COACH_SUB_VIEWS = ['directory', 'coach_calendar', 'coach_leaves'];
+  const [coachSubView, setCoachSubView] = useState(COACH_SUB_VIEWS.includes(activeSubTab) ? activeSubTab : 'directory');
+  React.useEffect(() => {
+    if (COACH_SUB_VIEWS.includes(activeSubTab)) setCoachSubView(activeSubTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSubTab]);
   const progression = useStudentProgressionApi(activeTab === 'attendance' && attendanceSubView === 'student_progression');
 
   const handleTabChange = (tab) => {
@@ -396,16 +401,7 @@ export default function SuperCoachPortalView() {
       {/* 3. TAB 2: MULTI-LOCATION HUB: ADAPTED FROM ADMIN ACADEMY SETTINGS & CENTERS */}
       {activeTab === 'locations' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Multi-Location Operations Hub
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Center operational oversight, arena capacity, equipment distribution, and staffing compliance across authorized branches
-              </p>
-            </div>
-          </div>
+<PageHeader />
 
           {/* Top 4 KPI Cards matching Admin Academy Settings */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
@@ -445,7 +441,7 @@ export default function SuperCoachPortalView() {
               </div>
             </div>
 
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
+            <div className="bg-[#FFF4E8] border border-[#F4510B30] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-xs">
               <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
                 <GraduationCap className="w-4 h-4 text-[#F4510B]" />
               </div>
@@ -568,8 +564,24 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 4. TAB 3: COACH MANAGEMENT                                    */}
       {/* ============================================================ */}
-      {activeTab === 'coaches' && (
+      {activeTab === 'coaches' && coachSubView === 'directory' && (
         <CoachManagementModule data={data} onNavigateToEvaluations={() => setActiveTab('evaluations')} />
+      )}
+      {/* Coach calendar: every centre and coach from the server (no per-Super-Coach location scope). */}
+      {activeTab === 'coaches' && coachSubView === 'coach_calendar' && (
+        <div className="space-y-6">
+          <PageHeader />
+          <CoachAttendanceCalendar />
+        </div>
+      )}
+      {activeTab === 'coaches' && coachSubView === 'coach_leaves' && (
+        <div className="space-y-6">
+          <PageHeader />
+          <CoachLeaveRequestsManager
+            mode="super_coach"
+            allowedLocations={assignedLocations}
+          />
+        </div>
       )}
 
       {/* ============================================================ */}
@@ -577,6 +589,7 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {(activeTab === 'leaves' || activeTab === 'coach_leaves') && (
         <div className="space-y-6">
+          <PageHeader title="Coach Leave Requests" icon={CalendarCheck} />
           <CoachLeaveRequestsManager
             mode="super_coach"
             allowedLocations={assignedLocations}
@@ -600,16 +613,7 @@ export default function SuperCoachPortalView() {
       {/* 7. TAB 6: ATTENDANCE & PERFORMANCE: ADAPTED FROM ADMIN ATTENDANCE & COMPENSATION */}
       {activeTab === 'attendance' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                Attendance &amp; Performance Oversight
-              </h1>
-              <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Centralized student attendance register, faculty attendance calendar, and skill progression across authorized locations
-              </p>
-            </div>
-          </div>
+<PageHeader />
 
           {/* Sub-tab Navigation matching Admin Attendance Module */}
           <div className="flex items-center gap-2 bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start w-fit overflow-x-auto max-w-full">
@@ -626,17 +630,6 @@ export default function SuperCoachPortalView() {
             </button>
             <button
               type="button"
-              onClick={() => setAttendanceSubView('coach_calendar')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                attendanceSubView === 'coach_calendar'
-                  ? 'bg-[#F4510B] text-white shadow-xs'
-                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-              }`}
-            >
-              Coach Attendance Calendar
-            </button>
-            <button
-              type="button"
               onClick={() => setAttendanceSubView('student_attendance')}
               className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
                 attendanceSubView === 'student_attendance'
@@ -645,17 +638,6 @@ export default function SuperCoachPortalView() {
               }`}
             >
               Student Attendance Register
-            </button>
-            <button
-              type="button"
-              onClick={() => setAttendanceSubView('coach_leaves')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                attendanceSubView === 'coach_leaves'
-                  ? 'bg-[#F4510B] text-white shadow-xs'
-                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-              }`}
-            >
-              Coach Leave Requests{scPendingLeaves > 0 ? ` (${scPendingLeaves})` : ''}
             </button>
 
             <button
@@ -678,16 +660,6 @@ export default function SuperCoachPortalView() {
           {attendanceSubView === 'student_attendance' && (
             <AttendanceManagement portalRole="super_coach" />
           )}
-
-          {attendanceSubView === 'coach_leaves' && (
-            <CoachLeaveRequestsManager
-              mode="super_coach"
-              allowedLocations={assignedLocations}
-            />
-          )}
-
-          {/* Coach calendar and register: every centre and coach from the server (no per-Super-Coach location scope). */}
-          {attendanceSubView === 'coach_calendar' && <CoachAttendanceCalendar />}
 
           {attendanceSubView === 'coach_register' && <CoachAttendanceRegister currentPortal="super_coach" />}
 

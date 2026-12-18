@@ -47,6 +47,7 @@ import {
   Share2,
   History,
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEnquiryApi';
 import DemoSlotPicker from '../../features/enquiries/DemoSlotPicker';
@@ -914,59 +915,41 @@ export default function EnquiryManagement() {
 
   return (
     <div className="space-y-5 pb-10">
-      {/* ======================================================== */}
-      {/* 1. Header with Spartan Helmet Badge & Top Actions       */}
-      {/* ======================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          {/* Spartan Helmet Icon Container */}
-          <div className="w-11 h-11 rounded-2xl bg-[#F4510B] flex items-center justify-center text-white shadow-md shadow-[#F4510B]/25 shrink-0">
-            <svg className="w-6 h-6 fill-current text-white" viewBox="0 0 24 24">
-              <path d="M12 2C8.5 2 5 4.5 4 8v5c0 4.5 3.5 8 8 9s8-4.5 8-9V8c-1-3.5-4.5-6-8-6zm0 2.2c2.8 0 5.4 1.8 6.1 4.5H13.5V6h-3v2.7H5.9C6.6 6 9.2 4.2 12 4.2zm-2.5 6.3h5v2.5h-5V10.5zm-3.5 4.8c.8 2.8 3.3 5 6 5.4v-3.7H6zm12 0h-4.3v3.7c2.7-.4 5.2-2.6 6-5.4z" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
-              Enquiries &amp; Lead Funnel
-            </h1>
-            <p className="text-xs sm:text-sm text-[#172B50]/70 font-medium mt-0.5">
-              Manage all enquiries, track demo progress, and convert leads into enrolled students.
-            </p>
-          </div>
-        </div>
+      <PageHeader
+        actions={
+          <>
+            {/* Lead Funnel Trigger Button */}
+            <button
+              type="button"
+              onClick={() => setIsLeadFunnelModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B35] rounded-xl shadow-2xs hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer group active:scale-95"
+              title="Open Lead Funnel & Conversion Analytics"
+            >
+              <Filter className="w-4 h-4 text-[#F4510B] group-hover:text-white transition-colors" />
+              <span>Lead Funnel</span>
+            </button>
 
-        {/* Top-Right Action Buttons */}
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          {/* Lead Funnel Trigger Button */}
-          <button
-            type="button"
-            onClick={() => setIsLeadFunnelModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B35] rounded-xl shadow-2xs hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer group active:scale-95"
-            title="Open Lead Funnel & Conversion Analytics"
-          >
-            <Filter className="w-4 h-4 text-[#F4510B] group-hover:text-white transition-colors" />
-            <span>Lead Funnel</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5020] rounded-xl shadow-2xs hover:bg-[#FFF5ED] hover:border-[#F4510B40] transition-all cursor-pointer"
+            >
+              <UploadCloud className="w-4 h-4 text-[#172B50]" />
+              <span>Import Leads</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setIsImportModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5020] rounded-xl shadow-2xs hover:bg-[#FFF5ED] hover:border-[#F4510B40] transition-all cursor-pointer"
-          >
-            <UploadCloud className="w-4 h-4 text-[#172B50]" />
-            <span>Import Leads</span>
-          </button>
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm shadow-[#F4510B]/30 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+              <span>New Admission</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm shadow-[#F4510B]/30 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>New Admission</span>
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* ======================================================== */}
       {/* 2. Five Dynamic KPI Cards (1 Row on Desktop)             */}

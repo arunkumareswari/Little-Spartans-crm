@@ -20,7 +20,6 @@ import {
   Zap,
   FileText,
   Save,
-  Bell,
   ChevronDown,
   ChevronRight,
   Check,
@@ -35,6 +34,7 @@ import {
   Flag,
   FileCheck
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { DynamicBadgeIcon } from '../../components/common/BadgeIllustrations';
@@ -423,101 +423,54 @@ export default function EvaluationReviewModule() {
   return (
     <div className="space-y-5 animate-slide-up pb-8">
       
-      {/* ============================================================ */}
-      {/* 1. HEADER (Exact match with reference screenshot)            */}
-      {/* ============================================================ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-        {/* Left: Heading & Subtitle */}
-        <div className="text-left space-y-0.5">
-          <div className="text-[10px] font-black uppercase text-[#172B50]/60 tracking-wider">
-            SUPER COACH PORTAL
-          </div>
-          <h1 className="text-2xl sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-center gap-2">
-            <span>Evaluation Review</span>
-            <span className="w-7 h-7 rounded-lg bg-[#FFF0E6] flex items-center justify-center text-[#F4510B] border border-[#F4510B]/30">
-              <ShieldCheck className="w-4 h-4 text-[#F4510B]" />
-            </span>
-          </h1>
-          <p className="text-xs sm:text-[13px] font-bold text-[#172B50]/65 tracking-tight text-left">
-            Review, verify and ensure quality learning for every Little Spartan.
-          </p>
-        </div>
-
-        {/* Right: Location selector, Notification, Profile */}
-        <div className="flex items-center gap-2 sm:gap-3 self-start sm:self-center shrink-0">
-          
-          {/* Location Selector Dropdown */}
+      <PageHeader
+        title="Evaluation Review"
+        icon={ShieldCheck}
+        actions={
           <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsLocationMenuOpen(!isLocationMenuOpen)}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#172B50]/15 shadow-2xs hover:bg-[#FFF4E8] text-xs font-bold text-[#172B50] transition-all cursor-pointer"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-              <span>{selectedLocation === 'All' ? 'All Locations' : selectedLocation}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60" />
-            </button>
-            {isLocationMenuOpen && (
-              <div className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+          <button
+            type="button"
+            onClick={() => setIsLocationMenuOpen(!isLocationMenuOpen)}
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#172B50]/15 shadow-2xs hover:bg-[#FFF4E8] text-xs font-bold text-[#172B50] transition-all cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
+            <span>{selectedLocation === 'All' ? 'All Locations' : selectedLocation}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60" />
+          </button>
+          {isLocationMenuOpen && (
+            <div className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedLocation('All');
+                  setIsLocationMenuOpen(false);
+                }}
+                className={`w-full px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                  selectedLocation === 'All' ? 'font-black text-[#F4510B] bg-[#FFF8F2]' : 'font-bold text-[#172B50] hover:bg-[#FFF4E8]'
+                }`}
+              >
+                All Locations
+              </button>
+              {locationOptions.map(loc => (
                 <button
+                  key={loc}
                   type="button"
                   onClick={() => {
-                    setSelectedLocation('All');
+                    setSelectedLocation(loc);
                     setIsLocationMenuOpen(false);
                   }}
                   className={`w-full px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
-                    selectedLocation === 'All' ? 'font-black text-[#F4510B] bg-[#FFF8F2]' : 'font-bold text-[#172B50] hover:bg-[#FFF4E8]'
+                    selectedLocation === loc ? 'font-black text-[#F4510B] bg-[#FFF8F2]' : 'font-bold text-[#172B50] hover:bg-[#FFF4E8]'
                   }`}
                 >
-                  All Locations
+                  {loc}
                 </button>
-                {locationOptions.map(loc => (
-                  <button
-                    key={loc}
-                    type="button"
-                    onClick={() => {
-                      setSelectedLocation(loc);
-                      setIsLocationMenuOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
-                      selectedLocation === loc ? 'font-black text-[#F4510B] bg-[#FFF8F2]' : 'font-bold text-[#172B50] hover:bg-[#FFF4E8]'
-                    }`}
-                  >
-                    {loc}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Notification Button */}
-          <button
-            type="button"
-            onClick={() => addToast('Review notifications active', 'info')}
-            className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] transition-all cursor-pointer relative"
-            title="Notifications"
-          >
-            <Bell className="w-4 h-4 text-[#172B50]" />
-            <span className="w-2 h-2 rounded-full bg-[#F4510B] absolute top-2 right-2 ring-1 ring-white" />
-          </button>
-
-          {/* Profile Pill */}
-          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#172B50]/15 shadow-2xs">
-            {currentUser?.avatar ? (
-              <img src={currentUser.avatar} alt={currentUser?.name || 'Super Coach'} className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F4510B]/30" />
-            ) : (
-              <span className="w-7 h-7 rounded-full bg-[#172B50] text-white text-[10px] font-bold flex items-center justify-center ring-1 ring-[#F4510B]/30">
-                {initialsOf(currentUser?.name || 'Super Coach')}
-              </span>
-            )}
-            <div className="text-left hidden sm:block">
-              <div className="text-xs font-black text-[#172B50] leading-tight">{currentUser?.name || 'Super Coach'}</div>
-              <div className="text-[10px] text-gray-500 font-semibold leading-tight">Super Coach</div>
+              ))}
             </div>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
-          </div>
+          )}
         </div>
-      </div>
+        }
+      />
 
       {/* Mode Switcher: Child Development & Badges VS Evaluation Scoring */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-2.5 rounded-2xl border border-gray-100 shadow-2xs">

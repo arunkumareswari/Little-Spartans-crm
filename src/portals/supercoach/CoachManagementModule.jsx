@@ -27,7 +27,6 @@ import {
   RotateCcw,
   Check,
   X,
-  Bell,
   Sparkles,
   BarChart2,
   GraduationCap,
@@ -39,6 +38,7 @@ import {
   Lock,
   ExternalLink
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
@@ -133,7 +133,6 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
   }, []);
 
   // Notifications Popover State
-  const [showNotifications, setShowNotifications] = useState(false);
   const [showSearchInput, setShowSearchInput] = useState(false);
   const searchInputRef = useRef(null);
 
@@ -671,127 +670,52 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
   return (
     <div className="space-y-6 animate-slide-up pb-12">
       
-      {/* ============================================================ */}
-      {/* 1. PAGE HEADER (SECTION 2)                                   */}
-      {/* ============================================================ */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-[#172B5012]">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B25] shadow-2xs flex items-center justify-center shrink-0">
-              <SpartanHelmetIcon className="w-6 h-6 text-[#F4510B]" />
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
-                Coach Management
-              </h1>
-              <p className="text-xs sm:text-sm font-medium text-[#172B50]/65 mt-0.5">
-                Create, manage and oversee all academy coaches.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Top-Right Header Actions: Search, Notifications, Profile, Add Coach */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Quick Search Toggle */}
-          <div className="relative">
-            {showSearchInput ? (
-              <div className="flex items-center gap-1 bg-white border border-[#172B5020] rounded-xl px-2.5 py-1.5 shadow-2xs">
-                <Search className="w-3.5 h-3.5 text-[#172B50]/50" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder="Quick find..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="text-xs text-[#172B50] outline-none w-28 sm:w-36 font-semibold"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowSearchInput(false)}
-                  className="text-[#172B50]/40 hover:text-[#172B50]"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            ) : (
+      <PageHeader
+        actions={
+          <>
+            <div className="relative">
+          {showSearchInput ? (
+            <div className="flex items-center gap-1 bg-white border border-[#172B5020] rounded-xl px-2.5 py-1.5 shadow-2xs">
+              <Search className="w-3.5 h-3.5 text-[#172B50]/50" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Quick find..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="text-xs text-[#172B50] outline-none w-28 sm:w-36 font-semibold"
+                autoFocus
+              />
               <button
                 type="button"
-                onClick={() => setShowSearchInput(true)}
-                className="w-9 h-9 rounded-xl bg-white border border-[#172B5018] text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B30] flex items-center justify-center transition-all shadow-2xs cursor-pointer"
-                title="Search coaches"
+                onClick={() => setShowSearchInput(false)}
+                className="text-[#172B50]/40 hover:text-[#172B50]"
               >
-                <Search className="w-4 h-4 text-[#172B50]" />
+                <X className="w-3 h-3" />
               </button>
-            )}
-          </div>
-
-          {/* Notifications Bell */}
-          <div className="relative">
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => setShowNotifications(!showNotifications)}
-              className="w-9 h-9 rounded-xl bg-white border border-[#172B5018] text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B30] flex items-center justify-center transition-all shadow-2xs cursor-pointer relative"
-              title="Notifications"
+              onClick={() => setShowSearchInput(true)}
+              className="w-9 h-9 rounded-xl bg-white border border-[#172B5018] text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B30] flex items-center justify-center transition-all shadow-2xs cursor-pointer"
+              title="Search coaches"
             >
-              <Bell className="w-4 h-4 text-[#172B50]" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#F4510B] ring-2 ring-white" />
+              <Search className="w-4 h-4 text-[#172B50]" />
             </button>
-
-            {/* Notifications Popover */}
-            {showNotifications && (
-              <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-2xl shadow-xl border border-[#172B5015] p-3 z-50 animate-in fade-in">
-                <div className="flex items-center justify-between pb-2 border-b border-[#172B5010]">
-                  <span className="text-xs font-black text-[#172B50]">Coach Alerts & Updates</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNotifications(false)}
-                    className="text-gray-400 hover:text-gray-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="space-y-2 mt-2 max-h-56 overflow-y-auto">
-                  <div className="p-2 rounded-xl bg-[#FFF9F5] border border-[#F4510B15]">
-                    <p className="text-[11px] font-bold text-[#172B50]">All faculty operational</p>
-                    <p className="text-[10px] text-[#172B50]/60">Multi-location coaching schedules verified for today.</p>
-                  </div>
-                  <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                    <p className="text-[11px] font-bold text-[#172B50]">Super Coach Oversight</p>
-                    <p className="text-[10px] text-[#172B50]/60">{assignedLocations.length} active centers assigned under your jurisdiction.</p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Super Coach Profile Badge */}
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#172B500A] border border-[#172B5012]">
-            <div className="w-6 h-6 rounded-full bg-[#172B50] text-white flex items-center justify-center text-[10px] font-black">
-              SC
-            </div>
-            <div className="text-left">
-              <span className="text-xs font-black text-[#172B50] leading-none block">
-                {currentUser?.name || 'Anita R.'}
-              </span>
-              <span className="text-[9.5px] font-bold text-[#F4510B] leading-none block mt-0.5">
-                Super Coach
-              </span>
-            </div>
-          </div>
-
-          {/* Add Coach Primary Button */}
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
-          >
-            <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>Add Coach</span>
-          </button>
+          )}
         </div>
-      </div>
+            <button
+          type="button"
+          onClick={handleOpenAddModal}
+          className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
+        >
+          <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+          <span>Add Coach</span>
+        </button>
+          </>
+        }
+      />
 
       {/* ============================================================ */}
       {/* 2. SUMMARY KPI CARDS (SECTION 3)                              */}
@@ -888,7 +812,6 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
           { id: 'all', label: 'All Coaches', count: kpiCounts.total },
           { id: 'active', label: 'Active', count: kpiCounts.active },
           { id: 'inactive', label: 'Inactive', count: kpiCounts.inactive },
-          { id: 'on_leave', label: 'On Leave', count: kpiCounts.onLeave },
           { id: 'new_joins', label: 'New Joins', count: kpiCounts.newJoins }
         ].map((tab) => {
           const isActive = statusTab === tab.id;
@@ -1020,9 +943,109 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
       </div>
 
       {/* ============================================================ */}
-      {/* 5. COACH DIRECTORY TABLE (SECTION 6)                         */}
+      {/* 5. COACH DIRECTORY CARDS (3-COLUMN DESKTOP GRID)             */}
       {/* ============================================================ */}
-      <div className="bg-white rounded-2xl border border-[#172B5015] shadow-2xs overflow-hidden">
+      {filteredCoaches.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-[#172B5015] shadow-2xs py-12 text-center">
+          <div className="flex flex-col items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B20] flex items-center justify-center mb-3">
+              <Users className="w-6 h-6 text-[#F4510B]" />
+            </div>
+            <h4 className="text-sm font-black text-[#172B50]">No Coaches Found</h4>
+            <p className="text-xs text-[#172B50]/60 max-w-sm mt-1">
+              No coach records match your current filter criteria or status tab selection.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredCoaches.map((coach) => {
+            const initials = (coach.name || 'C')
+              .split(' ')
+              .map((n) => n[0])
+              .slice(0, 2)
+              .join('')
+              .toUpperCase();
+            return (
+              <div
+                key={coach.id}
+                className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-2xs hover:shadow-md hover:border-[#F4510B]/30 transition-all flex flex-col justify-between gap-3.5"
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {coach.avatar || coach.photo ? (
+                      <img
+                        src={coach.avatar || coach.photo}
+                        alt={coach.name}
+                        className="w-11 h-11 rounded-full object-cover border border-[#172B5015] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-full bg-[#FFF4E8] text-[#F4510B] font-black text-sm flex items-center justify-center shrink-0 border border-[#F4510B]/20">
+                        {initials}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-sm font-black text-[#172B50] truncate">{coach.name}</h4>
+                        {coach.isNew && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[9px] font-black uppercase">
+                            NEW
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#172B50]/65 truncate">{coach.email || '—'}</p>
+                      <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                        {renderStatusBadge(coach.effectiveStatus)}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFF4E8] text-[#172B50] text-[10px] font-bold">
+                          <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
+                          {coach.rating || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-lg bg-[#172B500A] text-[#172B50] text-[10px] font-bold">
+                      {coach.id}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveMenuCoachId(activeMenuCoachId === coach.id ? null : coach.id);
+                      }}
+                      className="p-1.5 rounded-lg text-[#172B50]/60 hover:text-[#F4510B] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
+                      title="Coach Actions"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-[#172B500D] grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold text-[#172B50]/55 block mb-0.5">Specialization</span>
+                    <span className="inline-block px-2 py-0.5 rounded-lg bg-[#FFF4E8] text-[#F4510B] text-[11px] font-bold truncate max-w-full">
+                      {coach.specialization || 'General'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-[#172B50]/55 block mb-0.5">Experience</span>
+                    <span className="text-xs font-extrabold text-[#172B50]">
+                      {coach.experience || '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* 5B. LEGACY TABLE (HIDDEN)                                    */}
+      {/* ============================================================ */}
+      <div className="hidden bg-white rounded-2xl border border-[#172B5015] shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>

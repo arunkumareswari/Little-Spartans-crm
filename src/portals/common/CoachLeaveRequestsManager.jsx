@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar,
   CalendarCheck,
@@ -25,10 +26,14 @@ import {
   Send,
   MessageSquare,
   History,
-  Edit3
+  Edit3,
+  MoreVertical,
+  Lock
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
+import { useQuery } from '@tanstack/react-query';
+import { listAllCoaches } from '../../services/coaches';
 import Modal from '../../components/common/Modal';
 import { getCommonLocations } from '../../services/locationService';
 import {
@@ -51,6 +56,24 @@ export default function CoachLeaveRequestsManager({
   allowedLocations,
   onLeaveUpdated,
 }) {
+  const [scPage, setScPage] = useState(1);
+  const [scMenuState, setScMenuState] = useState(null); // { request, top, left }
+
+  useEffect(() => {
+    if (!scMenuState) return;
+    const handleOutside = () => setScMenuState(null);
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setScMenuState(null);
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    window.addEventListener('scroll', handleOutside, true);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('scroll', handleOutside, true);
+    };
+  }, [scMenuState]);
   const {
     data,
     applyCoachLeave,
@@ -118,10 +141,17 @@ export default function CoachLeaveRequestsManager({
   // Modals state
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [selectedDetailRequest, setSelectedDetailRequest] = useState(null);
+  // The Super Coach three-dot menu: View Details, and the review modal opened on one action.
+  const setSelectedRequest = setSelectedDetailRequest;
+  const openSuperCoachAction = (target, type) => {
+    setSuperCoachActionTarget(target);
+    setSuperCoachActionType(type);
+    setSuperCoachNotes('');
+  };
 
   // Super Coach Review Action Modal
   const [superCoachActionTarget, setSuperCoachActionTarget] = useState(null); // request object
-  const [superCoachActionType, setSuperCoachActionType] = useState('RECOMMEND'); // 'RECOMMEND' | 'RETURN' | 'REJECT'
+  const [superCoachActionType, setSuperCoachActionType] = useState('APPROVE'); // 'APPROVE' | 'RECOMMEND' | 'RETURN' | 'REJECT'
   const [superCoachNotes, setSuperCoachNotes] = useState('');
 
   // Admin Final Review Modal
@@ -147,6 +177,19 @@ export default function CoachLeaveRequestsManager({
   const [formEndDate, setFormEndDate] = useState(todayYmd);
   const [formReason, setFormReason] = useState('');
   const [formAttachmentName, setFormAttachmentName] = useState('');
+  const [selectedApplyCoach, setSelectedApplyCoach] = useState(null);
+  const [isCoachDropdownOpen, setIsCoachDropdownOpen] = useState(false);
+  const [coachSearchTerm, setCoachSearchTerm] = useState('');
+  const [applyMode, setApplyMode] = useState('COACH_LEAVE'); // 'COACH_LEAVE' | 'MY_LEAVE'
+  // The coaches a Super Coach may ask leave for (LV-08): active ones from the server, by name and code.
+  const coachesQuery = useQuery({ queryKey: ['coaches', 'all'], queryFn: listAllCoaches, enabled: isSuperCoach });
+  const applyCoaches = useMemo(
+    () =>
+      (coachesQuery.data || [])
+        .filter((c) => c.status === 'ACTIVE' && c.userId !== currentUser?.id)
+        .map((c) => ({ id: c.id, code: c.code, name: c.fullName, center: '' })),
+    [coachesQuery.data, currentUser?.id],
+  );
 
   // Handle Opening Apply Modal
   const handleOpenApplyModal = () => {
@@ -156,14 +199,23 @@ export default function CoachLeaveRequestsManager({
     setFormEndDate(todayYmd);
     setFormReason('');
     setFormAttachmentName('');
+    setSelectedApplyCoach(null);
+    setIsCoachDropdownOpen(false);
+    setCoachSearchTerm('');
+    setApplyMode('COACH_LEAVE');
     setIsApplyModalOpen(true);
   };
 
-  // Submit Leave Request (Coach Portal)
+  // Submit Leave Request: a coach's own; the Super Coach's for a coach (LV-08) or their own.
   const [isSubmittingLeave, setIsSubmittingLeave] = useState(false);
   const handleSubmitLeave = async (e) => {
     e.preventDefault();
     if (isSubmittingLeave) return;
+    const isMyLeave = isSuperCoach && applyMode === 'MY_LEAVE';
+    if (isSuperCoach && !isMyLeave && !selectedApplyCoach) {
+      addToast('Please select a coach.', 'error');
+      return;
+    }
     if (!formReason.trim()) {
       addToast('Please provide a reason for the leave request.', 'error');
       return;
@@ -173,16 +225,29 @@ export default function CoachLeaveRequestsManager({
       return;
     }
 
+    const targetCoach = isMyLeave
+      ? {
+          id: currentUser?.id || 'SC-001',
+          name: currentUser?.name || 'Super Coach',
+          center: currentUser?.center || currentUser?.location || 'KK NAGAR',
+        }
+      : isSuperCoach
+      ? selectedApplyCoach
+      : coachProfile;
     const payload = {
-      coachId: coachProfile.id,
-      coachName: coachProfile.name,
-      location: coachProfile.center || '',
+      coachId: targetCoach.id,
+      coachName: targetCoach.name,
+      location: targetCoach.center || targetCoach.location || '',
+      // The server key of the coach the Super Coach asks for; none for one's own leave.
+      forCoachId: isSuperCoach && !isMyLeave ? selectedApplyCoach.id : undefined,
       leaveType: formLeaveType,
       halfDaySession: formLeaveType === LEAVE_TYPES.HALF_DAY ? formHalfDaySession : null,
       startDate: formStartDate,
       endDate: formLeaveType === LEAVE_TYPES.HALF_DAY ? formStartDate : formEndDate,
       reason: formReason.trim(),
       attachmentName: formAttachmentName.trim(),
+      isSelfLeave: isMyLeave,
+      applicantRole: isMyLeave ? 'super_coach' : 'coach',
     };
 
     setIsSubmittingLeave(true);
@@ -246,9 +311,12 @@ export default function CoachLeaveRequestsManager({
     let targetStatus;
     let defaultNote;
 
-    if (superCoachActionType === 'RECOMMEND') {
+    if (superCoachActionType === 'APPROVE') {
+      targetStatus = LEAVE_STATUSES.APPROVED;
+      defaultNote = 'Approved by Super Coach.';
+    } else if (superCoachActionType === 'RECOMMEND') {
       targetStatus = LEAVE_STATUSES.PENDING_ADMIN;
-      defaultNote = 'Recommended approval by Super Coach. Replacement coach coverage verified.';
+      defaultNote = 'Recommended approval by Super Coach. Forwarded to Admin for final decision.';
     } else if (superCoachActionType === 'RETURN') {
       targetStatus = LEAVE_STATUSES.RETURNED;
       if (!superCoachNotes.trim()) {
@@ -257,7 +325,7 @@ export default function CoachLeaveRequestsManager({
       }
       defaultNote = 'Returned to coach for correction.';
     } else {
-      targetStatus = LEAVE_STATUSES.SUPER_COACH_REJECTED;
+      targetStatus = LEAVE_STATUSES.REJECTED;
       if (!superCoachNotes.trim()) {
         addToast('Please specify the reason for rejecting this leave request.', 'error');
         return;
@@ -386,38 +454,42 @@ export default function CoachLeaveRequestsManager({
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* 1. Header & Quick Apply Bar */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B501A] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#F4510B] bg-[#FFF4E8] px-2.5 py-0.5 rounded-full border border-[#F4510B25]">
-              {mode === 'coach'
-                ? 'Coach Portal'
-                : isSuperCoach
-                ? 'Super Coach Portal'
-                : 'Admin Portal'}
-            </span>
-            <span className="text-xs font-bold text-[#172B50]/60">
-              • Sequential Leave Approval Workflow (Coach → Super Coach → Admin)
-            </span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight mt-1">
-            {mode === 'coach'
-              ? 'My Leave Applications & Approval Status'
-              : isSuperCoach
-              ? 'Coach Leave Management & Review Desk'
-              : 'Admin Leave Final Approval & Governance'}
-          </h2>
-          <p className="text-xs sm:text-[13px] text-[#172B50]/70 mt-0.5">
-            {mode === 'coach'
-              ? 'Submit planned leave requests. Requests are reviewed first by your Super Coach and then given final approval by Admin.'
-              : isSuperCoach
-              ? 'Review coach absence applications. Recommend approval to forward requests to Admin, return for correction, or reject.'
-              : 'Govern forwarded coach leave requests. Admin holds final signoff authority to approve or reject leave across academy centers.'}
-          </p>
+      {isSuperCoach ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleOpenApplyModal}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-xs sm:text-sm bg-[#F4510B] text-white shadow-xs hover:bg-[#E04505] active:scale-95 transition-all cursor-pointer shrink-0"
+          >
+            <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+            <span>Apply for Leave</span>
+          </button>
         </div>
+      ) : (
+        <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B501A] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#F4510B] bg-[#FFF4E8] px-2.5 py-0.5 rounded-full border border-[#F4510B25]">
+                {mode === 'coach' ? 'Coach Portal' : 'Admin Portal'}
+              </span>
+              <span className="text-xs font-bold text-[#172B50]/60">
+                • The Super Coach or the Admin approves
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight mt-1">
+              {mode === 'coach'
+                ? 'My Leave Applications & Approval Status'
+                : 'Admin Leave Final Approval & Governance'}
+            </h2>
+            <p className="text-xs sm:text-[13px] text-[#172B50]/70 mt-0.5">
+              {mode === 'coach'
+                ? 'Submit planned leave requests. Your Super Coach or the Admin approves them.'
+                : 'Approve or reject coach leave, whether it is still with the Super Coach or sent on to you.'}
+            </p>
+          </div>
 
-        {/* Apply for Leave: only a coach applies (the server allows no one else) */}
-        {mode === 'coach' && (
+          {/* Apply for Leave: a coach (the Admin takes no leave here; the server refuses it) */}
+          {mode === 'coach' && (
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -428,11 +500,87 @@ export default function CoachLeaveRequestsManager({
               <span>Apply for Leave</span>
             </button>
           </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* 2. KPI Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      {isSuperCoach ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div
+            onClick={() => { setActiveTab('ALL'); setScPage(1); }}
+            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+              activeTab === 'ALL'
+                ? 'ring-2 ring-sky-400 bg-sky-50/90 border-sky-200'
+                : 'bg-sky-50/60 border-sky-100 hover:bg-sky-50'
+            }`}
+          >
+            <div className="w-10 h-10 rounded-full bg-white border border-sky-200 flex items-center justify-center shrink-0 mt-0.5">
+              <FileText className="w-5 h-5 text-sky-600" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-[#172B50]/80 block">Total Requests</span>
+              <p className="text-2xl font-black text-[#172B50] mt-0.5">{metrics.total}</p>
+              <span className="text-[11px] text-[#172B50]/55 font-medium">All coach leave applications</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => { setActiveTab('PENDING_SC'); setScPage(1); }}
+            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+              activeTab === 'PENDING_SC'
+                ? 'ring-2 ring-amber-400 bg-amber-50/90 border-amber-200'
+                : 'bg-amber-50/60 border-amber-100 hover:bg-amber-50'
+            }`}
+          >
+            <div className="w-10 h-10 rounded-full bg-white border border-amber-200 flex items-center justify-center shrink-0 mt-0.5">
+              <Clock className="w-5 h-5 text-amber-600" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-[#172B50]/80 block">Pending</span>
+              <p className="text-2xl font-black text-[#172B50] mt-0.5">{metrics.pendingSuperCoach + metrics.pendingAdmin}</p>
+              <span className="text-[11px] text-[#172B50]/55 font-medium">Awaiting your action</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => { setActiveTab('APPROVED'); setScPage(1); }}
+            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+              activeTab === 'APPROVED'
+                ? 'ring-2 ring-emerald-400 bg-emerald-50/90 border-emerald-200'
+                : 'bg-emerald-50/60 border-emerald-100 hover:bg-emerald-50'
+            }`}
+          >
+            <div className="w-10 h-10 rounded-full bg-white border border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-[#172B50]/80 block">Approved</span>
+              <p className="text-2xl font-black text-[#172B50] mt-0.5">{metrics.approved}</p>
+              <span className="text-[11px] text-[#172B50]/55 font-medium">Leave requests approved</span>
+            </div>
+          </div>
+
+          <div
+            onClick={() => { setActiveTab('REJECTED'); setScPage(1); }}
+            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+              activeTab === 'REJECTED'
+                ? 'ring-2 ring-rose-400 bg-rose-50/90 border-rose-200'
+                : 'bg-rose-50/60 border-rose-100 hover:bg-rose-50'
+            }`}
+          >
+            <div className="w-10 h-10 rounded-full bg-white border border-rose-200 flex items-center justify-center shrink-0 mt-0.5">
+              <XCircle className="w-5 h-5 text-rose-600" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-[#172B50]/80 block">Rejected</span>
+              <p className="text-2xl font-black text-[#172B50] mt-0.5">{metrics.rejected}</p>
+              <span className="text-[11px] text-[#172B50]/55 font-medium">Leave requests rejected</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {/* Total Requests */}
         <div className="bg-white rounded-2xl p-4 border border-[#172B5015] shadow-2xs">
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B50]/65 block">
@@ -501,10 +649,57 @@ export default function CoachLeaveRequestsManager({
           <p className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1">{metrics.approved}</p>
           <span className="text-[10px] text-emerald-800/80 font-medium">Attendance locked</span>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* 3. Filter & Search Toolbar with Segmented Status Tabs */}
-      <div className="bg-white rounded-2xl p-4 border border-[#172B5015] shadow-2xs space-y-3">
+      {isSuperCoach ? (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {[
+              { key: 'ALL', label: 'All Requests', count: metrics.total },
+              { key: 'PENDING_SC', label: 'Pending', count: metrics.pendingSuperCoach + metrics.pendingAdmin },
+              { key: 'APPROVED', label: 'Approved', count: metrics.approved },
+              { key: 'REJECTED', label: 'Rejected', count: metrics.rejected },
+            ].map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => { setActiveTab(tab.key); setScPage(1); }}
+                  className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-[#172B50] text-white shadow-xs'
+                      : 'bg-white text-[#172B50]/75 border border-[#172B5015] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-[#172B500D] text-[#172B50]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full md:w-72">
+            <Search className="w-4 h-4 text-[#172B50]/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => { setSearchQuery(e.target.value); setScPage(1); }}
+              placeholder="Search by coach name..."
+              className="w-full pl-9 pr-4 py-2 text-xs bg-white rounded-full border border-[#172B5018] text-[#172B50] font-medium outline-none focus:border-[#F4510B] transition-all"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl p-4 border border-[#172B5015] shadow-2xs space-y-3">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
           {[
             { key: 'ALL', label: 'All Requests', count: metrics.total },
@@ -597,8 +792,193 @@ export default function CoachLeaveRequestsManager({
           </div>
         </div>
       </div>
+      )}
 
-      {/* 4. Leave Requests Table with Step Journey */}
+      {/* 4. Leave Requests Table */}
+      {isSuperCoach ? (() => {
+        const scPageSize = 5;
+        const scTotal = filteredRequests.length;
+        const scTotalPages = Math.max(1, Math.ceil(scTotal / scPageSize));
+        const safePage = Math.min(scPage, scTotalPages);
+        const startIdx = (safePage - 1) * scPageSize;
+        const pagedRequests = filteredRequests.slice(startIdx, startIdx + scPageSize);
+        return (
+          <div className="bg-white rounded-2xl border border-[#172B5018] shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#F8F9FA] border-b border-[#172B5015] text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/65">
+                    <th className="py-3.5 px-4">#</th>
+                    <th className="py-3.5 px-4">Coach</th>
+                    <th className="py-3.5 px-4">Leave Type</th>
+                    <th className="py-3.5 px-4">Duration</th>
+                    <th className="py-3.5 px-4">Submitted On</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#172B500C]">
+                  {pagedRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-xs text-[#172B50]/60">
+                        No leave requests found.
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedRequests.map((req, idx) => {
+                      const leaveLabel = req.halfDaySession ? `Half Day • ${req.halfDaySession.startsWith('Second') ? 'Evening' : 'Morning'}` : req.leaveType || 'Full Day';
+                      const submittedDateOnly = (req.appliedOn || req.submittedAt || req.createdAt || req.startDate || '').toString().split('T')[0];
+                      const days = req.startDate && req.endDate ? Math.round((new Date(`${req.endDate}T00:00:00Z`) - new Date(`${req.startDate}T00:00:00Z`)) / 86400000) + 1 : 1;
+                      const canAct = isPendingSuperCoach(req.status);
+                      return (
+                        <tr key={req.id} className="hover:bg-[#FFF9F2] transition-colors">
+                          <td className="py-3.5 px-4 font-bold text-[#172B50]/70">{startIdx + idx + 1}</td>
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-[#FFF4E8] text-[#F4510B] font-black text-xs flex items-center justify-center shrink-0">
+                                {(req.coachName || 'C').charAt(0).toUpperCase()}
+                              </div>
+                              <div>
+                                <div className="font-bold text-[#172B50]">{req.coachName || 'Coach'}</div>
+                                <div className="text-[10.5px] text-[#172B50]/55">{req.coachCode || ''}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              'bg-purple-50 text-purple-700 border border-purple-200'
+                            }`}>
+                              {leaveLabel}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 font-bold text-[#172B50]">
+                            {req.halfDaySession ? '½ Day' : `${days} ${days === 1 ? 'Day' : 'Days'}`}
+                          </td>
+                          <td className="py-3.5 px-4 text-[#172B50]/75">{submittedDateOnly || '—'}</td>
+                          <td className="py-3.5 px-4">
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                              req.status === 'Approved'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : req.status === 'Rejected' || req.status === 'Rejected by Super Coach'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : req.status === 'Cancelled'
+                                ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                                : req.status === 'Pending Admin Final Approval'
+                                ? 'bg-sky-50 text-sky-700 border border-sky-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}>
+                              {req.status || 'Pending'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right relative">
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (scMenuState?.request?.id === req.id) {
+                                  setScMenuState(null);
+                                  return;
+                                }
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const menuWidth = 160;
+                                const menuHeight = isPendingSuperCoach(req.status) ? 150 : 40;
+                                const openUpward = window.innerHeight - rect.bottom < menuHeight + 12;
+                                const top = openUpward
+                                  ? Math.max(8, rect.top - menuHeight - 6)
+                                  : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6);
+                                const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+                                setScMenuState({ request: req, top, left });
+                              }}
+                              className="p-1.5 rounded-lg hover:bg-[#172B500D] text-[#172B50]/70 cursor-pointer"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                            {scMenuState?.request?.id === req.id &&
+                              createPortal(
+                                <div
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  style={{ top: scMenuState.top, left: scMenuState.left }}
+                                  className="fixed z-[9999] bg-white rounded-xl shadow-lg border border-[#172B5018] py-1 w-[160px]"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const target = scMenuState.request;
+                                      setScMenuState(null);
+                                      setSelectedRequest(target);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-left text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>View Details</span>
+                                  </button>
+                                  {canAct && (['APPROVE', 'RECOMMEND', 'REJECT']).map((type) => (
+                                    <button
+                                      key={type}
+                                      type="button"
+                                      onClick={() => {
+                                        const target = scMenuState.request;
+                                        setScMenuState(null);
+                                        openSuperCoachAction(target, type);
+                                      }}
+                                      className={`w-full px-3 py-1.5 text-left text-xs font-bold flex items-center gap-2 cursor-pointer ${
+                                        type === 'APPROVE' ? 'text-emerald-700 hover:bg-emerald-50' : type === 'RECOMMEND' ? 'text-sky-700 hover:bg-sky-50' : 'text-rose-700 hover:bg-rose-50'
+                                      }`}
+                                    >
+                                      {type === 'APPROVE' ? <Check className="w-3.5 h-3.5" /> : type === 'RECOMMEND' ? <ShieldCheck className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
+                                      <span>{type === 'APPROVE' ? 'Approve' : type === 'RECOMMEND' ? 'Send to Admin' : 'Reject'}</span>
+                                    </button>
+                                  ))}
+                                </div>,
+                                document.body
+                              )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 py-3 border-t border-[#172B5010] flex items-center justify-between text-xs text-[#172B50]/70">
+              <span>
+                Showing {scTotal === 0 ? 0 : startIdx + 1} – {Math.min(startIdx + scPageSize, scTotal)} of {scTotal} requests
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setScPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 rounded-lg border border-[#172B5018] disabled:opacity-40 cursor-pointer"
+                >
+                  &lt;
+                </button>
+                {Array.from({ length: scTotalPages }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setScPage(p)}
+                    className={`w-7 h-7 rounded-lg font-bold text-xs cursor-pointer ${
+                      p === safePage ? 'bg-[#F4510B] text-white' : 'hover:bg-[#FFF4E8] text-[#172B50]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={safePage >= scTotalPages}
+                  onClick={() => setScPage((p) => Math.min(scTotalPages, p + 1))}
+                  className="px-2.5 py-1 rounded-lg border border-[#172B5018] disabled:opacity-40 cursor-pointer"
+                >
+                  &gt;
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })() : (
       <div className="bg-white rounded-2xl border border-[#172B5018] shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
@@ -633,7 +1013,8 @@ export default function CoachLeaveRequestsManager({
                   const durationDays = calculateLeaveDurationDays(req.startDate, req.endDate, req.leaveType);
                   const badge = getLeaveStatusBadge(req.status);
                   const canSuperCoachAct = isSuperCoach && isPendingSuperCoach(req.status);
-                  const canAdminAct = isAdmin && isPendingAdmin(req.status);
+                  // The Admin decides a leave at either step (LV-05); the Super Coach only one waiting for them.
+                  const canAdminAct = isAdmin && (isPendingAdmin(req.status) || isPendingSuperCoach(req.status));
                   const isCoachActionNeeded = mode === 'coach' && isReturned(req.status);
 
                   return (
@@ -890,6 +1271,7 @@ export default function CoachLeaveRequestsManager({
           </table>
         </div>
       </div>
+      )}
 
       {/* ========================================================= */}
       {/* MODAL 1: Apply for Leave (Coach Submission Form)          */}
@@ -898,8 +1280,269 @@ export default function CoachLeaveRequestsManager({
         isOpen={isApplyModalOpen}
         onClose={() => setIsApplyModalOpen(false)}
         title="Apply for Coach Leave"
-        subtitle="Submit a formal leave request for Super Coach & Admin sequential approval"
+        subtitle={
+          isSuperCoach
+            ? 'Submit a leave request for approval.'
+            : 'Submit a leave request for your Super Coach or the Admin to approve'
+        }
       >
+        {isSuperCoach ? (
+          <form onSubmit={handleSubmitLeave} className="space-y-4 text-xs">
+            {/* Top-Right Toggle: Coach Leave / My Leave */}
+            <div className="flex justify-end">
+              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-[#172B5015]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApplyMode('COACH_LEAVE');
+                    setIsCoachDropdownOpen(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    applyMode === 'COACH_LEAVE'
+                      ? 'bg-[#172B50] text-white shadow-xs'
+                      : 'text-[#172B50]/75 hover:text-[#172B50]'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Coach Leave</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApplyMode('MY_LEAVE');
+                    setIsCoachDropdownOpen(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    applyMode === 'MY_LEAVE'
+                      ? 'bg-[#172B50] text-white shadow-xs'
+                      : 'text-[#172B50]/75 hover:text-[#172B50]'
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" />
+                  <span>My Leave</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Coach Name: Searchable Dropdown (Coach Leave) OR Locked Input (My Leave) */}
+            {applyMode === 'MY_LEAVE' ? (
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                  Coach Name *
+                </label>
+                <div className="w-full px-3.5 py-2.5 text-xs font-semibold bg-slate-100 border border-[#172B5020] rounded-xl text-[#172B50] flex items-center justify-between select-none">
+                  <span className="flex items-center gap-2 truncate">
+                    <User className="w-4 h-4 text-[#172B50]/60 shrink-0" />
+                    <span>{currentUser?.name || 'Super Coach'} (Super Coach)</span>
+                  </span>
+                  <Lock className="w-4 h-4 text-[#172B50]/50 shrink-0" />
+                </div>
+              </div>
+            ) : (
+            <div className="relative">
+              <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                Coach Name *
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsCoachDropdownOpen((prev) => !prev)}
+                className="w-full px-3.5 py-2.5 text-xs font-semibold bg-white border border-[#F4510B]/60 rounded-xl text-[#172B50] flex items-center justify-between outline-none focus:ring-2 focus:ring-[#F4510B] cursor-pointer"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <User className="w-4 h-4 text-[#172B50]/60 shrink-0" />
+                  {selectedApplyCoach ? (
+                    <span>
+                      {selectedApplyCoach.name}{' '}
+                      <span className="text-[#172B50]/50">({selectedApplyCoach.code})</span>
+                    </span>
+                  ) : (
+                    <span className="text-[#172B50]/60">Select Coach</span>
+                  )}
+                </span>
+                <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0" />
+              </button>
+
+              {isCoachDropdownOpen && (
+                <div className="mt-1.5 bg-white border border-[#172B5020] rounded-xl shadow-lg overflow-hidden z-20">
+                  <div className="p-2 border-b border-[#172B5010]">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#172B50]/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={coachSearchTerm}
+                        onChange={(e) => setCoachSearchTerm(e.target.value)}
+                        placeholder="Search coach by name..."
+                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F8F9FA] border border-[#172B5015] rounded-lg outline-none focus:border-[#F4510B]"
+                      />
+                    </div>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto divide-y divide-[#172B5008]">
+                    {applyCoaches
+                      .filter((c) => {
+                        const q = coachSearchTerm.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          (c.name || '').toLowerCase().includes(q) ||
+                          (c.code || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((coach) => {
+                        const isSelected = selectedApplyCoach?.id === coach.id;
+                        return (
+                          <button
+                            key={coach.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedApplyCoach(coach);
+                              setIsCoachDropdownOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 text-left flex items-center gap-2.5 hover:bg-[#FFF4E8] transition-colors cursor-pointer ${
+                              isSelected ? 'bg-[#FFF4E8]' : 'bg-white'
+                            }`}
+                          >
+                            <div className="w-7 h-7 rounded-full bg-[#172B50] text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                              {(coach.name || 'C').charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#172B50] truncate">{coach.name}</p>
+                              <p className="text-[10px] text-[#172B50]/55">{coach.code}</p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* Leave Type: Full Day / Half Day (the types the server keeps) */}
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1.5">
+                Leave Type *
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[LEAVE_TYPES.FULL_DAY, LEAVE_TYPES.HALF_DAY].map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setFormLeaveType(type)}
+                    className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 border transition-all cursor-pointer ${
+                      formLeaveType === type
+                        ? 'bg-[#172B50] text-white border-[#172B50] shadow-xs'
+                        : 'bg-white text-[#172B50] border-[#172B5020] hover:bg-slate-50'
+                    }`}
+                  >
+                    <Calendar className="w-4 h-4" />
+                    <span>{type === LEAVE_TYPES.HALF_DAY ? 'Half Day' : 'Full Day'}</span>
+                  </button>
+                ))}
+              </div>
+              {formLeaveType === LEAVE_TYPES.HALF_DAY && (
+                <select
+                  value={formHalfDaySession}
+                  onChange={(e) => setFormHalfDaySession(e.target.value)}
+                  className="mt-2 w-full px-3 py-2 text-xs font-semibold bg-white border border-[#172B5025] rounded-xl text-[#172B50] outline-none focus:ring-2 focus:ring-[#F4510B]"
+                >
+                  <option value="First Half (Morning)">First Half (Morning)</option>
+                  <option value="Second Half (Evening)">Second Half (Evening)</option>
+                </select>
+              )}
+            </div>
+
+            {/* Date Pickers */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">
+                  Start Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={formStartDate}
+                  onChange={(e) => {
+                    setFormStartDate(e.target.value);
+                    if (formEndDate < e.target.value) setFormEndDate(e.target.value);
+                  }}
+                  className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#172B5025] rounded-xl text-[#172B50] outline-none focus:ring-2 focus:ring-[#F4510B]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">
+                  End Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={formEndDate}
+                  min={formStartDate}
+                  onChange={(e) => setFormEndDate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#172B5025] rounded-xl text-[#172B50] outline-none focus:ring-2 focus:ring-[#F4510B]"
+                />
+              </div>
+            </div>
+
+            {/* Reason for Leave */}
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">
+                Reason for Leave *
+              </label>
+              <textarea
+                required
+                rows={3}
+                value={formReason}
+                onChange={(e) => setFormReason(e.target.value)}
+                placeholder="State the reason for taking leave (e.g. medical appointment, personal work, family emergency)..."
+                className="w-full px-3 py-2 text-xs bg-white border border-[#172B5025] rounded-xl text-[#172B50] outline-none focus:ring-2 focus:ring-[#F4510B]"
+              />
+            </div>
+
+            {/* Optional Attachment */}
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">
+                Optional Attachment (e.g. Medical Certificate, Letter)
+              </label>
+              <label className="w-full px-3.5 py-2.5 text-xs bg-white border border-[#172B5025] rounded-xl text-[#172B50]/70 flex items-center gap-2.5 cursor-pointer hover:border-[#F4510B] transition-colors">
+                <Paperclip className="w-4 h-4 text-[#172B50]/50 shrink-0" />
+                <span className="truncate">
+                  {formAttachmentName || 'Choose file or drag & drop (PDF, JPG, PNG – Max 5 MB)'}
+                </span>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > 5 * 1024 * 1024) {
+                      addToast('Attachment must be 5 MB or smaller.', 'error');
+                      return;
+                    }
+                    setFormAttachmentName(file.name);
+                  }}
+                />
+              </label>
+            </div>
+
+            {/* Form Actions */}
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#172B5010]">
+              <button
+                type="button"
+                onClick={() => setIsApplyModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl text-xs font-bold bg-[#F4510B] text-white hover:bg-[#E04505] active:scale-95 transition-all shadow-xs cursor-pointer"
+              >
+                Submit Leave Request
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={handleSubmitLeave} className="space-y-4 text-xs">
           {/* Read-Only Auto-Filled Credentials */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-[#FFF4E8]/60 rounded-xl border border-[#F4510B25]">
@@ -1084,6 +1727,7 @@ export default function CoachLeaveRequestsManager({
             </button>
           </div>
         </form>
+        )}
       </Modal>
 
       {/* ========================================================= */}
@@ -1094,8 +1738,10 @@ export default function CoachLeaveRequestsManager({
           isOpen={true}
           onClose={() => setSuperCoachActionTarget(null)}
           title={
-            superCoachActionType === 'RECOMMEND'
-              ? `Recommend Approval: ${superCoachActionTarget.code || superCoachActionTarget.id}`
+            superCoachActionType === 'APPROVE'
+              ? `Approve Leave: ${superCoachActionTarget.code || superCoachActionTarget.id}`
+              : superCoachActionType === 'RECOMMEND'
+              ? `Send to Admin: ${superCoachActionTarget.code || superCoachActionTarget.id}`
               : superCoachActionType === 'RETURN'
               ? `Return for Correction: ${superCoachActionTarget.code || superCoachActionTarget.id}`
               : `Reject Leave Request: ${superCoachActionTarget.code || superCoachActionTarget.id}`
@@ -1104,19 +1750,33 @@ export default function CoachLeaveRequestsManager({
         >
           <form onSubmit={handleExecuteSuperCoachReview} className="space-y-4 text-xs">
             {/* Action Type Selector */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setSuperCoachActionType('RECOMMEND')}
+                onClick={() => setSuperCoachActionType('APPROVE')}
                 className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                  superCoachActionType === 'RECOMMEND'
+                  superCoachActionType === 'APPROVE'
                     ? 'bg-emerald-50 border-emerald-500 text-emerald-900 font-black ring-1 ring-emerald-500'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <Check className="w-4 h-4 text-emerald-600 mx-auto mb-1 stroke-[2.5]" />
-                <span className="block text-[11px]">Recommend Approval</span>
-                <span className="text-[9.5px] opacity-75">Forward to Admin</span>
+                <span className="block text-[11px]">Approve Leave</span>
+                <span className="text-[9.5px] opacity-75">Final approval by Super Coach</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSuperCoachActionType('RECOMMEND')}
+                className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                  superCoachActionType === 'RECOMMEND'
+                    ? 'bg-sky-50 border-sky-500 text-sky-900 font-black ring-1 ring-sky-500'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 text-sky-600 mx-auto mb-1" />
+                <span className="block text-[11px]">Send to Admin</span>
+                <span className="text-[9.5px] opacity-75">Admin gives the final answer</span>
               </button>
 
               <button
@@ -1160,20 +1820,20 @@ export default function CoachLeaveRequestsManager({
             {/* Comments Field */}
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">
-                {superCoachActionType === 'RECOMMEND'
-                  ? 'Review Comments & Replacement Coach Notes (Optional)'
+                {superCoachActionType === 'APPROVE' || superCoachActionType === 'RECOMMEND'
+                  ? 'Comments (Optional)'
                   : superCoachActionType === 'RETURN'
                   ? 'Correction Instructions for Coach (Mandatory) *'
                   : 'Reason for Rejection (Mandatory) *'}
               </label>
               <textarea
                 rows={3}
-                required={superCoachActionType !== 'RECOMMEND'}
+                required={superCoachActionType === 'RETURN' || superCoachActionType === 'REJECT'}
                 value={superCoachNotes}
                 onChange={(e) => setSuperCoachNotes(e.target.value)}
                 placeholder={
-                  superCoachActionType === 'RECOMMEND'
-                    ? 'e.g. Replacement coach assigned. Recommended for Admin final approval...'
+                  superCoachActionType === 'APPROVE' || superCoachActionType === 'RECOMMEND'
+                    ? 'e.g. Replacement coach coverage verified.'
                     : superCoachActionType === 'RETURN'
                     ? 'e.g. Please adjust end date to return before Sunday finals, or upload proof...'
                     : 'e.g. No substitute coach coverage available during high-demand tournament weekend...'
@@ -1193,15 +1853,19 @@ export default function CoachLeaveRequestsManager({
               <button
                 type="submit"
                 className={`px-5 py-2 rounded-xl text-xs font-bold text-white shadow-xs transition-all cursor-pointer ${
-                  superCoachActionType === 'RECOMMEND'
+                  superCoachActionType === 'APPROVE'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : superCoachActionType === 'RECOMMEND'
+                    ? 'bg-sky-600 hover:bg-sky-700'
                     : superCoachActionType === 'RETURN'
                     ? 'bg-amber-600 hover:bg-amber-700'
                     : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >
-                {superCoachActionType === 'RECOMMEND'
-                  ? 'Confirm & Forward to Admin'
+                {superCoachActionType === 'APPROVE'
+                  ? 'Confirm Approval'
+                  : superCoachActionType === 'RECOMMEND'
+                  ? 'Send to Admin'
                   : superCoachActionType === 'RETURN'
                   ? 'Send Back for Correction'
                   : 'Confirm Rejection'}
@@ -1711,7 +2375,7 @@ export default function CoachLeaveRequestsManager({
                     }}
                     className="px-4 py-1.5 rounded-lg font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs cursor-pointer"
                   >
-                    Review &amp; Recommend
+                    Review &amp; Approve
                   </button>
                 )}
 

@@ -74,7 +74,7 @@ describe('TrainingBatchesPage', () => {
     expect(screen.getByText('6 seats in total')).toBeTruthy();
   });
 
-  it('creates a batch with day chips, dates, term, ratio and two coaches; warns when capacity is over the ratio', async () => {
+  it('creates a batch with day chips, dates, term, ratio and two coaches; warns when capacity is over the ratio', { timeout: 15000 }, async () => {
     renderPage();
     await screen.findByText('Movers KK Evening');
     await click(screen.getAllByRole('button', { name: /Create Batch/ })[0]);

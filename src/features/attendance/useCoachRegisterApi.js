@@ -43,7 +43,7 @@ export function toUiLeave(l) {
     appliedOnLabel: when(l.createdAt),
     attachmentName: '',
     superCoachReview: l.scAt
-      ? { decision: l.status === 'RETURNED' ? 'Returned' : l.status === 'REJECTED_BY_SUPER_COACH' ? 'Rejected' : 'Recommended', timestamp: l.scAt, reviewerName: l.scByName || 'Super Coach', comments: l.scComment || '' }
+      ? { decision: l.status === 'RETURNED' ? 'Returned' : l.status === 'REJECTED_BY_SUPER_COACH' ? 'Rejected' : l.status === 'APPROVED' && !l.adminAt ? 'Approved' : 'Recommended', timestamp: l.scAt, reviewerName: l.scByName || 'Super Coach', comments: l.scComment || '' }
       : null,
     adminReview: l.adminAt
       ? { decision: STATUS[l.status], timestamp: l.adminAt, reviewerName: l.adminByName || 'Admin', comments: l.adminComment || '' }
@@ -52,6 +52,7 @@ export function toUiLeave(l) {
 }
 
 const toLeaveBody = (p) => ({
+  ...(p.forCoachId ? { coachId: p.forCoachId } : {}), // LV-08: the Super Coach asking for a coach
   dateFrom: p.startDate,
   dateTo: p.endDate,
   leaveType: p.leaveType === 'Half Day' ? 'HALF_DAY' : 'FULL_DAY',
@@ -82,11 +83,15 @@ export function useCoachLeaveApi(enabled = true) {
     }
   };
 
-  /** LV-03, the Super Coach: decision RECOMMEND | RETURN | REJECT; return and reject need a comment. */
+  /** LV-03, the Super Coach: decision APPROVE | RECOMMEND | RETURN | REJECT; return and reject need a comment. */
   const review = async (id, { decision, comment }) => {
     try {
-      await reviewCoachLeave(id, { decision, ...(comment ? { comment } : {}) });
-      addToast(decision === 'RECOMMEND' ? 'Recommended. The request is now with the Admin.' : decision === 'RETURN' ? 'Returned to the coach for correction.' : 'Leave request rejected.', 'success');
+      const res = await reviewCoachLeave(id, { decision, ...(comment ? { comment } : {}) });
+      if (decision === 'APPROVE' && res?.conflicts) {
+        addToast(`Leave approved. ${res.conflicts} class(es) in these dates still have this coach: reassign them.`, 'warning');
+      } else {
+        addToast(decision === 'APPROVE' ? 'Leave approved.' : decision === 'RECOMMEND' ? 'Sent to the Admin for the final answer.' : decision === 'RETURN' ? 'Returned to the coach for correction.' : 'Leave request rejected.', 'success');
+      }
       await qc.invalidateQueries({ queryKey: ['coach-leaves'] });
       return { success: true, request: null };
     } catch (error) {
@@ -107,7 +112,7 @@ export function useCoachLeaveApi(enabled = true) {
       return { success: false };
     }
   };
-  const apply = (payload) => run(() => requestCoachLeave(toLeaveBody(payload)), 'Leave request sent to your Super Coach for review.');
+  const apply = (payload) => run(() => requestCoachLeave(toLeaveBody(payload)), payload.forCoachId ? `Leave request added for ${payload.coachName}.` : 'Leave request sent for review.');
   const resubmit = (id, payload) => run(() => resubmitCoachLeave(id, toLeaveBody(payload)), 'Leave request corrected and resubmitted.');
   const withdraw = (id) => run(() => cancelCoachLeave(id), 'Leave request withdrawn.');
 

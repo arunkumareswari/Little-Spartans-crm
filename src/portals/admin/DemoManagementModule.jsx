@@ -30,6 +30,7 @@ import {
   PlayCircle,
   MoreHorizontal,
 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
@@ -552,34 +553,18 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#172B50] text-white tracking-wider">
-              Admission Pipeline
-            </span>
-            <span className="text-xs font-semibold text-[#172B50] opacity-60">
-              Demo Bookings &amp; Student Conversion
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-            Demo Class Management
-          </h1>
-          <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-            Convert enquiries into trial sessions, track attendance &amp; coach evaluation, and enroll verified athletes seamlessly.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => handleOpenAddModal()}
-          className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4 text-white" />
-          <span>Book Demo Session</span>
-        </button>
-      </div>
+      <PageHeader
+        actions={
+          <button
+            type="button"
+            onClick={() => handleOpenAddModal()}
+            className="flex items-center gap-2 px-4 py-2.5 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4 text-white" />
+            <span>Book Demo Session</span>
+          </button>
+        }
+      />
 
       {/* KPI Cards Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-5">

@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { Calendar } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import PageHeader from '../../components/common/PageHeader';
 import { useCompensationSlotApi } from '../../features/attendance/useCompensationSlotApi';
 import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import { useCoachIssuesApi } from '../../features/people/useCoachIssuesApi';
@@ -42,21 +42,11 @@ export default function AttendanceCompensationModule() {
 
   return (
     <div className="space-y-6">
-      {/* Module Navigation Tabs: five tabs do not fit beside the title below 2xl, so they wrap under it */}
-      <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4 pb-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B20] flex items-center justify-center shrink-0 shadow-2xs">
-            <Calendar className="w-5 h-5 text-[#F4510B]" />
-          </div>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">
-              Attendance Management
-            </h1>
-          </div>
-        </div>
+      <PageHeader />
 
-        {/* Tab Switcher: 4 Tabs for Admin Attendance Management */}
-        <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start 2xl:self-auto overflow-x-auto max-w-full">
+      {/* Attendance pages with their pending counts. */}
+      <div className="flex">
+        <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs overflow-x-auto max-w-full">
           {[
             { id: 'student_attendance', label: 'Student Register' },
             { id: 'coach_attendance', label: 'Coach Attendance' },

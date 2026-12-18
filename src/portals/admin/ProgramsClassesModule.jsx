@@ -1,23 +1,13 @@
 import React, { useEffect } from 'react';
-import { 
-  Users, 
-  Calendar, 
-  Search, 
-  Upload, 
-  CalendarDays,
-  Award
-} from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import PageHeader from '../../components/common/PageHeader';
 import SportsProgramsPage from './programs/SportsProgramsPage';
 import TrainingBatchesPage from './programs/TrainingBatchesPage';
 import ClassSchedulesPage from './programs/ClassSchedulesPage';
 
-const MODULE_TABS = [
-  { id: 'programs', label: 'Programs', icon: Award },
-  { id: 'batches', label: 'Training Batches', icon: Users },
-  // Enrollment Requests (from parents) is hidden: the server has no such requests and the Parent portal comes later.
-  { id: 'schedules', label: 'Class Schedules', icon: Calendar },
-];
+// The sidebar switches between these pages (no tab bar here). Enrollment Requests (from parents) is hidden:
+// the server has no such requests and the Parent portal comes later.
+const MODULE_TABS = [{ id: 'programs' }, { id: 'batches' }, { id: 'schedules' }];
 
 export default function ProgramsClassesModule() {
   const { currentView, activeSubTab, setActiveSubTab } = useCrm();
@@ -38,76 +28,8 @@ export default function ProgramsClassesModule() {
 
   return (
     <div className="space-y-5">
-      {/* Top Header Row matching Reference UI/UX */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-1">
-        {/* Left: Heading & Subtitle */}
-        <div className="shrink-0">
-          <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight flex items-center gap-2">
-            Program &amp; Classes{' '}
-            <span className="inline-block hover:rotate-12 transition-transform cursor-default select-none">
-              👋
-            </span>
-          </h1>
-          <p className="text-xs sm:text-sm font-semibold text-[#172B50]/65 mt-0.5">
-            Dashboard
-          </p>
-        </div>
-
-        {/* Center: Navigation Tabs in the same header row */}
-        <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start xl:self-center overflow-x-auto max-w-full">
-          {MODULE_TABS.map((tab, idx) => {
-            const Icon = tab.icon;
-            const isActive = resolvedTab === tab.id;
-            return (
-              <React.Fragment key={tab.id}>
-                {idx > 0 && <span className="w-px h-4 bg-[#172B5018] mx-1 shrink-0" />}
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-[#F4510B] text-white shadow-xs'
-                      : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        {/* Right side: Action icons (Search, Upload, Calendar) */}
-        <div className="flex items-center gap-2.5 self-end xl:self-center shrink-0">
-          {/* Search Icon */}
-          <button
-            type="button"
-            title="Search"
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <Search className="w-4 h-4 text-[#172B50]" />
-          </button>
-
-          {/* Upload Icon */}
-          <button
-            type="button"
-            title="Upload"
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <Upload className="w-4 h-4 text-[#172B50]" />
-          </button>
-
-          {/* Calendar Icon */}
-          <button
-            type="button"
-            title="Calendar"
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <CalendarDays className="w-4 h-4 text-[#172B50]" />
-          </button>
-        </div>
-      </div>
+      {/* Class Schedules draws this header itself, with its Schedule button. */}
+      {resolvedTab !== 'schedules' && <PageHeader />}
 
       {/* Dedicated Management Page per Module */}
       {resolvedTab === 'programs' && (

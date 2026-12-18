@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react';
+import PageHeader from '../../components/common/PageHeader';
 import {
   ArrowRight,
-  BarChart2,
-  Bell,
   Calendar,
   CheckCircle2,
   Clock,
@@ -12,8 +11,6 @@ import {
   MapPin,
   Package,
   Play,
-  Plus,
-  Search,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -256,66 +253,29 @@ export default function SuperCoachReportsModule({
 
   return (
     <div className="space-y-5">
-      {/* 1. Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-1">
-        <div className="flex items-start gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[#FFF4E8] border border-[#F4510B]/20 flex items-center justify-center shrink-0">
-            <BarChart2 className="w-6 h-6 text-[#F4510B]" />
-          </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
-              Super Coach Multi-Location Analytics &amp; Reports
-            </h1>
-            <p className="text-xs sm:text-sm text-[#172B50]/65 font-medium mt-0.5">
-              Generate operational audits for class completion, coach rosters, equipment health, and attendance across authorized centers.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <select
-            value={reportingPeriod}
-            onChange={(e) => setReportingPeriod(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-white border border-[#172B5018] text-xs font-bold text-[#172B50] outline-none cursor-pointer"
-          >
-            <option value="This Week">This Week</option>
-            <option value="This Month">This Month</option>
-            <option value="Custom Date">Custom Date</option>
-          </select>
-          {reportingPeriod === 'Custom Date' && (
-            <input
-              type="date"
-              value={customDate}
-              onChange={(e) => setCustomDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-white border border-[#172B5018] text-xs font-bold text-[#172B50] outline-none"
-            />
-          )}
-          <button
-            type="button"
-            onClick={() => onNavigateTab && onNavigateTab('coaches')}
-            title="Search Faculty & Records"
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] cursor-pointer"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab && onNavigateTab('attendance')}
-            title="Notifications & Attendance"
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] cursor-pointer"
-          >
-            <Bell className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab && onNavigateTab('schedules')}
-            title="Quick Add Schedule"
-            className="w-9 h-9 rounded-full bg-[#F4510B] text-white flex items-center justify-center hover:bg-[#d94406] cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        actions={
+          <>
+        <select
+          value={reportingPeriod}
+          onChange={(e) => setReportingPeriod(e.target.value)}
+          className="px-3 py-2 rounded-xl bg-white border border-[#172B5018] text-xs font-bold text-[#172B50] outline-none cursor-pointer"
+        >
+          <option value="This Week">This Week</option>
+          <option value="This Month">This Month</option>
+          <option value="Custom Date">Custom Date</option>
+        </select>
+        {reportingPeriod === 'Custom Date' && (
+          <input
+            type="date"
+            value={customDate}
+            onChange={(e) => setCustomDate(e.target.value)}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#172B5018] text-xs font-bold text-[#172B50] outline-none"
+          />
+        )}
+          </>
+        }
+      />
 
       {/* 2. 4 KPI Summary Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">

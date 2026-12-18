@@ -8,7 +8,6 @@ import {
   Clock,
   Award,
   Search,
-  Building2,
   Layers,
   Image as ImageIcon,
   Upload,
@@ -61,9 +60,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
     addProgram,
     updateProgram,
     toggleProgramStatus,
-    addLocation,
-    updateLocation,
-    toggleLocationStatus,
   } = useProgramsPageApi();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -78,30 +74,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
   const [programForm, setProgramForm] = useState(DEFAULT_PROGRAM_FORM);
   const [programFormError, setProgramFormError] = useState('');
   const fileInputRef = useRef(null);
-
-  // Location Manager Modal State
-  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
-  const [editingLocation, setEditingLocation] = useState(null);
-  const [locationForm, setLocationForm] = useState({
-    name: '',
-    city: 'Chennai',
-    courts: '',
-    address: '',
-  });
-
-  // Activate/deactivate a location: the row asks for a reason before the request (server rule).
-  const [statusChange, setStatusChange] = useState(null); // { id, reason, error }
-
-  const confirmLocationStatus = async () => {
-    if (!statusChange) return;
-    if (statusChange.reason.trim().length < 3) {
-      setStatusChange({ ...statusChange, error: 'Please give a reason (at least 3 characters).' });
-      return;
-    }
-    const res = await toggleLocationStatus(statusChange.id, statusChange.reason);
-    if (res?.success) setStatusChange(null);
-    else setStatusChange((prev) => prev && { ...prev, error: res?.error || 'The change could not be saved.' });
-  };
 
   const allLocations = data.locations || [];
   const activeLocations = useMemo(
@@ -304,32 +276,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
   };
 
   // Location Manager helpers (preserved)
-  const openLocationEditor = (loc = null) => {
-    setEditingLocation(loc);
-    if (loc) {
-      setLocationForm({
-        name: loc.name || '',
-        city: loc.city || 'Chennai',
-        courts: Array.isArray(loc.courts) ? loc.courts.join(', ') : '',
-        address: loc.address || '',
-      });
-    } else {
-      setLocationForm({ name: '', city: 'Chennai', courts: '', address: '' });
-    }
-  };
-
-  const handleSaveLocation = async (e) => {
-    e.preventDefault();
-    if (!locationForm.name.trim()) return;
-    if (editingLocation) {
-      const res = await updateLocation(editingLocation.id, locationForm);
-      if (res?.success) openLocationEditor(null);
-    } else {
-      const res = await addLocation(locationForm);
-      if (res?.success) openLocationEditor(null);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Program Management Dashboard Hero */}
@@ -352,27 +298,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4510B] hover:bg-orange-600 text-white text-xs font-extrabold shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" /> Add New Program
-            </button>
-            {onNavigateModule && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onNavigateModule('batches')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#FFF4E8] hover:bg-orange-100 text-[#172B50] border border-[#F5D5B8] text-xs font-bold cursor-pointer"
-                >
-                  <Layers className="w-4 h-4 text-[#F4510B]" /> Manage Training Batches
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                openLocationEditor(null);
-                setIsLocationModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#172B50] border border-slate-200 text-xs font-bold cursor-pointer"
-            >
-              <Building2 className="w-4 h-4 text-[#F4510B]" /> Academy Locations ({activeLocations.length})
             </button>
           </div>
         </div>
@@ -968,170 +893,6 @@ export default function SportsProgramsPage({ onNavigateModule }) {
         </form>
       </Modal>
 
-      {/* Academy Locations Manager Modal */}
-      <Modal
-        isOpen={isLocationModalOpen}
-        onClose={() => setIsLocationModalOpen(false)}
-        title="Academy Locations Manager"
-        subtitle="Add, edit, or deactivate centres. Deactivated locations cannot be assigned to new programs while preserving historical enrollments."
-        maxWidth="max-w-2xl"
-      >
-        <div className="space-y-4">
-          <form onSubmit={handleSaveLocation} className="bg-[#FFF4E8]/70 p-4 rounded-2xl border border-[#F5D5B8] space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-extrabold text-[#172B50]">
-                {editingLocation ? `Edit Location: ${editingLocation.name}` : 'Add New Academy Location'}
-              </h4>
-              {editingLocation && (
-                <button
-                  type="button"
-                  onClick={() => openLocationEditor(null)}
-                  className="text-[11px] font-bold text-[#F4510B] hover:underline cursor-pointer"
-                >
-                  + Switch to Add New
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-bold text-[#172B50] mb-1">Location Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={locationForm.name}
-                  onChange={(e) => setLocationForm({ ...locationForm, name: e.target.value })}
-                  placeholder="e.g., OMR Flagship"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#172B50] mb-1">City</label>
-                <input
-                  type="text"
-                  value={locationForm.city}
-                  onChange={(e) => setLocationForm({ ...locationForm, city: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-[#172B50] mb-1">Courts / Venues</label>
-                <input
-                  type="text"
-                  value={locationForm.courts}
-                  onChange={(e) => setLocationForm({ ...locationForm, courts: e.target.value })}
-                  placeholder="Main Arena, Mat Zone"
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
-                />
-              </div>
-            </div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <input
-                type="text"
-                value={locationForm.address}
-                onChange={(e) => setLocationForm({ ...locationForm, address: e.target.value })}
-                placeholder="Centre street address / landmark..."
-                className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
-              />
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-orange-600 cursor-pointer shrink-0"
-              >
-                {editingLocation ? 'Update Location' : 'Add Location'}
-              </button>
-            </div>
-          </form>
-
-          {statusChange?.error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
-              <XCircle className="w-4 h-4 shrink-0" />
-              <span>{statusChange.error}</span>
-            </div>
-          )}
-
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {allLocations.map((loc) => {
-              const isInactive = loc.status === 'Inactive';
-              return (
-                <div
-                  key={loc.id}
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border ${
-                    isInactive ? 'bg-slate-50 border-slate-200 opacity-75' : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-extrabold text-[#172B50]">{loc.name}</span>
-                      <span className="text-[10px] font-semibold text-slate-500">({loc.city || 'Chennai'})</span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          isInactive ? 'bg-slate-200 text-slate-700' : 'bg-emerald-50 text-emerald-700'
-                        }`}
-                      >
-                        {loc.status || 'Active'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Venues: {(loc.courts || []).join(', ') || 'Main Arena'}
-                    </p>
-                  </div>
-                  {statusChange?.id === loc.id ? (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      autoFocus
-                      maxLength={500}
-                      value={statusChange.reason}
-                      onChange={(e) => setStatusChange({ ...statusChange, reason: e.target.value, error: '' })}
-                      placeholder="Reason (saved in the audit log)"
-                      className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white text-[#172B50]"
-                    />
-                    <button
-                      type="button"
-                      onClick={confirmLocationStatus}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                        isInactive
-                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                      }`}
-                    >
-                      {isInactive ? 'Confirm Activate' : 'Confirm Deactivate'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatusChange(null)}
-                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-[#172B50] hover:text-white cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  ) : (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openLocationEditor(loc)}
-                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-[#172B50] hover:text-white cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStatusChange({ id: loc.id, reason: '', error: '' })}
-                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                        isInactive
-                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                      }`}
-                    >
-                      {isInactive ? 'Activate' : 'Deactivate'}
-                    </button>
-                  </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 }

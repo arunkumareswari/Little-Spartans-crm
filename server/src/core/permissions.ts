@@ -122,7 +122,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach_rating:write', 'coach_rating:read',
     'coach_issue:report', 'coach_issue:read',
     'comp:summary', // centre counts only, no kid named
-    'leave:review',
+    'leave:review', 'leave:request', // leave:request: their own leave, or a coach's (LV-08)
     'training:write', 'lesson_plan:write',
     'evaluation:confirm', 'evaluation_skill:write', 'catalog:write', 'progress:read',
     'mobak:request', 'mobak:verify',

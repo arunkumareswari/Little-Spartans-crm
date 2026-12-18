@@ -66,13 +66,69 @@ describe('request', () => {
     expect((await ask({ dateFrom: '2026-12-09', dateTo: '2026-12-10' })).statusCode).toBe(201);
   });
 
-  it('only a coach requests; a parent cannot read', async () => {
-    expect((await api('POST', '/coach-leaves', await as('SUPER_COACH'), { dateFrom: '2026-12-08', dateTo: '2026-12-08', reason: 'x y z' })).statusCode).toBe(403);
+  it('a parent cannot read; the Admin cannot ask; a Super Coach with no coach profile is told so', async () => {
     expect((await api('GET', '/coach-leaves', await as('PARENT'))).statusCode).toBe(403);
+    expect((await api('POST', '/coach-leaves', await as('ADMIN'), { dateFrom: '2026-12-08', dateTo: '2026-12-08', reason: 'x y z' })).statusCode).toBe(403);
+    expect((await api('POST', '/coach-leaves', await as('SUPER_COACH'), { dateFrom: '2026-12-08', dateTo: '2026-12-08', reason: 'x y z' })).json().code).toBe('NO_COACH_PROFILE');
+  });
+
+  it('LV-08 the Super Coach asks for a coach; it waits for review; a coach cannot ask for another coach', async () => {
+    const sc = await as('SUPER_COACH');
+    const res = await api('POST', '/coach-leaves', sc, { coachId, dateFrom: '2026-12-08', dateTo: '2026-12-08', reason: 'Called in sick' });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(await statusOf(res.json().id)).toBe('PENDING_SUPER_COACH');
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { entityId: res.json().id, action: 'coach_leave.request' } });
+    expect(audit.after).toMatchObject({ onBehalfOf: coachId });
+    // The coach sees it as their own.
+    expect((await api('GET', '/coach-leaves', await as('COACH'))).json().items.map((l: { id: string }) => l.id)).toEqual([res.json().id]);
+    const other = await ctx.prisma.coach.create({ data: { userId: (await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'super_coach@test.local' } })).id, code: 'COACH-0002', joinedOn: new Date('2026-01-01') } });
+    expect((await ask({ coachId: other.id })).statusCode).toBe(403);
+    expect((await api('POST', '/coach-leaves', sc, { coachId: '00000000-0000-4000-8000-000000000000', dateFrom: '2026-12-08', dateTo: '2026-12-08', reason: 'x y z' })).statusCode).toBe(404);
+  });
+
+  it('LV-08 + LV-09 a Super Coach with a coach profile asks for their own leave; they cannot decide it, the Admin can', async () => {
+    const sc = await as('SUPER_COACH'); // signs the Super Coach in, which creates their user
+    const user = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'super_coach@test.local' } });
+    await ctx.prisma.coach.create({ data: { userId: user.id, code: 'COACH-0002', joinedOn: new Date('2026-01-01') } });
+    const id = (await api('POST', '/coach-leaves', sc, { dateFrom: '2026-12-08', dateTo: '2026-12-08', reason: 'Own leave' })).json().id;
+    expect((await review(id, 'APPROVE')).statusCode).toBe(403);
+    expect((await decide(id, 'APPROVE')).statusCode).toBe(200);
+    expect(await statusOf(id)).toBe('APPROVED');
   });
 });
 
-describe('two-step approval', () => {
+describe('approval: the Super Coach or the Admin', () => {
+  it('LV-03 the Super Coach approves outright', async () => {
+    const id = (await ask()).json().id;
+    expect((await review(id, 'APPROVE')).json()).toEqual({ conflicts: 0 });
+    expect(await statusOf(id)).toBe('APPROVED');
+    const row = ((await api('GET', '/coach-leaves', await as('ADMIN'))).json().items as Array<{ id: string; scByName: string | null; adminByName: string | null }>).find((l) => l.id === id)!;
+    expect(row.adminByName).toBeNull();
+    expect(row.scByName).toBeTruthy();
+    expect((await decide(id, 'REJECT', 'Too late')).json().code).toBe('LEAVE_NOT_PENDING'); // already final
+    const audit = await ctx.prisma.auditLog.findMany({ where: { entityId: id }, orderBy: { createdAt: 'asc' } });
+    expect(audit.map((a) => a.action)).toEqual(['coach_leave.request', 'coach_leave.approve']);
+  });
+
+  it('LV-05 the Admin decides a leave still waiting for the Super Coach; then the Super Coach cannot', async () => {
+    const id = (await ask()).json().id;
+    expect((await decide(id, 'APPROVE')).statusCode).toBe(200);
+    expect(await statusOf(id)).toBe('APPROVED');
+    expect((await review(id, 'REJECT', 'No')).json().code).toBe('LEAVE_NOT_PENDING');
+  });
+
+  it('a cancelled or returned leave cannot be approved by either', async () => {
+    const cancelled = (await ask()).json().id;
+    await api('POST', `/coach-leaves/${cancelled}/cancel`, await as('COACH'));
+    expect((await review(cancelled, 'APPROVE')).json().code).toBe('LEAVE_NOT_PENDING');
+    expect((await decide(cancelled, 'APPROVE')).json().code).toBe('LEAVE_NOT_PENDING');
+    const returned = (await ask({ dateFrom: '2026-12-10', dateTo: '2026-12-10' })).json().id;
+    await review(returned, 'RETURN', 'Wrong dates');
+    expect((await decide(returned, 'APPROVE')).json().code).toBe('LEAVE_NOT_PENDING');
+  });
+});
+
+describe('recommend to the Admin', () => {
   it('LV-03 + LV-05 recommend then approve', async () => {
     const id = (await ask()).json().id;
     expect((await review(id, 'RECOMMEND')).statusCode).toBe(200);
@@ -87,9 +143,8 @@ describe('two-step approval', () => {
     expect(row).toMatchObject({ scByName: sc!.fullName, adminByName: admin!.fullName });
   });
 
-  it('order is enforced: the Admin cannot decide before the Super Coach, nor the Super Coach twice', async () => {
+  it('order is enforced: the Super Coach reviews once; each uses only their own route', async () => {
     const id = (await ask()).json().id;
-    expect((await decide(id, 'APPROVE')).json().code).toBe('LEAVE_NOT_PENDING');
     await review(id, 'RECOMMEND');
     expect((await review(id, 'RECOMMEND')).statusCode).toBe(409);
     expect((await api('POST', `/coach-leaves/${id}/review`, await as('ADMIN'), { decision: 'RECOMMEND' })).statusCode).toBe(403);
@@ -170,6 +225,14 @@ describe('BR-24 effect on assignments', () => {
     const id = (await ask({ dateFrom: '2026-12-10', dateTo: '2026-12-10' })).json().id;
     await review(id, 'RECOMMEND');
     expect((await decide(id, 'APPROVE')).json()).toEqual({ conflicts: 1 });
+    expect(await ctx.prisma.domainEvent.count({ where: { type: 'LEAVE_CONFLICT' } })).toBe(1);
+  });
+
+  it('the Super Coach approving over an existing assignment reports it too', async () => {
+    const thu = sessions.find((s) => s.sessionDate === '2026-12-10')!.id;
+    await api('POST', '/coach-assignments', await as('SUPER_COACH'), { coachId, role: 'COACH_1', sessionIds: [thu] });
+    const id = (await ask({ dateFrom: '2026-12-10', dateTo: '2026-12-10' })).json().id;
+    expect((await review(id, 'APPROVE')).json()).toEqual({ conflicts: 1 });
     expect(await ctx.prisma.domainEvent.count({ where: { type: 'LEAVE_CONFLICT' } })).toBe(1);
   });
 });
