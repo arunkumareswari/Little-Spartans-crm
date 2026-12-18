@@ -37,35 +37,45 @@ describe('DemoSlotPicker', () => {
     expect(listDemoOpenings).not.toHaveBeenCalled();
   });
 
-  it('offers each class date once, and the times of the chosen date only', async () => {
+  it('opens a calendar where only class days can be picked, then shows that day\'s times to click', async () => {
     listDemoOpenings.mockResolvedValue([
       slot('2026-12-15', '17:00', '18:00', 8),
       slot('2026-12-15', '18:30', '19:30', 3, 'Graspers Evening'),
       slot('2026-12-17', '17:00', '18:00', 1),
     ]);
     const { onChange, rerender } = setup();
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
-    const [dateSelect, timeSelect] = screen.getAllByRole('combobox');
-    expect(Array.from(dateSelect.options).filter((o) => o.value).map((o) => o.value)).toEqual(['2026-12-15', '2026-12-17']);
-    expect(timeSelect.disabled).toBe(true);
+    const field = await screen.findByRole('button', { name: /Select date/ });
+    expect(screen.getByText('Pick a date first')).toBeTruthy();
 
-    fireEvent.change(dateSelect, { target: { value: '2026-12-15' } });
+    fireEvent.click(field);
+    const calendar = screen.getByRole('dialog', { name: 'Pick a demo date' });
+    const day = (n) => Array.from(calendar.querySelectorAll('button')).find((b) => b.textContent === String(n));
+    expect(day(15).disabled).toBe(false);
+    expect(day(17).disabled).toBe(false);
+    expect(day(16).disabled).toBe(true);
+
+    fireEvent.click(day(15));
     expect(onChange).toHaveBeenLastCalledWith({ demoDate: '2026-12-15', demoTime: '' }); // two classes that day: they choose
+    expect(screen.queryByRole('dialog', { name: 'Pick a demo date' })).toBeNull();
 
     rerender({ date: '2026-12-15' });
-    const times = Array.from(screen.getAllByRole('combobox')[1].options).filter((o) => o.value);
-    expect(times.map((o) => o.value)).toEqual(['17:00', '18:30']);
-    expect(times[0].textContent).toContain('5:00 PM - 6:00 PM (8 seats left)');
-
-    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: '18:30' } });
+    const times = screen.getAllByRole('radio');
+    expect(times).toHaveLength(2);
+    expect(times[0].textContent).toContain('5:00 PM - 6:00 PM');
+    expect(times[0].textContent).toContain('8 seats left');
+    fireEvent.click(times[1]);
     expect(onChange).toHaveBeenLastCalledWith({ demoDate: '2026-12-15', demoTime: '18:30' });
+
+    rerender({ date: '2026-12-15', time: '18:30' });
+    expect(screen.getAllByRole('radio')[1].getAttribute('aria-checked')).toBe('true');
   });
 
   it('picks the time itself when the date has a single class', async () => {
     listDemoOpenings.mockResolvedValue([slot('2026-12-17', '17:00', '18:00', 1)]);
     const { onChange } = setup();
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
-    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: '2026-12-17' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Select date/ }));
+    const calendar = screen.getByRole('dialog', { name: 'Pick a demo date' });
+    fireEvent.click(Array.from(calendar.querySelectorAll('button')).find((b) => b.textContent === '17'));
     expect(onChange).toHaveBeenLastCalledWith({ demoDate: '2026-12-17', demoTime: '17:00' });
   });
 
@@ -73,7 +83,7 @@ describe('DemoSlotPicker', () => {
     listDemoOpenings.mockResolvedValue([]);
     const first = setup();
     await waitFor(() => expect(screen.getByText(/No upcoming class for this program at this location yet/)).toBeTruthy());
-    expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Select date/ })).toBeNull();
     first.rerender({ allowManual: true });
     await waitFor(() => expect(screen.getByText(/enter a date and time yourself/)).toBeTruthy());
   });
