@@ -36,7 +36,7 @@ import { useEnquiryApi } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
 import KpiCard from '../../components/common/KpiCard';
 import { demoRef } from '../../features/enquiries/enquiryAdapter';
-import { clockLabel } from '../../features/enquiries/DemoSlotPicker';
+import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import { getCommonLocations } from '../../services/locationService';
 import {
@@ -1419,7 +1419,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         maxWidth="max-w-lg"
       >
         <form onSubmit={handleSaveReschedule} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
               <select
@@ -1438,28 +1438,15 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">New Demo Date *</label>
-              <input
-                type="date"
-                required
-                value={rescheduleForm.demoDate}
-                onChange={(e) => setRescheduleForm({ ...rescheduleForm, demoDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
-              />
-            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-[#172B50] mb-1">New Demo Time *</label>
-            <input
-              type="time"
-              required
-              value={rescheduleForm.demoTime}
-              onChange={(e) => setRescheduleForm({ ...rescheduleForm, demoTime: e.target.value })}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
-            />
-          </div>
+          {/* The new day and time: any day ahead, any half-hour slot. */}
+          <DemoSlotPicker
+            date={rescheduleForm.demoDate}
+            time={rescheduleForm.demoTime}
+            onChange={({ demoDate, demoTime }) => setRescheduleForm((prev) => ({ ...prev, demoDate, demoTime }))}
+            required
+          />
 
           <div>
             <label className="block text-xs font-bold text-[#172B50] mb-1">Reason for Rescheduling *</label>
