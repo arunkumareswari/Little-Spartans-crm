@@ -1,6 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { PrismaCompensationSlotRepository, type CompensationSlotRepository } from '../modules/compensation/compensation-slot.repository.js';
 import { PrismaSettingsRepository, type SettingsRepository } from '../modules/settings/settings.repository.js';
+import { PrismaWhatsappRepository, type WhatsappRepository } from '../modules/whatsapp/whatsapp.repository.js';
+import { PrismaWhatsappCampaignRepository, type WhatsappCampaignRepository } from '../modules/whatsapp/whatsapp-campaign.repository.js';
 import { PrismaClassPlanRepository, type ClassPlanRepository } from '../modules/scheduling/class-plan.repository.js';
 import type { DbClient } from '../lib/prisma.js';
 import { runIdempotent, type IdempotencyRequest } from './idempotency.js';
@@ -77,6 +79,8 @@ export interface Repositories {
   family: FamilyRepository;
   coachAttendance: CoachAttendanceRepository;
   compensation: CompensationRepository;
+  whatsapp: WhatsappRepository;
+  whatsappCampaigns: WhatsappCampaignRepository;
 }
 
 /**
@@ -131,6 +135,8 @@ export function createRepositories(db: DbClient): Repositories {
     family: new PrismaFamilyRepository(db),
     coachAttendance: new PrismaCoachAttendanceRepository(db),
     compensation: new PrismaCompensationRepository(db),
+    whatsapp: new PrismaWhatsappRepository(db),
+    whatsappCampaigns: new PrismaWhatsappCampaignRepository(db),
   };
 }
 

@@ -91,7 +91,7 @@ const viewSelect = (today: string) =>
     _count: {
       select: {
         sessions: { where: { sessionDate: { gte: isoToDate(today) }, status: 'SCHEDULED' as const } },
-        enrolments: { where: { status: 'ACTIVE' as const, endDate: { gte: isoToDate(today) } } },
+        enrolments: { where: { status: { in: ['ACTIVE' as const, 'PENDING' as const] }, endDate: { gte: isoToDate(today) } } }, // a pending pack holds its seat
         waitlist: true,
       },
     },

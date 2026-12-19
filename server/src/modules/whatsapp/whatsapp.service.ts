@@ -1,0 +1,359 @@
+import { randomBytes } from 'node:crypto';
+import type { ActorContext, Clock } from '../../core/context.js';
+import { BusinessRuleError, NotFoundError, UnauthenticatedError } from '../../core/errors.js';
+import type { UnitOfWork } from '../../db/unit-of-work.js';
+import type { WhatsappCloudApi, WhatsappCredentials } from '../../integrations/whatsapp-cloud.js';
+import { WhatsappApiError, verifyMetaSignature } from '../../integrations/whatsapp-cloud.js';
+import type { FieldCipher } from '../../lib/field-crypto.js';
+import { normaliseIndianMobile } from '../../lib/phone.js';
+import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
+
+type Repos = { whatsapp: WhatsappRepository; audit: AuditRepository };
+
+/** Tries per message before it is marked failed; the wait doubles each time from 30 seconds. */
+export const MAX_ATTEMPTS = 5;
+const FIRST_RETRY_MS = 30_000;
+/** A message still SENDING after this long was cut off by a restart. */
+const STUCK_AFTER_MS = 10 * 60_000;
+
+export interface ConnectionView {
+  status: WhatsappConnection['status'];
+  phoneNumberId: string | null;
+  wabaId: string | null;
+  hasAccessToken: boolean;
+  hasAppSecret: boolean;
+  displayPhone: string | null;
+  verifiedName: string | null;
+  qualityRating: string | null;
+  lastCheckedAt: Date | null;
+  lastError: string | null;
+  /** What the Admin pastes into Meta's webhook settings. */
+  webhookUrl: string;
+  verifyToken: string;
+}
+
+export interface ConnectInput {
+  phoneNumberId: string;
+  wabaId: string;
+  /** Left out to keep the saved one. */
+  accessToken?: string | undefined;
+  appSecret?: string | undefined;
+}
+
+export interface MessageView {
+  id: string;
+  direction: WhatsappMessage['direction'];
+  phoneE164: string;
+  parentId: string | null;
+  kind: WhatsappMessage['kind'];
+  templateName: string | null;
+  params: string[] | null;
+  body: string | null;
+  status: WhatsappMessage['status'];
+  errorCode: string | null;
+  errorText: string | null;
+  attempts: number;
+  createdAt: Date;
+  sentAt: Date | null;
+  deliveredAt: Date | null;
+  readAt: Date | null;
+  failedAt: Date | null;
+}
+
+export function toMessageView(m: WhatsappMessage): MessageView {
+  return {
+    id: m.id,
+    direction: m.direction,
+    phoneE164: m.phoneE164,
+    parentId: m.parentId,
+    kind: m.kind,
+    templateName: m.templateName,
+    params: Array.isArray(m.params) ? (m.params as string[]) : null,
+    body: m.body,
+    status: m.status,
+    errorCode: m.errorCode,
+    errorText: m.errorText,
+    attempts: m.attempts,
+    createdAt: m.createdAt,
+    sentAt: m.sentAt,
+    deliveredAt: m.deliveredAt,
+    readAt: m.readAt,
+    failedAt: m.failedAt,
+  };
+}
+
+/** "+91 98400 12345", "9840012345" or "+447700900123" → E.164, or null. */
+export function toE164(input: string): string | null {
+  const indian = normaliseIndianMobile(input);
+  if (indian) return indian;
+  const compact = input.replace(/[\s()-]/g, '');
+  return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
+}
+
+/** Meta's webhook body, only the parts we read. */
+interface WebhookBody {
+  object?: string;
+  entry?: Array<{
+    changes?: Array<{
+      field?: string;
+      value?: {
+        metadata?: { phone_number_id?: string };
+        statuses?: Array<{ id?: string; status?: string; timestamp?: string; errors?: Array<{ code?: number; title?: string; message?: string }> }>;
+        messages?: Array<{ id?: string; from?: string; timestamp?: string; type?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }>;
+      };
+    }>;
+  }>;
+}
+
+const DELIVERY: Record<string, DeliveryStatus> = { sent: 'SENT', delivered: 'DELIVERED', read: 'READ', failed: 'FAILED' };
+
+function unixToDate(ts: string | undefined, fallback: Date): Date {
+  const n = Number(ts);
+  return Number.isFinite(n) && n > 0 ? new Date(n * 1000) : fallback;
+}
+
+/** What a parent's message says, in one line. Media and other kinds are named, not downloaded (yet). */
+function inboundText(m: NonNullable<NonNullable<NonNullable<NonNullable<WebhookBody['entry']>[number]['changes']>[number]['value']>['messages']>[number]): string {
+  if (m.type === 'text' && m.text?.body) return m.text.body;
+  if (m.type === 'button' && m.button?.text) return m.button.text;
+  if (m.type === 'interactive') return m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? '[reply]';
+  return `[${m.type ?? 'message'}]`;
+}
+
+/**
+ * WhatsApp (Module 7, phase 1): the academy's number, a test message, the send queue and the webhook.
+ * Permission checks are on the routes. Secrets never leave this class unencrypted except to call Meta.
+ */
+export class WhatsappService {
+  constructor(
+    private readonly uow: UnitOfWork<Repos>,
+    /** Public for the template and campaign service, which calls Meta with the same account. */
+    readonly api: WhatsappCloudApi,
+    private readonly cipher: FieldCipher,
+    private readonly clock: Clock,
+    private readonly apiBaseUrl: string,
+  ) {}
+
+  private webhookUrl(): string {
+    return `${this.apiBaseUrl}/api/v1/webhooks/whatsapp`;
+  }
+
+  /** The connection row, created on first use with a fresh verify token. */
+  private async row(): Promise<WhatsappConnection> {
+    const existing = await this.uow.repos.whatsapp.connection();
+    if (existing) return existing;
+    return this.uow.repos.whatsapp.saveConnection({ verifyToken: randomBytes(24).toString('base64url') });
+  }
+
+  private view(c: WhatsappConnection): ConnectionView {
+    return {
+      status: c.status,
+      phoneNumberId: c.phoneNumberId,
+      wabaId: c.wabaId,
+      hasAccessToken: !!c.accessTokenEnc,
+      hasAppSecret: !!c.appSecretEnc,
+      displayPhone: c.displayPhone,
+      verifiedName: c.verifiedName,
+      qualityRating: c.qualityRating,
+      lastCheckedAt: c.lastCheckedAt,
+      lastError: c.lastError,
+      webhookUrl: this.webhookUrl(),
+      verifyToken: c.verifyToken,
+    };
+  }
+
+  private credentials(c: WhatsappConnection): WhatsappCredentials | null {
+    if (!c.phoneNumberId || !c.accessTokenEnc) return null;
+    return { phoneNumberId: c.phoneNumberId, accessToken: this.cipher.decrypt(c.accessTokenEnc) };
+  }
+
+  /** The saved credentials and WABA id when connected, else null. For the template and campaign services. */
+  async activeAccount(): Promise<{ creds: WhatsappCredentials; wabaId: string } | null> {
+    const c = await this.uow.repos.whatsapp.connection();
+    const creds = c && c.status === 'CONNECTED' ? this.credentials(c) : null;
+    return creds && c?.wabaId ? { creds, wabaId: c.wabaId } : null;
+  }
+
+  async connection(): Promise<ConnectionView> {
+    return this.view(await this.row());
+  }
+
+  /** Saves the number and secrets, then asks Meta about the number: CONNECTED if it answers, ERROR if not. */
+  async connect(actor: ActorContext, input: ConnectInput): Promise<ConnectionView> {
+    const before = await this.row();
+    if (!input.accessToken && !before.accessTokenEnc) throw new BusinessRuleError('ACCESS_TOKEN_REQUIRED', 'Paste the access token from Meta to connect.');
+    if (!input.appSecret && !before.appSecretEnc) throw new BusinessRuleError('APP_SECRET_REQUIRED', 'Paste the app secret from Meta, so we can check that messages really come from WhatsApp.');
+    await this.uow.repos.whatsapp.saveConnection({
+      verifyToken: before.verifyToken,
+      phoneNumberId: input.phoneNumberId,
+      wabaId: input.wabaId,
+      ...(input.accessToken ? { accessTokenEnc: new Uint8Array(this.cipher.encrypt(input.accessToken)) } : {}),
+      ...(input.appSecret ? { appSecretEnc: new Uint8Array(this.cipher.encrypt(input.appSecret)) } : {}),
+      updatedBy: actor.userId,
+    });
+    const after = await this.check();
+    await this.uow.repos.audit.append(
+      auditFrom(actor, {
+        action: 'whatsapp.connect',
+        entityType: 'whatsapp_connection',
+        entityId: '1',
+        // Never the token or secret: only that they changed.
+        after: { phoneNumberId: input.phoneNumberId, wabaId: input.wabaId, accessTokenChanged: !!input.accessToken, appSecretChanged: !!input.appSecret, status: after.status },
+      }),
+    );
+    return after;
+  }
+
+  /** Asks Meta about the saved number and records the answer. */
+  async check(): Promise<ConnectionView> {
+    const c = await this.row();
+    const creds = this.credentials(c);
+    const now = this.clock.now();
+    if (!creds) return this.view(await this.uow.repos.whatsapp.saveConnection({ verifyToken: c.verifyToken, status: 'NOT_CONNECTED', lastCheckedAt: now, lastError: null }));
+    try {
+      const info = await this.api.numberInfo(creds);
+      return this.view(await this.uow.repos.whatsapp.saveConnection({ verifyToken: c.verifyToken, ...info, status: 'CONNECTED', lastCheckedAt: now, lastError: null }));
+    } catch (error) {
+      const text = error instanceof WhatsappApiError ? error.message : 'Could not check the number with WhatsApp.';
+      return this.view(await this.uow.repos.whatsapp.saveConnection({ verifyToken: c.verifyToken, status: 'ERROR', lastCheckedAt: now, lastError: text }));
+    }
+  }
+
+  /** Forgets the number and its secrets. Queued messages stay queued and go once connected again. */
+  async disconnect(actor: ActorContext, reason: string): Promise<ConnectionView> {
+    const c = await this.row();
+    const after = await this.uow.repos.whatsapp.saveConnection({
+      verifyToken: randomBytes(24).toString('base64url'),
+      phoneNumberId: null,
+      wabaId: null,
+      accessTokenEnc: null,
+      appSecretEnc: null,
+      displayPhone: null,
+      verifiedName: null,
+      qualityRating: null,
+      status: 'NOT_CONNECTED',
+      lastError: null,
+      updatedBy: actor.userId,
+    });
+    await this.uow.repos.audit.append(auditFrom(actor, { action: 'whatsapp.disconnect', entityType: 'whatsapp_connection', entityId: '1', before: { phoneNumberId: c.phoneNumberId, status: c.status }, reason }));
+    return this.view(after);
+  }
+
+  /** Sends one approved template now, to check the set-up end to end. */
+  async sendTest(actor: ActorContext, input: { to: string; templateName: string; language: string; params: string[] }): Promise<MessageView> {
+    const c = await this.row();
+    if (c.status !== 'CONNECTED') throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+    const phone = toE164(input.to);
+    if (!phone) throw new BusinessRuleError('PHONE_INVALID', 'Enter a mobile number like +91 98400 12345.');
+    const { message } = await this.uow.repos.whatsapp.enqueue({
+      phoneE164: phone,
+      parentId: await this.uow.repos.whatsapp.parentIdByPhone(phone),
+      kind: 'TEMPLATE',
+      templateName: input.templateName,
+      templateLanguage: input.language,
+      params: input.params,
+      createdBy: actor.userId,
+      at: this.clock.now(),
+    });
+    await this.uow.repos.audit.append(auditFrom(actor, { action: 'whatsapp.test_send', entityType: 'whatsapp_message', entityId: message.id, after: { templateName: input.templateName } }));
+    await this.processQueue(10);
+    const sent = await this.uow.repos.whatsapp.findById(message.id);
+    return toMessageView(sent ?? message);
+  }
+
+  /**
+   * One pass of the sender: fails messages cut off by a restart, then sends what is due.
+   * Safe to run from several processes at once (rows are claimed with SKIP LOCKED). Returns how many were tried.
+   */
+  async processQueue(limit = 20): Promise<number> {
+    const repo = this.uow.repos.whatsapp;
+    const now = this.clock.now();
+    await repo.failStuckSending(new Date(now.getTime() - STUCK_AFTER_MS), now);
+    const c = await repo.connection();
+    const creds = c && c.status === 'CONNECTED' ? this.credentials(c) : null;
+    if (!creds) return 0; // not connected: messages wait in the queue
+    const due = await repo.claimDue(now, limit);
+    for (const m of due) {
+      try {
+        const { waMessageId } =
+          m.kind === 'TEMPLATE'
+            ? await this.api.sendTemplate(creds, { to: m.phoneE164, name: m.templateName!, language: m.templateLanguage ?? 'en', bodyParams: Array.isArray(m.params) ? (m.params as string[]) : [] })
+            : await this.api.sendText(creds, m.phoneE164, m.body ?? '');
+        await repo.markSent(m.id, waMessageId, this.clock.now());
+      } catch (error) {
+        const e = error instanceof WhatsappApiError ? error : new WhatsappApiError('UNKNOWN', 'Sending failed for an unknown reason.', true);
+        if (e.retryable && m.attempts < MAX_ATTEMPTS) {
+          await repo.markRetry(m.id, new Date(this.clock.now().getTime() + FIRST_RETRY_MS * 2 ** (m.attempts - 1)), e.code, e.message);
+        } else {
+          await repo.markFailed(m.id, e.code, e.message, this.clock.now());
+        }
+      }
+    }
+    return due.length;
+  }
+
+  /** Meta's one-time GET when the webhook is set up: echo the challenge if the token matches. */
+  async verifyWebhook(mode: string | undefined, token: string | undefined, challenge: string | undefined): Promise<string> {
+    const c = await this.row();
+    if (mode !== 'subscribe' || !token || !challenge || token !== c.verifyToken) throw new UnauthenticatedError('The verify token does not match.');
+    return challenge;
+  }
+
+  /** A webhook POST: checked against the app secret, then delivery receipts and parents' messages are stored. */
+  async receiveWebhook(rawBody: Buffer, signature: string | undefined): Promise<{ statuses: number; messages: number }> {
+    const c = await this.row();
+    if (!c.appSecretEnc || !verifyMetaSignature(rawBody, signature, this.cipher.decrypt(c.appSecretEnc))) {
+      throw new UnauthenticatedError('The webhook signature does not match.');
+    }
+    let body: WebhookBody;
+    try {
+      body = JSON.parse(rawBody.toString('utf8')) as WebhookBody;
+    } catch {
+      throw new BusinessRuleError('WEBHOOK_BODY', 'The webhook body is not JSON.');
+    }
+    const repo = this.uow.repos.whatsapp;
+    const now = this.clock.now();
+    let statuses = 0;
+    let messages = 0;
+    for (const entry of body.entry ?? []) {
+      for (const change of entry.changes ?? []) {
+        const value = change.value;
+        // Only our own number: a shared Meta app may also carry other numbers' traffic.
+        if (!value || (c.phoneNumberId && value.metadata?.phone_number_id && value.metadata.phone_number_id !== c.phoneNumberId)) continue;
+        for (const s of value.statuses ?? []) {
+          const status = s.status ? DELIVERY[s.status] : undefined;
+          if (!s.id || !status) continue;
+          const err = s.errors?.[0];
+          const ok = await repo.applyStatus(s.id, status, unixToDate(s.timestamp, now), err ? { code: String(err.code ?? 'FAILED'), text: err.message ?? err.title ?? 'WhatsApp could not deliver the message.' } : undefined);
+          if (ok) statuses += 1;
+        }
+        for (const m of value.messages ?? []) {
+          if (!m.id || !m.from) continue;
+          const phone = `+${m.from.replace(/[^\d]/g, '')}`;
+          const saved = await repo.saveInbound({ phoneE164: phone, parentId: await repo.parentIdByPhone(phone), body: inboundText(m).slice(0, 4096), waMessageId: m.id, receivedAt: unixToDate(m.timestamp, now) });
+          if (saved) messages += 1;
+        }
+      }
+    }
+    return { statuses, messages };
+  }
+
+  async messages(filter: { direction?: 'OUTBOUND' | 'INBOUND'; status?: WhatsappMessage['status']; parentId?: string; cursor?: string; limit: number }): Promise<{ items: MessageView[]; nextCursor: string | null }> {
+    let before: { createdAt: Date; id: string } | undefined;
+    if (filter.cursor) {
+      const anchor = await this.uow.repos.whatsapp.findById(filter.cursor);
+      if (!anchor) throw new NotFoundError('Message', filter.cursor);
+      before = { createdAt: anchor.createdAt, id: anchor.id };
+    }
+    const rows = await this.uow.repos.whatsapp.list({
+      ...(filter.direction ? { direction: filter.direction } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.parentId ? { parentId: filter.parentId } : {}),
+      ...(before ? { before } : {}),
+      limit: filter.limit + 1,
+    });
+    const page = rows.slice(0, filter.limit);
+    return { items: page.map(toMessageView), nextCursor: rows.length > filter.limit ? page[page.length - 1]!.id : null };
+  }
+}

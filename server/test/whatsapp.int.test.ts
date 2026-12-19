@@ -1,0 +1,167 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MemoryWhatsappCloudApi, WhatsappApiError, metaSignature } from '../src/integrations/whatsapp-cloud.js';
+import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
+
+const cloud = new MemoryWhatsappCloudApi();
+let ctx: TestContext;
+let admin: string;
+
+const TOKEN = 'EAAG-test-access-token-0123456789';
+const SECRET = 'app-secret-0123456789abcdef';
+const connectBody = { phoneNumberId: '1234567890123', wabaId: '9876543210987', accessToken: TOKEN, appSecret: SECRET };
+
+const api = (method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown, cookie = admin) =>
+  ctx.app.inject({ method, url: `/api/v1${url}`, headers: { cookie, origin: WEB_ORIGIN }, ...(payload !== undefined ? { payload: payload as object } : {}) });
+
+const webhook = (body: unknown, secret = SECRET) => {
+  const raw = JSON.stringify(body);
+  return ctx.app.inject({ method: 'POST', url: '/api/v1/webhooks/whatsapp', headers: { 'content-type': 'application/json', 'x-hub-signature-256': metaSignature(raw, secret) }, payload: raw });
+};
+
+const statusEvent = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
+  object: 'whatsapp_business_account',
+  entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: connectBody.phoneNumberId }, statuses: [{ id, status, timestamp: '1766150000', ...extra }] } }] }],
+});
+
+beforeAll(async () => {
+  ctx = await createTestContext({}, { whatsappCloud: cloud });
+});
+afterAll(async () => {
+  await ctx.app.close();
+  await ctx.prisma.$disconnect();
+});
+beforeEach(async () => {
+  await resetDatabase(ctx.prisma);
+  cloud.reset();
+  admin = await loginAs(ctx, 'ADMIN');
+});
+
+describe('WhatsApp connection', () => {
+  it('starts not connected with a verify token and the webhook URL; never shows secrets', async () => {
+    const res = await api('GET', '/whatsapp/connection');
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({ status: 'NOT_CONNECTED', hasAccessToken: false, hasAppSecret: false, webhookUrl: 'http://localhost:5173/api/v1/webhooks/whatsapp' });
+    expect(body.verifyToken.length).toBeGreaterThan(20);
+  });
+
+  it('connects: secrets are stored encrypted, Meta is asked about the number, the audit holds no secret', async () => {
+    const res = await api('PUT', '/whatsapp/connection', connectBody);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'CONNECTED', hasAccessToken: true, hasAppSecret: true, verifiedName: 'Little Spartans', qualityRating: 'GREEN' });
+    expect(res.body).not.toContain(TOKEN);
+    const row = await ctx.prisma.whatsappConnection.findUniqueOrThrow({ where: { id: 1 } });
+    expect(Buffer.from(row.accessTokenEnc!).toString('utf8')).not.toContain(TOKEN);
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'whatsapp.connect' } });
+    expect(JSON.stringify(audit)).not.toContain(TOKEN);
+    expect(JSON.stringify(audit)).not.toContain(SECRET);
+  });
+
+  it('a token Meta refuses leaves the number in ERROR with a plain reason', async () => {
+    cloud.failNext(new WhatsappApiError('190', 'The access token has expired or was revoked. Connect WhatsApp again with a new token.', false));
+    const res = await api('PUT', '/whatsapp/connection', connectBody);
+    expect(res.json()).toMatchObject({ status: 'ERROR', lastError: expect.stringContaining('access token') });
+  });
+
+  it('needs a token and secret the first time; only the Admin may connect', async () => {
+    expect((await api('PUT', '/whatsapp/connection', { phoneNumberId: '1234567890123', wabaId: '9876543210987' })).json().code).toBe('ACCESS_TOKEN_REQUIRED');
+    const coach = await loginAs(ctx, 'SUPER_COACH');
+    expect((await api('GET', '/whatsapp/connection', undefined, coach)).statusCode).toBe(403);
+  });
+});
+
+describe('WhatsApp sending', () => {
+  beforeEach(async () => {
+    await api('PUT', '/whatsapp/connection', connectBody);
+  });
+
+  it('a test message goes out at once and is logged as SENT', async () => {
+    const res = await api('POST', '/whatsapp/test-message', { to: '+91 98400 12345' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'SENT', phoneE164: '+919840012345', templateName: 'hello_world', attempts: 1 });
+    expect(cloud.sent).toEqual([expect.objectContaining({ kind: 'template', to: '+919840012345', name: 'hello_world' })]);
+    const log = await api('GET', '/whatsapp/messages');
+    expect(log.json().items).toHaveLength(1);
+  });
+
+  it('a throttled send waits and is tried again; a refused one fails at once with the reason', async () => {
+    cloud.failNext(new WhatsappApiError('130429', 'Meta is limiting how fast we send. It will be retried.', true));
+    const retried = (await api('POST', '/whatsapp/test-message', { to: '9840012345' })).json();
+    expect(retried).toMatchObject({ status: 'QUEUED', errorCode: '130429', attempts: 1 });
+
+    cloud.failNext(new WhatsappApiError('132001', 'The template does not exist in this language, or is not approved yet.', false));
+    const failed = (await api('POST', '/whatsapp/test-message', { to: '9840012346', templateName: 'no_such' })).json();
+    expect(failed).toMatchObject({ status: 'FAILED', errorCode: '132001' });
+  });
+
+  it('a bad number is refused before anything is queued', async () => {
+    const res = await api('POST', '/whatsapp/test-message', { to: '12345678' });
+    expect(res.json().code).toBe('PHONE_INVALID');
+    expect(await ctx.prisma.whatsappMessage.count()).toBe(0);
+  });
+
+  it('two senders never send the same message twice', async () => {
+    await ctx.prisma.whatsappMessage.createMany({
+      data: Array.from({ length: 6 }, (_, i) => ({ direction: 'OUTBOUND' as const, status: 'QUEUED' as const, kind: 'TEMPLATE' as const, templateName: 'hello_world', templateLanguage: 'en_US', phoneE164: `+91984001234${i}`, nextAttemptAt: new Date(Date.now() - 60_000) })),
+    });
+    const [a, b] = await Promise.all([ctx.container.whatsappService.processQueue(4), ctx.container.whatsappService.processQueue(4)]);
+    expect(a + b).toBe(6);
+    expect(new Set(cloud.sent.map((m) => m.to)).size).toBe(6);
+    expect(cloud.sent).toHaveLength(6);
+  });
+});
+
+describe('WhatsApp webhook', () => {
+  beforeEach(async () => {
+    await api('PUT', '/whatsapp/connection', connectBody);
+  });
+
+  it('answers Meta’s verify handshake only with the right token', async () => {
+    const token = (await api('GET', '/whatsapp/connection')).json().verifyToken;
+    const ok = await ctx.app.inject({ method: 'GET', url: `/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=12345` });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.body).toBe('12345');
+    const bad = await ctx.app.inject({ method: 'GET', url: '/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=12345' });
+    expect(bad.statusCode).toBe(401);
+  });
+
+  it('refuses a body not signed with our app secret', async () => {
+    const res = await webhook(statusEvent('wamid.x', 'delivered'), 'someone-else-secret-000');
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('delivery receipts move the message forward only', async () => {
+    await api('POST', '/whatsapp/test-message', { to: '9840012345' });
+    const wamid = cloud.sent[0]!.waMessageId;
+    expect((await webhook(statusEvent(wamid, 'read'))).statusCode).toBe(200);
+    await webhook(statusEvent(wamid, 'delivered')); // late, out of order: ignored
+    const m = await ctx.prisma.whatsappMessage.findUniqueOrThrow({ where: { waMessageId: wamid } });
+    expect(m.status).toBe('READ');
+    expect(m.readAt).not.toBeNull();
+  });
+
+  it('a failed receipt records Meta’s reason', async () => {
+    await api('POST', '/whatsapp/test-message', { to: '9840012345' });
+    const wamid = cloud.sent[0]!.waMessageId;
+    await webhook(statusEvent(wamid, 'failed', { errors: [{ code: 131026, title: 'Message undeliverable' }] }));
+    const m = await ctx.prisma.whatsappMessage.findUniqueOrThrow({ where: { waMessageId: wamid } });
+    expect(m).toMatchObject({ status: 'FAILED', errorCode: '131026', errorText: 'Message undeliverable' });
+  });
+
+  it('stores a parent’s message once, even when Meta sends it twice', async () => {
+    const event = {
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: connectBody.phoneNumberId }, messages: [{ id: 'wamid.in.1', from: '919840012345', timestamp: '1766150000', type: 'text', text: { body: 'Can we move to Saturday?' } }] } }] }],
+    };
+    await webhook(event);
+    await webhook(event);
+    const inbound = await api('GET', '/whatsapp/messages?direction=INBOUND');
+    expect(inbound.json().items).toEqual([expect.objectContaining({ phoneE164: '+919840012345', body: 'Can we move to Saturday?', status: 'RECEIVED' })]);
+  });
+
+  it('ignores traffic for another number on the same Meta app', async () => {
+    const event = { object: 'whatsapp_business_account', entry: [{ changes: [{ value: { metadata: { phone_number_id: '5555555555' }, messages: [{ id: 'wamid.other', from: '919840099999', type: 'text', text: { body: 'hi' } }] } }] }] };
+    await webhook(event);
+    expect(await ctx.prisma.whatsappMessage.count({ where: { direction: 'INBOUND' } })).toBe(0);
+  });
+});

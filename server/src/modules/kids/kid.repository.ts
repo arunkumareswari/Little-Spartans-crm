@@ -71,7 +71,7 @@ export interface KidRepository {
 export interface EnrolmentSpanRow {
   id: string;
   childId: string;
-  status: 'ACTIVE' | 'WITHDRAWN';
+  status: 'ACTIVE' | 'WITHDRAWN' | 'PENDING';
   firstSessionDate: string;
   endDate: string;
   withdrawnOn: string | null;
@@ -89,6 +89,10 @@ export interface EnrolmentRepository {
   setAgeBandOverride(id: string, reason: string): Promise<void>;
   /** Returns false when `version` is stale (K-62). */
   withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean>;
+  /** A PAID payment of the kid recorded since the enrolment was made, or covering its start month. */
+  hasPaymentFor(id: string): Promise<boolean>;
+  /** PENDING -> ACTIVE with the dates counted from the activation. Returns false when it is no longer pending. */
+  activate(id: string, details: { firstSessionDate: string; endDate: string; activatedBy: string }): Promise<boolean>;
 }
 
 // ─── Prisma implementations ─────────────────────────────────────────
@@ -321,7 +325,7 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
   }
 
   async openForBatch(batchId: string, fromDate: string): Promise<EnrolmentWithContext[]> {
-    const rows = await this.db.enrolment.findMany({ where: { batchId, status: 'ACTIVE', endDate: { gte: isoToDate(fromDate) } }, select: contextSelect, orderBy: { startDate: 'asc' } });
+    const rows = await this.db.enrolment.findMany({ where: { batchId, status: { in: ['ACTIVE', 'PENDING'] }, endDate: { gte: isoToDate(fromDate) } }, select: contextSelect, orderBy: { startDate: 'asc' } });
     return rows.map(toContext);
   }
 
@@ -338,8 +342,29 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
 
   async withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean> {
     const result = await this.db.enrolment.updateMany({
-      where: { id, version: details.version, status: 'ACTIVE' },
+      where: { id, version: details.version, status: { in: ['ACTIVE', 'PENDING'] } },
       data: { status: 'WITHDRAWN', withdrawnOn: isoToDate(details.withdrawnOn), withdrawReason: details.reason, version: { increment: 1 } },
+    });
+    return result.count === 1;
+  }
+
+  async hasPaymentFor(id: string): Promise<boolean> {
+    const e = await this.db.enrolment.findUnique({ where: { id }, select: { childId: true, createdAt: true, startDate: true } });
+    if (!e) return false;
+    const startMonth = new Date(Date.UTC(e.startDate.getUTCFullYear(), e.startDate.getUTCMonth(), 1));
+    const count = await this.db.payment.count({
+      where: { childId: e.childId, status: 'PAID', OR: [{ createdAt: { gte: e.createdAt } }, { periodFrom: { lte: startMonth }, periodTo: { gte: startMonth } }] },
+    });
+    return count > 0;
+  }
+
+  async activate(id: string, details: { firstSessionDate: string; endDate: string; activatedBy: string }): Promise<boolean> {
+    const result = await this.db.enrolment.updateMany({
+      where: { id, status: 'PENDING' },
+      data: {
+        status: 'ACTIVE', firstSessionDate: isoToDate(details.firstSessionDate), baseEndDate: isoToDate(details.endDate), endDate: isoToDate(details.endDate),
+        activatedBy: details.activatedBy, activatedAt: new Date(), version: { increment: 1 },
+      },
     });
     return result.count === 1;
   }

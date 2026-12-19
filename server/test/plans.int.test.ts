@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 const as = async (role: RoleName) => ({ cookie: await loginAs(ctx, role), origin: WEB_ORIGIN });
-const api = (method: 'GET' | 'POST' | 'PATCH', url: string, headers: Record<string, string>, payload?: object) =>
+const api = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, headers: Record<string, string>, payload?: object) =>
   ctx.app.inject({ method, url: `/api/v1/membership-plans${url}`, headers, ...(payload ? { payload } : {}) });
 
 const monthly = { name: 'Monthly Plan', priceInr: 3000, durationMonths: 1, registrationFeeInr: 1000, reportCardFeeInr: 1000, breakFeeInr: null };
@@ -78,5 +78,23 @@ describe('membership plans', () => {
     expect((await api('GET', '?status=ACTIVE', admin)).json().items).toHaveLength(0);
     expect((await api('GET', '', admin)).json().items).toHaveLength(1);
     expect((await api('POST', `/${id}/activate`, admin, { confirm: true, reason: 'Back on sale' })).json()).toMatchObject({ status: 'ACTIVE' });
+  });
+
+  it('deletes a plan that was never used, refuses one an offer uses, and only for the Admin', async () => {
+    const admin = await as('ADMIN');
+    const unused = (await api('POST', '', admin, monthly)).json().id;
+    expect((await api('DELETE', `/${unused}`, await as('SUPER_COACH'), { confirm: true, reason: 'Made by mistake' })).statusCode).toBe(403);
+    const gone = await api('DELETE', `/${unused}`, admin, { confirm: true, reason: 'Made by mistake' });
+    expect(gone.statusCode, gone.body).toBe(204);
+    expect(await ctx.prisma.membershipPlan.count({ where: { id: unused } })).toBe(0);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'plan.delete', entityId: unused } })).toBe(1);
+
+    const used = (await api('POST', '', admin, { ...monthly, name: 'Yearly Plan' })).json().id;
+    const offer = await ctx.app.inject({ method: 'POST', url: '/api/v1/offers', headers: admin, payload: { name: 'Pongal', discountType: 'PERCENT', discountValue: 10, startsOn: '2027-01-10', planIds: [used] } });
+    expect(offer.statusCode, offer.body).toBe(201);
+    const refused = await api('DELETE', `/${used}`, admin, { confirm: true, reason: 'Not needed' });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().code).toBe('PLAN_IN_USE');
+    expect(await ctx.prisma.membershipPlan.count({ where: { id: used } })).toBe(1);
   });
 });

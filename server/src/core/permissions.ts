@@ -83,6 +83,10 @@ export const PERMISSIONS = [
   'ticket:handle',
   'announcement:send',
   'template:write',
+  /** Connect the academy's WhatsApp number and send a test message (Module 7). */
+  'whatsapp:connect',
+  /** See WhatsApp messages: the inbox and the message log. */
+  'whatsapp:read',
   'audit:read',
   'legal:publish',
   'bi:read',
@@ -110,7 +114,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'media:upload', 'media:view',
     'equipment:master', 'equipment_request:fulfil',
     'ticket:handle',
-    'announcement:send', 'template:write',
+    'announcement:send', 'template:write', 'whatsapp:connect', 'whatsapp:read',
     'audit:read', 'bi:read', 'user:manage', 'legal:publish',
   ],
   SUPER_COACH: [

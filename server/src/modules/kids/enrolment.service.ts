@@ -18,6 +18,14 @@ import { resolveParent } from './parent-resolver.js';
 import { formatKidCode, kidSequenceName, kidYear } from './kid-code.js';
 import type { Gender, ParentRecord } from './kid.types.js';
 
+/** 42 -> "3 years 6 months", 12 -> "1 year". */
+export function ageText(months: number): string {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const years = y === 1 ? '1 year' : `${y} years`;
+  return m === 0 ? years : y === 0 ? `${m} months` : `${years} ${m} month${m === 1 ? '' : 's'}`;
+}
+
 export type EnrolRepos = Pick<Repositories, 'locks' | 'leads' | 'demos' | 'kids' | 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'centers' | 'programs' | 'users' | 'sessions' | 'audit' | 'events'>;
 type CalendarListenerRepos = Pick<Repositories, 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'audit'>;
 
@@ -57,7 +65,7 @@ export interface EnrolNewKidInput {
   /** Enrolling a lead: it is marked Converted in the same transaction (L-12). */
   leadId?: string | undefined;
   consent: { dataProcessing: boolean; photoVideo: boolean; whatsapp: boolean; evidenceNote?: string | null };
-  enrolment: { batchId: string; startDate: string; sessionsTotal?: number | undefined; ageBandOverrideReason?: string | null; paymentNote?: string | null };
+  enrolment: { batchId: string; startDate: string; sessionsTotal?: number | undefined; ageBandOverrideReason?: string | null; paymentNote?: string | null; pending?: boolean | undefined };
 }
 
 export interface AddEnrolmentInput {
@@ -121,12 +129,12 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       }
 
       const enrolment = await repos.enrolments.create(
-        { leadId: lead?.id ?? null, childId: child.id, batchId: input.enrolment.batchId, programId: plan.programId, renewalOfId: null, termNo: 1, paymentNote: input.enrolment.paymentNote?.trim() || null, startDate: input.enrolment.startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null },
+        { leadId: lead?.id ?? null, childId: child.id, batchId: input.enrolment.batchId, programId: plan.programId, renewalOfId: null, termNo: 1, paymentNote: input.enrolment.paymentNote?.trim() || null, startDate: input.enrolment.startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null, status: input.enrolment.pending ? 'PENDING' : 'ACTIVE' },
         actor.userId,
       );
       await repos.audit.append(auditFrom(actor, { action: 'child.create', entityType: 'child', entityId: child.id, after: { code, guardianCount: parents.length } }));
       await repos.audit.append(auditFrom(actor, { action: 'enrolment.create', entityType: 'enrolment', entityId: enrolment.id, after: this.auditShape(enrolment, plan), reason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null }));
-      await repos.events.append('ENROLMENT_ACTIVATED', { enrolmentId: enrolment.id, childId: child.id, parentIds: parents.map((p) => p.parent.id), isNewParent: parents.some((p) => p.isNew) }); // K-29
+      if (!input.enrolment.pending) await repos.events.append('ENROLMENT_ACTIVATED', { enrolmentId: enrolment.id, childId: child.id, parentIds: parents.map((p) => p.parent.id), isNewParent: parents.some((p) => p.isNew) }); // K-29; a pending pack is announced when activated
       if (lead) {
         await repos.leads.applyStage(lead.id, { stage: 'CONVERTED', lastResponseAt: now, priorityFlag: false });
         await repos.leads.addActivity({ leadId: lead.id, type: 'STAGE_CHANGE', body: `Enrolled as ${code}.`, countsAsResponse: true, actorUserId: actor.userId });
@@ -178,6 +186,39 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     });
   }
 
+  /**
+   * Activates a pending pack once the parent has paid: the kid joins the class lists. The sessions are counted
+   * from the start date, or from today when that has passed, so the kid still gets every session paid for.
+   */
+  activate(actor: ActorContext, enrolmentId: string): Promise<{ childId: string }> {
+    return this.deps.uow.run(async (repos) => {
+      const e = await repos.enrolments.findById(enrolmentId);
+      if (!e) throw new NotFoundError('Enrolment', enrolmentId);
+      if (e.status !== 'PENDING') throw new CodedConflictError('NOT_PENDING', e.status === 'ACTIVE' ? 'This pack is already active.' : 'This pack was withdrawn.');
+      if (!(await repos.enrolments.hasPaymentFor(enrolmentId))) {
+        throw new BusinessRuleError('PAYMENT_REQUIRED', 'Record the payment for this kid first, then activate the pack.');
+      }
+      await repos.locks.batch(e.batchId);
+      const batch = await repos.batches.findById(e.batchId);
+      if (!batch) throw new NotFoundError('Batch', e.batchId);
+      const today = todayIst(this.deps.clock.now());
+      const from = e.startDate > today ? e.startDate : today;
+      const dates = countedDatesFrom(await loadBatchCalendar(repos, batch), from, e.sessionsTotal);
+      if (dates.length < e.sessionsTotal) {
+        throw new BusinessRuleError('BATCH_TOO_SHORT', 'This batch does not have enough classes left for the pack. Extend the batch or withdraw this pack and enrol in another batch.');
+      }
+      const firstSessionDate = dates[0]!;
+      const endDate = dates[e.sessionsTotal - 1]!;
+      if (!(await repos.enrolments.activate(enrolmentId, { firstSessionDate, endDate, activatedBy: actor.userId }))) {
+        throw new CodedConflictError('STALE', 'This pack changed while you were looking at it. Reload and try again.');
+      }
+      await repos.audit.append(auditFrom(actor, { action: 'enrolment.activate', entityType: 'enrolment', entityId: enrolmentId, before: { status: 'PENDING', firstSessionDate: e.firstSessionDate, endDate: e.endDate }, after: { status: 'ACTIVE', firstSessionDate, endDate } }));
+      const parentIds = (await repos.kids.guardiansOf(e.childId)).map((g) => g.parent.id);
+      await repos.events.append('ENROLMENT_ACTIVATED', { enrolmentId, childId: e.childId, parentIds, isNewParent: false });
+      return { childId: e.childId };
+    });
+  }
+
   /** K-50 / K-51 */
   withdraw(actor: ActorContext, enrolmentId: string, input: { reason: string; effectiveDate: string; version: number }): Promise<{ childId: string }> {
     return this.deps.uow.run(async (repos) => {
@@ -191,7 +232,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       if (!(await repos.enrolments.withdraw(enrolmentId, { withdrawnOn: input.effectiveDate, reason: input.reason, version: input.version }))) {
         throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.');
       }
-      await repos.audit.append(auditFrom(actor, { action: 'enrolment.withdraw', entityType: 'enrolment', entityId: enrolmentId, before: { status: 'ACTIVE', endDate: e.endDate }, after: { status: 'WITHDRAWN', withdrawnOn: input.effectiveDate }, reason: input.reason }));
+      await repos.audit.append(auditFrom(actor, { action: 'enrolment.withdraw', entityType: 'enrolment', entityId: enrolmentId, before: { status: e.status, endDate: e.endDate }, after: { status: 'WITHDRAWN', withdrawnOn: input.effectiveDate }, reason: input.reason }));
       const parentIds = (await repos.kids.guardiansOf(e.childId)).map((g) => g.parent.id);
       await repos.events.append('ENROLMENT_WITHDRAWN', { enrolmentId, childId: e.childId, parentIds, effectiveDate: input.effectiveDate });
       return { childId: e.childId };
@@ -283,7 +324,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     const ageMonths = ageInMonths(input.dob, firstSessionDate ?? input.startDate);
     const outsideAgeBand = !inAgeBand(ageMonths, program);
     if (outsideAgeBand) {
-      problems.push({ code: 'OUTSIDE_AGE_BAND', message: 'The kid is outside this program’s age band.', details: { ageMonths, minAgeMonths: program.minAgeMonths, maxAgeMonths: program.maxAgeMonths } }); // K-23
+      problems.push({ code: 'OUTSIDE_AGE_BAND', message: `The child is ${ageText(ageMonths)} old, but ${program.name} is for ${ageText(program.minAgeMonths)} to ${ageText(program.maxAgeMonths)}. Check the date of birth or pick a batch of another program.`, details: { ageMonths, minAgeMonths: program.minAgeMonths, maxAgeMonths: program.maxAgeMonths } }); // K-23
     }
 
     let seats: number | null = null;

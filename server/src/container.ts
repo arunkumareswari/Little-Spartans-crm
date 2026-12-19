@@ -1,6 +1,9 @@
 import type { PrismaClient } from '@prisma/client';
 import { CompensationSlotService } from './modules/compensation/compensation-slot.service.js';
 import { SettingsService } from './modules/settings/settings.service.js';
+import { WhatsappService } from './modules/whatsapp/whatsapp.service.js';
+import { WhatsappCampaignService } from './modules/whatsapp/whatsapp-campaign.service.js';
+import { GraphWhatsappCloudApi, type WhatsappCloudApi } from './integrations/whatsapp-cloud.js';
 import { ReportsService } from './modules/reports/reports.service.js';
 import { ClassPlanService } from './modules/scheduling/class-plan.service.js';
 import type { AppConfig } from './config/env.js';
@@ -82,6 +85,8 @@ export interface Container {
   classPlanService: ClassPlanService;
   compensationSlotService: CompensationSlotService;
   settingsService: SettingsService;
+  whatsappService: WhatsappService;
+  whatsappCampaignService: WhatsappCampaignService;
   reportsService: ReportsService;
   kidQueryService: KidQueryService;
   kidService: KidService;
@@ -115,6 +120,8 @@ export interface ContainerOverrides {
   coachLeave?: CoachLeaveChecker;
   /** Where uploaded files go. Defaults to the UPLOAD_DIR folder. */
   fileStore?: FileStore;
+  /** Meta's WhatsApp Cloud API. Tests pass the memory fake. */
+  whatsappCloud?: WhatsappCloudApi;
 }
 
 /**
@@ -127,6 +134,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const tokenHasher = new TokenHasher(config.authSecret);
   const cipher = new AesGcmFieldCipher(config.fieldEncryptionKey);
   const uow = new PrismaUnitOfWork(prisma);
+  const whatsappService = new WhatsappService(uow, overrides.whatsappCloud ?? new GraphWhatsappCloudApi(config.whatsappGraphVersion), cipher, clock, config.appBaseUrl);
 
   const users = new PrismaUserRepository(prisma);
   const sessions = new PrismaSessionRepository(prisma);
@@ -161,6 +169,8 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),
     settingsService: new SettingsService(uow),
+    whatsappService,
+    whatsappCampaignService: new WhatsappCampaignService(uow, whatsappService, clock),
     reportsService: new ReportsService(uow, clock),
     sessionService: new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService }),
     kidQueryService: new KidQueryService({ uow, clock }),

@@ -1,13 +1,13 @@
 import { addDays } from '../../lib/time-ist.js';
 import { ageInMonths, inAgeBand } from './age.js';
 
-export type EnrolmentPhase = 'UPCOMING' | 'RUNNING' | 'ENDED' | 'WITHDRAWN';
+export type EnrolmentPhase = 'PENDING' | 'UPCOMING' | 'RUNNING' | 'ENDED' | 'WITHDRAWN';
 export type KidFlag = 'specialNeeds' | 'outsideAgeBand' | 'reEnrolled' | 'endingSoon';
 
 export const ENDING_SOON_DAYS = 14;
 
 export interface EnrolmentDates {
-  status: 'ACTIVE' | 'WITHDRAWN';
+  status: 'ACTIVE' | 'WITHDRAWN' | 'PENDING';
   firstSessionDate: string;
   endDate: string;
 }
@@ -15,6 +15,7 @@ export interface EnrolmentDates {
 /** K-40 */
 export function phaseOf(e: EnrolmentDates, today: string): EnrolmentPhase {
   if (e.status === 'WITHDRAWN') return 'WITHDRAWN';
+  if (e.status === 'PENDING') return 'PENDING'; // waiting for payment and activation
   if (today < e.firstSessionDate) return 'UPCOMING';
   if (today > e.endDate) return 'ENDED';
   return 'RUNNING';
@@ -25,7 +26,7 @@ export function isEndingSoon(e: EnrolmentDates, today: string): boolean {
   return phaseOf(e, today) === 'RUNNING' && e.endDate <= addDays(today, ENDING_SOON_DAYS);
 }
 
-const RANK: Record<EnrolmentPhase, number> = { RUNNING: 0, UPCOMING: 1, ENDED: 2, WITHDRAWN: 3 };
+const RANK: Record<EnrolmentPhase, number> = { RUNNING: 0, UPCOMING: 1, PENDING: 2, ENDED: 3, WITHDRAWN: 4 };
 
 /** K-43: running first, then upcoming, then the most recent ended or withdrawn one. */
 export function pickCurrent<T extends EnrolmentDates & { startDate: string }>(enrolments: readonly T[], today: string): T | null {

@@ -1,0 +1,204 @@
+import { Prisma, type WhatsappConnection, type WhatsappMessage } from '@prisma/client';
+import type { DbClient } from '../../lib/prisma.js';
+import { isUniqueViolation } from '../../lib/prisma.js';
+
+export type { WhatsappConnection, WhatsappMessage };
+
+export type ConnectionChange = Partial<
+  Pick<
+    WhatsappConnection,
+    'phoneNumberId' | 'wabaId' | 'accessTokenEnc' | 'appSecretEnc' | 'verifyToken' | 'displayPhone' | 'verifiedName' | 'qualityRating' | 'status' | 'lastCheckedAt' | 'lastError' | 'updatedBy'
+  >
+>;
+
+export interface NewOutbound {
+  phoneE164: string;
+  parentId: string | null;
+  kind: 'TEMPLATE' | 'TEXT';
+  templateName?: string;
+  templateLanguage?: string;
+  params?: string[];
+  body?: string;
+  dedupeKey?: string;
+  createdBy: string | null;
+  /** The app clock's now: the row is due from then (not the database's clock, which may differ). */
+  at: Date;
+}
+
+export interface NewInbound {
+  phoneE164: string;
+  parentId: string | null;
+  body: string;
+  waMessageId: string;
+  receivedAt: Date;
+}
+
+export type DeliveryStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+
+export interface MessageFilter {
+  direction?: 'OUTBOUND' | 'INBOUND';
+  status?: WhatsappMessage['status'];
+  parentId?: string;
+  /** Rows created before this message (keyset paging, newest first). */
+  before?: { createdAt: Date; id: string };
+  limit: number;
+}
+
+export interface WhatsappRepository {
+  connection(): Promise<WhatsappConnection | null>;
+  saveConnection(change: ConnectionChange & { verifyToken: string }): Promise<WhatsappConnection>;
+  /** Adds an outbound message to the queue. With a dedupeKey already used, returns that message instead. */
+  enqueue(message: NewOutbound): Promise<{ message: WhatsappMessage; created: boolean }>;
+  /** Takes up to `limit` due messages for sending (QUEUED → SENDING), skipping rows another worker holds. */
+  claimDue(now: Date, limit: number): Promise<WhatsappMessage[]>;
+  markSent(id: string, waMessageId: string, at: Date): Promise<void>;
+  markRetry(id: string, nextAttemptAt: Date, code: string, text: string): Promise<void>;
+  markFailed(id: string, code: string, text: string, at: Date): Promise<void>;
+  /** Messages left in SENDING by a crash: we cannot know if Meta got them, so they fail rather than risk a double send. */
+  failStuckSending(olderThan: Date, at: Date): Promise<number>;
+  /** A delivery receipt from the webhook. Moves forward only (sent → delivered → read); returns false if unknown. */
+  applyStatus(waMessageId: string, status: DeliveryStatus, at: Date, error?: { code: string; text: string }): Promise<boolean>;
+  /** Stores a parent's message once (Meta may deliver a webhook twice). */
+  saveInbound(message: NewInbound): Promise<boolean>;
+  parentIdByPhone(phoneE164: string): Promise<string | null>;
+  findById(id: string): Promise<WhatsappMessage | null>;
+  list(filter: MessageFilter): Promise<WhatsappMessage[]>;
+}
+
+const RANK: Record<string, number> = { QUEUED: 0, SENDING: 0, SENT: 1, DELIVERED: 2, READ: 3 };
+
+export class PrismaWhatsappRepository implements WhatsappRepository {
+  constructor(private readonly db: DbClient) {}
+
+  connection(): Promise<WhatsappConnection | null> {
+    return this.db.whatsappConnection.findUnique({ where: { id: 1 } });
+  }
+
+  saveConnection(change: ConnectionChange & { verifyToken: string }): Promise<WhatsappConnection> {
+    const { verifyToken, ...rest } = change;
+    return this.db.whatsappConnection.upsert({ where: { id: 1 }, create: { id: 1, verifyToken, ...rest }, update: rest });
+  }
+
+  async enqueue(m: NewOutbound): Promise<{ message: WhatsappMessage; created: boolean }> {
+    try {
+      const message = await this.db.whatsappMessage.create({
+        data: {
+          direction: 'OUTBOUND',
+          status: 'QUEUED',
+          phoneE164: m.phoneE164,
+          parentId: m.parentId,
+          kind: m.kind,
+          templateName: m.templateName ?? null,
+          templateLanguage: m.templateLanguage ?? null,
+          params: m.params ? (m.params as Prisma.InputJsonValue) : Prisma.JsonNull,
+          body: m.body ?? null,
+          dedupeKey: m.dedupeKey ?? null,
+          createdBy: m.createdBy,
+          createdAt: m.at,
+          nextAttemptAt: m.at,
+        },
+      });
+      return { message, created: true };
+    } catch (error) {
+      if (m.dedupeKey && isUniqueViolation(error)) {
+        const existing = await this.db.whatsappMessage.findUnique({ where: { dedupeKey: m.dedupeKey } });
+        if (existing) return { message: existing, created: false };
+      }
+      throw error;
+    }
+  }
+
+  claimDue(now: Date, limit: number): Promise<WhatsappMessage[]> {
+    return this.db.$queryRaw<WhatsappMessage[]>`
+      UPDATE whatsapp_messages AS m
+         SET status = 'SENDING', attempts = m.attempts + 1, next_attempt_at = ${now}
+       WHERE m.id IN (
+             SELECT id FROM whatsapp_messages
+              WHERE direction = 'OUTBOUND' AND status = 'QUEUED' AND next_attempt_at <= ${now}
+              ORDER BY next_attempt_at, id
+              LIMIT ${limit}
+                FOR UPDATE SKIP LOCKED)
+      RETURNING m.id, m.phone_e164 AS "phoneE164", m.parent_id AS "parentId", m.kind, m.template_name AS "templateName",
+                m.template_language AS "templateLanguage", m.params, m.body, m.attempts`;
+  }
+
+  async markSent(id: string, waMessageId: string, at: Date): Promise<void> {
+    await this.db.whatsappMessage.update({ where: { id }, data: { status: 'SENT', waMessageId, sentAt: at, errorCode: null, errorText: null } });
+  }
+
+  async markRetry(id: string, nextAttemptAt: Date, code: string, text: string): Promise<void> {
+    await this.db.whatsappMessage.update({ where: { id }, data: { status: 'QUEUED', nextAttemptAt, errorCode: code, errorText: text } });
+  }
+
+  async markFailed(id: string, code: string, text: string, at: Date): Promise<void> {
+    await this.db.whatsappMessage.update({ where: { id }, data: { status: 'FAILED', failedAt: at, errorCode: code, errorText: text } });
+  }
+
+  async failStuckSending(olderThan: Date, at: Date): Promise<number> {
+    const r = await this.db.whatsappMessage.updateMany({
+      where: { direction: 'OUTBOUND', status: 'SENDING', nextAttemptAt: { lt: olderThan } },
+      data: { status: 'FAILED', failedAt: at, errorCode: 'SEND_INTERRUPTED', errorText: 'Sending stopped half way (the server restarted). Not sent again, to avoid a double message.' },
+    });
+    return r.count;
+  }
+
+  async applyStatus(waMessageId: string, status: DeliveryStatus, at: Date, error?: { code: string; text: string }): Promise<boolean> {
+    const current = await this.db.whatsappMessage.findUnique({ where: { waMessageId }, select: { id: true, status: true } });
+    if (!current) return false;
+    if (status === 'FAILED') {
+      if (current.status === 'READ' || current.status === 'FAILED') return true;
+      await this.db.whatsappMessage.update({ where: { id: current.id }, data: { status: 'FAILED', failedAt: at, errorCode: error?.code ?? null, errorText: error?.text ?? null } });
+      return true;
+    }
+    if (current.status === 'FAILED' || (RANK[current.status] ?? 0) >= RANK[status]!) return true;
+    const stamp = status === 'SENT' ? { sentAt: at } : status === 'DELIVERED' ? { deliveredAt: at } : { readAt: at };
+    await this.db.whatsappMessage.update({ where: { id: current.id }, data: { status, ...stamp } });
+    return true;
+  }
+
+  async saveInbound(m: NewInbound): Promise<boolean> {
+    try {
+      await this.db.whatsappMessage.create({
+        data: {
+          direction: 'INBOUND',
+          status: 'RECEIVED',
+          kind: 'TEXT',
+          phoneE164: m.phoneE164,
+          parentId: m.parentId,
+          body: m.body,
+          waMessageId: m.waMessageId,
+          createdAt: m.receivedAt,
+          params: Prisma.JsonNull,
+        },
+      });
+      return true;
+    } catch (error) {
+      if (isUniqueViolation(error)) return false;
+      throw error;
+    }
+  }
+
+  async parentIdByPhone(phoneE164: string): Promise<string | null> {
+    const p = await this.db.parent.findUnique({ where: { phoneE164 }, select: { id: true } });
+    return p?.id ?? null;
+  }
+
+  findById(id: string): Promise<WhatsappMessage | null> {
+    return this.db.whatsappMessage.findUnique({ where: { id } });
+  }
+
+  list(f: MessageFilter): Promise<WhatsappMessage[]> {
+    return this.db.whatsappMessage.findMany({
+      where: {
+        ...(f.direction ? { direction: f.direction } : {}),
+        ...(f.status ? { status: f.status } : {}),
+        ...(f.parentId ? { parentId: f.parentId } : {}),
+        ...(f.before
+          ? { OR: [{ createdAt: { lt: f.before.createdAt } }, { createdAt: f.before.createdAt, id: { lt: f.before.id } }] }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: f.limit,
+    });
+  }
+}

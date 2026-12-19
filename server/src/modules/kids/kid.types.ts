@@ -85,6 +85,8 @@ export interface NewEnrolment {
   endDate: string;
   sessionsTotal: number;
   ageBandOverrideReason: string | null;
+  /** PENDING: waits for the first payment (seat held, not on class lists). Default ACTIVE. */
+  status?: 'ACTIVE' | 'PENDING';
 }
 
 export interface NewChild {

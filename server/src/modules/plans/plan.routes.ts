@@ -73,6 +73,15 @@ export const planRoutes: FastifyPluginAsyncZod<{ planService: PlanService }> = a
     async (request) => planService.setStatus(getAuth(request), request.params.id, 'INACTIVE', request.body),
   );
 
+  app.delete(
+    '/:id',
+    { preHandler: requirePermission('plan:write'), schema: { params: idParams, body: confirmedChangeSchema, response: { 204: z.null() } } },
+    async (request, reply) => {
+      await planService.remove(getAuth(request), request.params.id, request.body);
+      return reply.status(204).send(null);
+    },
+  );
+
   app.post(
     '/:id/activate',
     { preHandler: requirePermission('plan:write'), schema: { params: idParams, body: confirmedChangeSchema, response: { 200: planSchema } } },
