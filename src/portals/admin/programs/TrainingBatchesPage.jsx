@@ -21,6 +21,8 @@ import { useBatchesPageApi } from '../../../features/programs/useBatchesPageApi'
 import { DAYS, ratioLimit, to24h } from '../../../features/programs/batchPageAdapter';
 import { todayLocalIso } from '../../../features/scheduling/batchAdapter';
 import Modal from '../../../components/common/Modal';
+import { DateInput, TimeInput } from '../../../components/common/DateTimeInputs';
+import AppSelect from '../../../components/common/AppSelect';
 
 /** Coach-to-kid ratios offered in the batch form (1 : n). */
 const RATIOS = [3, 4, 5, 6, 8, 10, 12];
@@ -364,7 +366,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
           <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
             <Layers className="w-4 h-4 text-[#F4510B]" />
           </div>
-          <select
+          <AppSelect
             value={programFilter}
             onChange={(e) => setProgramFilter(e.target.value)}
             className="w-full appearance-none pl-11 pr-10 py-2.5 text-xs sm:text-sm font-bold rounded-full border border-[#172B5018] bg-white text-[#172B50] hover:border-[#F4510B]/50 focus:outline-none focus:border-[#F4510B] shadow-2xs transition-all cursor-pointer"
@@ -375,7 +377,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                 {p.name}
               </option>
             ))}
-          </select>
+          </AppSelect>
           <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
@@ -684,7 +686,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
-              <select
+              <AppSelect
                 required
                 value={batchForm.center}
                 onChange={(e) => setBatchForm({ ...batchForm, center: e.target.value })}
@@ -696,11 +698,11 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program *</label>
-              <select
+              <AppSelect
                 required
                 value={batchForm.program}
                 onChange={(e) => handleProgramChangeInForm(e.target.value)}
@@ -712,7 +714,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -754,7 +756,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
             </div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Skill Level</label>
-              <select
+              <AppSelect
                 value={batchForm.level}
                 onChange={(e) => setBatchForm({ ...batchForm, level: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
@@ -763,11 +765,11 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                 <option value="Intermediate">Intermediate</option>
                 <option value="Competitive">Competitive</option>
                 <option value="All Levels">All Levels</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Status</label>
-              <select
+              <AppSelect
                 value={batchForm.status}
                 onChange={(e) => setBatchForm({ ...batchForm, status: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
@@ -775,7 +777,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                 <option value="Active">Active</option>
                 <option value="Paused">Paused</option>
                 <option value="Inactive">Inactive</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -831,19 +833,19 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label htmlFor="batch-start-time" className="block text-xs font-bold text-[#172B50] mb-1">Start Time *</label>
-                <input id="batch-start-time" type="time" required value={batchForm.startTime} onChange={(e) => setBatchForm({ ...batchForm, startTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+                <TimeInput id="batch-start-time" required value={batchForm.startTime} onChange={(e) => setBatchForm({ ...batchForm, startTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
               </div>
               <div>
                 <label htmlFor="batch-end-time" className="block text-xs font-bold text-[#172B50] mb-1">End Time *</label>
-                <input id="batch-end-time" type="time" required value={batchForm.endTime} onChange={(e) => setBatchForm({ ...batchForm, endTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+                <TimeInput id="batch-end-time" required value={batchForm.endTime} onChange={(e) => setBatchForm({ ...batchForm, endTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
               </div>
               <div>
                 <label htmlFor="batch-valid-from" className="block text-xs font-bold text-[#172B50] mb-1">Start Date *</label>
-                <input id="batch-valid-from" type="date" required value={batchForm.validFrom} onChange={(e) => setBatchForm({ ...batchForm, validFrom: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+                <DateInput id="batch-valid-from" required value={batchForm.validFrom} onChange={(e) => setBatchForm({ ...batchForm, validFrom: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
               </div>
               <div>
                 <label htmlFor="batch-valid-to" className="block text-xs font-bold text-[#172B50] mb-1">End Date</label>
-                <input id="batch-valid-to" type="date" min={batchForm.validFrom || undefined} value={batchForm.validTo} onChange={(e) => setBatchForm({ ...batchForm, validTo: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
+                <DateInput id="batch-valid-to" min={batchForm.validFrom || undefined} value={batchForm.validTo} onChange={(e) => setBatchForm({ ...batchForm, validTo: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
               </div>
             </div>
 
@@ -863,14 +865,14 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
               </div>
               <div>
                 <label htmlFor="batch-ratio" className="block text-xs font-bold text-[#172B50] mb-1">Coach : Kids Ratio</label>
-                <select id="batch-ratio" value={batchForm.kidsPerCoach} onChange={(e) => setBatchForm({ ...batchForm, kidsPerCoach: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]">
+                <AppSelect id="batch-ratio" value={batchForm.kidsPerCoach} onChange={(e) => setBatchForm({ ...batchForm, kidsPerCoach: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]">
                   <option value="">Not set</option>
                   {RATIOS.map((n) => (
                     <option key={n} value={String(n)}>
                       1 : {n}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
           </div>
@@ -878,7 +880,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="batch-coach1" className="block text-xs font-bold text-[#172B50] mb-1">Coach 1</label>
-              <select
+              <AppSelect
                 id="batch-coach1"
                 value={batchForm.coach1Id}
                 onChange={(e) => setBatchForm({ ...batchForm, coach1Id: e.target.value, coach2Id: e.target.value ? batchForm.coach2Id : '' })}
@@ -890,11 +892,11 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label htmlFor="batch-coach2" className="block text-xs font-bold text-[#172B50] mb-1">Coach 2</label>
-              <select
+              <AppSelect
                 id="batch-coach2"
                 value={batchForm.coach2Id}
                 disabled={!batchForm.coach1Id}
@@ -907,7 +909,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
           <p className="text-[11px] text-[#172B50]/60 -mt-2">Every upcoming class of this batch gets these coaches, except days they are on leave or busy elsewhere.</p>

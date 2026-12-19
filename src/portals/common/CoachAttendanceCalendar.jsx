@@ -39,6 +39,8 @@ import {
 } from '../../services/coachAttendanceService';
 import { getCoachApprovedLeaveForDate, LEAVE_TYPES } from '../../services/coachLeaveService';
 import { csvLine } from '../../features/reports/exportOptions';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const TIME_SLOTS = [
   '6:00 am',
@@ -600,7 +602,7 @@ export default function CoachAttendanceCalendar({
 
           {/* 2. Location Filter */}
           <div>
-            <select
+            <AppSelect
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs cursor-pointer"
@@ -613,12 +615,12 @@ export default function CoachAttendanceCalendar({
                   {loc}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* 3. Coach Filter */}
           <div>
-            <select
+            <AppSelect
               value={selectedCoachId}
               onChange={(e) => setSelectedCoachId(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs cursor-pointer"
@@ -629,12 +631,12 @@ export default function CoachAttendanceCalendar({
                   {c.name} ({c.center || 'Faculty'})
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* 4. Status Filter */}
           <div>
-            <select
+            <AppSelect
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs cursor-pointer"
@@ -646,7 +648,7 @@ export default function CoachAttendanceCalendar({
               <option value="incomplete">Incomplete / No Check-Out</option>
               <option value="on_leave">On Approved Leave</option>
               <option value="absent">Absent</option>
-            </select>
+            </AppSelect>
           </div>
 
           {/* 5. Date Picker Jump */}
@@ -661,9 +663,8 @@ export default function CoachAttendanceCalendar({
               </div>
               <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 shrink-0" />
             </div>
-            <input
-              ref={dateInputRef}
-              type="date"
+            <DateInput
+             
               value={selectedDate}
               onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
               className="absolute inset-0 opacity-0 w-full h-full cursor-pointer pointer-events-auto"

@@ -5,6 +5,8 @@ import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { useOffersApi } from '../../features/plans/useOffersApi';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const EMPTY = {
   name: '',
@@ -248,10 +250,10 @@ export default function OffersTab() {
               <input className={inputCls} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Diwali 2026" />
             </Field>
             <Field label="Discount type *">
-              <select className={inputCls} value={form.discountType} onChange={(e) => set({ discountType: e.target.value })}>
+              <AppSelect className={inputCls} value={form.discountType} onChange={(e) => set({ discountType: e.target.value })}>
                 <option value="PERCENT">Percentage (%)</option>
                 <option value="FLAT">Flat amount (Rs)</option>
-              </select>
+              </AppSelect>
             </Field>
             <Field label={form.discountType === 'PERCENT' ? 'Discount (%) *' : 'Discount (Rs) *'}>
               <input className={inputCls} type="number" min="1" max={form.discountType === 'PERCENT' ? 100 : undefined} value={form.discountValue} onChange={(e) => set({ discountValue: e.target.value })} />
@@ -260,10 +262,10 @@ export default function OffersTab() {
               <input className={inputCls} value={form.promoCode} onChange={(e) => set({ promoCode: e.target.value })} placeholder="e.g. DIWALI26" />
             </Field>
             <Field label="Starts on *">
-              <input className={inputCls} type="date" value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
+              <DateInput className={inputCls} value={form.startsOn} onChange={(e) => set({ startsOn: e.target.value })} />
             </Field>
             <Field label="Ends on" hint="Empty = no end date">
-              <input className={inputCls} type="date" value={form.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
+              <DateInput className={inputCls} value={form.endsOn} onChange={(e) => set({ endsOn: e.target.value })} />
             </Field>
             <Field label="Maximum uses" hint="Empty = no limit">
               <input className={inputCls} type="number" min="1" value={form.maxRedemptions} onChange={(e) => set({ maxRedemptions: e.target.value })} />

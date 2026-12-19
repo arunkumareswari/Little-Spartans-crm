@@ -38,6 +38,8 @@ import TermsManagementModule from './TermsManagementModule';
 import { useAcademyProfileApi } from '../../features/reports/useAcademyProfileApi';
 import { useSettingsAuditApi } from '../../features/access/useSettingsAuditApi';
 import { csvLine } from '../../features/reports/exportOptions';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const SETTINGS_TABS = [
   { id: 'academy', label: 'Academy Settings', icon: Home },
@@ -1493,8 +1495,7 @@ export default function AcademySettings() {
 
               <div>
                 <label className="block font-bold text-[#172B50] mb-1">Date</label>
-                <input
-                  type="date"
+                <DateInput
                   value={newHolidayForm.date}
                   onChange={(e) => setNewHolidayForm({ ...newHolidayForm, date: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#172B5020] outline-none"
@@ -1503,7 +1504,7 @@ export default function AcademySettings() {
 
               <div>
                 <label className="block font-bold text-[#172B50] mb-1">Holiday Category</label>
-                <select
+                <AppSelect
                   value={newHolidayForm.type}
                   onChange={(e) => setNewHolidayForm({ ...newHolidayForm, type: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-[#172B5020] outline-none"
@@ -1512,7 +1513,7 @@ export default function AcademySettings() {
                   <option value="Festival Holiday">Festival Holiday</option>
                   <option value="Academy Holiday">Academy Holiday</option>
                   <option value="Weather / Emergency Break">Weather / Emergency Break</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 

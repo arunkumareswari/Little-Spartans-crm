@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Award, Plus, Download, Printer, Shield, Trophy, CheckCircle2 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function CertificatesModule() {
   const { data, setData, addToast } = useCrm();
@@ -135,7 +136,7 @@ export default function CertificatesModule() {
         <form onSubmit={handleIssue} className="space-y-3.5">
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Select Athlete *</label>
-            <select
+            <AppSelect
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -143,7 +144,7 @@ export default function CertificatesModule() {
               {data.students.map(s => (
                 <option key={s.id} value={s.id}>{s.name} ({s.program})</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -161,7 +162,7 @@ export default function CertificatesModule() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Award Category</label>
-              <select
+              <AppSelect
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -170,7 +171,7 @@ export default function CertificatesModule() {
                 <option value="Tournament Medal">Tournament Medal</option>
                 <option value="Character & Value">Character & Value</option>
                 <option value="Term Graduation">Term Graduation</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Signing Authority</label>

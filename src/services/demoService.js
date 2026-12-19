@@ -125,12 +125,12 @@ export const CONVERSION_STAGE_CONFIG = {
     dotClass: 'bg-blue-500',
   },
   'Demo Absent': {
-    label: 'Demo Absent',
+    label: 'Not Attended Demo',
     badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
     dotClass: 'bg-rose-500',
   },
   'Re-demo Requested': {
-    label: 'Re-demo Requested',
+    label: 'Rescheduled Demo',
     badgeClass: 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100',
     dotClass: 'bg-purple-500',
   },

@@ -3,6 +3,7 @@ import { AlertCircle, ClipboardList, Package, Plus, Power, Search, ShieldCheck, 
 import Modal from '../../components/common/Modal';
 import { useEquipmentApi } from '../../features/equipment/useEquipmentApi';
 import { REQUEST_STATUS_LABEL, STATUS_STYLE } from '../../features/equipment/equipmentAdapter';
+import AppSelect from '../../components/common/AppSelect';
 
 const CONDITION_STYLE = {
   Good: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -158,16 +159,16 @@ export default function AdminEquipmentPage() {
             <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search equipment, coach..." className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]" />
           </div>
           {tab !== 'items' && (
-            <select value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+            <AppSelect value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
               <option value="All">All Locations</option>
               {centerNames.map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
+            </AppSelect>
           )}
           {tab === 'requests' && (
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+            <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
               <option value="All">All Statuses</option>
               {Object.entries(REQUEST_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            </AppSelect>
           )}
         </div>
       </div>
@@ -264,8 +265,8 @@ export default function AdminEquipmentPage() {
       <Modal isOpen={Boolean(pick)} onClose={() => setPick(null)} title="Set Stock Count" subtitle="Choose where and which equipment you counted." maxWidth="max-w-lg">
         {pick && (
           <div className="space-y-4">
-            <label className="block text-xs font-bold text-[#172B50]">Location<select value={pick.centerId} onChange={(e) => setPick({ ...pick, centerId: e.target.value })} className={`${field} mt-1`}>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-            <label className="block text-xs font-bold text-[#172B50]">Equipment<select value={pick.itemId} onChange={(e) => setPick({ ...pick, itemId: e.target.value })} className={`${field} mt-1`}>{items.filter((i) => i.status === 'ACTIVE').map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}</select></label>
+            <label className="block text-xs font-bold text-[#172B50]">Location<AppSelect value={pick.centerId} onChange={(e) => setPick({ ...pick, centerId: e.target.value })} className={`${field} mt-1`}>{centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</AppSelect></label>
+            <label className="block text-xs font-bold text-[#172B50]">Equipment<AppSelect value={pick.itemId} onChange={(e) => setPick({ ...pick, itemId: e.target.value })} className={`${field} mt-1`}>{items.filter((i) => i.status === 'ACTIVE').map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}</AppSelect></label>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setPick(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
               <button type="button" disabled={!pick.centerId || !pick.itemId} onClick={startFirstCount} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:bg-[#d84306] cursor-pointer disabled:opacity-50">Continue</button>

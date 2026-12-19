@@ -20,6 +20,8 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import { useCompensationSlotApi } from '../../features/attendance/useCompensationSlotApi';
 import Modal from '../../components/common/Modal';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function AdminCompensationSlotManager() {
   const {
@@ -246,7 +248,7 @@ export default function AdminCompensationSlotManager() {
       <div className="bg-white rounded-2xl p-4 border border-[#172B5014] shadow-card flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-1.5 text-xs">
           <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-          <select
+          <AppSelect
             value={filterLocation}
             onChange={(e) => setFilterLocation(e.target.value)}
             className="bg-transparent border-0 font-bold text-[#172B50] outline-none cursor-pointer"
@@ -255,12 +257,12 @@ export default function AdminCompensationSlotManager() {
             {academyLocations.map(loc => (
               <option key={loc} value={loc}>{loc}</option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div className="flex items-center gap-2 bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-1.5 text-xs">
           <Layers className="w-3.5 h-3.5 text-[#F4510B]" />
-          <select
+          <AppSelect
             value={filterProgram}
             onChange={(e) => setFilterProgram(e.target.value)}
             className="bg-transparent border-0 font-bold text-[#172B50] outline-none cursor-pointer"
@@ -269,12 +271,12 @@ export default function AdminCompensationSlotManager() {
             {programNames.map(name => (
               <option key={name} value={name}>{name}</option>
             ))}
-          </select>
+          </AppSelect>
         </div>
 
         <div className="flex items-center gap-2 bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-1.5 text-xs">
           <Filter className="w-3.5 h-3.5 text-[#F4510B]" />
-          <select
+          <AppSelect
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             className="bg-transparent border-0 font-bold text-[#172B50] outline-none cursor-pointer"
@@ -284,7 +286,7 @@ export default function AdminCompensationSlotManager() {
             <option value="Full">Full</option>
             <option value="Scheduled">Scheduled</option>
             <option value="Completed">Completed</option>
-          </select>
+          </AppSelect>
         </div>
 
         <div className="flex-1 min-w-[200px] flex items-center bg-[#FFF4E8]/30 border border-[#172B5015] rounded-xl px-3 py-1.5">
@@ -525,7 +527,7 @@ export default function AdminCompensationSlotManager() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Location *</label>
-                <select
+                <AppSelect
                   value={newLocation}
                   onChange={(e) => setNewLocation(e.target.value)}
                   className="w-full bg-[#FFF4E8]/60 border border-[#172B5018] rounded-xl px-3 py-2 text-xs font-bold text-[#172B50] outline-none"
@@ -533,12 +535,12 @@ export default function AdminCompensationSlotManager() {
                   {academyLocations.map(loc => (
                     <option key={loc} value={loc}>{loc}</option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Program *</label>
-                <select
+                <AppSelect
                   value={newProgram}
                   onChange={(e) => setNewProgram(e.target.value)}
                   className="w-full bg-[#FFF4E8]/60 border border-[#172B5018] rounded-xl px-3 py-2 text-xs font-bold text-[#172B50] outline-none"
@@ -546,7 +548,7 @@ export default function AdminCompensationSlotManager() {
                   {programNames.map(name => (
                     <option key={name} value={name}>{name}</option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
 
@@ -564,8 +566,7 @@ export default function AdminCompensationSlotManager() {
 
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Session Date *</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={newDate}
                   onChange={(e) => setNewDate(e.target.value)}
@@ -649,7 +650,7 @@ export default function AdminCompensationSlotManager() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">
                 Select Available Slot *
               </label>
-              <select
+              <AppSelect
                 value={targetSlotId}
                 onChange={(e) => setTargetSlotId(e.target.value)}
                 className="w-full bg-[#FFF4E8]/60 border border-[#172B5018] rounded-xl px-3 py-2.5 text-xs font-bold text-[#172B50] outline-none"
@@ -660,7 +661,7 @@ export default function AdminCompensationSlotManager() {
                     {s.location} • {s.date} ({s.startTime} – {s.endTime}) • {s.coachName} • Seats Left: {s.availableSeats}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>

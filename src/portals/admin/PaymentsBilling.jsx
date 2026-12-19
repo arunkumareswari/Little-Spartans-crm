@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CreditCard, Search, Plus, Download, Printer, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function PaymentsBilling() {
   const { data, addPayment, addToast } = useCrm();
@@ -228,7 +229,7 @@ export default function PaymentsBilling() {
         <form onSubmit={handleRecordPayment} className="space-y-3.5">
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Select Student Athlete *</label>
-            <select
+            <AppSelect
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -236,7 +237,7 @@ export default function PaymentsBilling() {
               {data.students.map(s => (
                 <option key={s.id} value={s.id}>{s.name} - {s.program} ({s.parentName})</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -263,7 +264,7 @@ export default function PaymentsBilling() {
 
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Payment Method</label>
-            <select
+            <AppSelect
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -273,7 +274,7 @@ export default function PaymentsBilling() {
               <option value="HDFC Net Banking">HDFC Net Banking</option>
               <option value="Credit Card (Visa/Mastercard)">Credit Card (Visa/Mastercard)</option>
               <option value="Cash at Front Desk">Cash at Front Desk</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">

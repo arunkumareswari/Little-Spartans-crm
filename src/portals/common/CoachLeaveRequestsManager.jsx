@@ -49,6 +49,8 @@ import {
   isRejected,
   isReturned,
 } from '../../services/coachLeaveService';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function CoachLeaveRequestsManager({
   mode = 'coach', // 'coach' | 'admin' | 'super_coach' | 'super_admin'
@@ -766,7 +768,7 @@ export default function CoachLeaveRequestsManager({
           {/* Location & Leave Type Dropdowns */}
           <div className="flex flex-wrap items-center gap-2">
             {mode !== 'coach' && (
-              <select
+              <AppSelect
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
                 className="px-3 py-2 text-xs font-bold bg-[#F8F9FA] text-[#172B50] rounded-xl border border-[#172B5018] outline-none cursor-pointer"
@@ -777,10 +779,10 @@ export default function CoachLeaveRequestsManager({
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             )}
 
-            <select
+            <AppSelect
               value={leaveTypeFilter}
               onChange={(e) => setLeaveTypeFilter(e.target.value)}
               className="px-3 py-2 text-xs font-bold bg-[#F8F9FA] text-[#172B50] rounded-xl border border-[#172B5018] outline-none cursor-pointer"
@@ -788,7 +790,7 @@ export default function CoachLeaveRequestsManager({
               <option value="ALL">All Leave Types</option>
               <option value={LEAVE_TYPES.FULL_DAY}>Full Day</option>
               <option value={LEAVE_TYPES.HALF_DAY}>Half Day</option>
-            </select>
+            </AppSelect>
           </div>
         </div>
       </div>
@@ -1439,14 +1441,14 @@ export default function CoachLeaveRequestsManager({
                 ))}
               </div>
               {formLeaveType === LEAVE_TYPES.HALF_DAY && (
-                <select
+                <AppSelect
                   value={formHalfDaySession}
                   onChange={(e) => setFormHalfDaySession(e.target.value)}
                   className="mt-2 w-full px-3 py-2 text-xs font-semibold bg-white border border-[#172B5025] rounded-xl text-[#172B50] outline-none focus:ring-2 focus:ring-[#F4510B]"
                 >
                   <option value="First Half (Morning)">First Half (Morning)</option>
                   <option value="Second Half (Evening)">Second Half (Evening)</option>
-                </select>
+                </AppSelect>
               )}
             </div>
 
@@ -1456,8 +1458,7 @@ export default function CoachLeaveRequestsManager({
                 <label className="text-xs font-bold text-[#172B50] block mb-1">
                   Start Date *
                 </label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={formStartDate}
                   onChange={(e) => {
@@ -1472,8 +1473,7 @@ export default function CoachLeaveRequestsManager({
                 <label className="text-xs font-bold text-[#172B50] block mb-1">
                   End Date *
                 </label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={formEndDate}
                   min={formStartDate}
@@ -1650,8 +1650,7 @@ export default function CoachLeaveRequestsManager({
               <label className="text-xs font-bold text-[#172B50] block mb-1">
                 Start Date *
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={formStartDate}
                 onChange={(e) => {
@@ -1668,8 +1667,7 @@ export default function CoachLeaveRequestsManager({
               <label className="text-xs font-bold text-[#172B50] block mb-1">
                 {formLeaveType === LEAVE_TYPES.HALF_DAY ? 'Date (Half Day)' : 'End Date *'}
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 disabled={formLeaveType === LEAVE_TYPES.HALF_DAY}
                 value={formLeaveType === LEAVE_TYPES.HALF_DAY ? formStartDate : formEndDate}
@@ -2012,8 +2010,7 @@ export default function CoachLeaveRequestsManager({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Start Date *</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={resubmitForm.startDate}
                   onChange={(e) => setResubmitForm({ ...resubmitForm, startDate: e.target.value })}
@@ -2022,8 +2019,7 @@ export default function CoachLeaveRequestsManager({
               </div>
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">End Date *</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={resubmitForm.endDate}
                   min={resubmitForm.startDate}

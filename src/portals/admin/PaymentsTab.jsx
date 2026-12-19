@@ -6,6 +6,7 @@ import { METHOD_LABEL, monthLabel, periodLabel, usePaymentSummary, usePaymentsAp
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import AddPaymentModal from './AddPaymentModal';
 import { proofUrl } from './PaymentProof';
+import AppSelect from '../../components/common/AppSelect';
 
 const inputCls = 'px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 const nextMonthOf = (ym) => {
@@ -256,10 +257,10 @@ export default function PaymentsTab() {
               <input className={`${inputCls} pl-8 w-56`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kid name, ID or receipt" />
             </div>
             <input className={inputCls} type="month" value={month} onChange={(e) => setMonth(e.target.value)} title="Month the money was received" />
-            <select className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>
+            <AppSelect className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value="">All methods</option>
               {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </AppSelect>
           </div>
           <button type="button" onClick={() => setAdding(true)} className="px-3.5 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 cursor-pointer shadow-sm">
             <Plus className="w-3.5 h-3.5" />

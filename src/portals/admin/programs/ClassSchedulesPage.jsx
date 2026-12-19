@@ -37,6 +37,8 @@ import {
 } from 'lucide-react';
 import { useSchedulePageApi } from '../../../features/programs/useSchedulePageApi';
 import Modal from '../../../components/common/Modal';
+import { DateInput, TimeInput } from '../../../components/common/DateTimeInputs';
+import AppSelect from '../../../components/common/AppSelect';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MON_FIRST_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -813,8 +815,7 @@ export default function ClassSchedulesPage() {
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <input
-              type="date"
+            <DateInput
               value={focusDate}
               onChange={(e) => setFocusDate(e.target.value || todayYmd)}
               className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -843,7 +844,7 @@ export default function ClassSchedulesPage() {
 
         {/* Filters Bar: Locations, Programs, Coaches, Statuses */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[#172B5010]">
-          <select
+          <AppSelect
             value={locationFilter}
             onChange={(e) => setLocationFilter(e.target.value)}
             className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8]/50 text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -854,9 +855,9 @@ export default function ClassSchedulesPage() {
                 {loc}
               </option>
             ))}
-          </select>
+          </AppSelect>
 
-          <select
+          <AppSelect
             value={programFilter}
             onChange={(e) => setProgramFilter(e.target.value)}
             className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8]/50 text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -867,9 +868,9 @@ export default function ClassSchedulesPage() {
                 {prog}
               </option>
             ))}
-          </select>
+          </AppSelect>
 
-          <select
+          <AppSelect
             value={coachFilter}
             onChange={(e) => setCoachFilter(e.target.value)}
             className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8]/50 text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -880,9 +881,9 @@ export default function ClassSchedulesPage() {
                 {coach.name}
               </option>
             ))}
-          </select>
+          </AppSelect>
 
-          <select
+          <AppSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-1.5 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8]/50 text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -892,7 +893,7 @@ export default function ClassSchedulesPage() {
             <option value="Completed">Completed</option>
             <option value="Cancelled">Cancelled</option>
             <option value="Replacement">Replacement Assigned</option>
-          </select>
+          </AppSelect>
         </div>
       </div>
 
@@ -1925,7 +1926,7 @@ export default function ClassSchedulesPage() {
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Academy Location *
               </label>
-              <select
+              <AppSelect
                 required
                 value={scheduleForm.location}
                 onChange={(e) => handleLocationChange(e.target.value)}
@@ -1938,7 +1939,7 @@ export default function ClassSchedulesPage() {
                       {loc}
                     </option>
                   ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1948,7 +1949,7 @@ export default function ClassSchedulesPage() {
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Sports Program *
               </label>
-              <select
+              <AppSelect
                 required
                 value={scheduleForm.program}
                 onChange={(e) => handleProgramChange(e.target.value)}
@@ -1960,14 +1961,14 @@ export default function ClassSchedulesPage() {
                     {p}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Batch / Cohort *
               </label>
-              <select
+              <AppSelect
                 required
                 value={scheduleForm.batchId}
                 onChange={(e) => handleBatchChange(e.target.value)}
@@ -1978,7 +1979,7 @@ export default function ClassSchedulesPage() {
                     {b.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               {selectedBatch && (
                 <p className="mt-1 text-[11px] font-medium text-[#172B50]/60">
                   {selectedBatch.schedule} · {selectedBatch.capacity} kids
@@ -1993,8 +1994,7 @@ export default function ClassSchedulesPage() {
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Class Date *
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={scheduleForm.date}
                 onChange={(e) => handleDateChange(e.target.value)}
@@ -2006,8 +2006,7 @@ export default function ClassSchedulesPage() {
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Start Time *
               </label>
-              <input
-                type="time"
+              <TimeInput
                 required
                 value={scheduleForm.startTime}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, startTime: e.target.value })}
@@ -2019,8 +2018,7 @@ export default function ClassSchedulesPage() {
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 End Time *
               </label>
-              <input
-                type="time"
+              <TimeInput
                 required
                 value={scheduleForm.endTime}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, endTime: e.target.value })}
@@ -2035,7 +2033,7 @@ export default function ClassSchedulesPage() {
               <label className="block text-xs font-bold text-[#172B50] mb-1">
                 Location
               </label>
-              <select
+              <AppSelect
                 value={scheduleForm.venue}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, venue: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
@@ -2045,7 +2043,7 @@ export default function ClassSchedulesPage() {
                     {v}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -2058,7 +2056,7 @@ export default function ClassSchedulesPage() {
                   Optional
                 </span>
               </label>
-              <select
+              <AppSelect
                 value={scheduleForm.coachId}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, coachId: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
@@ -2075,7 +2073,7 @@ export default function ClassSchedulesPage() {
                       {c.name}
                     </option>
                   ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
@@ -2085,7 +2083,7 @@ export default function ClassSchedulesPage() {
                   Optional
                 </span>
               </label>
-              <select
+              <AppSelect
                 value={scheduleForm.coach2Id}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, coach2Id: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
@@ -2102,7 +2100,7 @@ export default function ClassSchedulesPage() {
                       {c.name}
                     </option>
                   ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -2114,7 +2112,7 @@ export default function ClassSchedulesPage() {
               </span>
               <div className="flex items-center gap-1.5 text-[11px]">
                 <span className="font-bold text-[#172B50]">Repeat:</span>
-                <select
+                <AppSelect
                   value={scheduleForm.recurringWeeks}
                   onChange={(e) => setScheduleForm({ ...scheduleForm, recurringWeeks: e.target.value })}
                   className="px-2 py-0.5 rounded-lg bg-white border border-[#172B5020] text-xs font-bold text-[#172B50]"
@@ -2124,7 +2122,7 @@ export default function ClassSchedulesPage() {
                   <option value="4">4 Weeks</option>
                   <option value="8">8 Weeks</option>
                   <option value="12">12 Weeks</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -2345,7 +2343,7 @@ export default function ClassSchedulesPage() {
                   <label className="block text-xs font-bold text-[#172B50]">
                     {isFirstAssignment ? 'Coach *' : 'Replacement Coach *'}
                   </label>
-                  <select
+                  <AppSelect
                     required
                     value={replacementCoachId}
                     onChange={(e) => {
@@ -2364,7 +2362,7 @@ export default function ClassSchedulesPage() {
                         {opt.coach.name} {!opt.available ? `(${opt.reason})` : '— Available'}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
 
                   {/* Selected Coach Preview Card with Available Badge */}
                   {selectedReplacementCoachOption && (
@@ -2646,8 +2644,7 @@ export default function ClassSchedulesPage() {
             <label className="block text-xs font-bold text-[#172B50] mb-1">
               Select Target Date *
             </label>
-            <input
-              type="date"
+            <DateInput
               required
               value={duplicateTargetDate}
               onChange={(e) => setDuplicateTargetDate(e.target.value)}
@@ -2694,8 +2691,7 @@ export default function ClassSchedulesPage() {
             <label className="block text-xs font-bold text-[#172B50] mb-1">
               Select Source Date to Copy From *
             </label>
-            <input
-              type="date"
+            <DateInput
               required
               value={copySourceDate}
               onChange={(e) => setCopySourceDate(e.target.value)}

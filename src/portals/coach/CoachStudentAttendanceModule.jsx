@@ -33,6 +33,8 @@ import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
 import { useCoachAttendanceApi } from '../../features/coach/useCoachAttendanceApi';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { listAllDemos, markDemo } from '../../services/demos';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 // A demo's outcome on the server, as the register shows it.
 const DEMO_OUTCOME_TO_MARK = { ATTENDED: 'Present', NO_SHOW: 'Absent' };
@@ -481,8 +483,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-[#172B5018] p-3 shadow-2xs">
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-[#F4510B]" />
-              <input
-                type="date"
+              <DateInput
                 value={sessionDate}
                 onChange={(e) => setSessionDate(e.target.value)}
                 className="text-xs font-bold text-[#172B50] bg-transparent outline-none cursor-pointer"
@@ -972,7 +973,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                 Assigned Location
               </label>
               <div className="relative">
-                <select
+                <AppSelect
                   aria-label="Select assigned location"
                   value={selectedLocation}
                   onChange={(e) => {
@@ -986,7 +987,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                   {assignedLocations.map(loc => (
                     <option key={loc} value={loc}>{loc}</option>
                   ))}
-                </select>
+                </AppSelect>
                 <MapPin className="w-4 h-4 text-[#F4510B] absolute left-3 top-2.5 pointer-events-none" />
                 <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-2.5 top-2.5 pointer-events-none" />
               </div>
@@ -998,7 +999,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                 Program / Class
               </label>
               <div className="relative">
-                <select
+                <AppSelect
                   aria-label="Select sports program"
                   value={selectedProgram}
                   onChange={(e) => {
@@ -1011,7 +1012,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                   {availablePrograms.map(p => (
                     <option key={p} value={p}>{p}</option>
                   ))}
-                </select>
+                </AppSelect>
                 <Layers className="w-4 h-4 text-[#F4510B] absolute left-3 top-2.5 pointer-events-none" />
                 <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-2.5 top-2.5 pointer-events-none" />
               </div>
@@ -1081,7 +1082,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                 Scheduled Session
               </label>
               <div className="relative">
-                <select
+                <AppSelect
                   aria-label="Select scheduled session"
                   value={selectedScheduleId}
                   onChange={(e) => {
@@ -1098,7 +1099,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                       {sch.date} ({sch.startTime} - {sch.endTime})
                     </option>
                   ))}
-                </select>
+                </AppSelect>
                 <Clock className="w-4 h-4 text-[#F4510B] absolute left-3 top-2.5 pointer-events-none" />
                 <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-2.5 top-2.5 pointer-events-none" />
               </div>
@@ -1110,8 +1111,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                 Session Date
               </label>
               <div className="relative">
-                <input
-                  type="date"
+                <DateInput
                   value={sessionDate}
                   onChange={(e) => {
                     setSessionDate(e.target.value);

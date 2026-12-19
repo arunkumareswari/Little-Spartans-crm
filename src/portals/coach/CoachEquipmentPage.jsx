@@ -7,6 +7,7 @@ import { useEquipmentApi } from '../../features/equipment/useEquipmentApi';
 import { REQUEST_TYPE_LABEL, STATUS_STYLE } from '../../features/equipment/equipmentAdapter';
 import { addDaysIso } from '../../features/scheduling/sessionAdapter';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import AppSelect from '../../components/common/AppSelect';
 
 const CONDITION_STYLE = {
   Good: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -145,20 +146,20 @@ export default function CoachEquipmentPage() {
       <Modal isOpen={open} onClose={() => setOpen(false)} title="Request Equipment" subtitle="The Super Coach reviews your request, then the Admin arranges it." maxWidth="max-w-lg">
         <form onSubmit={submit} className="space-y-4">
           <label className="block text-xs font-bold text-[#172B50]">Location *
-            <select required value={form.centerId} onChange={(e) => setForm({ ...form, centerId: e.target.value })} className={`${field} mt-1`}>
+            <AppSelect required value={form.centerId} onChange={(e) => setForm({ ...form, centerId: e.target.value })} className={`${field} mt-1`}>
               {myCenters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <label className="block text-xs font-bold text-[#172B50]">Equipment *
-            <select required value={form.itemId} onChange={(e) => setForm({ ...form, itemId: e.target.value })} className={`${field} mt-1`}>
+            <AppSelect required value={form.itemId} onChange={(e) => setForm({ ...form, itemId: e.target.value })} className={`${field} mt-1`}>
               {activeItems.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}
-            </select>
+            </AppSelect>
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-xs font-bold text-[#172B50]">Request type *
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`${field} mt-1`}>
+              <AppSelect value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`${field} mt-1`}>
                 {Object.entries(REQUEST_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              </AppSelect>
             </label>
             <label className="block text-xs font-bold text-[#172B50]">Quantity *
               <input type="number" required min="1" max="10000" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} className={`${field} mt-1`} />

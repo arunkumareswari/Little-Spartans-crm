@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import SportsBallsCorner from '../auth/SportsBallsCorner';
 import { fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
+import { DateInput } from '../common/DateTimeInputs';
+import AppSelect from '../common/AppSelect';
 
 const EMPTY = {
   parentName: '',
@@ -175,31 +177,31 @@ export default function PublicEnquiryPage() {
                       </div>
                       <div>
                         <label className={labelClass} htmlFor="pe-gender">Gender</label>
-                        <select id="pe-gender" className={inputClass} value={form.childGender} onChange={set('childGender')}>
+                        <AppSelect id="pe-gender" className={inputClass} value={form.childGender} onChange={set('childGender')}>
                           <option value="">Prefer not to say</option>
                           <option value="FEMALE">Girl</option>
                           <option value="MALE">Boy</option>
                           <option value="OTHER">Other</option>
-                        </select>
+                        </AppSelect>
                       </div>
                     </div>
                     <div>
                       <label className={labelClass} htmlFor="pe-dob">Child's date of birth</label>
-                      <input id="pe-dob" type="date" className={inputClass} value={form.childDob} onChange={set('childDob')} max={todayIso()} />
+                      <DateInput id="pe-dob" className={inputClass} value={form.childDob} onChange={set('childDob')} max={todayIso()} />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className={labelClass} htmlFor="pe-center">Preferred centre</label>
-                        <select id="pe-center" className={inputClass} value={form.centerId} onChange={set('centerId')}>
+                        <AppSelect id="pe-center" className={inputClass} value={form.centerId} onChange={set('centerId')}>
                           <option value="">Not sure yet</option>
                           {centers.map((c) => (
                             <option key={c.id} value={c.id}>{c.name}</option>
                           ))}
-                        </select>
+                        </AppSelect>
                       </div>
                       <div>
                         <label className={labelClass} htmlFor="pe-program">Program</label>
-                        <select
+                        <AppSelect
                           id="pe-program"
                           className={inputClass}
                           value={form.programId}
@@ -212,7 +214,7 @@ export default function PublicEnquiryPage() {
                           {fittingPrograms.map((p) => (
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}
-                        </select>
+                        </AppSelect>
                         {droppedProgram && !form.programId && (
                           <p className="text-[11px] font-semibold text-[#F4510B] mt-1" role="status">
                             {droppedProgram} is not for this age. Please pick another program.

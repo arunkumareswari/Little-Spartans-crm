@@ -10,6 +10,7 @@ import { formatRating, latestByCoach, quarterOf } from '../../features/people/co
 import { toUiCoach } from '../../features/people/coachAdapter';
 import { addDaysIso } from '../../features/scheduling/sessionAdapter';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import AppSelect from '../../components/common/AppSelect';
 
 const WINDOW_DAYS = 28;
 const STATUS_TABS = ['All', 'Active', 'On Leave', 'Inactive'];
@@ -127,12 +128,12 @@ export default function SuperCoachCoachesTab() {
             className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]"
           />
         </div>
-        <select value={spec} onChange={(e) => setSpec(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+        <AppSelect value={spec} onChange={(e) => setSpec(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
           <option value="All">All Specializations</option>
           {specializations.map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
-        </select>
+        </AppSelect>
       </div>
 
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-card overflow-hidden">

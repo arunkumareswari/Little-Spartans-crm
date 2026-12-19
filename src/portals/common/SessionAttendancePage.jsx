@@ -6,6 +6,8 @@ import { getSessionRoster, markAttendance } from '../../services/attendance';
 import { listAssignments, listSessions } from '../../services/sessions';
 import { addDaysIso, formatDay, istTime } from '../../features/scheduling/sessionAdapter';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const field = 'px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] focus:outline-none focus:border-[#F4510B]';
 const STATUS_STYLE = {
@@ -97,16 +99,16 @@ export default function SessionAttendancePage({ portalRole = 'admin' }) {
       <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => setDate(addDaysIso(date, -1))} className="p-2 rounded-xl hover:bg-[#FFF4E8] text-[#172B50] cursor-pointer" aria-label="Previous day"><ChevronLeft className="w-4 h-4" /></button>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} />
+          <DateInput value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className={field} />
           <button type="button" onClick={() => setDate(addDaysIso(date, 1))} className="p-2 rounded-xl hover:bg-[#FFF4E8] text-[#172B50] cursor-pointer" aria-label="Next day"><ChevronRight className="w-4 h-4" /></button>
         </div>
         <button type="button" onClick={() => setDate(todayLocalIso())} className="px-3 py-2 rounded-xl text-xs font-bold bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B] hover:text-white cursor-pointer">Today</button>
         <span className="text-xs font-bold text-[#172B50] opacity-70">{formatDay(date)}</span>
         {!isCoach && (
-          <select value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className={`${field} font-bold bg-[#FFF4E8] ml-auto`}>
+          <AppSelect value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className={`${field} font-bold bg-[#FFF4E8] ml-auto`}>
             <option value="All">All Locations</option>
             {centers.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          </AppSelect>
         )}
       </div>
 

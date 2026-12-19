@@ -4,6 +4,8 @@ import Modal from '../../components/common/Modal';
 import { useSuperCoachAssignApi } from '../../features/scheduling/useSuperCoachAssignApi';
 import { ROLE_LABEL, addDaysIso, formatDay, mondayOf } from '../../features/scheduling/sessionAdapter';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const ROLES = Object.keys(ROLE_LABEL);
 const DAYS = [
@@ -153,14 +155,14 @@ export default function SuperCoachAssignmentsTab() {
             This week
           </button>
         </div>
-        <select value={centerFilter} onChange={(e) => { setCenterFilter(e.target.value); setBatchFilter('All'); }} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+        <AppSelect value={centerFilter} onChange={(e) => { setCenterFilter(e.target.value); setBatchFilter('All'); }} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
           <option value="All">All Locations</option>
           {centers.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+        </AppSelect>
+        <AppSelect value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
           <option value="All">All Batches</option>
           {batches.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
+        </AppSelect>
         <label className="flex items-center gap-2 text-xs font-bold text-[#172B50] cursor-pointer">
           <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />
           Only sessions without a coach
@@ -236,22 +238,22 @@ export default function SuperCoachAssignmentsTab() {
         <form onSubmit={submitAssign} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-[#172B50] mb-1">Coach *</label>
-            <select required value={form.coachId} onChange={(e) => setForm({ ...form, coachId: e.target.value })} className={field}>
+            <AppSelect required value={form.coachId} onChange={(e) => setForm({ ...form, coachId: e.target.value })} className={field}>
               <option value="">{loadingOptions ? 'Loading coaches…' : 'Select a coach'}</option>
               {options.map((o) => (
                 <option key={o.coachId} value={o.coachId} disabled={o.onLeave || Boolean(o.busyWith)}>
                   {o.name} ({o.code}) — {availabilityNote(o)}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             {chosen?.role && <p className="text-[11px] text-amber-700 mt-1">This coach is already on this session, so nothing changes for it.</p>}
           </div>
 
           <div>
             <label className="block text-xs font-bold text-[#172B50] mb-1">Role</label>
-            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={field}>
+            <AppSelect value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className={field}>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-            </select>
+            </AppSelect>
           </div>
 
           <div className="space-y-2">
@@ -266,8 +268,8 @@ export default function SuperCoachAssignmentsTab() {
             {form.scope === 'range' && (
               <div className="space-y-2 p-3 rounded-xl bg-[#FFF4E8]/60 border border-[#172B500D]">
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-[11px] font-bold text-[#172B50]">From<input type="date" required value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} className={`${field} mt-1`} /></label>
-                  <label className="text-[11px] font-bold text-[#172B50]">To<input type="date" required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} className={`${field} mt-1`} /></label>
+                  <label className="text-[11px] font-bold text-[#172B50]">From<DateInput required value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} className={`${field} mt-1`} /></label>
+                  <label className="text-[11px] font-bold text-[#172B50]">To<DateInput required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} className={`${field} mt-1`} /></label>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {DAYS.map((d) => {
@@ -304,20 +306,20 @@ export default function SuperCoachAssignmentsTab() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Coach</label>
-                <select value={editForm.coachId} onChange={(e) => setEditForm({ ...editForm, coachId: e.target.value })} className={field}>
+                <AppSelect value={editForm.coachId} onChange={(e) => setEditForm({ ...editForm, coachId: e.target.value })} className={field}>
                   {options.length === 0 && <option value={editing.coach.id}>{editing.coach.name}</option>}
                   {options.map((o) => (
                     <option key={o.coachId} value={o.coachId} disabled={o.coachId !== editing.coach.id && (o.onLeave || Boolean(o.busyWith) || Boolean(o.role))}>
                       {o.name} — {o.coachId === editing.coach.id ? 'Current' : availabilityNote(o)}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Role</label>
-                <select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} className={field}>
+                <AppSelect value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} className={field}>
                   {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-                </select>
+                </AppSelect>
               </div>
             </div>
             <textarea rows={2} value={editForm.reason} onChange={(e) => setEditForm({ ...editForm, reason: e.target.value })} placeholder="Reason (required, recorded in the audit trail)..." className={field} />

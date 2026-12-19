@@ -46,6 +46,8 @@ import {
 } from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
 import { csvLine } from '../../features/reports/exportOptions';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 function formatReadableTimestamp(isoStr) {
   if (!isoStr) return '—';
@@ -990,7 +992,7 @@ export default function AttendanceManagement({
                   </label>
                   <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
                     <MapPin className="w-4 h-4 text-[#F4510B] shrink-0" />
-                    <select
+                    <AppSelect
                       aria-label="Academy Location"
                       value={selectedLocation}
                       disabled={fixedLocation}
@@ -1005,7 +1007,7 @@ export default function AttendanceManagement({
                           {loc.name}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                     <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
                   </div>
                 </div>
@@ -1017,7 +1019,7 @@ export default function AttendanceManagement({
                   </label>
                   <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
                     <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
-                    <select
+                    <AppSelect
                       aria-label="Sports Program"
                       value={selectedProgram}
                       onChange={(e) => handleProgramChange(e.target.value)}
@@ -1029,7 +1031,7 @@ export default function AttendanceManagement({
                           {p}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                     <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
                   </div>
                 </div>
@@ -1041,7 +1043,7 @@ export default function AttendanceManagement({
                   </label>
                   <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
                     <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
-                    <select
+                    <AppSelect
                       aria-label="Training Batch"
                       value={selectedBatchId}
                       onChange={(e) => handleBatchChange(e.target.value)}
@@ -1053,7 +1055,7 @@ export default function AttendanceManagement({
                           {b.name}
                         </option>
                       ))}
-                    </select>
+                    </AppSelect>
                     <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
                   </div>
                 </div>
@@ -1065,7 +1067,7 @@ export default function AttendanceManagement({
                   </label>
                   <div className="relative flex items-center bg-[#FFF4E8]/55 border border-[#F4510B22] rounded-full px-3.5 py-2 hover:border-[#F4510B]/50 transition-all">
                     <Calendar className="w-4 h-4 text-[#F4510B] shrink-0" />
-                    <select
+                    <AppSelect
                       aria-label="Scheduled Session"
                       value={selectedScheduleId}
                       onChange={(e) => {
@@ -1089,7 +1091,7 @@ export default function AttendanceManagement({
                           ))}
                         </>
                       )}
-                    </select>
+                    </AppSelect>
                     <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
                   </div>
                 </div>
@@ -1105,7 +1107,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <MapPin className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 aria-label="Filter student attendance by location"
                 value={selectedLocation}
                 disabled={fixedLocation}
@@ -1120,7 +1122,7 @@ export default function AttendanceManagement({
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
@@ -1132,7 +1134,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 aria-label="Filter by program"
                 value={selectedProgram}
                 onChange={(e) => handleProgramChange(e.target.value)}
@@ -1144,7 +1146,7 @@ export default function AttendanceManagement({
                     {p}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
@@ -1156,7 +1158,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <Layers className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 aria-label="Filter by batch"
                 value={selectedBatchId}
                 onChange={(e) => handleBatchChange(e.target.value)}
@@ -1168,7 +1170,7 @@ export default function AttendanceManagement({
                     {b.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
@@ -1180,7 +1182,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <Clock className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 aria-label="Select scheduled session"
                 value={selectedScheduleId}
                 onChange={(e) => {
@@ -1198,7 +1200,7 @@ export default function AttendanceManagement({
                     {sch.date} • {sch.startTime} ({sch.batch})
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
@@ -1213,8 +1215,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all gap-1">
               <Calendar className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <input
-                type="date"
+              <DateInput
                 aria-label="Session Date"
                 value={adminViewMode === 'history' ? historyDate : selectedDate}
                 onChange={(e) => {
@@ -1252,7 +1253,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <User className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 aria-label="Filter by coach"
                 value={selectedCoach}
                 disabled={fixedCoach}
@@ -1270,7 +1271,7 @@ export default function AttendanceManagement({
                     {c}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
@@ -1282,7 +1283,7 @@ export default function AttendanceManagement({
             </label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <ShieldCheck className="w-4 h-4 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 aria-label="Filter by approval status"
                 value={adminViewMode === 'review_queue' ? queueStatusFilter : selectedApprovalStatus}
                 onChange={(e) => {
@@ -1302,7 +1303,7 @@ export default function AttendanceManagement({
                 {adminViewMode === 'register' && (
                   <option value={ATTENDANCE_APPROVAL_STATUSES.NOT_MARKED}>Not Submitted</option>
                 )}
-              </select>
+              </AppSelect>
               <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3.5" />
             </div>
           </div>
@@ -2098,7 +2099,7 @@ export default function AttendanceManagement({
               {historyAvailableDates.length > 0 && (
                 <div className="relative flex items-center bg-white border border-[#172B5018] rounded-full px-3 py-1.5">
                   <Calendar className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-                  <select
+                  <AppSelect
                     aria-label="Filter recorded history date"
                     value={historyDate}
                     onChange={(e) => {
@@ -2111,7 +2112,7 @@ export default function AttendanceManagement({
                     {historyAvailableDates.map(d => (
                       <option key={d} value={d}>{d}</option>
                     ))}
-                  </select>
+                  </AppSelect>
                   <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60 pointer-events-none absolute right-2.5" />
                 </div>
               )}

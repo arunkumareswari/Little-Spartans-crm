@@ -49,6 +49,8 @@ import {
 import { AnimatedCounter } from '../../components/common/KpiCard';
 import FloatingCard from '../../components/common/FloatingCard';
 import Modal from '../../components/common/Modal';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function EquipmentManagementModule({
   role = 'super_coach', // 'super_coach' | 'admin' | 'coach'
@@ -596,7 +598,7 @@ export default function EquipmentManagementModule({
                 <User className="w-3.5 h-3.5 text-[#F4510B]" />
                 <span>Simulate Coach:</span>
               </span>
-              <select
+              <AppSelect
                 value={activeCoachId}
                 onChange={(e) => setActiveCoachId(e.target.value)}
                 className="px-3 py-1.5 text-xs font-bold bg-white text-[#172B50] border border-[#172B5025] rounded-xl outline-none focus:ring-2 focus:ring-[#F4510B] cursor-pointer"
@@ -606,7 +608,7 @@ export default function EquipmentManagementModule({
                     {c.name} - {c.center || ''}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           )}
         </div>
@@ -788,7 +790,7 @@ export default function EquipmentManagementModule({
           {!isCoach && (
             <div className="relative">
               <MapPin className="w-3.5 h-3.5 text-[#F4510B] absolute left-3 top-3 pointer-events-none" />
-              <select
+              <AppSelect
                 value={selectedLocation}
                 onChange={(e) => setSelectedLocation(e.target.value)}
                 className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#172B5020] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F4510B] cursor-pointer"
@@ -799,14 +801,14 @@ export default function EquipmentManagementModule({
                     {loc} ({scopedEquipmentList.filter((i) => i.location === loc).length} items)
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           )}
 
           {/* Category Filter */}
           <div className="relative">
             <Layers className="w-3.5 h-3.5 text-[#172B50]/60 absolute left-3 top-3 pointer-events-none" />
-            <select
+            <AppSelect
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#172B5020] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F4510B] cursor-pointer"
@@ -817,14 +819,14 @@ export default function EquipmentManagementModule({
                   {cat}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Condition Filter (Inventory tab) or Status Filter (Requests tab) */}
           {activeTab === 'inventory' ? (
             <div className="relative">
               <Filter className="w-3.5 h-3.5 text-[#172B50]/60 absolute left-3 top-3 pointer-events-none" />
-              <select
+              <AppSelect
                 value={selectedCondition}
                 onChange={(e) => setSelectedCondition(e.target.value)}
                 className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#172B5020] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F4510B] cursor-pointer"
@@ -835,12 +837,12 @@ export default function EquipmentManagementModule({
                     {cond}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           ) : (
             <div className="relative">
               <Filter className="w-3.5 h-3.5 text-[#172B50]/60 absolute left-3 top-3 pointer-events-none" />
-              <select
+              <AppSelect
                 value={selectedRequestStatus}
                 onChange={(e) => setSelectedRequestStatus(e.target.value)}
                 className="w-full pl-8 pr-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] border border-[#172B5020] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F4510B] cursor-pointer"
@@ -851,7 +853,7 @@ export default function EquipmentManagementModule({
                     {st}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           )}
 
@@ -1425,7 +1427,7 @@ export default function EquipmentManagementModule({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Category *</label>
-              <select
+              <AppSelect
                 value={itemForm.category}
                 onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020] focus:outline-none focus:ring-2 focus:ring-[#F4510B]"
@@ -1435,12 +1437,12 @@ export default function EquipmentManagementModule({
                     {cat}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
-              <select
+              <AppSelect
                 value={itemForm.location}
                 onChange={(e) => setItemForm({ ...itemForm, location: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020] focus:outline-none focus:ring-2 focus:ring-[#F4510B]"
@@ -1450,7 +1452,7 @@ export default function EquipmentManagementModule({
                     {loc}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
               <span className="text-[10px] text-[#172B50]/60 block mt-0.5">
                 Belongs strictly to this center's inventory
               </span>
@@ -1517,7 +1519,7 @@ export default function EquipmentManagementModule({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Condition</label>
-              <select
+              <AppSelect
                 value={itemForm.condition}
                 onChange={(e) => setItemForm({ ...itemForm, condition: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -1527,13 +1529,12 @@ export default function EquipmentManagementModule({
                     {cond}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Purchase / Added Date</label>
-              <input
-                type="date"
+              <DateInput
                 value={itemForm.purchaseDate}
                 onChange={(e) => setItemForm({ ...itemForm, purchaseDate: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -1661,7 +1662,7 @@ export default function EquipmentManagementModule({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Condition</label>
-              <select
+              <AppSelect
                 value={itemForm.condition}
                 onChange={(e) => setItemForm({ ...itemForm, condition: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -1671,12 +1672,12 @@ export default function EquipmentManagementModule({
                     {cond}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Category</label>
-              <select
+              <AppSelect
                 value={itemForm.category}
                 onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -1686,7 +1687,7 @@ export default function EquipmentManagementModule({
                     {cat}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1840,7 +1841,7 @@ export default function EquipmentManagementModule({
           {/* Request Type Selector */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Request Type *</label>
-            <select
+            <AppSelect
               value={requestForm.requestType}
               onChange={(e) => {
                 const reqType = e.target.value;
@@ -1857,7 +1858,7 @@ export default function EquipmentManagementModule({
                   {type}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Mode toggle: Existing vs New equipment */}
@@ -1889,7 +1890,7 @@ export default function EquipmentManagementModule({
           {requestForm.equipmentMode === 'existing' ? (
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Select Registered Equipment *</label>
-              <select
+              <AppSelect
                 value={requestForm.equipmentId}
                 onChange={(e) => {
                   const sel = scopedEquipmentList.find((i) => i.id === e.target.value);
@@ -1908,7 +1909,7 @@ export default function EquipmentManagementModule({
                     {i.name} (Total: {i.totalQty}, Avail: {i.availableQty}) - [{i.id}]
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
@@ -1925,7 +1926,7 @@ export default function EquipmentManagementModule({
               </div>
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Equipment Category *</label>
-                <select
+                <AppSelect
                   value={requestForm.category}
                   onChange={(e) => setRequestForm({ ...requestForm, category: e.target.value })}
                   className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -1935,7 +1936,7 @@ export default function EquipmentManagementModule({
                       {cat}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
           )}
@@ -2044,7 +2045,7 @@ export default function EquipmentManagementModule({
 
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Decision / Status *</label>
-            <select
+            <AppSelect
               value={reviewForm.status}
               onChange={(e) => setReviewForm({ ...reviewForm, status: e.target.value })}
               className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -2053,7 +2054,7 @@ export default function EquipmentManagementModule({
               <option value="Reviewed">Reviewed (Pending Procurement)</option>
               <option value="Rejected">Rejected</option>
               <option value="Fulfilled">Fulfilled</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div>

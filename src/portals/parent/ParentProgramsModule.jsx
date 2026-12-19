@@ -36,6 +36,7 @@ import {
   normalizeLoc,
   normalizeName,
 } from '../../services/programCatalogService';
+import AppSelect from '../../components/common/AppSelect';
 
 const CONFIRMED_BADGE_STYLES = {
   Enrolled: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -911,7 +912,7 @@ const ParentProgramsModule = ({
               />
             </div>
 
-            <select
+            <AppSelect
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50]"
@@ -922,9 +923,9 @@ const ParentProgramsModule = ({
                   {c}
                 </option>
               ))}
-            </select>
+            </AppSelect>
 
-            <select
+            <AppSelect
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50]"
@@ -935,9 +936,9 @@ const ParentProgramsModule = ({
                   {loc.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
 
-            <select
+            <AppSelect
               value={skillFilter}
               onChange={(e) => setSkillFilter(e.target.value)}
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50]"
@@ -948,9 +949,9 @@ const ParentProgramsModule = ({
                   {lvl}
                 </option>
               ))}
-            </select>
+            </AppSelect>
 
-            <select
+            <AppSelect
               value={availabilityFilter}
               onChange={(e) => setAvailabilityFilter(e.target.value)}
               className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50]"
@@ -960,7 +961,7 @@ const ParentProgramsModule = ({
               {effectiveChild && (
                 <option value="age_match">Suitable for {effectiveChild.name}</option>
               )}
-            </select>
+            </AppSelect>
           </div>
 
           {filteredExplorePrograms.length === 0 ? (

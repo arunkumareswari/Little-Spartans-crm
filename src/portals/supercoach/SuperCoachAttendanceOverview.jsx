@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function SuperCoachAttendanceOverview({
   allowedLocations = []
@@ -338,7 +340,7 @@ export default function SuperCoachAttendanceOverview({
             <label className="text-[11px] font-bold text-[#172B50] block mb-1">Location</label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-2">
               <MapPin className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 value={selectedLocation}
                 onChange={(e) => setSelectedLocation(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs font-bold text-[#172B50] pl-2 outline-none cursor-pointer"
@@ -347,7 +349,7 @@ export default function SuperCoachAttendanceOverview({
                 {effectiveLocations.map(loc => (
                   <option key={loc} value={loc}>{loc}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -356,7 +358,7 @@ export default function SuperCoachAttendanceOverview({
             <label className="text-[11px] font-bold text-[#172B50] block mb-1">Program</label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-2">
               <Layers className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 value={selectedProgram}
                 onChange={(e) => setSelectedProgram(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs font-bold text-[#172B50] pl-2 outline-none cursor-pointer"
@@ -366,7 +368,7 @@ export default function SuperCoachAttendanceOverview({
                 <option value="Athletics">Athletics</option>
                 <option value="Football">Football</option>
                 <option value="Basketball">Basketball</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -375,7 +377,7 @@ export default function SuperCoachAttendanceOverview({
             <label className="text-[11px] font-bold text-[#172B50] block mb-1">Batch</label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-2">
               <Calendar className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 value={selectedBatchId}
                 onChange={(e) => setSelectedBatchId(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs font-bold text-[#172B50] pl-2 outline-none cursor-pointer"
@@ -384,7 +386,7 @@ export default function SuperCoachAttendanceOverview({
                 {(data.classes || []).map(b => (
                   <option key={b.id} value={b.id}>{b.name} ({b.center})</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -393,7 +395,7 @@ export default function SuperCoachAttendanceOverview({
             <label className="text-[11px] font-bold text-[#172B50] block mb-1">Coach</label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-2">
               <User className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 value={selectedCoachId}
                 onChange={(e) => setSelectedCoachId(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs font-bold text-[#172B50] pl-2 outline-none cursor-pointer"
@@ -402,7 +404,7 @@ export default function SuperCoachAttendanceOverview({
                 {(data.coaches || []).map(c => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -411,8 +413,7 @@ export default function SuperCoachAttendanceOverview({
             <label className="text-[11px] font-bold text-[#172B50] block mb-1">Date</label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-2">
               <Calendar className="w-3.5 h-3.5 text-[#172B50] shrink-0" />
-              <input
-                type="date"
+              <DateInput
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs font-bold text-[#172B50] pl-2 outline-none cursor-pointer"
@@ -425,7 +426,7 @@ export default function SuperCoachAttendanceOverview({
             <label className="text-[11px] font-bold text-[#172B50] block mb-1">Status</label>
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-xl px-3 py-2">
               <Filter className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-              <select
+              <AppSelect
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs font-bold text-[#172B50] pl-2 outline-none cursor-pointer"
@@ -435,7 +436,7 @@ export default function SuperCoachAttendanceOverview({
                 <option value="Absent">Absent</option>
                 <option value="Leave">Leave</option>
                 <option value="Compensation">Compensation</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 

@@ -29,6 +29,7 @@ import {
   Check,
   PlayCircle,
   MoreHorizontal,
+  Info,
 } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
@@ -47,6 +48,8 @@ import {
   calculateAgeFromDob,
   calculateDemoMetrics,
 } from '../../services/demoService';
+import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const formatDateLabel = (ymdStr) => {
   if (!ymdStr) return '';
@@ -191,7 +194,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       case 'Demo Absent': {
         const status = stage === 'Demo Attended' ? 'Attended' : 'No Show';
         if (isBooked && target.demoDate > todayIst) {
-          addToast(`This demo is on ${target.demoDate}. You can mark it attended or absent on the demo day. If the parent wants another day, use Re-demo Requested.`, 'info');
+          addToast(`This demo is on ${target.demoDate}. You can mark it attended or absent on the demo day. If the parent wants another day, use Rescheduled Demo.`, 'info');
           break;
         }
         const res = await setDemoStatus(target, status, '');
@@ -514,8 +517,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       preferredBatchId: '',
       startDate: todayYmd,
       dob: demo.dob || '',
-      consent: false,
-      notes: demo.notes ? `Converted from the demo of ${demoRef(demo)}: ${demo.notes}` : `Converted from the demo of ${demoRef(demo)}`,
+      location: demo.location || '',
+      program: demo.program || '',
+      specialNeeds: false,
+      notes: '',
     });
     setConvertResult(null);
     setConversionError(null);
@@ -535,21 +540,27 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       gender: convertTarget.gender,
       batchId: convertOverrides.preferredBatchId,
       startDate: convertOverrides.startDate,
-      consent: convertOverrides.consent,
       email: convertTarget.email,
+      specialNeeds: convertOverrides.specialNeeds,
+      medicalNotes: convertOverrides.notes,
     });
     setIsConverting(false);
     if (res.success) setConvertResult(res);
     else setConversionError((res.errors || ['Student enrollment failed.']).join(' '));
   };
 
-  // Batches available at the demo's location
+  // The location and program can be changed when enrolling; the batches follow them.
+  const convertPrograms = useMemo(() => {
+    if (!convertTarget) return [];
+    const here = [...new Set(api.batches.filter((b) => b.center === convertOverrides.location).map((b) => b.program))];
+    return here.includes(convertTarget.program) || !convertTarget.program ? here : [convertTarget.program, ...here];
+  }, [api.batches, convertTarget, convertOverrides.location]);
   const matchingBatchesForConvert = useMemo(() => {
     if (!convertTarget) return [];
     return api.batches.filter(
-      (b) => b.center === convertTarget.location && (!convertTarget.program || b.program === convertTarget.program)
+      (b) => b.center === convertOverrides.location && (!convertOverrides.program || b.program === convertOverrides.program)
     );
-  }, [api.batches, convertTarget]);
+  }, [api.batches, convertTarget, convertOverrides.location, convertOverrides.program]);
 
   return (
     <div className="space-y-6">
@@ -567,8 +578,9 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       />
 
       {/* KPI Cards Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <KpiCard
+          compact
           title="Total Demos"
           value={metrics.totalDemos || 0}
           subtitle={`Across ${activeLocations.length} locations`}
@@ -577,6 +589,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
+          compact
           title="Demo Requests"
           value={demos.filter((d) => ['Demo Requested', 'Requested', 'Pending'].includes(d.status)).length}
           subtitle="In trial funnel"
@@ -585,6 +598,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
+          compact
           title="Demo Scheduled"
           value={String(metrics.upcomingDemos || 0).padStart(2, '0')}
           subtitle="Upcoming Trial Sessions"
@@ -593,6 +607,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
+          compact
           title="Demo Attended"
           value={metrics.completedDemos || 0}
           subtitle="Trial completed"
@@ -601,6 +616,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         />
 
         <KpiCard
+          compact
           title="Conversion Rate"
           value={`${metrics.conversionRate || 0}%`}
           subtitle={`${metrics.studentConversions || 0} enrolled athletes`}
@@ -711,8 +727,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
             <div className="relative">
               <Calendar className="w-3.5 h-3.5 text-[#172B50] opacity-60 absolute left-3 top-2.5 pointer-events-none" />
-              <input
-                type="date"
+              <DateInput
                 aria-label="Filter demos by scheduled date"
                 value={filterDate}
                 onChange={(e) => {
@@ -750,7 +765,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <label className="block text-[10px] font-extrabold text-[#172B50] uppercase opacity-60 mb-1">
               Location
             </label>
-            <select
+            <AppSelect
               value={filterLocation}
               onChange={(e) => {
                 setFilterLocation(e.target.value);
@@ -764,14 +779,14 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   {loc.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
             <label className="block text-[10px] font-extrabold text-[#172B50] uppercase opacity-60 mb-1">
               Status
             </label>
-            <select
+            <AppSelect
               value={filterStatus}
               onChange={(e) => {
                 setFilterStatus(e.target.value);
@@ -785,14 +800,14 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   {st}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
             <label className="block text-[10px] font-extrabold text-[#172B50] uppercase opacity-60 mb-1">
               Program
             </label>
-            <select
+            <AppSelect
               value={filterProgram}
               onChange={(e) => {
                 setFilterProgram(e.target.value);
@@ -806,7 +821,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   {p.name}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
         </div>
       </div>
@@ -1056,7 +1071,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                             title="Click to update conversion status"
                           >
                             <span className={`w-1.5 h-1.5 rounded-full ${convCfg.dotClass}`} />
-                            <span>{currentConversion}</span>
+                            <span>{convCfg.label || currentConversion}</span>
                             <ChevronDown
                               className={`w-3 h-3 opacity-60 ml-0.5 transition-transform duration-150 ${
                                 activeConversionDropdown === demo.id ? 'rotate-180' : ''
@@ -1079,9 +1094,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                               <div className="px-3 py-1 text-[10px] font-extrabold text-[#172B50]/60 uppercase tracking-wider border-b border-[#172B5010] mb-1">
                                 Conversion Status
                               </div>
-                              {CONVERSION_STAGES.map((stage) => {
+                              {CONVERSION_STAGES.filter((stage) => stage !== 'Pending Demo').map((stage) => {
                                 const isSelected = stage === currentConversion;
                                 const stageCfg = CONVERSION_STAGE_CONFIG[stage] || CONVERSION_STAGE_CONFIG['Pending Demo'];
+                                const label = stageCfg.label || stage;
                                 return (
                                   <button
                                     key={stage}
@@ -1097,7 +1113,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                                   >
                                     <span className="flex items-center gap-2">
                                       <span className={`w-2 h-2 rounded-full ${stageCfg.dotClass}`} />
-                                      <span>{stage}</span>
+                                      <span>{label}</span>
                                     </span>
                                     {isSelected && <Check className="w-3.5 h-3.5 text-[#F4510B]" />}
                                   </button>
@@ -1244,7 +1260,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
-              <select
+              <AppSelect
                 required
                 value={addForm.location}
                 onChange={(e) => setAddForm({ ...addForm, location: e.target.value })}
@@ -1255,12 +1271,12 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program *</label>
-              <select
+              <AppSelect
                 required
                 value={addForm.program}
                 onChange={(e) => setAddForm({ ...addForm, program: e.target.value })}
@@ -1271,7 +1287,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1290,8 +1306,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth (DOB) *</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 max={todayYmd}
                 value={addForm.dob}
@@ -1319,7 +1334,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             </div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Gender</label>
-              <select
+              <AppSelect
                 value={addForm.gender}
                 onChange={(e) => setAddForm({ ...addForm, gender: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
@@ -1327,7 +1342,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1359,8 +1374,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Date *</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={addForm.demoDate}
                 onChange={(e) => setAddForm({ ...addForm, demoDate: e.target.value })}
@@ -1369,8 +1383,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             </div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Time *</label>
-              <input
-                type="time"
+              <TimeInput
                 required
                 value={addForm.demoTime}
                 onChange={(e) => setAddForm({ ...addForm, demoTime: e.target.value })}
@@ -1422,7 +1435,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           <div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
-              <select
+              <AppSelect
                 required
                 value={rescheduleForm.location}
                 onChange={(e) =>
@@ -1435,7 +1448,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
           </div>
@@ -1494,7 +1507,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         <form onSubmit={handleSaveStatusChange} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-[#172B50] mb-1">Select New Status *</label>
-            <select
+            <AppSelect
               value={newStatusValue}
               onChange={(e) => setNewStatusValue(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-bold"
@@ -1504,7 +1517,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   {st}
                 </option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -1567,7 +1580,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <div>
                 <span className="text-[10px] font-bold uppercase text-[#172B50] opacity-60">Coach</span>
                 {detailDemo.status === 'Scheduled' ? (
-                  <select
+                  <AppSelect
                     value={detailDemo.coachId || ''}
                     onChange={(e) => assignCoach(detailDemo, e.target.value)}
                     className="mt-0.5 w-full px-2 py-1 text-xs font-extrabold rounded-lg border border-[#172B5022] text-[#172B50] bg-white cursor-pointer"
@@ -1578,7 +1591,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                         {c.fullName}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 ) : (
                   <p className="text-xs font-extrabold text-[#172B50] mt-0.5">
                     {detailDemo.coachName || 'Unassigned'}
@@ -1870,27 +1883,45 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   </span>
                   <span className="font-extrabold text-[#172B50]">{convertTarget.parentName}</span>
                 </div>
+              </div>
+
+              {/* Location and program: from the demo, can be changed */}
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-[#172B50] opacity-60 block">
-                    Mandatory Location
-                  </span>
-                  <span className="font-extrabold text-[#F4510B]">{convertTarget.location}</span>
+                  <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
+                  <AppSelect
+                    value={convertOverrides.location}
+                    onChange={(e) => setConvertOverrides({ ...convertOverrides, location: e.target.value, program: '', preferredBatchId: '' })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
+                  >
+                    {activeLocations.map((loc) => (
+                      <option key={loc.id} value={loc.name}>{loc.name}</option>
+                    ))}
+                  </AppSelect>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-[#172B50] opacity-60 block">
-                    Sports Program
-                  </span>
-                  <span className="font-bold text-[#172B50]">{convertTarget.program}</span>
+                  <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program *</label>
+                  <AppSelect
+                    value={convertOverrides.program}
+                    onChange={(e) => setConvertOverrides({ ...convertOverrides, program: e.target.value, preferredBatchId: '' })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
+                  >
+                    <option value="">All programs here</option>
+                    {convertPrograms.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </AppSelect>
                 </div>
               </div>
 
-              {/* Assign Batch */}
+              {/* Assign Batch, and the child's date of birth from the enquiry (can be corrected) */}
+              <div className="grid grid-cols-2 gap-3 items-start">
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">
                   Assign Training Batch *
                 </label>
                 {matchingBatchesForConvert.length > 0 ? (
-                  <select
+                  <AppSelect
                     value={convertOverrides.preferredBatchId}
                     onChange={(e) =>
                       setConvertOverrides({
@@ -1906,54 +1937,67 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                         {b.name} ({b.schedule || 'Regular'}) • Cap {b.capacity}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 ) : (
                   <p className="text-[11px] text-[#172B50] opacity-60 italic">
-                    No active batches found at {convertTarget.location} for {convertTarget.program}.
+                    No active batches found at {convertOverrides.location}{convertOverrides.program ? ` for ${convertOverrides.program}` : ''}.
                     Create a batch for this centre and program under Programs &amp; Batches first.
                   </p>
                 )}
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth *</label>
+                <DateInput
+                  value={convertOverrides.dob}
+                  max={todayYmd}
+                  onChange={(e) => setConvertOverrides({ ...convertOverrides, dob: e.target.value })}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                />
+                {convertTarget.dob && convertOverrides.dob === convertTarget.dob && (
+                  <p className="mt-0.5 text-[10px] text-[#172B50]/55">From the enquiry. Change it if it is wrong.</p>
+                )}
+              </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-[#172B50] mb-1">Start Date *</label>
-                  <input
-                    type="date"
+                  <DateInput
                     value={convertOverrides.startDate}
                     onChange={(e) => setConvertOverrides({ ...convertOverrides, startDate: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
                   />
                 </div>
-                {!convertTarget.dob && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth *</label>
-                    <input
-                      type="date"
-                      value={convertOverrides.dob}
-                      max={todayYmd}
-                      onChange={(e) => setConvertOverrides({ ...convertOverrides, dob: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                    />
-                  </div>
-                )}
+                {/* UNIQ: a child with special needs */}
+                <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#172B5014] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={convertOverrides.specialNeeds}
+                    onChange={(e) => setConvertOverrides({ ...convertOverrides, specialNeeds: e.target.checked })}
+                    className="mt-0.5 w-4 h-4 accent-[#F4510B] cursor-pointer"
+                  />
+                  <span>
+                    <span className="flex items-center gap-1 text-xs font-extrabold text-[#172B50]">
+                      UNIQ <Info className="w-3 h-3 text-[#172B50]/50" />
+                    </span>
+                    <span className="block text-[11px] text-[#172B50]/65 leading-snug">Mark if the child is a special needs child (UNIQ program).</span>
+                  </span>
+                </label>
               </div>
 
-              <label className="flex items-start gap-2 text-xs font-semibold text-[#172B50] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={convertOverrides.consent}
-                  onChange={(e) => setConvertOverrides({ ...convertOverrides, consent: e.target.checked })}
-                  className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer"
-                />
-                <span>The parent has signed the paper consent form for processing the child&apos;s data.</span>
-              </label>
-
-              {/* Notes */}
+              {/* Notes: kept as the kid's medical note */}
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">
                   Admission Notes / Medical Record
                 </label>
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  value={convertOverrides.notes}
+                  onChange={(e) => setConvertOverrides({ ...convertOverrides, notes: e.target.value })}
+                  placeholder="e.g. Allergic to peanuts, mild asthma, prefers the left hand..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] resize-none focus:outline-none focus:border-[#F4510B]"
+                />
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
@@ -1994,7 +2038,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
-                <select
+                <AppSelect
                   required
                   value={editDemoForm.location}
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, location: e.target.value })}
@@ -2005,12 +2049,12 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                       {loc.name}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program *</label>
-                <select
+                <AppSelect
                   required
                   value={editDemoForm.program}
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, program: e.target.value })}
@@ -2021,7 +2065,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
 
@@ -2039,8 +2083,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth (DOB)</label>
-                <input
-                  type="date"
+                <DateInput
                   max={todayYmd}
                   value={editDemoForm.dob}
                   onChange={(e) => {
@@ -2067,7 +2110,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Gender</label>
-                <select
+                <AppSelect
                   value={editDemoForm.gender}
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, gender: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
@@ -2075,7 +2118,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 
@@ -2115,8 +2158,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Date *</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={editDemoForm.demoDate}
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, demoDate: e.target.value })}
@@ -2125,8 +2167,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Time *</label>
-                <input
-                  type="time"
+                <TimeInput
                   required
                   value={editDemoForm.demoTime}
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, demoTime: e.target.value })}

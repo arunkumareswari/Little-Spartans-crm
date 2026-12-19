@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Camera, RefreshCw, CheckCircle2, AlertCircle, X, ShieldCheck, FileText, UserCheck, AlertTriangle } from 'lucide-react';
+import AppSelect from './AppSelect';
 
 export default function CameraCaptureModal({
   isOpen,
@@ -240,7 +241,7 @@ export default function CameraCaptureModal({
                 <label className="block text-xs font-black text-[#172B50] mb-1">
                   Reason for Camera Exception *
                 </label>
-                <select
+                <AppSelect
                   value={exceptionReason}
                   onChange={(e) => setExceptionReason(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -250,7 +251,7 @@ export default function CameraCaptureModal({
                   <option value="Camera Already in Use">Camera Device Already in Use by Another Application</option>
                   <option value="Field Device Without Camera">Field Tablet Device Without Functional Camera</option>
                   <option value="Emergency Shift Verification">Emergency Shift Verification by Center Head</option>
-                </select>
+                </AppSelect>
               </div>
 
               <div>
