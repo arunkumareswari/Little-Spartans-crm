@@ -175,6 +175,7 @@ export default function KpiCard({
   color = 'orange',
   highlight = false,
   onClick,
+  compact = false, // the Dashboard card size
 }) {
   const theme = COLOR_THEMES[color] || COLOR_THEMES.orange;
 
@@ -234,7 +235,7 @@ export default function KpiCard({
       onMouseMove={handleMouseMove}
       onMouseEnter={() => setTilt((prev) => ({ ...prev, isHovered: true }))}
       onMouseLeave={handleMouseLeave}
-      className={`group relative overflow-hidden rounded-[24px] p-5 border ${theme.border} ${theme.bgGradient} ${theme.shadow} ${
+      className={`group relative overflow-hidden ${compact ? 'rounded-2xl p-4' : 'rounded-[24px] p-5'} border ${theme.border} ${theme.bgGradient} ${theme.shadow} ${
         theme.hoverRing
       } select-none will-change-transform ${
         onClick ? 'cursor-pointer' : ''
@@ -259,7 +260,7 @@ export default function KpiCard({
       )}
 
       <div
-        className="relative z-10 flex items-center gap-4"
+        className={`relative z-10 flex items-center ${compact ? 'gap-3.5' : 'gap-4'}`}
         style={{
           transform: tilt.isHovered ? 'translateZ(8px)' : 'translateZ(0px)',
           transition: 'transform 0.2s ease',
@@ -268,16 +269,16 @@ export default function KpiCard({
         {/* Left: Squircle pastel icon container */}
         {Icon && (
           <div
-            className={`w-13 h-13 sm:w-14 sm:h-14 rounded-2xl ${theme.iconBg} flex items-center justify-center shrink-0 shadow-xs transition-transform duration-300 group-hover:scale-110`}
+            className={`${compact ? 'w-11 h-11 rounded-xl' : 'w-13 h-13 sm:w-14 sm:h-14 rounded-2xl'} ${theme.iconBg} flex items-center justify-center shrink-0 shadow-xs transition-transform duration-300 group-hover:scale-110`}
           >
-            <Icon className={`w-6 h-6 sm:w-7 sm:h-7 ${theme.iconColor}`} />
+            <Icon className={`${compact ? 'w-5 h-5' : 'w-6 h-6 sm:w-7 sm:h-7'} ${theme.iconColor}`} />
           </div>
         )}
 
         {/* Right: Numbers, Trend & Title */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight leading-none">
+            <h3 className={`${compact ? 'text-2xl' : 'text-2xl sm:text-3xl'} font-black text-[#172B50] tracking-tight leading-none`}>
               <AnimatedCounter value={value} />
             </h3>
 
@@ -313,7 +314,7 @@ export default function KpiCard({
 
       {/* Elegant bottom-right curved glowing wave sparkline SVG */}
       <svg
-        className="absolute right-0 bottom-0 w-28 h-12 pointer-events-none opacity-85 transition-opacity duration-300 group-hover:opacity-100"
+        className={`absolute right-0 bottom-0 ${compact ? 'w-24 h-9' : 'w-28 h-12'} pointer-events-none opacity-85 transition-opacity duration-300 group-hover:opacity-100`}
         viewBox="0 0 120 40"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"

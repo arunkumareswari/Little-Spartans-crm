@@ -147,22 +147,21 @@ export function useEnquiryApi() {
    * all in one server transaction. Resolves to `{ success, student?, parent?, errors? }` (the shape the dialogs show).
    */
   const enrollLead = useCallback(
-    async (enquiry, { dob, gender, batchId, startDate, consent, email }) => {
+    async (enquiry, { dob, gender, batchId, startDate, email, specialNeeds = false, medicalNotes = '' }) => {
       const errors = [];
       const birth = dob || enquiry.dob;
       if (!birth) errors.push("Enter the child's date of birth.");
       if (!batchId) errors.push('Choose a training batch.');
       if (!startDate) errors.push('Choose a start date.');
-      if (!consent) errors.push('Confirm that the parent has given consent to process the child\'s data.');
       if (errors.length > 0) return { success: false, errors };
 
       const [firstName, ...rest] = String(enquiry.childName || '').trim().split(/\s+/);
       try {
         const kid = await enrolNewKid({
           leadId: enquiry.id,
-          child: { firstName, lastName: rest.join(' ') || null, dob: birth, gender: GENDER_BODY[gender] || null, specialNeeds: false },
+          child: { firstName, lastName: rest.join(' ') || null, dob: birth, gender: GENDER_BODY[gender] || null, specialNeeds: Boolean(specialNeeds), medicalNotes: medicalNotes.trim() || null },
           guardians: [{ phone: enquiry.phone, fullName: enquiry.parentName, relationship: 'GUARDIAN', email: email || enquiry.email || null }],
-          consent: { dataProcessing: true, photoVideo: false, whatsapp: false, evidenceNote: 'Paper consent form collected at enrolment' },
+          consent: { dataProcessing: true, photoVideo: false, whatsapp: false, evidenceNote: 'Recorded by staff at enrolment' },
           enrolment: { batchId, startDate },
         });
         await Promise.all([refresh(enquiry.id), qc.invalidateQueries({ queryKey: ['kids'] })]);
@@ -308,8 +307,15 @@ function demoActions({ attempt, refresh, rawDemos, leads, centers, programs, add
     }
   };
 
-  const reschedule = async (demo, { demoDate, demoTime, location }) => {
+  const reschedule = async (demo, { demoDate, demoTime, location, rescheduleReason }) => {
     const center = location ? byName(centers, location) : null;
+    // A lead closed as "Not Converted" (or lost) is reopened first, with the reschedule reason.
+    const lead = leads.find((l) => l.id === demo.enquiryId);
+    if (lead && (lead.stage === 'CLOSED' || lead.stage === 'LOST')) {
+      const why = String(rescheduleReason || '').trim() || 'Parent wants another demo';
+      const reopened = await attempt(() => changeLeadStage(lead.id, { stage: 'CONTACTED', reason: `Reopened to reschedule the demo: ${why}` }));
+      if (!reopened) return { success: false };
+    }
     const result = await attempt(() =>
       rescheduleDemo(demo.id, { centerId: center?.id || demo.centerId, programId: demo.programId, demoDate, startTime: demoTime }),
     );
