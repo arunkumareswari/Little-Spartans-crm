@@ -22,7 +22,7 @@ beforeEach(async () => {
 });
 
 const as = async (role: RoleName) => ({ cookie: await loginAs(ctx, role), origin: WEB_ORIGIN });
-type Method = 'GET' | 'POST' | 'PATCH' | 'PUT';
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE' | 'PUT';
 const api = (method: Method, url: string, headers: Record<string, string>, payload?: object) =>
   ctx.app.inject({ method, url: `/api/v1${url}`, headers, ...(payload ? { payload } : {}) });
 const audits = (action: string) => ctx.prisma.auditLog.count({ where: { action } });
@@ -41,11 +41,11 @@ describe('RBAC on coaches (LLD §5)', () => {
     expect((await api('GET', '/coaches', await as(role))).statusCode).toBe(expected);
   });
 
-  it.each<[RoleName, number]>([['ADMIN', 201], ['SUPER_COACH', 403], ['COACH', 403], ['PARENT', 403]])('%s POST /coaches → %i', async (role, expected) => {
+  it.each<[RoleName, number]>([['ADMIN', 201], ['SUPER_COACH', 201], ['COACH', 403], ['PARENT', 403]])('%s POST /coaches → %i', async (role, expected) => {
     expect((await api('POST', '/coaches', await as(role), newCoach())).statusCode).toBe(expected);
   });
 
-  it.each<[RoleName, number]>([['ADMIN', 200], ['SUPER_COACH', 403], ['COACH', 403], ['PARENT', 403]])('%s GET /coaches/:id/sensitive → %i', async (role, expected) => {
+  it.each<[RoleName, number]>([['ADMIN', 200], ['SUPER_COACH', 200], ['COACH', 403], ['PARENT', 403]])('%s GET /coaches/:id/sensitive → %i', async (role, expected) => {
     const admin = await as('ADMIN');
     const coach = await createCoach(admin);
     // a COACH is allowed to ask but only for their own record (404 for someone else's)
@@ -139,15 +139,13 @@ describe('C-06 editing', () => {
 });
 
 describe('BR-26 who sees what', () => {
-  it('a Super Coach gets the profile without date of birth, address or WhatsApp; the admin gets everything', async () => {
+  it('the Super Coach, like the admin, gets the whole profile (changed from BR-26 on the client\'s request)', async () => {
     const admin = await as('ADMIN');
     const coach = await createCoach(admin, { dob: '1995-04-02', address: '12 Anna Nagar', whatsapp: '98400 11111', specialization: 'Football' });
     const asAdmin = (await api('GET', `/coaches/${coach.id}`, admin)).json();
     expect(asAdmin).toMatchObject({ dob: '1995-04-02', address: '12 Anna Nagar', whatsappE164: '+919840011111' });
     const asSc = (await api('GET', `/coaches/${coach.id}`, await as('SUPER_COACH'))).json();
-    expect(asSc).toMatchObject({ code: coach.code, specialization: 'Football', dob: null, address: null, whatsappE164: null });
-    const list = (await api('GET', '/coaches', await as('SUPER_COACH'))).json();
-    expect(list.items[0]).toMatchObject({ dob: null, address: null });
+    expect(asSc).toMatchObject({ code: coach.code, specialization: 'Football', dob: '1995-04-02', address: '12 Anna Nagar', whatsappE164: '+919840011111' });
   });
 
   it('a Coach lists and opens only their own record', async () => {
@@ -262,6 +260,37 @@ describe('coach history', () => {
   });
 });
 
+describe('delete a coach for good', () => {
+  it('the Super Coach (or the admin) deletes an unused coach with their login, KYC and roles, audited with a reason', async () => {
+    const admin = await as('ADMIN');
+    const coach = await createCoach(admin);
+    await api('PUT', `/coaches/${coach.id}/sensitive`, admin, { ...confirm, pan: 'ABCDE1234F' });
+    const sc = await as('SUPER_COACH');
+    expect((await api('DELETE', `/coaches/${coach.id}`, sc, { confirm: true })).statusCode).toBe(400); // a reason is needed
+    const res = await api('DELETE', `/coaches/${coach.id}`, sc, confirm);
+    expect(res.statusCode, res.body).toBe(204);
+    expect(await ctx.prisma.coach.count({ where: { id: coach.id } })).toBe(0);
+    expect(await ctx.prisma.user.count({ where: { email: 'ravi@academy.test' } })).toBe(0);
+    expect(await audits('coach.delete')).toBe(1);
+    expect((await api('GET', `/coaches/${coach.id}`, admin)).statusCode).toBe(404);
+    // The same email and phone can be used again.
+    expect((await api('POST', '/coaches', admin, newCoach())).statusCode).toBe(201);
+  });
+
+  it('a coach with history cannot be deleted (deactivate instead); a Coach or Parent cannot delete', async () => {
+    const admin = await as('ADMIN');
+    const coach = await createCoach(admin);
+    const reporter = await ctx.prisma.user.findFirstOrThrow({ where: { email: { not: 'ravi@academy.test' } } });
+    await ctx.prisma.coachIssue.create({ data: { coachId: coach.id, type: 'PUNCTUALITY', priority: 'LOW', description: 'Late', reportedBy: reporter.id } });
+    const res = await api('DELETE', `/coaches/${coach.id}`, admin, confirm);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('COACH_HAS_HISTORY');
+    expect(await ctx.prisma.coach.count({ where: { id: coach.id } })).toBe(1);
+    expect(await audits('coach.delete')).toBe(0);
+    for (const role of ['COACH', 'PARENT'] as RoleName[]) expect((await api('DELETE', `/coaches/${coach.id}`, await as(role), confirm)).statusCode).toBe(403);
+  });
+});
+
 describe('C-09 / C-10 KYC and bank details', () => {
   const kyc = { aadhaar: '2345 6789 0123', pan: 'abcde1234f', bankAccount: '1234567890', ifsc: 'hdfc0001234', bankName: 'HDFC Bank', branch: 'Anna Nagar', accountHolder: 'Ravi Kumar' };
 
@@ -312,12 +341,12 @@ describe('C-09 / C-10 KYC and bank details', () => {
     expect(view).toMatchObject({ pan: 'ZZZZZ9999Z', aadhaar: '234567890123', bankName: null, accountHolder: 'Ravi Kumar' });
   });
 
-  it('BR-26 a Super Coach never sees KYC; a Coach sees only their own, masked, and cannot reveal', async () => {
+  it('a Super Coach reads and saves KYC like the admin; a Coach sees only their own, masked, and cannot reveal', async () => {
     const admin = await as('ADMIN');
     const other = await createCoach(admin);
     await api('PUT', `/coaches/${other.id}/sensitive`, admin, { ...confirm, ...kyc });
-    expect((await api('GET', `/coaches/${other.id}/sensitive`, await as('SUPER_COACH'))).statusCode).toBe(403);
-    expect((await api('PUT', `/coaches/${other.id}/sensitive`, await as('SUPER_COACH'), { ...confirm, pan: 'ZZZZZ9999Z' })).statusCode).toBe(403);
+    expect((await api('GET', `/coaches/${other.id}/sensitive`, await as('SUPER_COACH'))).statusCode).toBe(200);
+    expect((await api('PUT', `/coaches/${other.id}/sensitive`, await as('SUPER_COACH'), { ...confirm, pan: 'ZZZZZ9999Z' })).statusCode).toBe(200);
 
     const coachHeaders = await as('COACH');
     const me = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'coach@test.local' } });

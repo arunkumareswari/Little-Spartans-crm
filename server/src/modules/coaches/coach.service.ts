@@ -6,7 +6,7 @@ import { BusinessRuleError, CodedConflictError, ConflictError, ForbiddenError, N
 import type { ConfirmedChange, Page } from '../../core/pagination.js';
 import type { Permission, RoleName } from '../../core/permissions.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
-import { isUniqueViolation } from '../../lib/prisma.js';
+import { isForeignKeyViolation, isUniqueViolation } from '../../lib/prisma.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditItem } from '../audit/audit.repository.js';
@@ -233,6 +233,27 @@ export class CoachService {
       await events.append('COACH_DEACTIVATED', { coachId: id, userId: coach.userId });
       return toCoachView(after, 'ADMIN');
     });
+  }
+
+  /**
+   * Deletes a coach for good: for one added by mistake or never used. A coach with any history (classes, attendance,
+   * leave, ratings, evaluations, demos...) cannot be deleted, because those records must stay; deactivate them instead.
+   */
+  async remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
+    try {
+      await this.deps.uow.run(async ({ coaches, audit }) => {
+        const coach = await this.require(coaches, id);
+        if (coach.roles.includes('ADMIN')) throw new BusinessRuleError('COACH_IS_ADMIN', 'This person is also an admin. Manage their access in Access Management.');
+        if (coach.userId === actor.userId) throw new BusinessRuleError('SELF_LOCKOUT', 'You cannot delete yourself.');
+        await audit.append(auditFrom(actor, { action: 'coach.delete', entityType: 'coach', entityId: id, before: { code: coach.code, fullName: coach.fullName, email: coach.email, phoneE164: coach.phoneE164, roles: coach.roles }, after: null, reason: change.reason }));
+        await coaches.deletePermanently(id, coach.userId);
+      });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new CodedConflictError('COACH_HAS_HISTORY', 'This coach already has classes, attendance or other records, so they cannot be deleted. Deactivate them instead.');
+      }
+      throw error;
+    }
   }
 
   /** C-08: back to work. The login is active again if the person ever set a password, otherwise it waits for the invite. */

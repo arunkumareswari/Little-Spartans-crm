@@ -20,6 +20,11 @@ export function createPrismaClient(databaseUrl: string, options: { statementTime
   return new PrismaClient({ datasourceUrl: withStatementTimeout(databaseUrl, options.statementTimeoutMs) });
 }
 
+/** True when a delete was refused because other rows still point at the record. */
+export function isForeignKeyViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2003' || error.code === 'P2014');
+}
+
 /** True when Prisma rejected a write because of a unique constraint. */
 export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';

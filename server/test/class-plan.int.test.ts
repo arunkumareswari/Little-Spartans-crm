@@ -57,7 +57,7 @@ describe('class plan', () => {
     const res = await admin('POST', '/class-plan/sessions', extra({ dates: ['2026-12-03', '2026-12-04'] }));
     expect(res.statusCode, res.body).toBe(201);
     const [session] = await sessionsOn('2026-12-03');
-    expect(res.json()).toEqual({ created: 1, sessionIds: [session.id], skipped: [{ date: '2026-12-04', reason: 'HOLIDAY' }] });
+    expect(res.json()).toEqual({ created: 1, sessionIds: [session!.id], skipped: [{ date: '2026-12-04', reason: 'HOLIDAY' }] });
     expect(session).toMatchObject({ origin: 'EXTRA', status: 'SCHEDULED' });
     expect((await admin('POST', '/class-plan/sessions', extra({ startTime: '10:30', endTime: '11:30' }))).json().skipped).toEqual([{ date: '2026-12-03', reason: 'CLASH' }]);
     expect((await admin('POST', '/class-plan/sessions', extra({ dates: ['2026-11-30'] }))).statusCode).toBe(422);

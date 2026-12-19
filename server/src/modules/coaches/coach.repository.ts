@@ -16,6 +16,8 @@ export interface CoachRepository {
   edit(id: string, version: number, changes: CoachEdit): Promise<CoachRecord | null>;
   /** Moves the coach to `status` (LEFT carries the date and reason). Null when `version` no longer matches. */
   setStatus(id: string, version: number, change: { status: CoachStatus; leftOn: string | null; leftReason: string | null }): Promise<CoachRecord | null>;
+  /** Removes the coach and their login (roles, sessions, tokens and KYC go with them). Fails if any record points at them. */
+  deletePermanently(id: string, userId: string): Promise<void>;
   photoKey(id: string): Promise<string | null>;
   setPhotoKey(id: string, key: string): Promise<void>;
   getSensitive(coachId: string): Promise<SensitiveBlobs | null>;
@@ -133,6 +135,11 @@ export class PrismaCoachRepository implements CoachRepository {
       data: { status: change.status, leftOn: change.leftOn ? isoToDate(change.leftOn) : null, leftReason: change.leftReason, version: { increment: 1 } },
     });
     return count === 0 ? null : this.findById(id);
+  }
+
+  async deletePermanently(id: string, userId: string): Promise<void> {
+    await this.db.coach.delete({ where: { id } });
+    await this.db.user.delete({ where: { id: userId } });
   }
 
   async getSensitive(coachId: string): Promise<SensitiveBlobs | null> {

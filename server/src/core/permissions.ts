@@ -118,7 +118,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'session:plan', 'schedule:read', // session:plan also lets the Super Coach add classes (class-plan routes)
     'coach_assignment:read', 'coach_assignment:write',
     'attendance:read', 'coach_attendance:read',
-    'coach:read', // projection without KYC/pay (BR-26)
+    // The Super Coach manages coaches like the Admin: add, edit, KYC and pay, deactivate, delete (changed from BR-26 on the client's request).
+    'coach:read', 'coach:write', 'coach_sensitive:read', 'coach_sensitive:write',
     'coach_rating:write', 'coach_rating:read',
     'coach_issue:report', 'coach_issue:read',
     'comp:summary', // centre counts only, no kid named
