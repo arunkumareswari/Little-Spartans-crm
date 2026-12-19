@@ -73,11 +73,11 @@ export default function ReportsAnalytics() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl p-5 border border-[#172B501A] shadow-card">
+        <div className="bg-white border border-[#172B501A] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-70 block mb-1">
             Student Retention
           </span>
-          <h3 className="text-3xl font-extrabold text-[#172B50]">
+          <h3 className="text-2xl font-extrabold text-[#172B50]">
             {retentionRate !== null ? `${retentionRate}%` : '--'}
           </h3>
           <p className="text-xs font-bold text-[#F4510B] mt-1">
@@ -85,11 +85,11 @@ export default function ReportsAnalytics() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-[#172B501A] shadow-card">
+        <div className="bg-white border border-[#172B501A] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-70 block mb-1">
             Trial Conversion Rate
           </span>
-          <h3 className="text-3xl font-extrabold text-[#172B50]">
+          <h3 className="text-2xl font-extrabold text-[#172B50]">
             {conversionRate !== null ? `${conversionRate}%` : '--'}
           </h3>
           <p className="text-xs font-bold text-[#F4510B] mt-1">
@@ -97,21 +97,21 @@ export default function ReportsAnalytics() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-[#172B501A] shadow-card">
+        <div className="bg-white border border-[#172B501A] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-70 block mb-1">
             Coach-to-Student Ratio
           </span>
-          <h3 className="text-3xl font-extrabold text-[#172B50]">{coachRatio}</h3>
+          <h3 className="text-2xl font-extrabold text-[#172B50]">{coachRatio}</h3>
           <p className="text-xs font-semibold text-[#172B50] opacity-75 mt-1">
             {coaches.length > 0 ? `${coaches.length} certified coach${coaches.length === 1 ? '' : 'es'}` : 'No coaches registered'}
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl p-5 border border-[#172B501A] shadow-card">
+        <div className="bg-white border border-[#172B501A] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-70 block mb-1">
             Parent Net Promoter (NPS)
           </span>
-          <h3 className="text-3xl font-extrabold text-[#F4510B]">
+          <h3 className="text-2xl font-extrabold text-[#F4510B]">
             {npsScore !== null ? `${npsScore > 0 ? `+${npsScore}` : npsScore}` : '--'}
           </h3>
           <p className="text-xs font-semibold text-[#172B50] opacity-75 mt-1">

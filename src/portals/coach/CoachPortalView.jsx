@@ -434,7 +434,7 @@ export default function CoachPortalView() {
                 <span className="inline-block transform origin-bottom hover:rotate-12 transition-transform cursor-default select-none">👋</span>
               </h1>
               <p className="text-xs sm:text-[13px] font-bold text-[#172B50]/65 tracking-tight text-left">
-                Dashboard &bull; Little Spartans ZenConnect
+                Dashboard &bull; Little Spartans
               </p>
             </div>
 
@@ -497,10 +497,10 @@ export default function CoachPortalView() {
             {/* 1. Schedules */}
             <div 
               onClick={() => setCurrentView('classes')}
-              className="relative overflow-hidden bg-[#F0F7FF] border border-[#DCEBFE] rounded-2xl py-2.5 px-3.5 sm:py-3 sm:px-4 shadow-[0_4px_16px_rgba(2,132,199,0.04)] hover:shadow-[0_6px_20px_rgba(2,132,199,0.08)] transition-all cursor-pointer group flex items-center gap-3"
+              className="relative overflow-hidden bg-[#F0F7FF] border border-[#DCEBFE] shadow-[0_4px_16px_rgba(2,132,199,0.04)] hover:shadow-[0_6px_20px_rgba(2,132,199,0.08)] transition-all cursor-pointer group flex items-center gap-3 rounded-2xl p-4 h-[98px] overflow-hidden"
             >
               <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full bg-[#BAE6FD]/40 blur-lg pointer-events-none" />
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 text-[#0284C7] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <div className="w-11 h-11  rounded-full bg-white/90 text-[#0284C7] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                 <CalendarDays className="w-4.5 h-4.5 text-[#0284C7]" />
               </div>
               <div className="min-w-0 flex-1">
@@ -508,7 +508,7 @@ export default function CoachPortalView() {
                   Today&apos;s Sessions
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
+                  <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
                     {todaySchedules.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-emerald-600 flex items-center gap-0.5">
@@ -521,10 +521,10 @@ export default function CoachPortalView() {
             {/* 2. Athletes */}
             <div 
               onClick={() => setCurrentView('students')}
-              className="relative overflow-hidden bg-[#FAF5FF] border border-[#F3E8FF] rounded-2xl py-2.5 px-3.5 sm:py-3 sm:px-4 shadow-[0_4px_16px_rgba(147,51,234,0.04)] hover:shadow-[0_6px_20px_rgba(147,51,234,0.08)] transition-all cursor-pointer group flex items-center gap-3"
+              className="relative overflow-hidden bg-[#FAF5FF] border border-[#F3E8FF] shadow-[0_4px_16px_rgba(147,51,234,0.04)] hover:shadow-[0_6px_20px_rgba(147,51,234,0.08)] transition-all cursor-pointer group flex items-center gap-3 rounded-2xl p-4 h-[98px] overflow-hidden"
             >
               <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full bg-[#E9D5FF]/40 blur-lg pointer-events-none" />
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 text-[#9333EA] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <div className="w-11 h-11  rounded-full bg-white/90 text-[#9333EA] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                 <Users className="w-4.5 h-4.5 text-[#9333EA]" />
               </div>
               <div className="min-w-0 flex-1">
@@ -532,7 +532,7 @@ export default function CoachPortalView() {
                   Total Athletes
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
+                  <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
                     {myStudents.length}
                   </span>
                   <span className="text-[10.5px] font-bold text-[#172B50]/60">
@@ -545,10 +545,10 @@ export default function CoachPortalView() {
             {/* 3. Makeups */}
             <div 
               onClick={() => setCurrentView('compensation')}
-              className="relative overflow-hidden bg-[#F0FDF4] border border-[#DCFCE7] rounded-2xl py-2.5 px-3.5 sm:py-3 sm:px-4 shadow-[0_4px_16px_rgba(22,163,74,0.04)] hover:shadow-[0_6px_20px_rgba(22,163,74,0.08)] transition-all cursor-pointer group flex items-center gap-3"
+              className="relative overflow-hidden bg-[#F0FDF4] border border-[#DCFCE7] shadow-[0_4px_16px_rgba(22,163,74,0.04)] hover:shadow-[0_6px_20px_rgba(22,163,74,0.08)] transition-all cursor-pointer group flex items-center gap-3 rounded-2xl p-4 h-[98px] overflow-hidden"
             >
               <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full bg-[#BBF7D0]/40 blur-lg pointer-events-none" />
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 text-[#16A34A] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <div className="w-11 h-11  rounded-full bg-white/90 text-[#16A34A] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                 <Shuffle className="w-4.5 h-4.5 text-[#16A34A]" />
               </div>
               <div className="min-w-0 flex-1">
@@ -556,7 +556,7 @@ export default function CoachPortalView() {
                   Attendance (Today)
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
+                  <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
                     {todayPresent} / {todayExpected}
                   </span>
                   <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
@@ -569,10 +569,10 @@ export default function CoachPortalView() {
             {/* 4. Rating */}
             <div 
               onClick={() => setCurrentView('evaluations')}
-              className="relative overflow-hidden bg-[#FFF9F5] border border-[#FFE8D9] rounded-2xl py-2.5 px-3.5 sm:py-3 sm:px-4 shadow-[0_4px_16px_rgba(244,81,11,0.04)] hover:shadow-[0_6px_20px_rgba(244,81,11,0.08)] transition-all cursor-pointer group flex items-center gap-3"
+              className="relative overflow-hidden bg-[#FFF9F5] border border-[#FFE8D9] shadow-[0_4px_16px_rgba(244,81,11,0.04)] hover:shadow-[0_6px_20px_rgba(244,81,11,0.08)] transition-all cursor-pointer group flex items-center gap-3 rounded-2xl p-4 h-[98px] overflow-hidden"
             >
               <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full bg-[#FED7AA]/40 blur-lg pointer-events-none" />
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 text-[#F4510B] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <div className="w-11 h-11  rounded-full bg-white/90 text-[#F4510B] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                 <Star className="w-4.5 h-4.5 text-[#F4510B] fill-[#F4510B]" />
               </div>
               <div className="min-w-0 flex-1">
@@ -580,7 +580,7 @@ export default function CoachPortalView() {
                   Rating
                 </p>
                 <div className="flex items-baseline gap-1 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
+                  <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
                     {coachProfile.rating || '—'}
                   </span>
                   <Star className="w-3.5 h-3.5 text-[#F4510B] fill-[#F4510B] shrink-0" />
@@ -1169,49 +1169,49 @@ export default function CoachPortalView() {
 
           {/* Top 4 KPI Cards matching Admin StudentManagement */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
+            <div className="bg-[#FFF4E8] border border-[#F4510B25] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Assigned Athletes</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myStudents.length}
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
+            <div className="bg-[#F0FDF4] border border-[#16A34A20] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
                 <UserCheck className="w-4 h-4 text-[#16A34A]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Active Athletes</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myStudents.filter(s => s.status !== 'Inactive').length}
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
+            <div className="bg-[#F0F7FF] border border-[#0284C720] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4 text-[#0284C7]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Average Turnout</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myStudents.length > 0 ? Math.round(myStudents.reduce((acc, s) => acc + (s.attendanceRate || 0), 0) / myStudents.length) : 0}%
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
+            <div className="bg-[#FFF9F5] border border-[#F4510B20] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
                 <Layers className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">My Batches</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {coachAssignedBatches.length}
                 </div>
               </div>

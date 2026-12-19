@@ -7,7 +7,7 @@ import { listPlans } from '../../services/membershipPlans';
 import { searchKids } from '../../services/payments';
 import { METHOD_LABEL } from '../../features/plans/usePaymentsApi';
 import { ProofPicker, proofUrl } from './PaymentProof';
-import { DateInput } from '../../components/common/DateTimeInputs';
+import { DateInput, MonthInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
 
 const inputCls = 'w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
@@ -98,6 +98,15 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
     [offers.data, plan],
   );
   const offer = runningOffers.find((o) => o.id === form.offerId) || null;
+  // When no offer fits the chosen plan, say which plans the running offers are for.
+  const offerHint = (() => {
+    if (runningOffers.length > 0 || form.offerId) return undefined;
+    const running = (offers.data || []).filter((o) => o.state === 'RUNNING');
+    if (running.length === 0) return 'No offer is running now.';
+    const planName = (id) => (plans.data || []).find((p) => p.id === id)?.name;
+    const parts = running.map((o) => `${o.name} is for ${o.allPlans ? 'all plans' : o.planIds.map(planName).filter(Boolean).join(', ')}`);
+    return `${plan ? `No offer for ${plan.name}. ` : 'Pick a plan to use an offer. '}${parts.join('; ')}.`;
+  })();
 
   const suggest = (nextPlan, nextOffer, from) => {
     if (!nextPlan) return {};
@@ -203,7 +212,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
               {payment?.planId && form.planId === payment.planId && !plan && <option value={payment.planId}>{payment.planName}</option>}
             </AppSelect>
           </Field>
-          <Field label="Offer" hint={runningOffers.length === 0 && !form.offerId ? 'No running offer for this plan' : undefined}>
+          <Field label="Offer" hint={offerHint}>
             <AppSelect className={inputCls} value={form.offerId} onChange={(e) => pickOffer(e.target.value)} disabled={runningOffers.length === 0 && !form.offerId}>
               <option value="">No offer</option>
               {runningOffers.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.discountType === 'PERCENT' ? `${o.discountValue}%` : `Rs ${o.discountValue}`} off)</option>)}
@@ -211,10 +220,10 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
             </AppSelect>
           </Field>
           <Field label="Paid for: from month *">
-            <input className={inputCls} type="month" value={form.periodFrom} onChange={(e) => pickFrom(e.target.value)} />
+            <MonthInput className={inputCls} value={form.periodFrom} onChange={(e) => pickFrom(e.target.value)} />
           </Field>
           <Field label="Paid for: to month *" hint={plan ? `${plan.name} covers ${plan.durationMonths} month${plan.durationMonths > 1 ? 's' : ''}` : undefined}>
-            <input className={inputCls} type="month" value={form.periodTo} min={form.periodFrom} onChange={(e) => set({ periodTo: e.target.value })} />
+            <MonthInput className={inputCls} value={form.periodTo} min={form.periodFrom} onChange={(e) => set({ periodTo: e.target.value })} />
           </Field>
           <Field label="Paid on *">
             <DateInput className={inputCls} value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} />

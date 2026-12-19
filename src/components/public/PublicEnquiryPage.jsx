@@ -111,7 +111,7 @@ export default function PublicEnquiryPage() {
       <div className="w-full max-w-[1060px] mx-auto flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-14 relative z-10 my-auto">
         <div className="w-full lg:w-1/2 flex justify-center items-center">
           <img
-            src="/assets/zenconnect-logo-4k-crisp.png"
+            src="/assets/little-spartans-logo-kids.png"
             alt="Little Spartans"
             className="w-full max-w-[340px] sm:max-w-[370px] lg:max-w-[385px] h-auto object-contain pointer-events-none"
           />

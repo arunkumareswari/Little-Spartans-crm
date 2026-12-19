@@ -44,7 +44,8 @@ describe('MembershipPlansTab', () => {
   it('a price change asks for a reason first, then sends it with confirm', async () => {
     renderTab();
     await screen.findByText('Monthly Plan');
-    fireEvent.click(screen.getAllByTitle('Edit plan')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Plan actions' })[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
     fireEvent.change(screen.getByDisplayValue('3000'), { target: { value: '3500' } });
     fireEvent.click(screen.getByText('Save Changes'));
     expect(await screen.findByText('Give a reason for the price, fee or duration change.')).toBeTruthy();
@@ -58,10 +59,30 @@ describe('MembershipPlansTab', () => {
   it('a note edit alone needs no reason', async () => {
     renderTab();
     await screen.findByText('Monthly Plan');
-    fireEvent.click(screen.getAllByTitle('Edit plan')[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Plan actions' })[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Edit/ }));
     fireEvent.change(screen.getByPlaceholderText('Optional'), { target: { value: 'Walk-in only' } });
     fireEvent.click(screen.getByText('Save Changes'));
     await waitFor(() => expect(api.updatePlan).toHaveBeenCalledTimes(1));
     expect(api.updatePlan.mock.calls[0][1]).not.toHaveProperty('confirm');
+  });
+
+  it('the three-dot menu deactivates or deletes a plan with a reason', async () => {
+    api.archivePlan.mockResolvedValue({});
+    api.deletePlan.mockResolvedValue(null);
+    renderTab();
+    await screen.findByText('Monthly Plan');
+    expect(screen.queryByTitle(/Archive/)).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Plan actions' })[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Deactivate/ }));
+    fireEvent.change(screen.getByPlaceholderText('Why?'), { target: { value: 'Not sold now' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+    await waitFor(() => expect(api.archivePlan).toHaveBeenCalledWith('p1', 'Not sold now'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Plan actions' })[1]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }));
+    expect(screen.getByText('Delete plan permanently?')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('Why?'), { target: { value: 'Made by mistake' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(api.deletePlan).toHaveBeenCalledWith('p2', 'Made by mistake'));
   });
 });

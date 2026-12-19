@@ -1,6 +1,6 @@
 import { memoryStore } from './memoryStore';
 /**
- * Little Spartans ZenConnect CRM - Unified Journey ID System
+ * Little Spartans CRM - Unified Journey ID System
  * 
  * Implements a single permanent Unified Journey ID for every child across the entire CRM:
  * Format: LS-[CENTER]-[YEAR]-[SEQUENCE] (e.g. LS-KKN-2026-001)
@@ -404,7 +404,7 @@ export function recordUnifiedJourneyActivity(unifiedJourneyId, activity = {}) {
     const newEntry = {
       id: `ACT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       timestamp: new Date().toISOString(),
-      author: activity.author || 'ZenConnect System',
+      author: activity.author || 'Little Spartans System',
       ...activity
     };
 

@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Student Compensation Domain Service
+ * Little Spartans CRM - Student Compensation Domain Service
  *
  * Unified business rules shared by Parent Portal, Admin Portal, and Coach Portal.
  * Single source of truth for compensation eligibility, duplicate prevention,

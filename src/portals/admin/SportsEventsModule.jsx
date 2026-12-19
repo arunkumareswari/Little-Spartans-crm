@@ -57,8 +57,6 @@ export default function SportsEventsModule() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
         <div>
           <div className="flex items-center gap-2 text-xs font-bold text-[#172B50]/60 mb-1">
-            <span>ZenConnect</span>
-            <span>/</span>
             <span className="text-[#F4510B]">Sports & Events</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight flex items-center gap-2.5">

@@ -288,13 +288,13 @@ export default function SuperCoachReportsModule({
         ].map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <div key={kpi.label} className={`bg-gradient-to-br ${kpi.bg} rounded-2xl border p-4 shadow-xs flex items-center gap-3`}>
-              <div className={`w-10 h-10 rounded-xl ${kpi.iconBg} flex items-center justify-center shrink-0`}>
+            <div key={kpi.label} className={`bg-gradient-to-br ${kpi.bg} border shadow-xs flex items-center gap-3 rounded-2xl p-4 h-[98px] overflow-hidden`}>
+              <div className={`w-11 h-11 rounded-xl ${kpi.iconBg} flex items-center justify-center shrink-0`}>
                 <Icon className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] font-bold text-[#172B50]/65 truncate">{kpi.label}</p>
-                <p className="text-lg sm:text-xl font-black text-[#172B50] leading-tight truncate">{kpi.value}</p>
+                <p className="text-2xl font-black text-[#172B50] leading-tight truncate">{kpi.value}</p>
               </div>
             </div>
           );

@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Coach Leave Management Service
+ * Little Spartans CRM - Coach Leave Management Service
  *
  * Implements centralized, sequential leave approval workflow:
  *   Coach Portal (Submission)

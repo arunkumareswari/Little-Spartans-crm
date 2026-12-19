@@ -24,10 +24,10 @@ describe('PageHeader', () => {
     ['fees_payments', 'offers', 'Fees & Payments', 'Offers'],
     ['access_management', 'permissions', 'Access Management', 'Roles & Permissions'],
     ['settings', 'centers', 'Settings', 'Center Management'],
-  ])('%s / %s → ZenConnect › %s › %s', (currentView, activeSubTab, section, page) => {
+  ])('%s / %s → %s › %s', (currentView, activeSubTab, section, page) => {
     nav = { currentView, activeSubTab };
     render(<PageHeader />);
-    expect(crumbs()).toBe(`ZenConnect${section}${page}`);
+    expect(crumbs()).toBe(`${section}${page}`);
     expect(screen.getByRole('heading', { level: 1, name: section })).toBeTruthy();
     expect(screen.getByText(page, { selector: '[aria-current="page"]' })).toBeTruthy();
   });
@@ -42,7 +42,7 @@ describe('PageHeader', () => {
   it('shows the page’s own buttons on the right', () => {
     nav = { currentView: 'enquiries', activeSubTab: null };
     render(<PageHeader actions={<button type="button">New Admission</button>} />);
-    expect(crumbs()).toBe('ZenConnectAcademy ManagementEnquiries');
+    expect(crumbs()).toBe('Academy ManagementEnquiries');
     expect(screen.getByRole('button', { name: 'New Admission' })).toBeTruthy();
   });
 
@@ -60,10 +60,10 @@ describe('PageHeader', () => {
     ['coach', 'batches', 'Coach Portal', 'My Batches'],
     ['coach', 'leave_requests', 'Coach Portal', 'My Attendance'],
     ['coach', 'child_evaluations', 'Coach Portal', 'Evaluations'],
-  ])('%s portal, %s → ZenConnect › %s › %s, titled by the page', (currentPortal, currentView, portal, page) => {
+  ])('%s portal, %s → %s › %s, titled by the page', (currentPortal, currentView, portal, page) => {
     nav = { currentPortal, currentView, activeSubTab: null };
     render(<PageHeader />);
-    expect(crumbs()).toBe(`ZenConnect${portal}${page}`);
+    expect(crumbs()).toBe(`${portal}${page}`);
     expect(screen.getByRole('heading', { level: 1, name: page })).toBeTruthy();
   });
 
@@ -74,7 +74,7 @@ describe('PageHeader', () => {
   ])('Super Coach › Coach Management › %s has three crumbs', (activeSubTab, page) => {
     nav = { currentPortal: 'super_coach', currentView: 'coaches', activeSubTab };
     render(<PageHeader />);
-    expect(crumbs()).toBe(`ZenConnectSuper Coach PortalCoach Management${page}`);
+    expect(crumbs()).toBe(`Super Coach PortalCoach Management${page}`);
     expect(screen.getByRole('heading', { level: 1, name: 'Coach Management' })).toBeTruthy();
   });
 
@@ -89,7 +89,7 @@ describe('PageHeader', () => {
   it('a page reached without its own menu entry names itself after its portal', () => {
     nav = { currentPortal: 'coach', currentView: 'compensation', activeSubTab: null };
     render(<PageHeader title="Compensation Classes" />);
-    expect(crumbs()).toBe('ZenConnectCoach PortalCompensation Classes');
+    expect(crumbs()).toBe('Coach PortalCompensation Classes');
     expect(screen.getByRole('heading', { level: 1, name: 'Compensation Classes' })).toBeTruthy();
   });
 

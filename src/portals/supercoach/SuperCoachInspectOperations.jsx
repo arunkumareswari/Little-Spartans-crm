@@ -283,15 +283,15 @@ export default function SuperCoachInspectOperations({
             ].map((k) => {
               const Icon = k.icon;
               return (
-                <div key={k.label} className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs flex flex-col justify-between">
+                <div key={k.label} className="bg-white border border-[#172B5014] shadow-xs flex flex-col justify-between rounded-2xl p-4 h-[98px] overflow-hidden relative">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-bold text-[#172B50]/75">{k.label}</span>
-                    <div className={`w-8 h-8 rounded-xl ${k.bg} flex items-center justify-center shrink-0`}>
+                    <span className="pr-12 text-xs font-bold text-[#172B50]/75">{k.label}</span>
+                    <div className={`absolute top-4 right-4 w-11 h-11 rounded-xl ${k.bg} flex items-center justify-center shrink-0`}>
                       <Icon className={`w-4 h-4 ${k.iconColor}`} />
                     </div>
                   </div>
-                  <div className="mt-2.5">
-                    <p className="text-2xl sm:text-3xl font-black text-[#172B50] leading-none">{k.value}</p>
+                  <div className="mt-1">
+                    <p className="text-2xl font-black text-[#172B50] leading-none">{k.value}</p>
                     <p className="text-[11px] text-[#172B50]/60 font-medium mt-1">{k.sub}</p>
                   </div>
                 </div>

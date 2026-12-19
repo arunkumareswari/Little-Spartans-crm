@@ -50,6 +50,10 @@ import {
 } from '../../services/demoService';
 import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import AddPaymentModal from './AddPaymentModal';
+import { recordPayment } from '../../services/payments';
+import { activateEnrolment } from '../../services/kids';
+import { useQueryClient } from '@tanstack/react-query';
 
 const formatDateLabel = (ymdStr) => {
   if (!ymdStr) return '';
@@ -70,6 +74,14 @@ const formatDateLabel = (ymdStr) => {
 // What the server records: the statuses a demo can have, and the ones the Admin may set (a move is "Reschedule").
 const SETTABLE_STATUSES = [DEMO_STATUSES.ATTENDED, DEMO_STATUSES.NO_SHOW, DEMO_STATUSES.CANCELLED];
 const LISTED_STATUSES = [DEMO_STATUSES.SCHEDULED, DEMO_STATUSES.RESCHEDULED, ...SETTABLE_STATUSES];
+
+/** 42 -> "3 yrs 6 mo", 12 -> "1 yr". */
+const ageLabel = (months) => {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  if (y === 0) return `${m} mo`;
+  return `${y} yr${y === 1 ? '' : 's'}${m ? ` ${m} mo` : ''}`;
+};
 
 export default function DemoManagementModule({ initialFilterLocation = 'All' }) {
   const {
@@ -302,6 +314,12 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     consent: false,
   });
   const [convertResult, setConvertResult] = useState(null);
+  // After enrolling: 'pay' (now or later) -> payment form -> 'activate' -> 'done'. The card flips at each step.
+  const [convertStep, setConvertStep] = useState('pay');
+  const [payOpen, setPayOpen] = useState(false);
+  const [packActive, setPackActive] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const queryClient = useQueryClient();
   const [conversionError, setConversionError] = useState(null);
   const [isConverting, setIsConverting] = useState(false);
 
@@ -545,8 +563,42 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       medicalNotes: convertOverrides.notes,
     });
     setIsConverting(false);
-    if (res.success) setConvertResult(res);
-    else setConversionError((res.errors || ['Student enrollment failed.']).join(' '));
+    if (res.success) {
+      setConvertResult({ ...res, student: { ...res.student, program: convertOverrides.program || convertTarget.program } });
+      setConvertStep('pay');
+      setPackActive(false);
+    } else setConversionError((res.errors || ['Student enrollment failed.']).join(' '));
+  };
+
+  const savePayment = async (body) => {
+    try {
+      await recordPayment(body);
+      addToast('Payment recorded.', 'success');
+      await queryClient.invalidateQueries({ queryKey: ['payments'] });
+      setPayOpen(false);
+      setConvertStep('activate');
+      return { success: true };
+    } catch (error) {
+      addToast(error.message, 'error');
+      return { success: false, error: error.message };
+    }
+  };
+
+  const activatePack = async () => {
+    const pack = convertResult?.kid?.enrolments?.[0];
+    if (!pack || activating) return;
+    setActivating(true);
+    try {
+      await activateEnrolment(pack.id);
+      await queryClient.invalidateQueries({ queryKey: ['kids'] });
+      addToast(`${convertResult.student.name}'s pack is active. The kid now shows in the classes.`, 'success');
+      setPackActive(true);
+      setConvertStep('done');
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setActivating(false);
+    }
   };
 
   // The location and program can be changed when enrolling; the batches follow them.
@@ -561,6 +613,18 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       (b) => b.center === convertOverrides.location && (!convertOverrides.program || b.program === convertOverrides.program)
     );
   }, [api.batches, convertTarget, convertOverrides.location, convertOverrides.program]);
+
+  // The chosen batch's age band against the child's age on the start date, shown before enrolling.
+  const convertAge = useMemo(() => {
+    const batch = matchingBatchesForConvert.find((b) => b.id === convertOverrides.preferredBatchId);
+    const dob = convertOverrides.dob;
+    if (!batch || !dob || batch.minAgeMonths == null) return null;
+    const on = convertOverrides.startDate || todayYmd;
+    const [y1, m1, d1] = dob.split('-').map(Number);
+    const [y2, m2, d2] = on.split('-').map(Number);
+    const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+    return { months, batch, outside: months < batch.minAgeMonths || months > batch.maxAgeMonths };
+  }, [matchingBatchesForConvert, convertOverrides.preferredBatchId, convertOverrides.dob, convertOverrides.startDate, todayYmd]);
 
   return (
     <div className="space-y-6">
@@ -1762,8 +1826,9 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         onClose={() => {
           setConvertTarget(null);
           setConvertResult(null);
+          setPayOpen(false);
         }}
-        title={convertResult ? 'Enrollment Confirmed!' : 'Convert Demo to Student'}
+        title={!convertResult ? 'Convert Demo to Student' : convertStep === 'pay' ? 'Student Enrolled · Payment' : convertStep === 'activate' ? 'Activate the Pack' : 'Enrollment Confirmed!'}
         subtitle={
           convertTarget
             ? `Demo ${demoRef(convertTarget)} → Student Record (${convertTarget.childName})`
@@ -1771,8 +1836,70 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         }
         maxWidth="max-w-xl"
       >
-        {convertResult ? (
-          <div className="space-y-4 py-2">
+        {convertResult && convertStep === 'pay' ? (
+          <div key="pay" className="card-flip space-y-4 py-2">
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-1">
+              <div className="flex items-center gap-2 text-sm font-extrabold">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <span>{convertResult.student.name} is enrolled ({convertResult.student.id})</span>
+              </div>
+              <p className="text-xs opacity-90">The seat in the batch is held. The pack starts once the payment is in and you activate it.</p>
+            </div>
+            <div className="text-center space-y-1 pt-1">
+              <p className="text-sm font-extrabold text-[#172B50]">Is the parent paying now?</p>
+              <p className="text-xs text-[#172B50]/65">Add the payment now, or later from the kid&apos;s profile or the Payments page.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setPayOpen(true)}
+                className="flex flex-col items-center gap-1.5 p-4 rounded-2xl border-2 border-[#F4510B] bg-[#FFF4E8] text-[#F4510B] hover:brightness-105 cursor-pointer"
+              >
+                <Plus className="w-5 h-5" />
+                <span className="text-xs font-extrabold">Add Payment</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConvertStep('done')}
+                className="flex flex-col items-center gap-1.5 p-4 rounded-2xl border-2 border-[#172B5018] bg-white text-[#172B50] hover:border-[#172B5040] cursor-pointer"
+              >
+                <Clock className="w-5 h-5" />
+                <span className="text-xs font-extrabold">Pay Later</span>
+              </button>
+            </div>
+          </div>
+        ) : convertResult && convertStep === 'activate' ? (
+          <div key="activate" className="card-flip space-y-4 py-2">
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2 text-sm font-extrabold">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              <span>Payment recorded for {convertResult.student.name}.</span>
+            </div>
+            <div className="text-center space-y-1">
+              <p className="text-sm font-extrabold text-[#172B50]">Activate the student&apos;s pack</p>
+              <p className="text-xs text-[#172B50]/65">Once active, {convertResult.student.name} shows in the batch&apos;s classes and attendance.</p>
+            </div>
+            <div className="flex justify-center gap-2">
+              <button type="button" onClick={() => setConvertStep('done')} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">
+                Later
+              </button>
+              <button
+                type="button"
+                disabled={activating}
+                onClick={activatePack}
+                className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer shadow-sm"
+              >
+                <PlayCircle className="w-4 h-4" />
+                <span>{activating ? 'Activating...' : 'Activate Pack'}</span>
+              </button>
+            </div>
+          </div>
+        ) : convertResult ? (
+          <div key="done" className="card-flip space-y-4 py-2">
+            <div className={`p-3 rounded-xl border text-xs font-bold ${packActive ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}>
+              {packActive
+                ? 'Pack active: the kid is on the class lists.'
+                : 'Pack pending: add the payment and activate it from the kid’s profile or the Payments page. The seat stays held.'}
+            </div>
             <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2">
               <div className="flex items-center gap-2 text-sm font-extrabold">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
@@ -1888,7 +2015,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               {/* Location and program: from the demo, can be changed */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
+                  <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location</label>
                   <AppSelect
                     value={convertOverrides.location}
                     onChange={(e) => setConvertOverrides({ ...convertOverrides, location: e.target.value, program: '', preferredBatchId: '' })}
@@ -1900,7 +2027,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   </AppSelect>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program *</label>
+                  <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program</label>
                   <AppSelect
                     value={convertOverrides.program}
                     onChange={(e) => setConvertOverrides({ ...convertOverrides, program: e.target.value, preferredBatchId: '' })}
@@ -1946,22 +2073,27 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth *</label>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth{convertTarget.dob ? '' : ' *'}</label>
                 <DateInput
                   value={convertOverrides.dob}
                   max={todayYmd}
                   onChange={(e) => setConvertOverrides({ ...convertOverrides, dob: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
                 />
-                {convertTarget.dob && convertOverrides.dob === convertTarget.dob && (
+                {convertAge ? (
+                  <p className={`mt-0.5 text-[10px] font-semibold ${convertAge.outside ? 'text-rose-600' : 'text-emerald-700'}`}>
+                    Age {ageLabel(convertAge.months)}. {convertAge.batch.program} is for {ageLabel(convertAge.batch.minAgeMonths)} to {ageLabel(convertAge.batch.maxAgeMonths)}.
+                    {convertAge.outside ? ' Check the date of birth or pick another program.' : ''}
+                  </p>
+                ) : convertTarget.dob && convertOverrides.dob === convertTarget.dob ? (
                   <p className="mt-0.5 text-[10px] text-[#172B50]/55">From the enquiry. Change it if it is wrong.</p>
-                )}
+                ) : null}
               </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#172B50] mb-1">Start Date *</label>
+                  <label className="block text-xs font-bold text-[#172B50] mb-1">Start Date</label>
                   <DateInput
                     value={convertOverrides.startDate}
                     onChange={(e) => setConvertOverrides({ ...convertOverrides, startDate: e.target.value })}
@@ -2010,7 +2142,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 </button>
                 <button
                   type="button"
-                  disabled={isConverting}
+                  disabled={isConverting || Boolean(convertAge?.outside)}
                   onClick={handleExecuteConversion}
                   className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 active:scale-95 disabled:opacity-50 cursor-pointer shadow-sm"
                 >
@@ -2022,6 +2154,15 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           )
         )}
       </Modal>
+
+      {/* The payment form, opened from the convert card */}
+      <AddPaymentModal
+        isOpen={payOpen && Boolean(convertResult?.kid)}
+        onClose={() => setPayOpen(false)}
+        onSave={savePayment}
+        kid={convertResult?.kid ? { id: convertResult.kid.id, code: convertResult.kid.code, name: convertResult.student.name, programId: convertResult.kid.enrolments?.[0]?.program?.id || '' } : null}
+        month={(convertResult?.kid?.enrolments?.[0]?.startDate || '').slice(0, 7)}
+      />
 
       {/* =================================================================== */}
       {/* MODAL 6: EDIT DEMO DETAILS                                          */}

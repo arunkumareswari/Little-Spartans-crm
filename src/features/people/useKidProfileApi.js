@@ -7,7 +7,7 @@ import { listAllBatches } from '../../services/batches';
 import { listAssignments, listSessions } from '../../services/sessions';
 import { DAYS, to12h } from '../programs/batchPageAdapter';
 
-const PHASE = { UPCOMING: 'Upcoming', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
+const PHASE = { PENDING: 'Pending Payment', UPCOMING: 'Upcoming', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
 const NEXT_CLASSES = 5;
 const AHEAD_DAYS = 60; // the sessions API allows 62
 

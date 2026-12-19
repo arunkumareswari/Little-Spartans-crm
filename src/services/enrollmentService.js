@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Enquiry-to-Enrollment Integration Service
+ * Little Spartans CRM - Enquiry-to-Enrollment Integration Service
  *
  * Implements atomic, validated, duplicate-safe transaction logic linking:
  *   Enquiry -> Student Record -> Parent Record (Create or Link Existing) -> Batch & Location Sync

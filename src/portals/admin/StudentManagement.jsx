@@ -252,52 +252,52 @@ export default function StudentManagement() {
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 relative z-10">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 flex-1">
             {/* Card 1 – Total Kids */}
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
+            <div className="bg-[#FFF4E8] border border-[#F4510B25] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Total Kids</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {totalKids}
                 </div>
               </div>
             </div>
 
             {/* Card 2 – Active Kids */}
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
+            <div className="bg-[#F0FDF4] border border-[#16A34A20] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
                 <UserCheck className="w-4 h-4 text-[#16A34A]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Active Kids</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {activeKids}
                 </div>
               </div>
             </div>
 
             {/* Card 3 – Inactive Kids */}
-            <div className="bg-[#FFF1F2] border border-[#E11D4820] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#E11D4818] text-[#E11D48] flex items-center justify-center shrink-0">
+            <div className="bg-[#FFF1F2] border border-[#E11D4820] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#E11D4818] text-[#E11D48] flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4 text-[#E11D48]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Inactive Kids</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {inactiveKids}
                 </div>
               </div>
             </div>
 
             {/* Card 4 – Locations */}
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
+            <div className="bg-[#F0F7FF] border border-[#0284C720] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
                 <MapPin className="w-4 h-4 text-[#0284C7]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Locations</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {locationsCount}
                 </div>
               </div>

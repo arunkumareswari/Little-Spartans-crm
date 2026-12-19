@@ -1,6 +1,6 @@
 import { csvLine } from '../features/reports/exportOptions';
 /**
- * Little Spartans ZenConnect CRM - Sports Equipment & Multi-Location Inventory Service
+ * Little Spartans CRM - Sports Equipment & Multi-Location Inventory Service
  *
  * Provides operations for:
  * - Location-scoped equipment inventory tracking

@@ -726,16 +726,16 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
         {/* Total Coaches */}
         <div 
           onClick={() => setStatusTab('all')}
-          className="bg-white rounded-[22px] p-4.5 border border-[#172B5012] shadow-2xs flex flex-col justify-between hover:border-[#172B5030] transition-all cursor-pointer group"
+          className="bg-white border border-[#172B5012] shadow-2xs flex flex-col justify-between hover:border-[#172B5030] transition-all cursor-pointer group rounded-2xl p-4 h-[98px] overflow-hidden relative"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#172B50]/65 uppercase tracking-wider">Total Coaches</span>
-            <div className="w-8 h-8 rounded-xl bg-[#F0F7FF] text-[#0284C7] flex items-center justify-center">
+            <span className="pr-12 text-[11px] font-bold text-[#172B50]/65 uppercase tracking-wider">Total Coaches</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#F0F7FF] text-[#0284C7] flex items-center justify-center">
               <Users className="w-4 h-4 text-[#0284C7]" />
             </div>
           </div>
-          <div className="mt-3">
-            <p className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">{kpiCounts.total}</p>
+          <div className="mt-1">
+            <p className="text-2xl font-black text-[#172B50] tracking-tight">{kpiCounts.total}</p>
             <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-0.5">All registered faculty</p>
           </div>
         </div>
@@ -743,16 +743,16 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
         {/* Active Coaches */}
         <div 
           onClick={() => setStatusTab('active')}
-          className="bg-gradient-to-br from-[#F0FDF4] to-white rounded-[22px] p-4.5 border border-[#BBF7D0] shadow-2xs flex flex-col justify-between hover:border-[#16A34A] transition-all cursor-pointer group"
+          className="bg-gradient-to-br from-[#F0FDF4] to-white border border-[#BBF7D0] shadow-2xs flex flex-col justify-between hover:border-[#16A34A] transition-all cursor-pointer group rounded-2xl p-4 h-[98px] overflow-hidden relative"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Active Coaches</span>
-            <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
+            <span className="pr-12 text-[11px] font-bold text-emerald-800 uppercase tracking-wider">Active Coaches</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#DCFCE7] text-[#16A34A] flex items-center justify-center">
               <UserCheck className="w-4 h-4 text-[#16A34A]" />
             </div>
           </div>
-          <div className="mt-3">
-            <p className="text-2xl sm:text-3xl font-black text-emerald-900 tracking-tight">{kpiCounts.active}</p>
+          <div className="mt-1">
+            <p className="text-2xl font-black text-emerald-900 tracking-tight">{kpiCounts.active}</p>
             <p className="text-[10.5px] font-medium text-emerald-700/70 mt-0.5">Currently operational</p>
           </div>
         </div>
@@ -760,16 +760,16 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
         {/* Inactive Coaches */}
         <div 
           onClick={() => setStatusTab('inactive')}
-          className="bg-gradient-to-br from-[#F8FAFC] to-white rounded-[22px] p-4.5 border border-[#CBD5E1] shadow-2xs flex flex-col justify-between hover:border-[#64748B] transition-all cursor-pointer group"
+          className="bg-gradient-to-br from-[#F8FAFC] to-white border border-[#CBD5E1] shadow-2xs flex flex-col justify-between hover:border-[#64748B] transition-all cursor-pointer group rounded-2xl p-4 h-[98px] overflow-hidden relative"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Inactive Coaches</span>
-            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+            <span className="pr-12 text-[11px] font-bold text-slate-700 uppercase tracking-wider">Inactive Coaches</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
               <UserX className="w-4 h-4 text-slate-600" />
             </div>
           </div>
-          <div className="mt-3">
-            <p className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">{kpiCounts.inactive}</p>
+          <div className="mt-1">
+            <p className="text-2xl font-black text-slate-800 tracking-tight">{kpiCounts.inactive}</p>
             <p className="text-[10.5px] font-medium text-slate-500 mt-0.5">Archived & dormant</p>
           </div>
         </div>
@@ -777,30 +777,30 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
         {/* On Leave */}
         <div 
           onClick={() => setStatusTab('on_leave')}
-          className="bg-gradient-to-br from-[#FEFCE8] to-white rounded-[22px] p-4.5 border border-[#FDE68A] shadow-2xs flex flex-col justify-between hover:border-[#D97706] transition-all cursor-pointer group"
+          className="bg-gradient-to-br from-[#FEFCE8] to-white border border-[#FDE68A] shadow-2xs flex flex-col justify-between hover:border-[#D97706] transition-all cursor-pointer group rounded-2xl p-4 h-[98px] overflow-hidden relative"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider">On Leave</span>
-            <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center">
+            <span className="pr-12 text-[11px] font-bold text-amber-800 uppercase tracking-wider">On Leave</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center">
               <CalendarDays className="w-4 h-4 text-[#D97706]" />
             </div>
           </div>
-          <div className="mt-3">
-            <p className="text-2xl sm:text-3xl font-black text-amber-900 tracking-tight">{kpiCounts.onLeave}</p>
+          <div className="mt-1">
+            <p className="text-2xl font-black text-amber-900 tracking-tight">{kpiCounts.onLeave}</p>
             <p className="text-[10.5px] font-medium text-amber-700/70 mt-0.5">Approved absence</p>
           </div>
         </div>
 
         {/* Average Coach Rating */}
-        <div className="bg-gradient-to-br from-[#FFF9F5] to-white rounded-[22px] p-4.5 border border-[#FED7AA] shadow-2xs flex flex-col justify-between hover:border-[#F4510B] transition-all group col-span-2 sm:col-span-1">
+        <div className="bg-gradient-to-br from-[#FFF9F5] to-white border border-[#FED7AA] shadow-2xs flex flex-col justify-between hover:border-[#F4510B] transition-all group col-span-2 sm:col-span-1 rounded-2xl p-4 h-[98px] overflow-hidden relative">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#F4510B] uppercase tracking-wider">Average Rating</span>
-            <div className="w-8 h-8 rounded-xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center">
+            <span className="pr-12 text-[11px] font-bold text-[#F4510B] uppercase tracking-wider">Average Rating</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center">
               <Star className="w-4 h-4 text-[#F4510B] fill-[#F4510B]" />
             </div>
           </div>
-          <div className="mt-3">
-            <p className="text-2xl sm:text-3xl font-black text-[#172B50] tracking-tight">{kpiCounts.avgRating}</p>
+          <div className="mt-1">
+            <p className="text-2xl font-black text-[#172B50] tracking-tight">{kpiCounts.avgRating}</p>
             <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-0.5">Faculty performance score</p>
           </div>
         </div>

@@ -162,7 +162,7 @@ export default function ParentOnboardingModals({
         >
           <div className="space-y-4 text-xs text-[#172B50]">
             <div className="max-h-56 overflow-y-auto p-3.5 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15 space-y-2 leading-relaxed whitespace-pre-line">
-              {data.termsDocument?.content || 'Welcome to Little Spartans ZenConnect Parent Portal.'}
+              {data.termsDocument?.content || 'Welcome to Little Spartans Parent Portal.'}
             </div>
             <label className="flex items-center gap-2 cursor-pointer font-bold">
               <input

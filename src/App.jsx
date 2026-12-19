@@ -20,6 +20,7 @@ import ProgramsClassesModule from './portals/admin/ProgramsClassesModule';
 import AttendanceCompensationModule from './portals/admin/AttendanceCompensationModule';
 import FeesPaymentsModule from './portals/admin/FeesPaymentsModule';
 import ReportsSettingsModule from './portals/admin/ReportsSettingsModule';
+import WhatsAppHub from './portals/admin/WhatsAppHub'; // PREVIEW ONLY
 import AccessManagementModule from './portals/admin/AccessManagementModule';
 import TermsManagementModule from './portals/admin/TermsManagementModule';
 import AcademySettings from './portals/admin/AcademySettings';
@@ -173,6 +174,9 @@ export default function App() {
       case 'invoices':
         return <FeesPaymentsModule />;
 
+      case 'whatsapp': // PREVIEW ONLY
+        return <WhatsAppHub />;
+
       // Sports & Events (competitions, certificates) and Communication are out of scope for this delivery and
       // hidden: their views (sports_events, competitions, certificates, communication, feedback, announcements)
       // fall through to the dashboard below.
@@ -234,7 +238,7 @@ export default function App() {
           className="absolute inset-0 top-16 pointer-events-none select-none flex items-center justify-center z-0 overflow-hidden"
         >
           <img 
-            src="/assets/zenconnect-bg-watermark.png" 
+            src="/assets/little-spartans-watermark.png" 
             alt="" 
             className="w-[320px] sm:w-[480px] lg:w-[600px] max-w-[85%] h-auto object-contain opacity-[0.035] mix-blend-multiply"
           />

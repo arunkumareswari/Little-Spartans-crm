@@ -336,19 +336,19 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
 
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-slate-100">
-          <div className="bg-[#FFF4E8] rounded-xl p-3 border border-[#F5D5B8]">
+          <div className="bg-[#FFF4E8] border border-[#F5D5B8] rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pending Requests</p>
             <p className="text-2xl font-black text-[#F4510B] mt-0.5">{stats.pendingRequests}</p>
           </div>
-          <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200">
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Approved Requests</p>
             <p className="text-2xl font-black text-emerald-700 mt-0.5">{stats.approvedRequests}</p>
           </div>
-          <div className="bg-rose-50/70 rounded-xl p-3 border border-rose-200">
+          <div className="bg-rose-50/70 border border-rose-200 rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-rose-700">Rejected Requests</p>
             <p className="text-2xl font-black text-rose-700 mt-0.5">{stats.rejectedRequests}</p>
           </div>
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Active Confirmed</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{stats.confirmedCount}</p>
           </div>

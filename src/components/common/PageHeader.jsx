@@ -3,9 +3,10 @@ import { ChevronRight } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { findActiveNav } from './adminNav';
 import { findPortalNav } from './portalNav';
+import WhatsAppButton from './WhatsAppButton';
 
 /**
- * Where the open page sits in its portal's menu: the crumbs after "ZenConnect", the icon and the title.
+ * Where the open page sits in its portal's menu: the crumbs, the icon and the title.
  * Admin: Section › Page, titled by the section. Super Coach / Coach (flat menus): Portal › Page, titled by the page.
  */
 function placeOf(currentPortal, currentView, activeSubTab) {
@@ -28,7 +29,7 @@ function placeOf(currentPortal, currentView, activeSubTab) {
 }
 
 /**
- * The header card at the top of every page of the Admin, Super Coach and Coach portals: "ZenConnect › … › Page",
+ * The header card at the top of every page of the Admin, Super Coach and Coach portals: "Section › Page",
  * an icon and a title (no description under it), taken from the portal's sidebar menu. `actions` (the page's own
  * buttons and filters) sit on the right. A page reached without its own menu entry (e.g. Compensation Classes,
  * opened from My Attendance) passes `title` and `icon`: they replace the last crumb and the title.
@@ -45,10 +46,9 @@ export default function PageHeader({ actions = null, title, icon }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1.5 min-w-0">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#172B50]/60 tracking-wide uppercase">
-            <span>ZenConnect</span>
             {crumbs.map((crumb, i) => (
               <React.Fragment key={`${crumb}-${i}`}>
-                <ChevronRight className="w-3 h-3 text-[#172B50]/40" />
+                {i > 0 && <ChevronRight className="w-3 h-3 text-[#172B50]/40" />}
                 <span className={i === crumbs.length - 1 ? 'text-[#F4510B]' : undefined} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>
                   {crumb}
                 </span>
@@ -64,7 +64,10 @@ export default function PageHeader({ actions = null, title, icon }) {
             <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight min-w-0">{heading}</h1>
           </div>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {actions}
+          <WhatsAppButton />
+        </div>
       </div>
     </div>
   );

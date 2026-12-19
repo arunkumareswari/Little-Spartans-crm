@@ -96,19 +96,6 @@ export default function AppSelect({
 
   return (
     <>
-      <select
-        id={id}
-        name={name}
-        tabIndex={-1}
-        aria-label={ariaLabel}
-        required={required}
-        disabled={disabled}
-        value={current}
-        onChange={(e) => pick(e.target.value)}
-        className="sr-only"
-      >
-        {children}
-      </select>
       <button
         ref={buttonRef}
         type="button"
@@ -127,6 +114,21 @@ export default function AppSelect({
           <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-[#172B50]/50 transition-transform ${open ? 'rotate-180' : ''}`} />
         )}
       </button>
+      {/* Hidden select after the button: a click on the field's label lands on the button (our list), never on
+          the browser's list. It keeps the form's "required" check and the options for tests. */}
+      <select
+        id={id}
+        name={name}
+        tabIndex={-1}
+        aria-label={ariaLabel}
+        required={required}
+        disabled={disabled}
+        value={current}
+        onChange={(e) => pick(e.target.value)}
+        className="sr-only"
+      >
+        {children}
+      </select>
       {open &&
         createPortal(
           <ul

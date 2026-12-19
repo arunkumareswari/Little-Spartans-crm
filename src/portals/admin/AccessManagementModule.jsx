@@ -606,18 +606,18 @@ export default function AccessManagementModule() {
                     setActiveTab('accounts');
                     setStatusFilter(kpi.key);
                   }}
-                  className={`${kpi.cardClass} h-full box-border rounded-[22px] p-4 border shadow-2xs flex flex-col justify-between hover:shadow-xs transition-all cursor-pointer group`}
+                  className={`${kpi.cardClass} box-border border shadow-2xs flex flex-col justify-between hover:shadow-xs transition-all cursor-pointer group rounded-2xl p-4 h-[98px] overflow-hidden relative`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className={`text-[11px] font-bold uppercase tracking-wider leading-tight min-h-[28px] flex items-center ${kpi.titleClass}`}>
+                    <span className={`pr-12 text-[11px] font-bold uppercase tracking-wider leading-tight  flex items-center ${kpi.titleClass}`}>
                       {kpi.title}
                     </span>
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${kpi.iconWrapClass}`}>
+                    <div className={`absolute top-4 right-4 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${kpi.iconWrapClass}`}>
                       <Icon className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="mt-3">
-                    <p className={`text-2xl sm:text-3xl font-black tracking-tight leading-none ${kpi.valueClass}`}>
+                  <div className="mt-1">
+                    <p className={`text-2xl font-black tracking-tight leading-none ${kpi.valueClass}`}>
                       {kpi.value}
                     </p>
                     <p className={`text-[10.5px] font-medium leading-snug mt-1.5 ${kpi.descClass}`}>

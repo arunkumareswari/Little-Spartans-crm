@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Archive, Pencil, Plus, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MoreVertical, Pencil, Play, Plus, Power, Trash2 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { MONTH_NAMES, durationLabel, rupees, useMembershipPlansApi } from '../../features/plans/useMembershipPlansApi';
 
@@ -86,13 +87,64 @@ const windowText = (p) =>
     ? 'Any month'
     : p.paymentWindowMonths.map((m) => MONTH_NAMES[m - 1]).join(', ');
 
+const STATUS_TEXT = {
+  deactivate: { title: 'Deactivate plan', subtitle: 'is hidden from new sales. Kids already on it are not affected.', button: 'Deactivate' },
+  activate: { title: 'Activate plan', subtitle: 'will be offered for new sales again.', button: 'Activate' },
+  delete: { title: 'Delete plan permanently?', subtitle: 'is removed for good. A plan with payments or offers cannot be deleted; deactivate it instead.', button: 'Delete' },
+};
+
+/** The row's three-dot menu: Edit, Deactivate or Activate, Delete. Opens fixed so the table's scroll box does not cut it. */
+function PlanMenu({ plan, onEdit, onAction }) {
+  const [open, setOpen] = useState(null);
+  const box = useRef(null);
+  const menu = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!box.current?.contains(e.target) && !menu.current?.contains(e.target)) setOpen(null); };
+    const away = () => setOpen(null);
+    document.addEventListener('mousedown', close);
+    window.addEventListener('resize', away);
+    window.addEventListener('scroll', away, true);
+    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('resize', away); window.removeEventListener('scroll', away, true); };
+  }, [open]);
+  const toggle = (e) => {
+    if (open) return setOpen(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    return setOpen({ top: r.bottom + 4, right: window.innerWidth - r.right });
+  };
+  const pick = (fn) => () => { setOpen(null); fn(); };
+  const item = 'w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-left hover:bg-[#FFF4E8] cursor-pointer';
+  const active = plan.status === 'ACTIVE';
+  return (
+    <div ref={box} className="relative inline-block">
+      <button type="button" onClick={toggle} aria-label="Plan actions" className="p-1.5 rounded-lg text-[#172B50]/70 hover:bg-slate-100 cursor-pointer">
+        <MoreVertical className="w-4 h-4" />
+      </button>
+      {open && createPortal(
+        <div ref={menu} role="menu" style={{ top: open.top, right: open.right }} className="fixed z-50 w-40 bg-white border border-[#172B5018] rounded-xl shadow-lg overflow-hidden text-[#172B50]">
+          <button type="button" role="menuitem" className={item} onClick={pick(() => onEdit(plan))}>
+            <Pencil className="w-3.5 h-3.5" /> Edit
+          </button>
+          <button type="button" role="menuitem" className={`${item} ${active ? 'text-amber-700' : 'text-emerald-700'}`} onClick={pick(() => onAction(active ? 'deactivate' : 'activate'))}>
+            {active ? <Power className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />} {active ? 'Deactivate' : 'Activate'}
+          </button>
+          <button type="button" role="menuitem" className={`${item} text-rose-600`} onClick={pick(() => onAction('delete'))}>
+            <Trash2 className="w-3.5 h-3.5" /> Delete
+          </button>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 export default function MembershipPlansTab() {
-  const { plans, isLoading, error, create, update, archive, activate } = useMembershipPlansApi();
+  const { plans, isLoading, error, create, update, archive, activate, remove } = useMembershipPlansApi();
   const [editing, setEditing] = useState(null); // null | 'new' | plan
   const [form, setForm] = useState(EMPTY);
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [statusTarget, setStatusTarget] = useState(null); // { plan, activate }
+  const [statusTarget, setStatusTarget] = useState(null); // { plan, mode: 'deactivate' | 'activate' | 'delete' }
   const [statusReason, setStatusReason] = useState('');
 
   const isNew = editing === 'new';
@@ -141,7 +193,8 @@ export default function MembershipPlansTab() {
     e.preventDefault();
     if (busy || statusReason.trim().length < 3) return;
     setBusy(true);
-    const res = statusTarget.activate ? await activate(statusTarget.plan.id, statusReason.trim()) : await archive(statusTarget.plan.id, statusReason.trim());
+    const act = { activate, deactivate: archive, delete: remove }[statusTarget.mode];
+    const res = await act(statusTarget.plan.id, statusReason.trim());
     setBusy(false);
     if (res.success) setStatusTarget(null);
   };
@@ -198,21 +251,15 @@ export default function MembershipPlansTab() {
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{windowText(p)}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${p.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                        {p.status === 'ACTIVE' ? 'Active' : 'Archived'}
+                        {p.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-3 whitespace-nowrap text-right space-x-1.5">
-                      <button type="button" onClick={() => openEdit(p)} className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 cursor-pointer" title="Edit plan">
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setStatusReason(''); setStatusTarget({ plan: p, activate: p.status === 'INACTIVE' }); }}
-                        className="p-1.5 rounded-lg text-[#172B50] hover:bg-slate-100 cursor-pointer"
-                        title={p.status === 'ACTIVE' ? 'Archive plan (hide from new sales)' : 'Make the plan active again'}
-                      >
-                        {p.status === 'ACTIVE' ? <Archive className="w-3.5 h-3.5" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                      </button>
+                    <td className="py-3.5 px-3 whitespace-nowrap text-right">
+                      <PlanMenu
+                        plan={p}
+                        onEdit={openEdit}
+                        onAction={(mode) => { setStatusReason(''); setStatusTarget({ plan: p, mode }); }}
+                      />
                     </td>
                   </tr>
                 ))}
@@ -315,8 +362,8 @@ export default function MembershipPlansTab() {
       <Modal
         isOpen={Boolean(statusTarget)}
         onClose={() => setStatusTarget(null)}
-        title={statusTarget?.activate ? 'Make plan active again' : 'Archive plan'}
-        subtitle={statusTarget ? `${statusTarget.plan.name} ${statusTarget.activate ? 'will be offered for new sales again.' : 'is hidden from new sales. Kids already on it are not affected.'}` : ''}
+        title={statusTarget ? STATUS_TEXT[statusTarget.mode].title : ''}
+        subtitle={statusTarget ? `${statusTarget.plan.name} ${STATUS_TEXT[statusTarget.mode].subtitle}` : ''}
       >
         <form onSubmit={changeStatus} className="space-y-4">
           <Field label="Reason *">
@@ -324,8 +371,12 @@ export default function MembershipPlansTab() {
           </Field>
           <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
             <button type="button" onClick={() => setStatusTarget(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
-            <button type="submit" disabled={busy || statusReason.trim().length < 3} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#172B50] text-white hover:bg-[#F4510B] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-              {statusTarget?.activate ? 'Make Active' : 'Archive'}
+            <button
+              type="submit"
+              disabled={busy || statusReason.trim().length < 3}
+              className={`px-5 py-2 rounded-xl text-xs font-extrabold text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${statusTarget?.mode === 'delete' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#172B50] hover:bg-[#F4510B]'}`}
+            >
+              {statusTarget ? STATUS_TEXT[statusTarget.mode].button : ''}
             </button>
           </div>
         </form>

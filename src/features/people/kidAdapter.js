@@ -5,7 +5,7 @@ const GENDER_TO_UI = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' };
 export const GENDER_TO_API = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
 
 /** Derived from the enrolment phase, never stored (K-40). */
-const PHASE_TO_STATUS = { UPCOMING: 'Active', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
+const PHASE_TO_STATUS = { PENDING: 'Pending Payment', UPCOMING: 'Active', RUNNING: 'Active', ENDED: 'Ended', WITHDRAWN: 'Withdrawn' };
 export const NOT_ENROLLED = 'Not enrolled';
 
 export const fullName = (kid) => [kid.firstName, kid.lastName].filter(Boolean).join(' ');

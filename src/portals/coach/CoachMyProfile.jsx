@@ -102,20 +102,20 @@ export default function CoachMyProfile({
 
         {/* 4 Compact KPI Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
-          <div className="p-3 rounded-xl bg-[#FFF4E8]/70 border border-[#F4510B]/15 text-center min-w-[84px]">
-            <p className="text-lg font-black text-[#172B50] leading-none">{myClasses.length}</p>
+          <div className="bg-[#FFF4E8]/70 border border-[#F4510B]/15 text-center min-w-[84px] rounded-2xl p-4 h-[98px] overflow-hidden">
+            <p className="text-2xl font-black text-[#172B50] leading-none">{myClasses.length}</p>
             <p className="text-[10px] font-bold text-[#172B50]/65 mt-1">Batches</p>
           </div>
-          <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-center min-w-[84px]">
-            <p className="text-lg font-black text-emerald-900 leading-none">{myStudents.length}</p>
+          <div className="bg-emerald-50/80 border border-emerald-200 text-center min-w-[84px] rounded-2xl p-4 h-[98px] overflow-hidden">
+            <p className="text-2xl font-black text-emerald-900 leading-none">{myStudents.length}</p>
             <p className="text-[10px] font-bold text-emerald-700 mt-1">Athletes</p>
           </div>
-          <div className="p-3 rounded-xl bg-purple-50/80 border border-purple-200 text-center min-w-[84px]">
-            <p className="text-lg font-black text-purple-900 leading-none">{thisWeekCount}</p>
+          <div className="bg-purple-50/80 border border-purple-200 text-center min-w-[84px] rounded-2xl p-4 h-[98px] overflow-hidden">
+            <p className="text-2xl font-black text-purple-900 leading-none">{thisWeekCount}</p>
             <p className="text-[10px] font-bold text-purple-700 mt-1">Classes / Week</p>
           </div>
-          <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200 text-center min-w-[84px]">
-            <p className="text-lg font-black text-sky-900 leading-none">{coachProfile?.rating || '—'}/5</p>
+          <div className="bg-sky-50/80 border border-sky-200 text-center min-w-[84px] rounded-2xl p-4 h-[98px] overflow-hidden">
+            <p className="text-2xl font-black text-sky-900 leading-none">{coachProfile?.rating || '—'}/5</p>
             <p className="text-[10px] font-bold text-sky-700 mt-1">Faculty Rating</p>
           </div>
         </div>

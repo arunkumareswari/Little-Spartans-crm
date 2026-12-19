@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Location-Based Student Attendance Service
+ * Little Spartans CRM - Location-Based Student Attendance Service
  *
  * Single source of truth validation, role-based access control, duplicate
  * prevention, and location-isolated filtering shared across Admin and Coach portals.

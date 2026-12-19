@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Common Location & Enquiry Filtering Service
+ * Little Spartans CRM - Common Location & Enquiry Filtering Service
  *
  * Ensures a single canonical list of academy locations across Admin modules
  * (Enquiry Management, Class Scheduling, and Student Attendance).

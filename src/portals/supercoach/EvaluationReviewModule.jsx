@@ -531,8 +531,8 @@ export default function EvaluationReviewModule() {
         <div className="space-y-5">
           {/* KPI Cards for Child Dev */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center shrink-0">
+            <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center shrink-0">
                 <Clock className="w-5 h-5 text-[#F4510B]" />
               </div>
               <div>
@@ -541,8 +541,8 @@ export default function EvaluationReviewModule() {
               </div>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                 <Award className="w-5 h-5 text-blue-600" />
               </div>
               <div>
@@ -551,8 +551,8 @@ export default function EvaluationReviewModule() {
               </div>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+            <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
                 <Flag className="w-5 h-5 text-purple-600" />
               </div>
               <div>
@@ -561,8 +561,8 @@ export default function EvaluationReviewModule() {
               </div>
             </div>
 
-            <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
               </div>
               <div>
@@ -909,8 +909,8 @@ export default function EvaluationReviewModule() {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5">
         
         {/* KPI 1: Pending Review */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center shrink-0">
+        <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center shrink-0">
             <Calendar className="w-5 h-5 text-[#F4510B]" />
           </div>
           <div>
@@ -924,8 +924,8 @@ export default function EvaluationReviewModule() {
         </div>
 
         {/* KPI 2: Approved */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#10B981] flex items-center justify-center shrink-0">
+        <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-[#ECFDF5] text-[#10B981] flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5 text-[#10B981]" />
           </div>
           <div>
@@ -939,8 +939,8 @@ export default function EvaluationReviewModule() {
         </div>
 
         {/* KPI 3: Returned to Coach */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="w-10 h-10 rounded-xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center shrink-0">
+        <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center shrink-0">
             <RotateCcw className="w-5 h-5 text-[#F4510B]" />
           </div>
           <div>
@@ -954,8 +954,8 @@ export default function EvaluationReviewModule() {
         </div>
 
         {/* KPI 4: Coaches Submitted */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="w-10 h-10 rounded-xl bg-[#F5F3FF] text-[#8B5CF6] flex items-center justify-center shrink-0">
+        <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-[#F5F3FF] text-[#8B5CF6] flex items-center justify-center shrink-0">
             <Users className="w-5 h-5 text-[#8B5CF6]" />
           </div>
           <div>
@@ -969,8 +969,8 @@ export default function EvaluationReviewModule() {
         </div>
 
         {/* KPI 5: Evaluation Quality */}
-        <div className="bg-white border border-gray-100 rounded-2xl p-4 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow col-span-2 sm:col-span-1">
-          <div className="w-10 h-10 rounded-xl bg-[#ECFDF5] text-[#10B981] flex items-center justify-center shrink-0">
+        <div className="bg-white border border-gray-100 flex items-center gap-3.5 shadow-2xs hover:shadow-xs transition-shadow col-span-2 sm:col-span-1 rounded-2xl p-4 h-[98px] overflow-hidden">
+          <div className="w-11 h-11 rounded-xl bg-[#ECFDF5] text-[#10B981] flex items-center justify-center shrink-0">
             <BarChart2 className="w-5 h-5 text-[#10B981]" />
           </div>
           <div>

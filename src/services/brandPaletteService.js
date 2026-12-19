@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Brand Identity Palette Service
+ * Little Spartans CRM - Brand Identity Palette Service
  *
  * Provides operations and design token management for:
  * - 4 Official Brand Colors (Warm Cream, Spartan Orange, Navy Blue, Pure White)

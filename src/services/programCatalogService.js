@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Shared Program, Batch & Enrollment Service
+ * Little Spartans CRM - Shared Program, Batch & Enrollment Service
  *
  * Single source of truth for:
  *   Program Master -> Location Availability -> Training Batch ->

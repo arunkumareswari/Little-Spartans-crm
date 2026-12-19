@@ -1,0 +1,31 @@
+// WhatsApp (Module 7). Contract: server whatsapp.routes.ts
+import { request } from './http';
+
+export const getConnection = () => request('GET', '/whatsapp/connection');
+/** Body: { phoneNumberId, wabaId, accessToken?, appSecret? } — the token and secret only when new or changed. */
+export const saveConnection = (body) => request('PUT', '/whatsapp/connection', body);
+export const checkConnection = () => request('POST', '/whatsapp/connection/check');
+export const disconnect = (reason) => request('POST', '/whatsapp/connection/disconnect', { confirm: true, reason });
+/** Body: { to, templateName?, language?, params? } */
+export const sendTestMessage = (body) => request('POST', '/whatsapp/test-message', body);
+export const listMessages = (query = {}) => {
+  const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== '')).toString();
+  return request('GET', `/whatsapp/messages${qs ? `?${qs}` : ''}`);
+};
+
+/** Our copy of the account's templates. */
+export const listTemplates = async () => (await request('GET', '/whatsapp/templates')).items;
+export const syncTemplates = async () => (await request('POST', '/whatsapp/templates/sync')).items;
+
+export const listCampaigns = async () => (await request('GET', '/whatsapp/campaigns')).items;
+/** Body: { audience: { centerId?, programId?, batchId?, kidStatus, fee? }, params? } → { recipients, skippedNoConsent, sample } */
+export const previewCampaign = (body) => request('POST', '/whatsapp/campaigns/preview', body);
+/** Body: { name, audience, templateName, language, params: [{ source, text? }], scheduledAt? (ISO; left out = now) } */
+export const createCampaign = (body) => request('POST', '/whatsapp/campaigns', body);
+export const cancelCampaign = (id, reason) => request('POST', `/whatsapp/campaigns/${id}/cancel`, { confirm: true, reason });
+/** → { campaign, items: [{ parentName, phoneE164, status, sentAt, deliveredAt, readAt, repliedAt, failedAt, errorText }] } */
+export const getCampaignRecipients = (id) => request('GET', `/whatsapp/campaigns/${id}/recipients`);
+export const resumeCampaign = (id, reason) => request('POST', `/whatsapp/campaigns/${id}/resume`, { confirm: true, reason });
+/** Body: { target: 'FAILED' | 'NOT_READ' | 'NOT_REPLIED', name?, scheduledAt? } → the new campaign */
+export const retargetCampaign = (id, body) => request('POST', `/whatsapp/campaigns/${id}/retarget`, body);
+export const setParentCampaignsPaused = (parentId, paused, reason) => request('PUT', `/whatsapp/parents/${parentId}/campaigns-paused`, { paused, reason });

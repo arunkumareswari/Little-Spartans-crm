@@ -36,7 +36,7 @@ export default function LoginModal({ isOpen, onClose }) {
       const account = toUiAccount(result.user);
       setCurrentPortal(account.role);
       login(account.role, account);
-      addToast(`Authenticated successfully into ${roleLabels[account.role]?.title || 'ZenConnect'}!`);
+      addToast(`Authenticated successfully into ${roleLabels[account.role]?.title || 'Little Spartans'}!`);
       setPassword('');
       onClose();
     } catch (err) {
