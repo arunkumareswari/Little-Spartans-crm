@@ -98,6 +98,7 @@ export function toUiEnquiry(lead, liveDemo = null) {
     lostReason: lead.lostReason || '',
     assignedTo: 'Admissions Desk',
     trialDate: liveDemo ? liveDemo.demoDate : '-',
+    demoTime: liveDemo ? liveDemo.startTime : '',
   };
 }
 
