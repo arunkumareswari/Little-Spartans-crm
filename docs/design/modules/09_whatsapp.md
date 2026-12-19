@@ -43,7 +43,20 @@ Our own code on Meta's WhatsApp Cloud API. Admin opens it from the WhatsApp butt
 - **Guards**: no WhatsApp consent; campaigns paused for the parent by the Admin (`parents.whatsapp_campaigns_paused_at`,
   one-to-one messages still go); for MARKETING templates, numbers that earlier got Meta error 131050 (stopped marketing).
 
+## Phase 3: automations
+
+`whatsapp_automations` (one row each, seeded off): PAYMENT_RECEIPT, PACK_ACTIVATED (events), FEE_DUE_REMINDER,
+FEE_OVERDUE (daily check after 9 AM IST, the Payments page's renewal and overdue lists). The Admin picks an approved
+template and the value for each `{{n}}`, and the days (due: 0–30 before; overdue: 8–60 after).
+
+- Events: payments now append `PAYMENT_RECORDED`; activations already append `ENROLMENT_ACTIVATED/RENEWED`.
+  `domain_events` is append-only, so handled events go in `whatsapp_automation_events` (insert ON CONFLICT DO
+  NOTHING, in the same transaction as the queued messages: each event handled once, even with two API processes).
+- No flood when turned on: only events after `enabled_at`, and only due dates whose reminder or alert day is on or
+  after the day it was turned on. A pending pack sends when activated.
+- Each message has a dedupe key (`auto:<KEY>:<payment|enrolment|child:due date>:<parent>`), primary parents with
+  consent only; campaign pauses do not apply (these are one-to-one). Messages carry `automation` for the counts.
+
 ## Later phases
 
-3. Inbox (reply inside the 24-hour window). 4. Automations from domain events: payment receipt, pack activated,
-fee due reminder, overdue alert; sent only to parents with `whatsapp_opt_in`. 5. Several numbers (per location).
+3. Inbox (reply inside the 24-hour window). 4. Several numbers (per location).

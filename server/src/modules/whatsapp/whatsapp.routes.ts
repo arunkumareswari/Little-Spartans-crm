@@ -4,6 +4,7 @@ import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requirePermission } from '../../plugins/auth.js';
 import type { WhatsappService } from './whatsapp.service.js';
 import { PARAM_SOURCES, type WhatsappCampaignService } from './whatsapp-campaign.service.js';
+import { AUTOMATION_KEYS, type WhatsappAutomationService } from './whatsapp-automation.service.js';
 
 const connectionSchema = z.object({
   status: z.enum(['NOT_CONNECTED', 'CONNECTED', 'ERROR']),
@@ -85,7 +86,10 @@ const metaId = z.string().trim().regex(/^\d{5,30}$/, 'Use the numeric id from Me
 const secret = z.string().trim().min(16).max(1024);
 
 /** /api/v1/whatsapp. Connecting and the test message need `whatsapp:connect`; reading messages needs `whatsapp:read`. */
-export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappService; campaigns: WhatsappCampaignService }> = async (app, { whatsappService, campaigns }) => {
+export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappService; campaigns: WhatsappCampaignService; automations: WhatsappAutomationService }> = async (
+  app,
+  { whatsappService, campaigns, automations },
+) => {
   app.get('/connection', { preHandler: requirePermission('whatsapp:connect'), schema: { response: { 200: connectionSchema } } }, async () => whatsappService.connection());
 
   app.put(
@@ -147,6 +151,40 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
   app.post('/templates/sync', { preHandler: requirePermission('template:write'), schema: { response: { 200: z.object({ items: z.array(templateSchema) }) } } }, async (request) => ({
     items: await campaigns.syncTemplates(getAuth(request)),
   }));
+
+  // Automations: receipt, welcome, fee due reminder, overdue alert.
+  const automationSchema = z.object({
+    key: z.enum(AUTOMATION_KEYS),
+    enabled: z.boolean(),
+    enabledAt: z.date().nullable(),
+    templateName: z.string().nullable(),
+    templateLanguage: z.string().nullable(),
+    params: z.array(z.object({ source: z.string(), text: z.string().optional() })),
+    offsetDays: z.number().int(),
+    sources: z.array(z.string()),
+    last30: z.object({ queued: z.number().int(), sent: z.number().int(), delivered: z.number().int(), read: z.number().int(), failed: z.number().int() }),
+  });
+  app.get('/automations', { preHandler: requirePermission('whatsapp:read'), schema: { response: { 200: z.object({ items: z.array(automationSchema) }) } } }, async () => ({
+    items: await automations.list(),
+  }));
+  app.put(
+    '/automations/:key',
+    {
+      preHandler: requirePermission('announcement:send'),
+      schema: {
+        params: z.object({ key: z.enum(AUTOMATION_KEYS) }),
+        body: z.object({
+          enabled: z.boolean(),
+          templateName: z.string().trim().min(1).max(512).optional(),
+          language: z.string().trim().min(2).max(10).optional(),
+          params: z.array(z.object({ source: z.string().max(40), text: z.string().trim().max(500).optional() })).max(20).default([]),
+          offsetDays: z.number().int().min(0).max(60).optional(),
+        }),
+        response: { 200: automationSchema },
+      },
+    },
+    async (request) => automations.update(getAuth(request), request.params.key, request.body),
+  );
 
   // Campaigns.
   app.post(

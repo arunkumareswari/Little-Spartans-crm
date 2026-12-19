@@ -3,6 +3,7 @@ import { CompensationSlotService } from './modules/compensation/compensation-slo
 import { SettingsService } from './modules/settings/settings.service.js';
 import { WhatsappService } from './modules/whatsapp/whatsapp.service.js';
 import { WhatsappCampaignService } from './modules/whatsapp/whatsapp-campaign.service.js';
+import { WhatsappAutomationService } from './modules/whatsapp/whatsapp-automation.service.js';
 import { GraphWhatsappCloudApi, type WhatsappCloudApi } from './integrations/whatsapp-cloud.js';
 import { ReportsService } from './modules/reports/reports.service.js';
 import { ClassPlanService } from './modules/scheduling/class-plan.service.js';
@@ -87,6 +88,7 @@ export interface Container {
   settingsService: SettingsService;
   whatsappService: WhatsappService;
   whatsappCampaignService: WhatsappCampaignService;
+  whatsappAutomationService: WhatsappAutomationService;
   reportsService: ReportsService;
   kidQueryService: KidQueryService;
   kidService: KidService;
@@ -171,6 +173,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     settingsService: new SettingsService(uow),
     whatsappService,
     whatsappCampaignService: new WhatsappCampaignService(uow, whatsappService, clock),
+    whatsappAutomationService: new WhatsappAutomationService(uow, clock),
     reportsService: new ReportsService(uow, clock),
     sessionService: new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService }),
     kidQueryService: new KidQueryService({ uow, clock }),

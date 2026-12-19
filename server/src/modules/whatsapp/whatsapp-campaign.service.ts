@@ -51,19 +51,19 @@ export function paramCount(body: string): number {
 }
 
 /** "Arjun", "Arjun and Meera", "Arjun, Meera and Kavin". */
-function joinNames(names: string[]): string {
+export function joinNames(names: string[]): string {
   const u = [...new Set(names)];
   return u.length <= 1 ? (u[0] ?? '') : `${u.slice(0, -1).join(', ')} and ${u[u.length - 1]}`;
 }
 
 /** Meta refuses empty values and values with new lines, tabs or long runs of spaces. */
-function cleanParam(v: string): string {
+export function cleanParam(v: string): string {
   const s = v.replace(/\s+/g, ' ').trim();
   return s ? s.slice(0, 1000) : '-';
 }
 
-const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
-const addDay = (iso: string) => new Date(isoToDate(iso).getTime() + 86_400_000).toISOString().slice(0, 10);
+export const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+export const addDay = (iso: string) => new Date(isoToDate(iso).getTime() + 86_400_000).toISOString().slice(0, 10);
 
 interface Recipient {
   parentId: string;

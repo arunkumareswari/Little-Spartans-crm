@@ -1,0 +1,198 @@
+import { Prisma, type WhatsappAutomation, type WhatsappAutomationKey, type WhatsappMessageStatus } from '@prisma/client';
+import type { DbClient } from '../../lib/prisma.js';
+
+export type { WhatsappAutomation, WhatsappAutomationKey };
+
+export interface AutomationChange {
+  enabled: boolean;
+  enabledAt: Date | null;
+  templateName: string | null;
+  templateLanguage: string | null;
+  params: { source: string; text?: string | undefined }[];
+  offsetDays: number;
+  updatedBy: string;
+}
+
+/** A parent a message may go to: the kid's primary guardian. */
+export interface Guardian {
+  id: string;
+  fullName: string;
+  phoneE164: string;
+  whatsappOptIn: boolean;
+}
+
+export interface PaymentContext {
+  id: string;
+  status: 'PAID' | 'VOID';
+  receiptNo: string;
+  amountInr: number;
+  paidFor: string | null;
+  periodFrom: Date;
+  periodTo: Date;
+  paidOn: Date;
+  childId: string;
+  kidName: string;
+  parents: Guardian[];
+}
+
+export interface EnrolmentContext {
+  id: string;
+  status: 'ACTIVE' | 'PENDING' | 'WITHDRAWN';
+  childId: string;
+  kidName: string;
+  programName: string;
+  batchName: string;
+  centerName: string;
+  daysOfWeek: number[];
+  startTime: string;
+  firstSessionDate: Date;
+  parents: Guardian[];
+}
+
+export interface KidContext {
+  childId: string;
+  kidName: string;
+  parents: Guardian[];
+}
+
+export interface AutomationMessage {
+  automation: WhatsappAutomationKey;
+  dedupeKey: string;
+  parentId: string;
+  phoneE164: string;
+  templateName: string;
+  templateLanguage: string;
+  params: string[];
+}
+
+export interface ClaimedEvent {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+  createdAt: Date;
+}
+
+export interface WhatsappAutomationRepository {
+  list(): Promise<WhatsappAutomation[]>;
+  find(key: WhatsappAutomationKey): Promise<WhatsappAutomation | null>;
+  update(key: WhatsappAutomationKey, change: AutomationChange): Promise<WhatsappAutomation>;
+  /**
+   * Takes up to `limit` events of these types created since `since` that no automation pass has handled, and marks
+   * them handled. Call inside a transaction: if the messages are not queued, the marks roll back too.
+   */
+  claimEvents(types: string[], since: Date, limit: number): Promise<ClaimedEvent[]>;
+  payment(id: string): Promise<PaymentContext | null>;
+  enrolment(id: string): Promise<EnrolmentContext | null>;
+  kids(childIds: string[]): Promise<Map<string, KidContext>>;
+  /** Queues the messages; one already queued under the same dedupe key is skipped. Returns how many were new. */
+  enqueue(messages: AutomationMessage[], at: Date): Promise<number>;
+  /** Messages per automation and status since a time. */
+  stats(since: Date): Promise<{ automation: WhatsappAutomationKey; status: WhatsappMessageStatus; count: number }[]>;
+}
+
+const guardianSelect = {
+  where: { isPrimary: true },
+  select: { parent: { select: { id: true, fullName: true, phoneE164: true, whatsappOptIn: true } } },
+} as const;
+
+const kidName = (c: { firstName: string; lastName: string | null }) => c.firstName;
+
+export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRepository {
+  constructor(private readonly db: DbClient) {}
+
+  list(): Promise<WhatsappAutomation[]> {
+    return this.db.whatsappAutomation.findMany();
+  }
+
+  find(key: WhatsappAutomationKey): Promise<WhatsappAutomation | null> {
+    return this.db.whatsappAutomation.findUnique({ where: { key } });
+  }
+
+  update(key: WhatsappAutomationKey, c: AutomationChange): Promise<WhatsappAutomation> {
+    return this.db.whatsappAutomation.update({ where: { key }, data: { ...c, params: c.params as unknown as Prisma.InputJsonValue } });
+  }
+
+  async claimEvents(types: string[], since: Date, limit: number): Promise<ClaimedEvent[]> {
+    const rows = await this.db.$queryRaw<ClaimedEvent[]>`
+      SELECT e.id, e.type, e.payload, e.created_at AS "createdAt"
+        FROM domain_events e
+       WHERE e.type = ANY(${types}::text[]) AND e.created_at >= ${since}
+         AND NOT EXISTS (SELECT 1 FROM whatsapp_automation_events h WHERE h.event_id = e.id)
+       ORDER BY e.created_at, e.id
+       LIMIT ${limit}`;
+    if (rows.length === 0) return [];
+    // A second process that picked the same rows inserts nothing for them (it waits for us, then sees the conflict).
+    const won = await this.db.$queryRaw<{ eventId: string }[]>`
+      INSERT INTO whatsapp_automation_events (event_id)
+      SELECT unnest(${rows.map((r) => r.id)}::uuid[])
+      ON CONFLICT (event_id) DO NOTHING
+      RETURNING event_id AS "eventId"`;
+    const mine = new Set(won.map((w) => w.eventId));
+    return rows.filter((r) => mine.has(r.id));
+  }
+
+  async payment(id: string): Promise<PaymentContext | null> {
+    const p = await this.db.payment.findUnique({
+      where: { id },
+      select: {
+        id: true, status: true, receiptNo: true, amountInr: true, planName: true, programName: true, periodFrom: true, periodTo: true, paidOn: true, childId: true,
+        child: { select: { firstName: true, lastName: true, guardianships: guardianSelect } },
+      },
+    });
+    if (!p) return null;
+    return {
+      id: p.id, status: p.status, receiptNo: p.receiptNo, amountInr: p.amountInr, paidFor: p.planName ?? p.programName, periodFrom: p.periodFrom, periodTo: p.periodTo,
+      paidOn: p.paidOn, childId: p.childId, kidName: kidName(p.child), parents: p.child.guardianships.map((g) => g.parent),
+    };
+  }
+
+  async enrolment(id: string): Promise<EnrolmentContext | null> {
+    const e = await this.db.enrolment.findUnique({
+      where: { id },
+      select: {
+        id: true, status: true, childId: true, firstSessionDate: true,
+        program: { select: { name: true } },
+        batch: { select: { name: true, daysOfWeek: true, startTime: true, center: { select: { name: true } } } },
+        child: { select: { firstName: true, lastName: true, guardianships: guardianSelect } },
+      },
+    });
+    if (!e) return null;
+    return {
+      id: e.id, status: e.status, childId: e.childId, kidName: kidName(e.child), programName: e.program.name, batchName: e.batch.name, centerName: e.batch.center.name,
+      daysOfWeek: e.batch.daysOfWeek, startTime: e.batch.startTime, firstSessionDate: e.firstSessionDate, parents: e.child.guardianships.map((g) => g.parent),
+    };
+  }
+
+  async kids(childIds: string[]): Promise<Map<string, KidContext>> {
+    if (childIds.length === 0) return new Map();
+    const rows = await this.db.child.findMany({ where: { id: { in: childIds } }, select: { id: true, firstName: true, lastName: true, guardianships: guardianSelect } });
+    return new Map(rows.map((c) => [c.id, { childId: c.id, kidName: kidName(c), parents: c.guardianships.map((g) => g.parent) }]));
+  }
+
+  async enqueue(messages: AutomationMessage[], at: Date): Promise<number> {
+    if (messages.length === 0) return 0;
+    const r = await this.db.whatsappMessage.createMany({
+      data: messages.map((m) => ({
+        direction: 'OUTBOUND' as const,
+        status: 'QUEUED' as const,
+        kind: 'TEMPLATE' as const,
+        automation: m.automation,
+        phoneE164: m.phoneE164,
+        parentId: m.parentId,
+        templateName: m.templateName,
+        templateLanguage: m.templateLanguage,
+        params: m.params,
+        dedupeKey: m.dedupeKey,
+        createdAt: at,
+        nextAttemptAt: at,
+      })),
+      skipDuplicates: true,
+    });
+    return r.count;
+  }
+
+  async stats(since: Date): Promise<{ automation: WhatsappAutomationKey; status: WhatsappMessageStatus; count: number }[]> {
+    const rows = await this.db.whatsappMessage.groupBy({ by: ['automation', 'status'], where: { automation: { not: null }, createdAt: { gte: since } }, _count: true });
+    return rows.filter((r) => r.automation).map((r) => ({ automation: r.automation!, status: r.status, count: r._count }));
+  }
+}

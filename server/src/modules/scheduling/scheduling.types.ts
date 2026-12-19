@@ -169,4 +169,5 @@ export type DomainEventType =
   | 'LEAVE_CANCELLED'
   | 'COACH_CHECKED_IN'
   | 'COMP_CONFIRMED'
-  | 'COMP_CANCELLED';
+  | 'COMP_CANCELLED'
+  | 'PAYMENT_RECORDED';

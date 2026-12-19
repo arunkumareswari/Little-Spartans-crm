@@ -58,7 +58,12 @@ export async function createTestContext(env: Record<string, string> = {}, overri
 /** Clears data between tests. Audit logs are append-only, so we TRUNCATE (which bypasses row triggers). */
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE whatsapp_messages, whatsapp_campaigns, whatsapp_templates, whatsapp_connection, payments, offer_plans, offers, membership_plans, evaluation_skills, development_dimensions, observation_points, compensation_slot_bookings, compensation_slots, app_settings, day_notes, session_details, batch_waitlist, domain_events, id_sequences, consents, guardianships, enrolments, children, parents, sessions, holidays, batches, audit_logs, auth_sessions, auth_tokens, document_acceptances, legal_documents, user_roles, users, role_permissions, centers, programs, equipment_items, attendance, coach_leaves, coach_attendance, compensation_bookings, compensation_credits RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE whatsapp_automation_events, whatsapp_messages, whatsapp_campaigns, whatsapp_templates, whatsapp_connection, payments, offer_plans, offers, membership_plans, evaluation_skills, development_dimensions, observation_points, compensation_slot_bookings, compensation_slots, app_settings, day_notes, session_details, batch_waitlist, domain_events, id_sequences, consents, guardianships, enrolments, children, parents, sessions, holidays, batches, audit_logs, auth_sessions, auth_tokens, document_acceptances, legal_documents, user_roles, users, role_permissions, centers, programs, equipment_items, attendance, coach_leaves, coach_attendance, compensation_bookings, compensation_credits RESTART IDENTITY CASCADE',
+  );
+  // The automation rows come with the migration (the app may only update them): reset, not truncate.
+  await prisma.$executeRawUnsafe(
+    `UPDATE whatsapp_automations SET enabled = false, enabled_at = NULL, template_name = NULL, template_language = NULL, params = '[]',
+            offset_days = CASE key WHEN 'FEE_DUE_REMINDER' THEN 3 WHEN 'FEE_OVERDUE' THEN 8 ELSE 0 END, updated_by = NULL`,
   );
   await prisma.rolePermission.createMany({
     data: ROLES.flatMap((role) => DEFAULT_ROLE_PERMISSIONS[role].map((permission) => ({ role, permission }))),
