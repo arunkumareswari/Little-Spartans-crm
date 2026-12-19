@@ -10,6 +10,7 @@ import {
   Sparkles,
   RotateCcw
 } from 'lucide-react';
+import { DateInput } from './DateTimeInputs';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -455,15 +456,13 @@ export default function EnquiryLiveCalendarFilter({
                   Custom Range
                 </span>
                 <form onSubmit={handleApplyCustomRange} className="space-y-1.5">
-                  <input
-                    type="date"
+                  <DateInput
                     aria-label="Start date"
                     value={rangeStart}
                     onChange={(e) => setRangeStart(e.target.value)}
                     className="w-full px-2 py-1 text-[11px] font-semibold bg-[#F8FAFC] border border-[#172B5015] rounded-lg focus:outline-none focus:border-[#F4510B]"
                   />
-                  <input
-                    type="date"
+                  <DateInput
                     aria-label="End date"
                     value={rangeEnd}
                     onChange={(e) => setRangeEnd(e.target.value)}

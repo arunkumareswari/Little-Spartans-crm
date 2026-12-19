@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { isRecordVisibleToParent } from '../../services/attendanceService';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function ParentAttendanceModule({
   parentProfile,
@@ -791,8 +793,7 @@ export default function ParentAttendanceModule({
                     Leave Date(s) <span className="text-[#F4510B]">*</span>
                   </label>
                   <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 shadow-2xs hover:border-[#F4510B]/40 transition-all">
-                    <input
-                      type="date"
+                    <DateInput
                       required
                       value={leaveDate}
                       onChange={(e) => setLeaveDate(e.target.value)}
@@ -808,7 +809,7 @@ export default function ParentAttendanceModule({
                     Reason for Leave <span className="text-[#F4510B]">*</span>
                   </label>
                   <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 shadow-2xs hover:border-[#F4510B]/40 transition-all">
-                    <select
+                    <AppSelect
                       value={leaveReason}
                       onChange={(e) => setLeaveReason(e.target.value)}
                       className="w-full bg-transparent border-0 text-xs font-semibold text-[#172B50] outline-none appearance-none cursor-pointer pr-6"
@@ -819,7 +820,7 @@ export default function ParentAttendanceModule({
                       <option value="School Exam / Activity">School Exam / Activity</option>
                       <option value="Out of Town / Travel">Out of Town / Travel</option>
                       <option value="Other">Other</option>
-                    </select>
+                    </AppSelect>
                     <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3" />
                   </div>
                 </div>
@@ -852,8 +853,7 @@ export default function ParentAttendanceModule({
                         Preferred Compensation Date <span className="text-[#F4510B]">*</span>
                       </label>
                       <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 shadow-2xs hover:border-[#F4510B]/40 transition-all">
-                        <input
-                          type="date"
+                        <DateInput
                           value={preferredCompDate}
                           onChange={(e) => setPreferredCompDate(e.target.value)}
                           className="w-full bg-transparent border-0 text-xs font-semibold text-[#172B50] outline-none cursor-pointer"
@@ -867,7 +867,7 @@ export default function ParentAttendanceModule({
                         Preferred Time Slot <span className="text-[#F4510B]">*</span>
                       </label>
                       <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 shadow-2xs hover:border-[#F4510B]/40 transition-all">
-                        <select
+                        <AppSelect
                           value={preferredCompTime}
                           onChange={(e) => setPreferredCompTime(e.target.value)}
                           className="w-full bg-transparent border-0 text-xs font-semibold text-[#172B50] outline-none appearance-none cursor-pointer pr-6"
@@ -876,7 +876,7 @@ export default function ParentAttendanceModule({
                           <option value="09:15 AM – 10:15 AM">09:15 AM – 10:15 AM</option>
                           <option value="04:00 PM – 05:00 PM">04:00 PM – 05:00 PM</option>
                           <option value="05:15 PM – 06:15 PM">05:15 PM – 06:15 PM</option>
-                        </select>
+                        </AppSelect>
                         <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3" />
                       </div>
                     </div>
@@ -1137,8 +1137,7 @@ export default function ParentAttendanceModule({
                     Leave Date <span className="text-[#F4510B]">*</span>
                   </label>
                   <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 shadow-2xs">
-                    <input
-                      type="date"
+                    <DateInput
                       required
                       value={leaveDate}
                       onChange={(e) => setLeaveDate(e.target.value)}
@@ -1153,7 +1152,7 @@ export default function ParentAttendanceModule({
                     Reason for Absence <span className="text-[#F4510B]">*</span>
                   </label>
                   <div className="relative flex items-center bg-white border border-[#172B5018] rounded-xl px-3 py-2 shadow-2xs">
-                    <select
+                    <AppSelect
                       value={leaveReason}
                       onChange={(e) => setLeaveReason(e.target.value)}
                       className="w-full bg-transparent border-0 text-xs font-semibold text-[#172B50] outline-none appearance-none cursor-pointer pr-6"
@@ -1164,7 +1163,7 @@ export default function ParentAttendanceModule({
                       <option value="School Exam / Activity">School Exam / Activity</option>
                       <option value="Out of Town / Travel">Out of Town / Travel</option>
                       <option value="Other">Other</option>
-                    </select>
+                    </AppSelect>
                     <ChevronDown className="w-4 h-4 text-[#172B50]/60 shrink-0 pointer-events-none absolute right-3" />
                   </div>
                 </div>
@@ -1196,8 +1195,7 @@ export default function ParentAttendanceModule({
                       <label className="text-[11px] font-bold text-[#172B50] block mb-1">
                         Preferred Replacement Date <span className="text-[#F4510B]">*</span>
                       </label>
-                      <input
-                        type="date"
+                      <DateInput
                         value={preferredCompDate}
                         onChange={(e) => setPreferredCompDate(e.target.value)}
                         className="w-full bg-white border border-[#172B5018] rounded-xl px-3 py-2 text-xs font-semibold text-[#172B50] outline-none"
@@ -1207,7 +1205,7 @@ export default function ParentAttendanceModule({
                       <label className="text-[11px] font-bold text-[#172B50] block mb-1">
                         Preferred Time Slot <span className="text-[#F4510B]">*</span>
                       </label>
-                      <select
+                      <AppSelect
                         value={preferredCompTime}
                         onChange={(e) => setPreferredCompTime(e.target.value)}
                         className="w-full bg-white border border-[#172B5018] rounded-xl px-3 py-2 text-xs font-semibold text-[#172B50] outline-none"
@@ -1216,7 +1214,7 @@ export default function ParentAttendanceModule({
                         <option value="09:15 AM – 10:15 AM">09:15 AM – 10:15 AM</option>
                         <option value="04:00 PM – 05:00 PM">04:00 PM – 05:00 PM</option>
                         <option value="05:15 PM – 06:15 PM">05:15 PM – 06:15 PM</option>
-                      </select>
+                      </AppSelect>
                     </div>
                   </div>
                 )}

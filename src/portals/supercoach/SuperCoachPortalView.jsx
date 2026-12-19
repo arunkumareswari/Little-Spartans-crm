@@ -65,6 +65,7 @@ import { useSuperCoachPortalApi } from '../../features/supercoach/useSuperCoachP
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { reportCoachIssue } from '../../services/coachIssues';
 import { getTimeBasedGreeting } from '../../utils/greeting';
+import AppSelect from '../../components/common/AppSelect';
 
 // The issue form's types, as the server names them.
 const ISSUE_TYPE = {
@@ -777,7 +778,7 @@ export default function SuperCoachPortalView() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Issue Category</label>
-              <select
+              <AppSelect
                 value={issueForm.issueType}
                 onChange={(e) => setIssueForm({ ...issueForm, issueType: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -787,12 +788,12 @@ export default function SuperCoachPortalView() {
                 <option value="Parent Interaction Matter">Parent Interaction Matter</option>
                 <option value="Equipment Mishandling">Equipment Mishandling</option>
                 <option value="Other Operational Incident">Other Operational Incident</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Priority Level</label>
-              <select
+              <AppSelect
                 value={issueForm.priority}
                 onChange={(e) => setIssueForm({ ...issueForm, priority: e.target.value })}
                 className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
@@ -801,7 +802,7 @@ export default function SuperCoachPortalView() {
                 <option value="Medium">Medium</option>
                 <option value="High">High (Requires Admin Review)</option>
                 <option value="Critical">Critical</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 

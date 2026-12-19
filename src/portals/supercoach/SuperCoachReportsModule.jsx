@@ -21,6 +21,8 @@ import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { addDaysIso, mondayOf } from '../../features/scheduling/sessionAdapter';
 import { csvLine } from '../../features/reports/exportOptions';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function SuperCoachReportsModule({
   data: dataProp = null,
@@ -256,7 +258,7 @@ export default function SuperCoachReportsModule({
       <PageHeader
         actions={
           <>
-        <select
+        <AppSelect
           value={reportingPeriod}
           onChange={(e) => setReportingPeriod(e.target.value)}
           className="px-3 py-2 rounded-xl bg-white border border-[#172B5018] text-xs font-bold text-[#172B50] outline-none cursor-pointer"
@@ -264,10 +266,9 @@ export default function SuperCoachReportsModule({
           <option value="This Week">This Week</option>
           <option value="This Month">This Month</option>
           <option value="Custom Date">Custom Date</option>
-        </select>
+        </AppSelect>
         {reportingPeriod === 'Custom Date' && (
-          <input
-            type="date"
+          <DateInput
             value={customDate}
             onChange={(e) => setCustomDate(e.target.value)}
             className="px-3 py-1.5 rounded-xl bg-white border border-[#172B5018] text-xs font-bold text-[#172B50] outline-none"
@@ -342,7 +343,7 @@ export default function SuperCoachReportsModule({
         <div className="lg:col-span-2 bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-black text-[#172B50]">Quick Insights</h3>
-            <select
+            <AppSelect
               value={insightFilter}
               onChange={(e) => setInsightFilter(e.target.value)}
               className="px-3 py-1.5 rounded-xl border border-[#172B5018] text-xs font-bold text-[#172B50] bg-[#FFF9F2] outline-none"
@@ -351,7 +352,7 @@ export default function SuperCoachReportsModule({
               <option value="Coach Overview">Coach Overview</option>
               <option value="Attendance Overview">Attendance Overview</option>
               <option value="Class Overview">Class Overview</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div className="flex items-end justify-around gap-3 h-44 pt-4 px-2 border-b border-[#172B5012]">

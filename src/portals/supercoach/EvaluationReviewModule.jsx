@@ -44,6 +44,7 @@ import { listAchievements, decideAchievement, listObservations, decideObservatio
 import { toSubmission, observationToSubmission } from '../../features/coach/achievementAdapter';
 import { toReviewRows } from '../../features/coach/evaluationAdapter';
 import { periodLabel } from '../../features/coach/useChildEvaluationsApi';
+import AppSelect from '../../components/common/AppSelect';
 
 const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
@@ -997,7 +998,7 @@ export default function EvaluationReviewModule() {
               <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
               <span>Location</span>
             </label>
-            <select
+            <AppSelect
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B] cursor-pointer"
@@ -1006,7 +1007,7 @@ export default function EvaluationReviewModule() {
               {locationOptions.map(loc => (
                 <option key={loc} value={loc}>{loc}</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Filter 2: Program (Cascaded) */}
@@ -1015,7 +1016,7 @@ export default function EvaluationReviewModule() {
               <Layers className="w-3.5 h-3.5 text-[#F4510B]" />
               <span>Program</span>
             </label>
-            <select
+            <AppSelect
               value={selectedProgram}
               onChange={(e) => setSelectedProgram(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B] cursor-pointer"
@@ -1024,7 +1025,7 @@ export default function EvaluationReviewModule() {
               {programOptions.map(prog => (
                 <option key={prog} value={prog}>{prog}</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Filter 3: Batch (Cascaded) */}
@@ -1033,7 +1034,7 @@ export default function EvaluationReviewModule() {
               <Users className="w-3.5 h-3.5 text-[#F4510B]" />
               <span>Batch</span>
             </label>
-            <select
+            <AppSelect
               value={selectedBatch}
               onChange={(e) => setSelectedBatch(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B] cursor-pointer"
@@ -1042,7 +1043,7 @@ export default function EvaluationReviewModule() {
               {batchOptions.map(batch => (
                 <option key={batch} value={batch}>{batch}</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Filter 4: Date Range */}
@@ -1051,7 +1052,7 @@ export default function EvaluationReviewModule() {
               <Calendar className="w-3.5 h-3.5 text-[#F4510B]" />
               <span>Period</span>
             </label>
-            <select
+            <AppSelect
               value={selectedDateRange}
               onChange={(e) => setSelectedDateRange(e.target.value)}
               className="w-full px-3 py-2 text-xs font-bold text-[#172B50] bg-white border border-gray-200 rounded-xl outline-none focus:border-[#F4510B] cursor-pointer"
@@ -1060,7 +1061,7 @@ export default function EvaluationReviewModule() {
               {periodOptions.map((p) => (
                 <option key={p} value={p}>{periodLabel(p)}</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           {/* Filter 5: Reset Action */}
@@ -1492,7 +1493,7 @@ export default function EvaluationReviewModule() {
                               </td>
                               <td className="py-2.5 text-center font-bold text-[#172B50]">{sk.coachRating ?? '–'} / 5</td>
                               <td className="py-2.5 text-center">
-                                <select
+                                <AppSelect
                                   value={editedRatings[sk.skillId] || ''}
                                   disabled={isAdmin || selectedEval.apiStatus !== 'SUBMITTED'}
                                   onChange={(e) => setEditedRatings({ ...editedRatings, [sk.skillId]: Number(e.target.value) })}
@@ -1501,7 +1502,7 @@ export default function EvaluationReviewModule() {
                                   {[1, 2, 3, 4, 5].map((v) => (
                                     <option key={v} value={v}>{v} / 5</option>
                                   ))}
-                                </select>
+                                </AppSelect>
                               </td>
                               <td className="py-2.5 text-center font-bold text-gray-400">{sk.previousRating ? `${sk.previousRating} / 5` : '–'}</td>
                               <td className="py-2.5 text-center font-bold text-emerald-600">{sk.progress}</td>

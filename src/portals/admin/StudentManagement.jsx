@@ -28,6 +28,8 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function StudentManagement() {
   const { focusedRecord, setFocusedRecord } = useCrm();
@@ -345,7 +347,7 @@ export default function StudentManagement() {
                 <span>Location:</span>
               </span>
               <div className="relative inline-flex items-center">
-                <select
+                <AppSelect
                   aria-label="Filter students by location"
                   value={selectedLocation}
                   onChange={(e) => setSelectedLocation(e.target.value)}
@@ -357,7 +359,7 @@ export default function StudentManagement() {
                       {loc.name} ({(students || []).filter((s) => s.center === loc.name).length})
                     </option>
                   ))}
-                </select>
+                </AppSelect>
                 <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-2.5 pointer-events-none" />
               </div>
             </div>
@@ -369,7 +371,7 @@ export default function StudentManagement() {
                 <span>Program:</span>
               </span>
               <div className="relative inline-flex items-center">
-                <select
+                <AppSelect
                   aria-label="Filter students by program"
                   value={selectedProgram}
                   onChange={(e) => setSelectedProgram(e.target.value)}
@@ -381,7 +383,7 @@ export default function StudentManagement() {
                       {p.name}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
                 <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-2.5 pointer-events-none" />
               </div>
             </div>
@@ -682,49 +684,49 @@ export default function StudentManagement() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth *</label>
-              <input type="date" required max={todayYmd} value={dob} onChange={(e) => setDob(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+              <DateInput required max={todayYmd} value={dob} onChange={(e) => setDob(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Gender</label>
-              <select value={gender} onChange={(e) => setGender(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+              <AppSelect value={gender} onChange={(e) => setGender(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sport Program *</label>
-              <select value={program} onChange={(e) => { setProgram(e.target.value); setBatchId(''); }} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+              <AppSelect value={program} onChange={(e) => { setProgram(e.target.value); setBatchId(''); }} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
                 {api.programs.map((p) => (
                   <option key={p.id} value={p.name}>{p.name}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Center *</label>
-              <select value={center} onChange={(e) => { setCenter(e.target.value); setBatchId(''); }} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+              <AppSelect value={center} onChange={(e) => { setCenter(e.target.value); setBatchId(''); }} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
                 {commonLocations.map((loc) => (
                   <option key={loc.id} value={loc.name}>{loc.name}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Training Batch *</label>
-              <select required value={batchId} onChange={(e) => setBatchId(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+              <AppSelect required value={batchId} onChange={(e) => setBatchId(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
                 <option value="">{batchChoices.length ? 'Choose a batch' : 'No active batch here'}</option>
                 {batchChoices.map((b) => (
                   <option key={b.id} value={b.id}>{b.name} • {b.schedule}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Start Date *</label>
-              <input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+              <DateInput required value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
           </div>
           {batchChoices.length === 0 && (
@@ -814,15 +816,15 @@ export default function StudentManagement() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth</label>
-                <input type="date" max={todayYmd} value={editingStudent.dob || ''} onChange={(e) => setEditingStudent({ ...editingStudent, dob: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+                <DateInput max={todayYmd} value={editingStudent.dob || ''} onChange={(e) => setEditingStudent({ ...editingStudent, dob: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
               </div>
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Gender</label>
-                <select value={editingStudent.gender || 'Male'} onChange={(e) => setEditingStudent({ ...editingStudent, gender: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
+                <AppSelect value={editingStudent.gender || 'Male'} onChange={(e) => setEditingStudent({ ...editingStudent, gender: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none">
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 
@@ -893,7 +895,7 @@ export default function StudentManagement() {
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Effective date *</label>
-              <input type="date" required value={withdrawDate} onChange={(e) => setWithdrawDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+              <DateInput required value={withdrawDate} onChange={(e) => setWithdrawDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
             <div className="pt-3 border-t border-[#172B5015] flex justify-end gap-2">
               <button type="button" disabled={busy} onClick={() => setWithdrawTarget(null)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer">

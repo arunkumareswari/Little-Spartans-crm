@@ -47,6 +47,7 @@ import {
   PASSWORD_REQUIREMENTS 
 } from '../../services/passwordService';
 import { useAccessApi } from '../../features/access/useAccessApi';
+import AppSelect from '../../components/common/AppSelect';
 
 // 13 Specification Modules
 const PERMISSION_MODULES = [
@@ -879,7 +880,7 @@ export default function AccessManagementModule() {
             {/* Filters */}
             <div className="flex items-center gap-2 flex-wrap">
               {/* Role filter */}
-              <select
+              <AppSelect
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
                 className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
@@ -890,10 +891,10 @@ export default function AccessManagementModule() {
                 <option value="super_coach">Super Coach</option>
                 <option value="coach">Coach</option>
                 <option value="parent">Parent</option>
-              </select>
+              </AppSelect>
 
               {/* Location filter */}
-              <select
+              <AppSelect
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
                 className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
@@ -902,10 +903,10 @@ export default function AccessManagementModule() {
                 {ACADEMY_CENTERS.map(c => (
                   <option key={c} value={c}>{c}</option>
                 ))}
-              </select>
+              </AppSelect>
 
               {/* Status filter */}
-              <select
+              <AppSelect
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
@@ -915,7 +916,7 @@ export default function AccessManagementModule() {
                 <option value="Inactive">Inactive</option>
                 <option value="Pending">Pending Invite</option>
                 <option value="Suspended">Suspended</option>
-              </select>
+              </AppSelect>
 
               {(searchQuery || roleFilter !== 'ALL' || locationFilter !== 'ALL' || statusFilter !== 'ALL') && (
                 <button
@@ -1523,7 +1524,7 @@ export default function AccessManagementModule() {
             </div>
 
             <div className="flex items-center gap-2">
-              <select
+              <AppSelect
                 value={activityStatusFilter}
                 onChange={(e) => setActivityStatusFilter(e.target.value)}
                 className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
@@ -1532,7 +1533,7 @@ export default function AccessManagementModule() {
                 <option value="Success">Success</option>
                 <option value="Warning">Warning</option>
                 <option value="Failed">Failed</option>
-              </select>
+              </AppSelect>
 
               <button
                 type="button"
@@ -1808,7 +1809,7 @@ export default function AccessManagementModule() {
 
           <div>
             <label className="block text-xs font-black text-[#172B50] mb-1">Assigned Role</label>
-            <select
+            <AppSelect
               value={formRole}
               onChange={(e) => setFormRole(e.target.value)}
               className="w-full px-3.5 py-2.5 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -1818,7 +1819,7 @@ export default function AccessManagementModule() {
               <option value="super_coach">Super Coach</option>
               <option value="coach">Coach</option>
               <option value="parent">Parent</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div>

@@ -29,6 +29,7 @@ import { getCommonLocations } from '../../services/locationService';
 import { ENQUIRY_SOURCES, calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
 import { getTimeBasedGreeting } from '../../utils/greeting';
+import AppSelect from '../../components/common/AppSelect';
 
 function formatRelativeTime(isoStr) {
   if (!isoStr) return 'Just now';
@@ -950,7 +951,7 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Location *</label>
-              <select
+              <AppSelect
                 value={enqLocation}
                 onChange={(e) => setEnqLocation(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -960,11 +961,11 @@ export default function AdminDashboard() {
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Interested Program</label>
-              <select
+              <AppSelect
                 value={enqProgram}
                 onChange={(e) => setEnqProgram(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -974,7 +975,7 @@ export default function AdminDashboard() {
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 

@@ -27,6 +27,7 @@ import {
   isProgramAvailableAtLocation,
   normalizeLoc,
 } from '../../../services/programCatalogService';
+import AppSelect from '../../../components/common/AppSelect';
 
 const DEFAULT_PROGRAM_FORM = {
   name: '',
@@ -347,7 +348,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
           />
         </div>
 
-        <select
+        <AppSelect
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -358,9 +359,9 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               {cat}
             </option>
           ))}
-        </select>
+        </AppSelect>
 
-        <select
+        <AppSelect
           value={locationFilter}
           onChange={(e) => setLocationFilter(e.target.value)}
           className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -371,9 +372,9 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               {loc.name} {loc.status === 'Inactive' ? '(Inactive)' : ''}
             </option>
           ))}
-        </select>
+        </AppSelect>
 
-        <select
+        <AppSelect
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -381,7 +382,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
           <option value="All">All Statuses</option>
           <option value="Active">Active Only</option>
           <option value="Inactive">Inactive Only</option>
-        </select>
+        </AppSelect>
       </div>
 
       {/* Programs Grid */}
@@ -596,7 +597,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Program Category *</label>
-                <select
+                <AppSelect
                   value={programForm.category}
                   onChange={(e) => setProgramForm({ ...programForm, category: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
@@ -606,7 +607,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       {cat}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
 
@@ -758,7 +759,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Skill Level *</label>
-                <select
+                <AppSelect
                   value={programForm.skillLevel}
                   onChange={(e) => setProgramForm({ ...programForm, skillLevel: e.target.value })}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
@@ -768,7 +769,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       {lvl}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Suitable Age Label</label>
@@ -802,7 +803,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Program Type *</label>
-                <select
+                <AppSelect
                   value={programForm.programType}
                   onChange={(e) => setProgramForm({ ...programForm, programType: e.target.value })}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
@@ -812,18 +813,18 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       {type}
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Program Status *</label>
-                <select
+                <AppSelect
                   value={programForm.status}
                   onChange={(e) => setProgramForm({ ...programForm, status: e.target.value })}
                   className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
                 >
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
-                </select>
+                </AppSelect>
               </div>
             </div>
 

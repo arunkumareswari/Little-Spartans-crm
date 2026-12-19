@@ -84,6 +84,8 @@ import {
   parseCSVLeads,
   getSampleLeadsCSV,
 } from '../../services/enquiryFunnelService';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 /** An enquiry has moved to a demo once a demo was booked for it (or it went on to enrol). */
 const movedToDemo = (enq) =>
@@ -1847,8 +1849,7 @@ export default function EnquiryManagement() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth</label>
-              <input
-                type="date"
+              <DateInput
                 value={formState.dob}
                 onChange={(e) => handleDobChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1867,7 +1868,7 @@ export default function EnquiryManagement() {
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Gender</label>
-              <select
+              <AppSelect
                 value={formState.gender}
                 onChange={(e) => setFormState({ ...formState, gender: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1875,7 +1876,7 @@ export default function EnquiryManagement() {
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1906,7 +1907,7 @@ export default function EnquiryManagement() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
-              <select
+              <AppSelect
                 value={formState.center}
                 onChange={(e) => setFormState({ ...formState, center: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1917,11 +1918,11 @@ export default function EnquiryManagement() {
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
-              <select
+              <AppSelect
                 value={formState.interestedProgram}
                 onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1932,14 +1933,14 @@ export default function EnquiryManagement() {
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Preferred Batch</label>
-              <select
+              <AppSelect
                 value={formState.preferredBatchId}
                 onChange={(e) => setFormState({ ...formState, preferredBatchId: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1950,11 +1951,11 @@ export default function EnquiryManagement() {
                     {b.name} ({b.timeSlot || 'Batch'})
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Lead Source</label>
-              <select
+              <AppSelect
                 value={formState.source}
                 onChange={(e) => setFormState({ ...formState, source: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1964,7 +1965,7 @@ export default function EnquiryManagement() {
                     {src}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -2226,7 +2227,7 @@ export default function EnquiryManagement() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
-                    <select
+                    <AppSelect
                       required
                       value={demoEditDraft?.location || ''}
                       onChange={(e) => setDemoEditDraft({ ...demoEditDraft, location: e.target.value, demoDate: '', demoTime: '' })}
@@ -2236,11 +2237,11 @@ export default function EnquiryManagement() {
                       {commonLocations.map((loc) => (
                         <option key={loc.id} value={loc.name}>{loc.name}</option>
                       ))}
-                    </select>
+                    </AppSelect>
                   </div>
                   <div>
                     <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
-                    <select
+                    <AppSelect
                       required
                       value={demoEditDraft?.program || ''}
                       onChange={(e) => setDemoEditDraft({ ...demoEditDraft, program: e.target.value, demoDate: '', demoTime: '' })}
@@ -2251,7 +2252,7 @@ export default function EnquiryManagement() {
                         const name = p.name;
                         return <option key={p.id} value={name}>{name}</option>;
                       })}
-                    </select>
+                    </AppSelect>
                   </div>
                 </div>
 
@@ -2345,7 +2346,7 @@ export default function EnquiryManagement() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Contact Channel *</label>
-                <select
+                <AppSelect
                   value={followUpForm.type}
                   onChange={(e) => setFollowUpForm({ ...followUpForm, type: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -2354,12 +2355,11 @@ export default function EnquiryManagement() {
                   <option value="WhatsApp">WhatsApp</option>
                   <option value="Email">Email</option>
                   <option value="In-Person Meeting">In-Person Meeting</option>
-                </select>
+                </AppSelect>
               </div>
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Interaction Date *</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={followUpForm.date}
                   onChange={(e) => setFollowUpForm({ ...followUpForm, date: e.target.value })}
@@ -2370,7 +2370,7 @@ export default function EnquiryManagement() {
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Response Outcome</label>
-              <select
+              <AppSelect
                 value={followUpForm.outcome}
                 onChange={(e) => setFollowUpForm({ ...followUpForm, outcome: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -2380,7 +2380,7 @@ export default function EnquiryManagement() {
                 <option value="Call Back Later">Call Back Later</option>
                 <option value="Not Reachable / Busy">Not Reachable / Busy</option>
                 <option value="Not Interested at this time">Not Interested at this time</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div>
@@ -2493,7 +2493,7 @@ export default function EnquiryManagement() {
             <form onSubmit={handleSaveStatusUpdate} className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">New Status</label>
-                <select
+                <AppSelect
                   value={newStatusChoice}
                   onChange={(e) => setNewStatusChoice(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -2504,7 +2504,7 @@ export default function EnquiryManagement() {
                   <option value={LEAD_STATUS.DEMO_ATTENDED}>Demo Attended</option>
                   <option value={LEAD_STATUS.CONVERTED}>Converted (Enrolled)</option>
                   <option value={LEAD_STATUS.LOST}>Lost Lead</option>
-                </select>
+                </AppSelect>
               </div>
 
               <div>
@@ -3035,7 +3035,7 @@ export default function EnquiryManagement() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-[#172B50] block mb-1">Location *</label>
-                  <select
+                  <AppSelect
                     value={enrollOverrides.center || enrollModalEnquiry.center}
                     onChange={(e) => setEnrollOverrides({ ...enrollOverrides, center: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -3045,11 +3045,11 @@ export default function EnquiryManagement() {
                         {loc.name}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
                 <div>
                   <label className="text-xs font-bold text-[#172B50] block mb-1">Program *</label>
-                  <select
+                  <AppSelect
                     value={enrollOverrides.interestedProgram || enrollModalEnquiry.interestedProgram}
                     onChange={(e) => setEnrollOverrides({ ...enrollOverrides, interestedProgram: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -3059,13 +3059,13 @@ export default function EnquiryManagement() {
                         {p.name}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-[#172B50] block mb-1">Assigned Training Batch</label>
-                <select
+                <AppSelect
                   value={enrollOverrides.preferredBatchId || enrollModalEnquiry.preferredBatchId}
                   onChange={(e) => setEnrollOverrides({ ...enrollOverrides, preferredBatchId: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -3076,14 +3076,13 @@ export default function EnquiryManagement() {
                       {b.name} ({b.center} • {b.timeSlot || 'Session'})
                     </option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-bold text-[#172B50] block mb-1">Start Date *</label>
-                  <input
-                    type="date"
+                  <DateInput
                     value={enrollOverrides.startDate || ''}
                     onChange={(e) => setEnrollOverrides({ ...enrollOverrides, startDate: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
@@ -3092,8 +3091,7 @@ export default function EnquiryManagement() {
                 {!enrollModalEnquiry.dob && (
                   <div>
                     <label className="text-xs font-bold text-[#172B50] block mb-1">Child Date of Birth *</label>
-                    <input
-                      type="date"
+                    <DateInput
                       value={enrollOverrides.dob || ''}
                       max={todayYmd}
                       onChange={(e) => setEnrollOverrides({ ...enrollOverrides, dob: e.target.value })}

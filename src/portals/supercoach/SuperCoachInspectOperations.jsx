@@ -23,6 +23,8 @@ import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useQuery } from '@tanstack/react-query';
 import { compensationSummary } from '../../services/compensation';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const INSPECT_TABS = [
   { id: 'overview', label: 'Overview', icon: Layers },
@@ -233,8 +235,7 @@ export default function SuperCoachInspectOperations({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <input
-            type="date"
+          <DateInput
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
             className="px-3 py-1.5 rounded-xl border border-[#172B5018] bg-[#FFF9F2] text-xs font-bold text-[#172B50] outline-none focus:border-[#F4510B]"
@@ -430,7 +431,7 @@ export default function SuperCoachInspectOperations({
                   className="pl-8 pr-3 py-1.5 rounded-xl border border-[#172B5018] text-xs font-semibold text-[#172B50] outline-none focus:border-[#F4510B]"
                 />
               </div>
-              <select
+              <AppSelect
                 value={programFilter}
                 onChange={(e) => setProgramFilter(e.target.value)}
                 className="px-3 py-1.5 rounded-xl border border-[#172B5018] text-xs font-bold text-[#172B50] bg-white outline-none"
@@ -439,7 +440,7 @@ export default function SuperCoachInspectOperations({
                 {programsList.map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
           <div className="overflow-x-auto">

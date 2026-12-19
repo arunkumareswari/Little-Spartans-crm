@@ -5,6 +5,7 @@ import Modal from '../../components/common/Modal';
 import { useCrm } from '../../context/CrmContext';
 import { formatDay, istTime } from '../../features/scheduling/sessionAdapter';
 import { bookMakeup, cancelBooking, eligibleSessions, listBookings, listCredits } from '../../services/compensation';
+import AppSelect from '../../components/common/AppSelect';
 
 const CREDIT = {
   AVAILABLE: { label: 'Available', style: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -98,10 +99,10 @@ export default function AdminCompensationPage() {
           <p className="text-xs text-[#172B50] opacity-70 mt-0.5">A kid who misses a class earns one make-up credit, valid until the enrolment ends. Book it into any centre, at least 24 hours ahead, for the same age group.</p>
         </div>
         <div className="flex items-center gap-2">
-          <select aria-label="Book make-up for" disabled={busy || spendableKids.length === 0} value="" onChange={(e) => { const kid = spendableKids.find((k) => k.id === e.target.value); if (kid) openBooking(kid); }} className="px-3 py-2.5 text-xs font-bold rounded-xl bg-[#F4510B] text-white cursor-pointer disabled:opacity-50">
+          <AppSelect aria-label="Book make-up for" disabled={busy || spendableKids.length === 0} value="" onChange={(e) => { const kid = spendableKids.find((k) => k.id === e.target.value); if (kid) openBooking(kid); }} className="px-3 py-2.5 text-xs font-bold rounded-xl bg-[#F4510B] text-white cursor-pointer disabled:opacity-50">
             <option value="">+ Book Make-up Class</option>
             {spendableKids.map((k) => <option key={k.id} value={k.id} className="text-[#172B50]">{k.name} ({k.code}) • {balance(k.id)} credit{balance(k.id) === 1 ? '' : 's'}</option>)}
-          </select>
+          </AppSelect>
         </div>
       </div>
 
@@ -117,10 +118,10 @@ export default function AdminCompensationPage() {
           <Search className="w-4 h-4 text-[#172B50] opacity-40 absolute left-3 top-1/2 -translate-y-1/2" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search kid or ID..." className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]" />
         </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+        <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
           <option value="All">All Statuses</option>
           {Object.entries(statuses).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-        </select>
+        </AppSelect>
       </div>
 
       <div className="bg-white rounded-2xl border border-[#172B5014] shadow-card overflow-hidden">

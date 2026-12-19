@@ -42,6 +42,8 @@ import { useChildEvaluationsApi, periodLabel, recentPeriods, UI_STATUS } from '.
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useChildAchievementsApi } from '../../features/coach/useChildAchievementsApi';
 import { toPathwayBadge } from '../../features/coach/achievementAdapter';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const EMPTY_TEXTS = { strengths: '', improvementAreas: '', nextSessionFocus: '', coachObservation: '' };
 const initialsOf = (name) => (name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -862,7 +864,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                         <div className="pt-2 border-t border-black/5 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold text-slate-500">Progress:</span>
-                            <select
+                            <AppSelect
                               value={String(badge.progress)}
                               disabled={isCompleted || badge.status === 'ready_for_assessment'}
                               onChange={(e) => {
@@ -876,7 +878,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                               <option value="60">60% (Advancing)</option>
                               <option value="90">90% (Near Mastery)</option>
                               <option value="100">100% (Ready for Review)</option>
-                            </select>
+                            </AppSelect>
                           </div>
 
                           {!isCompleted && badge.status !== 'ready_for_assessment' && (
@@ -1505,8 +1507,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
 
             <div>
               <label className="text-xs font-black text-[#172B50] block mb-1">Scheduled Session Date *</label>
-              <input
-                type="date"
+              <DateInput
                 value={badgeSessionDate}
                 onChange={(e) => setBadgeSessionDate(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs bg-slate-50 text-[#172B50] font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-[#F4510B]"
@@ -1605,8 +1606,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
 
             <div>
               <label className="text-xs font-black text-[#172B50] block mb-1">Session / Achievement Date *</label>
-              <input
-                type="date"
+              <DateInput
                 value={milestoneSessionDate}
                 onChange={(e) => setMilestoneSessionDate(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs bg-slate-50 text-[#172B50] font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-[#F4510B]"

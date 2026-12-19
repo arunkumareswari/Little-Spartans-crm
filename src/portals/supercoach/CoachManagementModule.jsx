@@ -42,6 +42,8 @@ import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 // Spartan Helmet Logo
 const SpartanHelmetIcon = ({ className = "w-5 h-5 text-[#F4510B]" }) => (
@@ -857,7 +859,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
 
           {/* 2. All Locations Filter */}
           <div className="relative">
-            <select
+            <AppSelect
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
               className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-[#FAFAFA] border border-[#172B5015] text-[#172B50] focus:outline-none focus:border-[#F4510B] focus:bg-white transition-colors appearance-none cursor-pointer pr-8"
@@ -868,13 +870,13 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   {loc}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
           {/* 3. All Specializations Filter */}
           <div className="relative">
-            <select
+            <AppSelect
               value={selectedSpecialization}
               onChange={(e) => setSelectedSpecialization(e.target.value)}
               className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-[#FAFAFA] border border-[#172B5015] text-[#172B50] focus:outline-none focus:border-[#F4510B] focus:bg-white transition-colors appearance-none cursor-pointer pr-8"
@@ -885,13 +887,13 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   {spec}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
           {/* 4. All Programs Filter */}
           <div className="relative">
-            <select
+            <AppSelect
               value={selectedProgram}
               onChange={(e) => setSelectedProgram(e.target.value)}
               className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-[#FAFAFA] border border-[#172B5015] text-[#172B50] focus:outline-none focus:border-[#F4510B] focus:bg-white transition-colors appearance-none cursor-pointer pr-8"
@@ -902,13 +904,13 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   {prog}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
           {/* 5. All Batches Filter */}
           <div className="relative">
-            <select
+            <AppSelect
               value={selectedBatch}
               onChange={(e) => setSelectedBatch(e.target.value)}
               className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-[#FAFAFA] border border-[#172B5015] text-[#172B50] focus:outline-none focus:border-[#F4510B] focus:bg-white transition-colors appearance-none cursor-pointer pr-8"
@@ -919,7 +921,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   {batch}
                 </option>
               ))}
-            </select>
+            </AppSelect>
             <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
         </div>
@@ -1712,8 +1714,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   <label className="block text-xs font-bold text-[#172B50] mb-1">
                     Date of Birth *
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
                     required
                     value={coachFormData.dob}
                     onChange={(e) => setCoachFormData({ ...coachFormData, dob: e.target.value })}
@@ -1756,7 +1757,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   <label className="block text-xs font-bold text-[#172B50] mb-1">
                     Primary Academy Center *
                   </label>
-                  <select
+                  <AppSelect
                     value={coachFormData.center}
                     onChange={(e) => setCoachFormData({ 
                       ...coachFormData, 
@@ -1770,7 +1771,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                         {loc}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 {/* Gender */}
@@ -1778,7 +1779,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   <label className="block text-xs font-bold text-[#172B50] mb-1">
                     Gender
                   </label>
-                  <select
+                  <AppSelect
                     value={coachFormData.gender}
                     onChange={(e) => setCoachFormData({ ...coachFormData, gender: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-[#FAFAFA] border border-[#172B5018] text-[#172B50] focus:outline-none focus:border-[#F4510B] focus:bg-white cursor-pointer"
@@ -1786,7 +1787,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                     <option value="Male">Male</option>
                     <option value="Female">Female</option>
                     <option value="Other">Other</option>
-                  </select>
+                  </AppSelect>
                 </div>
 
                 {/* Residential Address */}
@@ -1818,7 +1819,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   <label className="block text-xs font-bold text-[#172B50] mb-1">
                     Primary Specialization *
                   </label>
-                  <select
+                  <AppSelect
                     value={coachFormData.specialization}
                     onChange={(e) => setCoachFormData({ ...coachFormData, specialization: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-[#FAFAFA] border border-[#172B5018] text-[#172B50] focus:outline-none focus:border-[#F4510B] focus:bg-white cursor-pointer"
@@ -1828,7 +1829,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                         {spec}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 </div>
 
                 {/* Experience in Years */}

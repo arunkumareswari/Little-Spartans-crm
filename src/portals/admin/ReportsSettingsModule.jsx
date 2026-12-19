@@ -28,6 +28,7 @@ import { useQuery } from '@tanstack/react-query';
 import { analyticsSummary, exportRows } from '../../services/reports';
 import { listAllPrograms } from '../../services/masterData';
 import { csvLine, dateRange, downloadFile } from '../../features/reports/exportOptions';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function ReportsSettingsModule() {
   const { activeSubTab, setActiveSubTab, addToast } = useCrm();
@@ -161,7 +162,7 @@ export default function ReportsSettingsModule() {
                 <label className="block text-[11px] font-bold text-[#172B50] uppercase tracking-wider mb-1.5">
                   1. Dataset Entity
                 </label>
-                <select
+                <AppSelect
                   value={exportEntity}
                   onChange={(e) => setExportEntity(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -172,7 +173,7 @@ export default function ReportsSettingsModule() {
                   <option value="enquiries">Lead Enquiries ({counts?.leads.total ?? '…'})</option>
                   <option value="demos">Demo Class Bookings</option>
                   <option value="attendance">Attendance Records</option>
-                </select>
+                </AppSelect>
               </div>
 
               {/* Format */}
@@ -180,7 +181,7 @@ export default function ReportsSettingsModule() {
                 <label className="block text-[11px] font-bold text-[#172B50] uppercase tracking-wider mb-1.5">
                   2. File Format
                 </label>
-                <select
+                <AppSelect
                   value={exportFormat}
                   onChange={(e) => setExportFormat(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -188,7 +189,7 @@ export default function ReportsSettingsModule() {
                   <option value="csv">CSV (Comma-Separated Values)</option>
                   <option value="excel">Microsoft Excel (.xls)</option>
                   <option value="pdf">Print / PDF Document</option>
-                </select>
+                </AppSelect>
               </div>
 
               {/* Date Filter */}
@@ -196,7 +197,7 @@ export default function ReportsSettingsModule() {
                 <label className="block text-[11px] font-bold text-[#172B50] uppercase tracking-wider mb-1.5">
                   3. Date Range
                 </label>
-                <select
+                <AppSelect
                   value={exportDateRange}
                   onChange={(e) => setExportDateRange(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -205,7 +206,7 @@ export default function ReportsSettingsModule() {
                   <option value="this_month">Current Term / Month</option>
                   <option value="last_90">Last 90 Days</option>
                   <option value="this_year">Academic Year 2026</option>
-                </select>
+                </AppSelect>
               </div>
 
               {/* Program Discipline */}
@@ -213,7 +214,7 @@ export default function ReportsSettingsModule() {
                 <label className="block text-[11px] font-bold text-[#172B50] uppercase tracking-wider mb-1.5">
                   4. Program Discipline
                 </label>
-                <select
+                <AppSelect
                   value={exportProgram}
                   onChange={(e) => setExportProgram(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -222,7 +223,7 @@ export default function ReportsSettingsModule() {
                   {programs.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
-                </select>
+                </AppSelect>
               </div>
             </div>
 

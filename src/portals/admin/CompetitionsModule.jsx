@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Trophy, Calendar, MapPin, Users, Plus, Award, CheckCircle2 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function CompetitionsModule() {
   const { data, setData, addToast, registerCompetition } = useCrm();
@@ -193,7 +195,7 @@ export default function CompetitionsModule() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sport Discipline</label>
-              <select
+              <AppSelect
                 value={sport}
                 onChange={(e) => setSport(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -203,12 +205,11 @@ export default function CompetitionsModule() {
                 <option value="Athletics & Track">Athletics & Track</option>
                 <option value="Basketball 3x3">Basketball 3x3</option>
                 <option value="Martial Arts Kata">Martial Arts Kata</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Event Date</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
@@ -268,7 +269,7 @@ export default function CompetitionsModule() {
           <form onSubmit={handleRegisterAthlete} className="space-y-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Select Spartan Athlete *</label>
-              <select
+              <AppSelect
                 value={selectedStudentName}
                 onChange={(e) => setSelectedStudentName(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -276,7 +277,7 @@ export default function CompetitionsModule() {
                 {data.students.map(s => (
                   <option key={s.id} value={s.name}>{s.name} ({s.age} yrs - {s.rank})</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div className="p-3 rounded-xl bg-[#FFF4E8] text-xs text-[#172B50] border border-[#172B5015]">

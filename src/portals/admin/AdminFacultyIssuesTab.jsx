@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Search } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { useCoachIssuesApi } from '../../features/people/useCoachIssuesApi';
+import AppSelect from '../../components/common/AppSelect';
 
 const PRIORITY_BADGE = {
   LOW: 'bg-slate-100 text-slate-700',
@@ -60,7 +61,7 @@ export default function AdminFacultyIssuesTab() {
               className="pl-8 pr-3 py-2 text-xs bg-white text-[#172B50] rounded-xl border border-[#172B5020] outline-none focus:border-[#F4510B]"
             />
           </div>
-          <select
+          <AppSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-2 text-xs font-bold bg-white text-[#172B50] rounded-xl border border-[#172B5020] cursor-pointer"
@@ -68,7 +69,7 @@ export default function AdminFacultyIssuesTab() {
             <option value="Open">Open ({api.openCount})</option>
             <option value="Resolved">Resolved</option>
             <option value="All">All</option>
-          </select>
+          </AppSelect>
         </div>
       </div>
 

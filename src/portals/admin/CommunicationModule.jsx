@@ -39,6 +39,8 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
+import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function CommunicationModule() {
   const {
@@ -1425,7 +1427,7 @@ export default function CommunicationModule() {
             </div>
             <div>
               <label className="block font-bold text-[#172B50] mb-1">Center Location</label>
-              <select
+              <AppSelect
                 value={newMsgForm.location}
                 onChange={(e) => setNewMsgForm({ ...newMsgForm, location: e.target.value })}
                 className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50] bg-white font-semibold"
@@ -1438,7 +1440,7 @@ export default function CommunicationModule() {
                     {loc}
                   </option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
@@ -1494,7 +1496,7 @@ export default function CommunicationModule() {
 
           <div>
             <label className="block font-bold text-[#172B50] mb-1">Target Audience</label>
-            <select
+            <AppSelect
               value={announcementForm.target}
               onChange={(e) => setAnnouncementForm({ ...announcementForm, target: e.target.value })}
               className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50] bg-white font-semibold"
@@ -1504,7 +1506,7 @@ export default function CommunicationModule() {
               <option value="Mahalingapuram Center">Mahalingapuram Center</option>
               <option value="Arumbakkam Center">Arumbakkam Center</option>
               <option value="Kilpauk Center">Kilpauk Center</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -1560,7 +1562,7 @@ export default function CommunicationModule() {
 
           <div>
             <label className="block font-bold text-[#172B50] mb-1">Target Center</label>
-            <select
+            <AppSelect
               value={broadcastForm.target}
               onChange={(e) => setBroadcastForm({ ...broadcastForm, target: e.target.value })}
               className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50] bg-white font-semibold"
@@ -1570,7 +1572,7 @@ export default function CommunicationModule() {
               <option value="Mahalingapuram">Mahalingapuram</option>
               <option value="Arumbakkam">Arumbakkam</option>
               <option value="Kilpauk">Kilpauk</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -1673,8 +1675,7 @@ export default function CommunicationModule() {
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="block font-bold text-[#172B50] mb-1">Scheduled Date *</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={scheduleForm.scheduledDate}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledDate: e.target.value })}
@@ -1683,8 +1684,7 @@ export default function CommunicationModule() {
             </div>
             <div>
               <label className="block font-bold text-[#172B50] mb-1">Scheduled Time</label>
-              <input
-                type="time"
+              <TimeInput
                 value={scheduleForm.scheduledTime}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, scheduledTime: e.target.value })}
                 className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50]"
@@ -1734,7 +1734,7 @@ export default function CommunicationModule() {
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="block font-bold text-[#172B50] mb-1">Location</label>
-              <select
+              <AppSelect
                 value={classUpdateForm.location}
                 onChange={(e) => setClassUpdateForm({ ...classUpdateForm, location: e.target.value })}
                 className="w-full px-3 py-2 border border-[#172B5020] rounded-xl text-[#172B50] bg-white font-semibold"
@@ -1743,7 +1743,7 @@ export default function CommunicationModule() {
                 <option value="Mahalingapuram">Mahalingapuram</option>
                 <option value="Arumbakkam">Arumbakkam</option>
                 <option value="Kilpauk">Kilpauk</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="block font-bold text-[#172B50] mb-1">Batch</label>

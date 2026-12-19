@@ -7,6 +7,8 @@ import { listPlans } from '../../services/membershipPlans';
 import { searchKids } from '../../services/payments';
 import { METHOD_LABEL } from '../../features/plans/usePaymentsApi';
 import { ProofPicker, proofUrl } from './PaymentProof';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const inputCls = 'w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 const pad = (n) => String(n).padStart(2, '0');
@@ -189,24 +191,24 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Program">
-            <select className={inputCls} value={form.programId} onChange={(e) => set({ programId: e.target.value })}>
+            <AppSelect className={inputCls} value={form.programId} onChange={(e) => set({ programId: e.target.value })}>
               <option value="">Not specified</option>
               {(programs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Membership plan">
-            <select className={inputCls} value={form.planId} onChange={(e) => pickPlan(e.target.value)}>
+            <AppSelect className={inputCls} value={form.planId} onChange={(e) => pickPlan(e.target.value)}>
               <option value="">No plan (other fee)</option>
               {activePlans.map((p) => <option key={p.id} value={p.id}>{p.name} (Rs {p.priceInr.toLocaleString('en-IN')})</option>)}
               {payment?.planId && form.planId === payment.planId && !plan && <option value={payment.planId}>{payment.planName}</option>}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Offer" hint={runningOffers.length === 0 && !form.offerId ? 'No running offer for this plan' : undefined}>
-            <select className={inputCls} value={form.offerId} onChange={(e) => pickOffer(e.target.value)} disabled={runningOffers.length === 0 && !form.offerId}>
+            <AppSelect className={inputCls} value={form.offerId} onChange={(e) => pickOffer(e.target.value)} disabled={runningOffers.length === 0 && !form.offerId}>
               <option value="">No offer</option>
               {runningOffers.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.discountType === 'PERCENT' ? `${o.discountValue}%` : `Rs ${o.discountValue}`} off)</option>)}
               {payment?.offerId && form.offerId === payment.offerId && !offer && <option value={payment.offerId}>{payment.offerName}</option>}
-            </select>
+            </AppSelect>
           </Field>
           <Field label="Paid for: from month *">
             <input className={inputCls} type="month" value={form.periodFrom} onChange={(e) => pickFrom(e.target.value)} />
@@ -215,7 +217,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
             <input className={inputCls} type="month" value={form.periodTo} min={form.periodFrom} onChange={(e) => set({ periodTo: e.target.value })} />
           </Field>
           <Field label="Paid on *">
-            <input className={inputCls} type="date" value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} />
+            <DateInput className={inputCls} value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} />
           </Field>
           <Field label="Amount received (Rs) *" hint={offer ? `Offer: ${offer.name}` : undefined}>
             <input className={inputCls} type="number" min="1" value={form.amountInr} onChange={(e) => set({ amountInr: e.target.value })} />
@@ -224,9 +226,9 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
             <input className={inputCls} type="number" min="0" value={form.discountInr} onChange={(e) => set({ discountInr: e.target.value })} />
           </Field>
           <Field label="Payment method *">
-            <select className={inputCls} value={form.method} onChange={(e) => set({ method: e.target.value })}>
+            <AppSelect className={inputCls} value={form.method} onChange={(e) => set({ method: e.target.value })}>
               {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </AppSelect>
           </Field>
         </div>
 

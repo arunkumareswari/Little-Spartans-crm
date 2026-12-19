@@ -83,6 +83,8 @@ import ProgramsAchievementsModule from './ProgramsAchievementsModule';
 import ParentAttendanceModule from './ParentAttendanceModule';
 import ParentProgramsModule from './ParentProgramsModule';
 import ParentOnboardingModals from './ParentOnboardingModals';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const formatSessionDate = (dateStr) => {
   if (!dateStr) return '';
@@ -1990,7 +1992,7 @@ export default function ParentPortalView() {
         <form onSubmit={handleApplyChildLeave} className="space-y-3.5">
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Select Child</label>
-            <select
+            <AppSelect
               value={leaveChild}
               onChange={(e) => setLeaveChild(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1998,14 +2000,13 @@ export default function ParentPortalView() {
               {myChildren.map(c => (
                 <option key={c.id} value={c.name}>{c.name} ({c.program})</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">From Date</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={leaveStart}
                 onChange={(e) => setLeaveStart(e.target.value)}
@@ -2014,8 +2015,7 @@ export default function ParentPortalView() {
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">To Date</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={leaveEnd}
                 onChange={(e) => setLeaveEnd(e.target.value)}
@@ -2065,7 +2065,7 @@ export default function ParentPortalView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Select Child *</label>
-              <select
+              <AppSelect
                 required
                 value={compChildId}
                 onChange={(e) => handleCompChildChange(e.target.value)}
@@ -2078,7 +2078,7 @@ export default function ParentPortalView() {
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))
                 )}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
@@ -2095,7 +2095,7 @@ export default function ParentPortalView() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
-              <select
+              <AppSelect
                 required
                 value={compProgram}
                 onChange={(e) => setCompProgram(e.target.value)}
@@ -2104,12 +2104,12 @@ export default function ParentPortalView() {
                 {(data.programs || []).map(p => (
                   <option key={p.id} value={p.name}>{p.name}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
 
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Batches</label>
-              <select
+              <AppSelect
                 value={compBatchId}
                 onChange={(e) => {
                   const id = e.target.value;
@@ -2123,15 +2123,14 @@ export default function ParentPortalView() {
                 {compChildBatches.map(b => (
                   <option key={b.id} value={b.id}>{b.name}</option>
                 ))}
-              </select>
+              </AppSelect>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Missed Class Date *</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={missedDate}
                 onChange={(e) => setMissedDate(e.target.value)}
@@ -2154,7 +2153,7 @@ export default function ParentPortalView() {
 
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Reason for Missing Class *</label>
-            <select
+            <AppSelect
               required
               value={compReasonCategory}
               onChange={(e) => setCompReasonCategory(e.target.value)}
@@ -2163,7 +2162,7 @@ export default function ParentPortalView() {
               {COMPENSATION_REASONS.map(r => (
                 <option key={r} value={r}>{r}</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -2207,7 +2206,7 @@ export default function ParentPortalView() {
         <form onSubmit={handlePayTuition} className="space-y-3.5">
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Select Child</label>
-            <select
+            <AppSelect
               value={selectedChildForPay}
               onChange={(e) => setSelectedChildForPay(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -2215,7 +2214,7 @@ export default function ParentPortalView() {
               {myChildren.map(c => (
                 <option key={c.id} value={c.name}>{c.name} ({c.program})</option>
               ))}
-            </select>
+            </AppSelect>
           </div>
 
           <div>
@@ -2256,7 +2255,7 @@ export default function ParentPortalView() {
         <form onSubmit={handleSendFeedback} className="space-y-3.5">
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1">Star Rating</label>
-            <select
+            <AppSelect
               value={fbRating}
               onChange={(e) => setFbRating(e.target.value)}
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -2264,7 +2263,7 @@ export default function ParentPortalView() {
               <option value="5">★★★★★ (5/5 Exceptional)</option>
               <option value="4">★★★★☆ (4/5 Very Good)</option>
               <option value="3">★★★☆☆ (3/5 Good)</option>
-            </select>
+            </AppSelect>
           </div>
 
           <div>

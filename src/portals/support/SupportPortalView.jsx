@@ -18,6 +18,7 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import KpiCard from '../../components/common/KpiCard';
 import Modal from '../../components/common/Modal';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function SupportPortalView() {
   const { 
@@ -262,7 +263,7 @@ export default function SupportPortalView() {
                       </span>
                     </td>
                     <td className="p-3.5 text-right">
-                      <select
+                      <AppSelect
                         value={enq.stage}
                         onChange={(e) => updateEnquiryStage(enq.id, e.target.value)}
                         className="px-2.5 py-1 text-xs font-bold rounded-lg border border-[#172B5020] bg-white text-[#172B50] outline-none"
@@ -272,7 +273,7 @@ export default function SupportPortalView() {
                         <option value="Trial Scheduled">Trial Scheduled</option>
                         <option value="Trial Completed">Trial Completed</option>
                         <option value="Enrolled">Enrolled</option>
-                      </select>
+                      </AppSelect>
                     </td>
                   </tr>
                 ))}
@@ -380,7 +381,7 @@ export default function SupportPortalView() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <select
+                      <AppSelect
                         value={selectedTicket.status}
                         onChange={(e) => updateTicketStatus(selectedTicket.id, e.target.value)}
                         className="px-2.5 py-1 text-xs font-bold rounded-lg border border-[#172B5020] bg-[#FFF4E8] text-[#172B50] outline-none"
@@ -388,7 +389,7 @@ export default function SupportPortalView() {
                         <option value="Open">Open</option>
                         <option value="In Progress">In Progress</option>
                         <option value="Resolved">Resolved</option>
-                      </select>
+                      </AppSelect>
                     </div>
                   </div>
 
@@ -581,7 +582,7 @@ export default function SupportPortalView() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Category</label>
-              <select
+              <AppSelect
                 value={ticketCategory}
                 onChange={(e) => setTicketCategory(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -590,11 +591,11 @@ export default function SupportPortalView() {
                 <option value="Billing & Invoices">Billing & Invoices</option>
                 <option value="Academy Kit & Uniform">Academy Kit & Uniform</option>
                 <option value="Coach Consultation">Coach Consultation</option>
-              </select>
+              </AppSelect>
             </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Priority</label>
-              <select
+              <AppSelect
                 value={ticketPriority}
                 onChange={(e) => setTicketPriority(e.target.value)}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -602,7 +603,7 @@ export default function SupportPortalView() {
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
-              </select>
+              </AppSelect>
             </div>
           </div>
 

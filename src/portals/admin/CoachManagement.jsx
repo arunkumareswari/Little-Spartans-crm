@@ -44,6 +44,8 @@ import { useCrm } from '../../context/CrmContext';
 import { useCoachesApi } from '../../features/people/useCoachesApi';
 import { useQuery } from '@tanstack/react-query';
 import { listAllPrograms } from '../../services/masterData';
+import { DateInput } from '../../components/common/DateTimeInputs';
+import AppSelect from '../../components/common/AppSelect';
 
 const withCurrent = (options, current) => [...(current && !options.includes(current) ? [current] : []), ...options];
 
@@ -543,7 +545,7 @@ export default function CoachManagement() {
         {/* Filters & View Switcher */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Specialization Filter */}
-          <select
+          <AppSelect
             value={selectedSpecialization}
             onChange={(e) => setSelectedSpecialization(e.target.value)}
             className="px-3 py-2 text-xs font-semibold bg-white text-[#172B50] border border-[#172B5018] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -552,10 +554,10 @@ export default function CoachManagement() {
             {specializationOptions.map(opt => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
-          </select>
+          </AppSelect>
 
           {/* Status Filter */}
-          <select
+          <AppSelect
             value={selectedStatus}
             onChange={(e) => setSelectedStatus(e.target.value)}
             className="px-3 py-2 text-xs font-semibold bg-white text-[#172B50] border border-[#172B5018] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -563,7 +565,7 @@ export default function CoachManagement() {
             <option value="ALL">All Statuses</option>
             <option value="Active">Active Only</option>
             <option value="Inactive">Inactive</option>
-          </select>
+          </AppSelect>
 
           {/* Grid vs Table View Mode */}
           <div className="flex items-center bg-[#FFF4E8] p-1 rounded-xl border border-[#172B5015]">
@@ -1036,8 +1038,7 @@ export default function CoachManagement() {
                           <label className="text-xs font-bold text-[#172B50] block mb-1">
                             Date of Birth <span className="text-[#F4510B]">*</span>
                           </label>
-                          <input
-                            type="date"
+                          <DateInput
                             required
                             value={formData.dob}
                             onChange={(e) => setFormData(prev => ({ ...prev, dob: e.target.value }))}
@@ -1049,7 +1050,7 @@ export default function CoachManagement() {
                           <label className="text-xs font-bold text-[#172B50] block mb-1">
                             Gender
                           </label>
-                          <select
+                          <AppSelect
                             value={formData.gender}
                             onChange={(e) => setFormData(prev => ({ ...prev, gender: e.target.value }))}
                             className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1058,7 +1059,7 @@ export default function CoachManagement() {
                             <option value="Male">Male</option>
                             <option value="Female">Female</option>
                             <option value="Other">Other</option>
-                          </select>
+                          </AppSelect>
                         </div>
                       </div>
                     </div>
@@ -1142,7 +1143,7 @@ export default function CoachManagement() {
                       <label className="text-xs font-bold text-[#172B50] block mb-1">
                         Specialization <span className="text-[#F4510B]">*</span>
                       </label>
-                      <select
+                      <AppSelect
                         value={formData.specialization}
                         onChange={(e) => setFormData(prev => ({ ...prev, specialization: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1151,7 +1152,7 @@ export default function CoachManagement() {
                         {programOptions.map(opt => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </div>
 
                     <div>
@@ -1254,7 +1255,7 @@ export default function CoachManagement() {
                       <label className="text-xs font-bold text-[#172B50] block mb-1">
                         Bank Name
                       </label>
-                      <select
+                      <AppSelect
                         value={formData.bankName}
                         onChange={(e) => setFormData(prev => ({ ...prev, bankName: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1263,7 +1264,7 @@ export default function CoachManagement() {
 {BANK_OPTIONS.map(b => (
                           <option key={b} value={b}>{b}</option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </div>
 
                     <div>
@@ -1895,8 +1896,7 @@ export default function CoachManagement() {
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth</label>
-                          <input
-                            type="date"
+                          <DateInput
                             value={editFormData.dob}
                             onChange={(e) => setEditFormData(prev => ({ ...prev, dob: e.target.value }))}
                             className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1904,7 +1904,7 @@ export default function CoachManagement() {
                         </div>
                         <div>
                           <label className="text-xs font-bold text-[#172B50] block mb-1">Gender</label>
-                          <select
+                          <AppSelect
                             value={editFormData.gender}
                             onChange={(e) => setEditFormData(prev => ({ ...prev, gender: e.target.value }))}
                             className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1912,7 +1912,7 @@ export default function CoachManagement() {
                             <option value="Male">Male</option>
                             <option value="Female">Female</option>
                             <option value="Other">Other</option>
-                          </select>
+                          </AppSelect>
                         </div>
                       </div>
                     </div>
@@ -1967,7 +1967,7 @@ export default function CoachManagement() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="text-xs font-bold text-[#172B50] block mb-1">Specialization *</label>
-                      <select
+                      <AppSelect
                         value={editFormData.specialization}
                         onChange={(e) => setEditFormData(prev => ({ ...prev, specialization: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -1975,7 +1975,7 @@ export default function CoachManagement() {
                         {withCurrent(programOptions, editFormData.specialization).map(opt => (
                           <option key={opt} value={opt}>{opt}</option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </div>
 
                     <div>
@@ -2044,7 +2044,7 @@ export default function CoachManagement() {
 
                     <div>
                       <label className="text-xs font-bold text-[#172B50] block mb-1">Bank Name</label>
-                      <select
+                      <AppSelect
                         value={editFormData.bankName}
                         onChange={(e) => setEditFormData(prev => ({ ...prev, bankName: e.target.value }))}
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
@@ -2053,7 +2053,7 @@ export default function CoachManagement() {
 {withCurrent(BANK_OPTIONS, editFormData.bankName).map(b => (
                           <option key={b} value={b}>{b}</option>
                         ))}
-                      </select>
+                      </AppSelect>
                     </div>
 
                     <div>

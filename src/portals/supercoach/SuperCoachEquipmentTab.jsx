@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, ClipboardList, Lock, Package, Plus, Search, 
 import Modal from '../../components/common/Modal';
 import { useEquipmentApi } from '../../features/equipment/useEquipmentApi';
 import { STATUS_STYLE, REQUEST_STATUS_LABEL } from '../../features/equipment/equipmentAdapter';
+import AppSelect from '../../components/common/AppSelect';
 
 const CONDITION_STYLE = {
   Good: 'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -162,26 +163,26 @@ export default function SuperCoachEquipmentTab() {
             <Search className="w-4 h-4 text-[#172B50] opacity-40 absolute left-3 top-1/2 -translate-y-1/2" />
             <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search equipment, coach..." className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]" />
           </div>
-          <select value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+          <AppSelect value={centerFilter} onChange={(e) => setCenterFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
             <option value="All">All Locations</option>
             {centerNames.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
+          </AppSelect>
           {tab === 'inventory' ? (
             <>
-              <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+              <AppSelect value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
                 <option value="All">All Categories</option>
                 {categories.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <select value={conditionFilter} onChange={(e) => setConditionFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+              </AppSelect>
+              <AppSelect value={conditionFilter} onChange={(e) => setConditionFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
                 <option value="All">All Conditions</option>
                 {Object.keys(CONDITION_STYLE).map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
+              </AppSelect>
             </>
           ) : (
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
+            <AppSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-[#FFF4E8] text-[#172B50]">
               <option value="All">All Statuses</option>
               {Object.entries(REQUEST_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            </AppSelect>
           )}
         </div>
       </div>
@@ -264,14 +265,14 @@ export default function SuperCoachEquipmentTab() {
       <Modal isOpen={adding} onClose={() => setAdding(false)} title="Set Stock Count" subtitle="Choose where and which equipment you counted." maxWidth="max-w-lg">
         <div className="space-y-4">
           <label className="block text-xs font-bold text-[#172B50]">Location
-            <select value={pick.centerId} onChange={(e) => setPick({ ...pick, centerId: e.target.value })} className={`${field} mt-1`}>
+            <AppSelect value={pick.centerId} onChange={(e) => setPick({ ...pick, centerId: e.target.value })} className={`${field} mt-1`}>
               {centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <label className="block text-xs font-bold text-[#172B50]">Equipment
-            <select value={pick.itemId} onChange={(e) => setPick({ ...pick, itemId: e.target.value })} className={`${field} mt-1`}>
+            <AppSelect value={pick.itemId} onChange={(e) => setPick({ ...pick, itemId: e.target.value })} className={`${field} mt-1`}>
               {items.filter((i) => i.status === 'ACTIVE').map((i) => <option key={i.id} value={i.id}>{i.name} ({i.category})</option>)}
-            </select>
+            </AppSelect>
           </label>
           {items.length === 0 && <p className="text-[11px] text-amber-700">No equipment types yet. Ask the Admin to add them to the equipment list.</p>}
           <div className="flex justify-end gap-2">

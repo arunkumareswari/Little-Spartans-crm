@@ -21,6 +21,7 @@ import {
   calculateWorkingDuration,
   formatLiveDuration,
 } from '../../services/coachAttendanceService';
+import AppSelect from '../../components/common/AppSelect';
 
 export default function CoachTimeTrackerCard({
   coachProfile,
@@ -200,7 +201,7 @@ export default function CoachTimeTrackerCard({
               <div className="flex items-center gap-1 font-semibold text-[#172B50]">
                 <MapPin size={13} className="text-[#F4510B]" />
                 {isNotCheckedIn && availableLocations.length > 1 ? (
-                  <select
+                  <AppSelect
                     value={selectedLocation}
                     onChange={(e) => setSelectedLocation(e.target.value)}
                     className="bg-transparent border-b border-[#172B5030] text-xs font-bold text-[#172B50] focus:outline-none cursor-pointer"
@@ -210,7 +211,7 @@ export default function CoachTimeTrackerCard({
                         {loc}
                       </option>
                     ))}
-                  </select>
+                  </AppSelect>
                 ) : (
                   <span>{todayAttendance?.locationName || selectedLocation}</span>
                 )}

@@ -24,6 +24,7 @@ import {
   normalizeLoc,
   normalizeName,
 } from '../../../services/programCatalogService';
+import AppSelect from '../../../components/common/AppSelect';
 
 const REQUEST_STATUS_STYLES = {
   [ENROLLMENT_REQUEST_STATUSES.PENDING]: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -385,7 +386,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
 
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-slate-400" />
-          <select
+          <AppSelect
             value={locationFilter}
             onChange={(e) => setLocationFilter(e.target.value)}
             className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -396,9 +397,9 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                 {loc.name}
               </option>
             ))}
-          </select>
+          </AppSelect>
 
-          <select
+          <AppSelect
             value={programFilter}
             onChange={(e) => setProgramFilter(e.target.value)}
             className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -409,9 +410,9 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                 {p.name}
               </option>
             ))}
-          </select>
+          </AppSelect>
 
-          <select
+          <AppSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B]"
@@ -431,7 +432,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                 <option value="Inactive">Inactive</option>
               </>
             )}
-          </select>
+          </AppSelect>
         </div>
       </div>
 
@@ -821,7 +822,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                   <label className="block text-xs font-bold text-[#172B50] mb-1.5">
                     Assign Training Batch *
                   </label>
-                  <select
+                  <AppSelect
                     value={selectedBatchId}
                     onChange={(e) => setSelectedBatchId(e.target.value)}
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
@@ -840,7 +841,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                         </option>
                       );
                     })}
-                  </select>
+                  </AppSelect>
                 </div>
               )}
 

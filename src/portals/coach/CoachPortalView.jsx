@@ -87,6 +87,7 @@ import { coachRegister } from '../../services/coachAttendance';
 import { listAttendance } from '../../services/attendance';
 import CoachClassesOverview from './CoachClassesOverview';
 import CoachMyProfile from './CoachMyProfile';
+import { DateInput } from '../../components/common/DateTimeInputs';
 
 export default function CoachPortalView() {
   const { 
@@ -1625,8 +1626,7 @@ export default function CoachPortalView() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">From Date *</label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={leaveStart}
                 onChange={(e) => {
@@ -1642,8 +1642,7 @@ export default function CoachPortalView() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">
                 {leaveType === 'Half Day' ? 'Date (Half Day)' : 'To Date *'}
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 disabled={leaveType === 'Half Day'}
                 value={leaveType === 'Half Day' ? leaveStart : leaveEnd}
