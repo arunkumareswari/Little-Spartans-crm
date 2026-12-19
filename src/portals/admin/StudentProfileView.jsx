@@ -22,6 +22,8 @@ import { useKidProfileApi } from '../../features/people/useKidProfileApi';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { periodLabel, usePaymentsApi } from '../../features/plans/usePaymentsApi';
 import AddPaymentModal from './AddPaymentModal';
+import { activateEnrolment } from '../../services/kids';
+import { useQueryClient } from '@tanstack/react-query';
 import { PaymentsTable, VoidPaymentModal } from './PaymentsTab';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 
@@ -34,6 +36,7 @@ const STATUS_TONE = {
   Upcoming: 'bg-blue-50 text-blue-700',
   Ended: 'bg-slate-100 text-slate-600',
   Withdrawn: 'bg-rose-50 text-rose-700',
+  'Pending Payment': 'bg-amber-50 text-amber-700',
 };
 
 const PROFILE_TABS = [
@@ -69,6 +72,21 @@ export default function StudentProfileView({ student, onBack }) {
 
   const paymentsApi = usePaymentsApi({ childId: student.uuid, limit: 100 });
   const [addingPayment, setAddingPayment] = useState(false);
+  const [activatingId, setActivatingId] = useState(null);
+  const queryClient = useQueryClient();
+  // A pending pack (enrolled, waiting for payment) joins the classes once a payment is recorded.
+  const activatePack = async (enr) => {
+    setActivatingId(enr.id);
+    try {
+      await activateEnrolment(enr.id);
+      await queryClient.invalidateQueries({ queryKey: ['kids'] });
+      addToast('Pack activated. The kid now shows in the classes.', 'success');
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setActivatingId(null);
+    }
+  };
   const [voidingPayment, setVoidingPayment] = useState(null);
   const [editingPayment, setEditingPayment] = useState(null);
 
@@ -366,6 +384,16 @@ export default function StudentProfileView({ student, onBack }) {
                             <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>
                               {enr.status || 'Active'}
                             </span>
+                            {enr.status === 'Pending Payment' && (
+                              <div className="flex gap-1.5 mt-1.5">
+                                <button type="button" onClick={() => setAddingPayment(true)} className="px-2 py-1 rounded-lg text-[10px] font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer whitespace-nowrap">
+                                  Add Payment
+                                </button>
+                                <button type="button" disabled={activatingId === enr.id} onClick={() => activatePack(enr)} className="px-2 py-1 rounded-lg text-[10px] font-bold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap">
+                                  {activatingId === enr.id ? 'Activating...' : 'Activate Pack'}
+                                </button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );

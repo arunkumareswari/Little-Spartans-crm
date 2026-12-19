@@ -869,48 +869,48 @@ export default function AcademySettings() {
 
             {/* Center Summary KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-[#FFF9F5] border border-[#F4510B18] rounded-2xl p-3.5 flex items-center justify-between">
+              <div className="bg-[#FFF9F5] border border-[#F4510B18] flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
                 <div>
                   <p className="text-[11px] font-bold text-[#172B50]/60">Total Centers</p>
-                  <p className="text-xl font-black text-[#172B50] mt-0.5">{centersList.length}</p>
+                  <p className="text-2xl font-black text-[#172B50] mt-0.5">{centersList.length}</p>
                 </div>
-                <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center border border-[#F4510B20]">
+                <div className="w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center border border-[#F4510B20]">
                   <Building2 className="w-4 h-4" />
                 </div>
               </div>
 
-              <div className="bg-[#F0FDF4] border border-[#16A34A18] rounded-2xl p-3.5 flex items-center justify-between">
+              <div className="bg-[#F0FDF4] border border-[#16A34A18] flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
                 <div>
                   <p className="text-[11px] font-bold text-[#172B50]/60">Active Centers</p>
-                  <p className="text-xl font-black text-emerald-600 mt-0.5">
+                  <p className="text-2xl font-black text-emerald-600 mt-0.5">
                     {centersList.filter((c) => c.status !== 'Inactive').length}
                   </p>
                 </div>
-                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200">
+                <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200">
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
               </div>
 
-              <div className="bg-[#F8FAFC] border border-[#172B5014] rounded-2xl p-3.5 flex items-center justify-between">
+              <div className="bg-[#F8FAFC] border border-[#172B5014] flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
                 <div>
                   <p className="text-[11px] font-bold text-[#172B50]/60">Inactive Centers</p>
-                  <p className="text-xl font-black text-gray-600 mt-0.5">
+                  <p className="text-2xl font-black text-gray-600 mt-0.5">
                     {centersList.filter((c) => c.status === 'Inactive').length}
                   </p>
                 </div>
-                <div className="w-8 h-8 rounded-xl bg-gray-100 text-gray-500 flex items-center justify-center border border-gray-200">
+                <div className="w-11 h-11 rounded-xl bg-gray-100 text-gray-500 flex items-center justify-center border border-gray-200">
                   <Clock className="w-4 h-4" />
                 </div>
               </div>
 
-              <div className="bg-[#F0F7FF] border border-[#0284C718] rounded-2xl p-3.5 flex items-center justify-between">
+              <div className="bg-[#F0F7FF] border border-[#0284C718] flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
                 <div>
                   <p className="text-[11px] font-bold text-[#172B50]/60">Total Capacity</p>
-                  <p className="text-xl font-black text-[#0284C7] mt-0.5">
+                  <p className="text-2xl font-black text-[#0284C7] mt-0.5">
                     {centersList.reduce((acc, c) => acc + (parseInt(c.capacity, 10) || 0), 0)}
                   </p>
                 </div>
-                <div className="w-8 h-8 rounded-xl bg-blue-100 text-[#0284C7] flex items-center justify-center border border-[#0284C720]">
+                <div className="w-11 h-11 rounded-xl bg-blue-100 text-[#0284C7] flex items-center justify-center border border-[#0284C720]">
                   <Users className="w-4 h-4" />
                 </div>
               </div>

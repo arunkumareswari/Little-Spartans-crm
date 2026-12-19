@@ -470,10 +470,10 @@ export default function CoachManagement() {
       {/* ======================================================== */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         {/* KPI 1: Total Faculty */}
-        <div className="bg-white border border-[#172B5018] rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-shadow">
+        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#172B50]/70">Total Faculty</span>
-            <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
+            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Total Faculty</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
               <UserCheck className="w-4 h-4 text-[#F4510B]" />
             </div>
           </div>
@@ -482,10 +482,10 @@ export default function CoachManagement() {
         </div>
 
         {/* KPI 2: Active Faculty */}
-        <div className="bg-white border border-[#172B5018] rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-shadow">
+        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#172B50]/70">Active Coaches</span>
-            <div className="w-8 h-8 rounded-xl bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center">
+            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Active Coaches</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center">
               <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
             </div>
           </div>
@@ -494,10 +494,10 @@ export default function CoachManagement() {
         </div>
 
         {/* KPI 3: Certified Specialists */}
-        <div className="bg-white border border-[#172B5018] rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-shadow">
+        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#172B50]/70">Certified Faculty</span>
-            <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
+            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Certified Faculty</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
               <Award className="w-4 h-4 text-[#F4510B]" />
             </div>
           </div>
@@ -506,10 +506,10 @@ export default function CoachManagement() {
         </div>
 
         {/* KPI 4: Faculty Rating */}
-        <div className="bg-white border border-[#172B5018] rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-shadow">
+        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#172B50]/70">Avg. Rating</span>
-            <div className="w-8 h-8 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
+            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Avg. Rating</span>
+            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
               <Star className="w-4 h-4 text-[#F4510B] fill-[#F4510B]" />
             </div>
           </div>

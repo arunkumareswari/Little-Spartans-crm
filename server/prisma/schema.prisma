@@ -691,6 +691,8 @@ enum ConsentMethod {
 enum EnrolmentStatus {
   ACTIVE
   WITHDRAWN
+  /// Enrolled, waiting for the first payment: holds the seat, not on class lists until activated.
+  PENDING
 }
 
 /// PAYMENT is reserved for a future payment module (scope change v1.1).
@@ -706,6 +708,9 @@ model Parent {
   email         String?
   relationship  Relationship
   whatsappOptIn Boolean      @default(false) @map("whatsapp_opt_in")
+  /// Set when the Admin stopped campaigns to this parent (fee receipts and other one-to-one messages still go).
+  whatsappCampaignsPausedAt DateTime? @map("whatsapp_campaigns_paused_at") @db.Timestamptz(3)
+  whatsappCampaignsPausedBy String?   @map("whatsapp_campaigns_paused_by") @db.Uuid
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy     String?      @map("created_by") @db.Uuid
@@ -713,6 +718,7 @@ model Parent {
   user          User           @relation(fields: [userId], references: [id])
   guardianships Guardianship[]
   consents      Consent[]
+  whatsappMessages WhatsappMessage[]
 
   @@map("parents")
 }
@@ -1727,4 +1733,166 @@ model Payment {
   @@index([childId, paidOn])
   @@index([paidOn])
   @@map("payments")
+}
+
+// ─── WhatsApp (Module 7) ───────────────────────────────────────────
+// Plan: docs/design/modules/09_whatsapp.md. Our own code on Meta's WhatsApp Cloud API.
+
+enum WhatsappConnectionStatus {
+  NOT_CONNECTED
+  CONNECTED
+  ERROR
+}
+
+/// The academy's one WhatsApp Business number (a single row, id = 1). Secrets are AES-GCM encrypted.
+model WhatsappConnection {
+  id             Int                      @id @default(1)
+  phoneNumberId  String?                  @map("phone_number_id")
+  wabaId         String?                  @map("waba_id")
+  accessTokenEnc Bytes?                   @map("access_token_enc")
+  appSecretEnc   Bytes?                   @map("app_secret_enc")
+  verifyToken    String                   @map("verify_token")
+  displayPhone   String?                  @map("display_phone")
+  verifiedName   String?                  @map("verified_name")
+  qualityRating  String?                  @map("quality_rating")
+  status         WhatsappConnectionStatus @default(NOT_CONNECTED)
+  lastCheckedAt  DateTime?                @map("last_checked_at") @db.Timestamptz(3)
+  lastError      String?                  @map("last_error")
+  updatedBy      String?                  @map("updated_by") @db.Uuid
+  updatedAt      DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("whatsapp_connection")
+}
+
+enum WhatsappDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum WhatsappMessageKind {
+  TEMPLATE
+  TEXT
+}
+
+enum WhatsappMessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  RECEIVED
+}
+
+/// Every WhatsApp message, both ways. Outbound rows are the send queue (status QUEUED, next_attempt_at).
+model WhatsappMessage {
+  id               String                @id @default(uuid(7)) @db.Uuid
+  direction        WhatsappDirection
+  phoneE164        String                @map("phone_e164")
+  parentId         String?               @map("parent_id") @db.Uuid
+  kind             WhatsappMessageKind
+  templateName     String?               @map("template_name")
+  templateLanguage String?               @map("template_language")
+  params           Json?
+  body             String?
+  status           WhatsappMessageStatus
+  waMessageId      String?               @unique @map("wa_message_id")
+  /// A business key so one event never sends twice (e.g. "payment:<id>:receipt").
+  dedupeKey        String?               @unique @map("dedupe_key")
+  errorCode        String?               @map("error_code")
+  errorText        String?               @map("error_text")
+  attempts         Int                   @default(0)
+  nextAttemptAt    DateTime              @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  createdBy        String?               @map("created_by") @db.Uuid
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  sentAt           DateTime?             @map("sent_at") @db.Timestamptz(3)
+  deliveredAt      DateTime?             @map("delivered_at") @db.Timestamptz(3)
+  readAt           DateTime?             @map("read_at") @db.Timestamptz(3)
+  failedAt         DateTime?             @map("failed_at") @db.Timestamptz(3)
+
+  /// Set when the message was sent for a campaign.
+  campaignId       String?               @map("campaign_id") @db.Uuid
+
+  parent   Parent?           @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  campaign WhatsappCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([campaignId, status])
+  @@index([status, nextAttemptAt])
+  @@index([phoneE164, createdAt])
+  @@index([parentId, createdAt])
+  @@map("whatsapp_messages")
+}
+
+/// Meta's review state of a message template. Other Meta states (IN_APPEAL, LIMIT_EXCEEDED, ...) map to the nearest.
+enum WhatsappTemplateStatus {
+  APPROVED
+  PENDING
+  REJECTED
+  PAUSED
+  DISABLED
+}
+
+enum WhatsappCampaignStatus {
+  /// Waiting for its time.
+  SCHEDULED
+  /// Its messages are in the send queue (the queue says how far they got).
+  STARTED
+  CANCELLED
+  /// Its time passed long ago without a start (the server was down): waits for the Admin to resume or cancel it.
+  PAUSED
+}
+
+/// A copy of the message templates of our WhatsApp Business account, refreshed by "Sync from Meta".
+model WhatsappTemplate {
+  id             String                 @id @default(uuid(7)) @db.Uuid
+  metaId         String?                @map("meta_id")
+  name           String
+  language       String
+  category       String
+  status         WhatsappTemplateStatus
+  /// The BODY text with {{1}}, {{2}}, ... placeholders.
+  body           String
+  paramCount     Int                    @map("param_count")
+  rejectedReason String?                @map("rejected_reason")
+  syncedAt       DateTime               @map("synced_at") @db.Timestamptz(3)
+
+  @@unique([name, language])
+  @@map("whatsapp_templates")
+}
+
+/// One template message to a filtered group of parents, now or at a set time.
+model WhatsappCampaign {
+  id               String                 @id @default(uuid(7)) @db.Uuid
+  name             String
+  /// The audience filters as chosen: { centerId, programId, batchId, kidStatus, fee }.
+  audience         Json
+  /// The filters in words, for lists ("KK Nagar · Football · Active kids").
+  audienceLabel    String                 @map("audience_label")
+  templateName     String                 @map("template_name")
+  templateLanguage String                 @map("template_language")
+  /// Where each {{n}} comes from: [{ source, text? }].
+  params           Json
+  status           WhatsappCampaignStatus @default(SCHEDULED)
+  scheduledAt      DateTime               @map("scheduled_at") @db.Timestamptz(3)
+  startedAt        DateTime?              @map("started_at") @db.Timestamptz(3)
+  recipientCount   Int                    @default(0) @map("recipient_count")
+  /// Parents left out at start: no WhatsApp consent.
+  skippedCount     Int                    @default(0) @map("skipped_count")
+  /// Why it is PAUSED, in words for the Admin.
+  pausedReason     String?                @map("paused_reason")
+  /// A "send again" campaign: the one it re-sends and to whom (FAILED, NOT_READ, NOT_REPLIED).
+  retargetOfId     String?                @map("retarget_of_id") @db.Uuid
+  retargetTarget   String?                @map("retarget_target")
+  cancelledAt      DateTime?              @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy      String?                @map("cancelled_by") @db.Uuid
+  createdBy        String                 @map("created_by") @db.Uuid
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  messages   WhatsappMessage[]
+  retargetOf WhatsappCampaign?  @relation("CampaignRetarget", fields: [retargetOfId], references: [id], onDelete: SetNull)
+  retargets  WhatsappCampaign[] @relation("CampaignRetarget")
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
+  @@map("whatsapp_campaigns")
 }

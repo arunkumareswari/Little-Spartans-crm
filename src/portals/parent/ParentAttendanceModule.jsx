@@ -1090,26 +1090,26 @@ export default function ParentAttendanceModule({
         <div className="space-y-5 animate-in fade-in duration-200">
           {/* Top KPI Cards for Leaves */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B]/20 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#FFF4E8] border border-[#F4510B]/20 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">Total Leaves</span>
               <span className="text-2xl font-black text-[#172B50] mt-1 block">{childLeaves.length}</span>
               <span className="text-[10px] font-semibold text-slate-400">Current Academic Term</span>
             </div>
-            <div className="bg-[#F0FDF4] border border-emerald-200 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#F0FDF4] border border-emerald-200 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Approved Leaves</span>
               <span className="text-2xl font-black text-emerald-700 mt-1 block">
                 {childLeaves.filter(l => l.status === 'Approved').length}
               </span>
               <span className="text-[10px] font-semibold text-emerald-600">Sanctioned by Coach</span>
             </div>
-            <div className="bg-[#FFFBEB] border border-amber-200 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#FFFBEB] border border-amber-200 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider block">Pending Review</span>
               <span className="text-2xl font-black text-amber-700 mt-1 block">
                 {childLeaves.filter(l => l.status === 'Pending').length}
               </span>
               <span className="text-[10px] font-semibold text-amber-600">Awaiting Coach Sign-off</span>
             </div>
-            <div className="bg-[#FAF5FF] border border-purple-200 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#FAF5FF] border border-purple-200 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider block">Compensation Eligible</span>
               <span className="text-2xl font-black text-purple-700 mt-1 block">
                 {childLeaves.filter(l => l.requestCompensation || l.status === 'Approved').length}
@@ -1322,26 +1322,26 @@ export default function ParentAttendanceModule({
         <div className="space-y-5 animate-in fade-in duration-200">
           {/* Top KPI Cards for Compensations */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-[#FAF5FF] border border-purple-200 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#FAF5FF] border border-purple-200 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider block">Compensation Classes</span>
               <span className="text-2xl font-black text-purple-900 mt-1 block">{childCompRequests.length}</span>
               <span className="text-[10px] font-semibold text-purple-600">Total Requested</span>
             </div>
-            <div className="bg-[#F0FDF4] border border-emerald-200 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#F0FDF4] border border-emerald-200 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider block">Scheduled Sessions</span>
               <span className="text-2xl font-black text-emerald-700 mt-1 block">
                 {childCompRequests.filter(c => c.status === 'Scheduled').length}
               </span>
               <span className="text-[10px] font-semibold text-emerald-600">Upcoming Makeup Classes</span>
             </div>
-            <div className="bg-[#EFF6FF] border border-blue-200 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#EFF6FF] border border-blue-200 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">Completed Classes</span>
               <span className="text-2xl font-black text-blue-800 mt-1 block">
                 {childCompRequests.filter(c => c.status === 'Completed').length}
               </span>
               <span className="text-[10px] font-semibold text-blue-600">Successfully Attended</span>
             </div>
-            <div className="bg-[#FFF4E8] border border-[#F4510B]/20 rounded-2xl p-4 shadow-2xs">
+            <div className="bg-[#FFF4E8] border border-[#F4510B]/20 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
               <span className="text-[11px] font-bold text-[#F4510B] uppercase tracking-wider block">Remaining Credit</span>
               <span className="text-2xl font-black text-[#172B50] mt-1 block">
                 {childCompRequests.filter(c => c.status === 'Approved' || c.status === 'Eligible').length} Classes

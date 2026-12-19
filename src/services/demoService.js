@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Demo Management Service
+ * Little Spartans CRM - Demo Management Service
  * Domain logic for Enquiry Sources, Demo Bookings, Coach Filtering,
  * History Logging, and Demo-to-Student Conversion.
  */

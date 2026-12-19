@@ -77,3 +77,16 @@ describe('idempotentPost (F-11)', () => {
     expect(fetch.mock.calls[1][1].headers).toBeUndefined();
   });
 });
+
+describe('friendlyMessage', () => {
+  it('turns system words and raw field checks into plain sentences', async () => {
+    const { friendlyMessage } = await import('./http');
+    expect(friendlyMessage(422, { code: 'STAGE_NOT_ALLOWED', detail: 'A contacted lead cannot be moved to contacted.' })).toBe('This enquiry is already in that status. Refresh the page to see the latest.');
+    expect(friendlyMessage(404, { code: 'NOT_FOUND', detail: 'Batch 0190-abc not found' })).toMatch(/could not find this/);
+    expect(friendlyMessage(500, {})).toMatch(/on our side/);
+    expect(friendlyMessage(400, { code: 'VALIDATION_ERROR', detail: 'One or more fields are invalid', errors: [{ path: '/child/firstName', message: 'String must contain at least 2 character(s)' }] })).toBe('First name needs at least 2 letters.');
+    expect(friendlyMessage(400, { code: 'VALIDATION_ERROR', detail: 'Please fix the highlighted fields', errors: [{ path: 'phone', message: 'Enter a valid 10-digit mobile number' }] })).toBe('Enter a valid 10-digit mobile number.');
+    expect(friendlyMessage(422, { code: 'X', detail: 'This lead already has a demo booked.' })).toBe('This enquiry already has a demo booked.');
+    expect(friendlyMessage(422, { code: 'OUTSIDE_AGE_BAND', detail: 'The child is 1 year old, but Movers is for 3 years to 5 years.' })).toBe('The child is 1 year old, but Movers is for 3 years to 5 years.');
+  });
+});

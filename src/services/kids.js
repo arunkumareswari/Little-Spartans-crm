@@ -29,6 +29,8 @@ export const updateGuardian = (kidId, parentId, body) => request('PATCH', `/kids
 export const getKidSensitive = (id) => request('GET', `/kids/${id}/sensitive`);
 export const putKidSensitive = (id, body) => request('PUT', `/kids/${id}/sensitive`, body);
 /** Body: { confirm: true, reason, effectiveDate, version } (version = the enrolment's version). */
+/** A pending pack (enrolled, waiting for payment) joins the class lists; needs a recorded payment. */
+export const activateEnrolment = (enrolmentId) => request('POST', `/enrolments/${enrolmentId}/activate`);
 export const withdrawEnrolment = (enrolmentId, body) => request('POST', `/enrolments/${enrolmentId}/withdraw`, body);
 /** Body: { batchId, startDate?, sessionsTotal? } */
 export const addEnrolment = (kidId, body) => request('POST', `/kids/${kidId}/enrolments`, body);

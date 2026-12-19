@@ -7,6 +7,50 @@ import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import AddPaymentModal from './AddPaymentModal';
 import { proofUrl } from './PaymentProof';
 import AppSelect from '../../components/common/AppSelect';
+import { MonthInput } from '../../components/common/DateTimeInputs';
+import { activateEnrolment, getKid } from '../../services/kids';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCrm } from '../../context/CrmContext';
+
+/** After a payment: the kid's pending packs (enrolled, waiting for payment) can be activated here. */
+function ActivatePackModal({ target, onClose }) {
+  const { addToast } = useCrm();
+  const queryClient = useQueryClient();
+  const [busyId, setBusyId] = useState(null);
+  const activate = async (pack) => {
+    setBusyId(pack.id);
+    try {
+      await activateEnrolment(pack.id);
+      await queryClient.invalidateQueries({ queryKey: ['kids'] });
+      addToast('Pack activated. The kid now shows in the classes.', 'success');
+      onClose();
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+  return (
+    <Modal isOpen={Boolean(target)} onClose={onClose} title="Activate the student's pack" subtitle={target ? `${target.name} has a pack waiting for payment. Activate it so the kid shows in the classes.` : ''}>
+      <div className="space-y-2">
+        {(target?.packs || []).map((pack) => (
+          <div key={pack.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#172B5014] bg-[#F8FAFC]">
+            <div className="text-xs">
+              <p className="font-extrabold text-[#172B50]">{pack.program.name} · {pack.batch.name}</p>
+              <p className="text-[#172B50]/60">{pack.center.name} · {pack.sessionsTotal} sessions from {formatDisplayDate(pack.startDate)}</p>
+            </div>
+            <button type="button" disabled={busyId === pack.id} onClick={() => activate(pack)} className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap">
+              {busyId === pack.id ? 'Activating...' : 'Activate Pack'}
+            </button>
+          </div>
+        ))}
+        <div className="flex justify-end pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Later</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 const inputCls = 'px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 const nextMonthOf = (ym) => {
@@ -244,6 +288,16 @@ export default function PaymentsTab() {
   const prevName = monthLabel(prevMonth(shownMonth));
   const [editing, setEditing] = useState(null);
   const { payments, isLoading, error, record, voidIt, edit } = usePaymentsApi({ month, method, q: q.trim(), limit: 100 });
+  const [activateFor, setActivateFor] = useState(null); // { name, packs } after a payment for a kid with a pending pack
+  const recordPayment = async (body) => {
+    const res = await record(body);
+    if (res.success && body.childId) {
+      const kid = await getKid(body.childId).catch(() => null);
+      const packs = (kid?.enrolments || []).filter((e) => e.phase === 'PENDING');
+      if (packs.length > 0) setActivateFor({ name: [kid.firstName, kid.lastName].filter(Boolean).join(' '), packs });
+    }
+    return res;
+  };
 
   return (
     <div className="space-y-4">
@@ -256,7 +310,7 @@ export default function PaymentsTab() {
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#172B50]/45" />
               <input className={`${inputCls} pl-8 w-56`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kid name, ID or receipt" />
             </div>
-            <input className={inputCls} type="month" value={month} onChange={(e) => setMonth(e.target.value)} title="Month the money was received" />
+            <MonthInput className={inputCls} value={month} onChange={(e) => setMonth(e.target.value)} title="Month the money was received" />
             <AppSelect className={inputCls} value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value="">All methods</option>
               {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -295,9 +349,10 @@ export default function PaymentsTab() {
         </ul>
       </Modal>
 
-      <AddPaymentModal isOpen={adding} onClose={() => { setAdding(false); setPayFor(null); }} onSave={record} kid={payFor?.kid || null} month={payFor?.month || ''} />
+      <AddPaymentModal isOpen={adding} onClose={() => { setAdding(false); setPayFor(null); }} onSave={recordPayment} kid={payFor?.kid || null} month={payFor?.month || ''} />
       <AddPaymentModal isOpen={Boolean(editing)} onClose={() => setEditing(null)} payment={editing} onSave={(body) => edit(editing.id, body)} onVoid={(p) => { setEditing(null); setVoiding(p); }} />
       <VoidPaymentModal payment={voiding} onClose={() => setVoiding(null)} onConfirm={voidIt} />
+      <ActivatePackModal target={activateFor} onClose={() => setActivateFor(null)} />
     </div>
   );
 }

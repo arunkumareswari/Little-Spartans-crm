@@ -175,7 +175,7 @@ export default function KpiCard({
   color = 'orange',
   highlight = false,
   onClick,
-  compact = false, // the Dashboard card size
+  compact = true, // the Dashboard card size (every page uses it)
 }) {
   const theme = COLOR_THEMES[color] || COLOR_THEMES.orange;
 

@@ -417,7 +417,7 @@ export default function Sidebar() {
         className={`fixed inset-y-0 left-0 z-50 text-white flex flex-col font-sans transition-[width,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] select-none lg:static lg:inset-auto lg:h-[calc(100vh-16px)] lg:my-2 lg:ml-2.5 lg:rounded-2xl border border-white/10 bg-[#000000] shadow-2xl overflow-hidden lg:shrink-0 lg:z-auto ${isFullView ? 'w-64' : 'w-[72px]'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* ============================================================ */}
-        {/* 1. FIXED BRAND HEADER: Logo + ZenConnect Title + Pin Toggle  */}
+        {/* 1. FIXED BRAND HEADER: Logo + Pin Toggle  */}
         {/* ============================================================ */}
         <div className="px-3.5 py-3.5 flex items-center justify-between border-b border-white/12 shrink-0 h-16 overflow-hidden relative z-10 bg-[#000000]">
           {isFullView ? (
@@ -446,9 +446,6 @@ export default function Sidebar() {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="px-2 py-0.5 rounded-full border border-[#F4510B] text-white text-[10.5px] font-semibold tracking-wide bg-[#F4510B]/15 shadow-xs select-none">
-                  ZenConnect
-                </span>
                 {/* Pin toggle to lock full view permanently if desired */}
                 <button
                   type="button"

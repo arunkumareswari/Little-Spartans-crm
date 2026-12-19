@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Class Scheduling Service
+ * Little Spartans CRM - Class Scheduling Service
  *
  * Provides location-based class scheduling operations, conflict detection,
  * recurring weekly session generation, attendance matching, and real-time

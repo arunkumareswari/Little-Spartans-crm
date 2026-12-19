@@ -15,8 +15,6 @@ import {
   ArrowRight,
   ChevronUp,
   Handshake,
-  Search,
-  Upload,
   UserCheck,
   Layers,
   Building2,
@@ -30,6 +28,7 @@ import { ENQUIRY_SOURCES, calculateDemoMetrics } from '../../services/demoServic
 import { formatClockTime } from '../../services/attendanceService';
 import { getTimeBasedGreeting } from '../../utils/greeting';
 import AppSelect from '../../components/common/AppSelect';
+import WhatsAppButton from '../../components/common/WhatsAppButton';
 
 function formatRelativeTime(isoStr) {
   if (!isoStr) return 'Just now';
@@ -351,50 +350,8 @@ export default function AdminDashboard() {
               <span>{formattedTime}</span>
             </div>
 
-            {/* Utility Icons */}
-            <div className="flex items-center gap-2">
-          <button
-            type="button"
-            title="Search Enquiries & Students"
-            aria-label="Search"
-            onClick={() => setCurrentView('enquiries')}
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <Search className="w-4 h-4" />
-          </button>
+            <WhatsAppButton />
 
-          {/* Notifications bell hidden: it opened the Communication inbox, which is out of scope for this delivery. */}
-          <button
-            type="button"
-            title="Reports & Export"
-            aria-label="Upload or Export"
-            onClick={() => {
-              setCurrentView('reports_settings');
-              setActiveSubTab('analytics');
-            }}
-            className="w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <Upload className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            title="Class Schedule"
-            aria-label="Calendar"
-            onClick={() => {
-              setCurrentView('programs');
-              setActiveSubTab('schedules');
-            }}
-            className="relative w-9 h-9 rounded-full bg-white border border-[#172B5018] flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 shadow-2xs transition-all cursor-pointer"
-          >
-            <Calendar className="w-4 h-4" />
-            {todaysClasses.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#172B50] text-white text-[9px] font-black flex items-center justify-center">
-                {todaysClasses.length}
-              </span>
-            )}
-          </button>
-            </div>
           </div>
         </div>
         <div className="h-[2px] w-full bg-gradient-to-r from-[#F4510B]/40 via-purple-400/35 via-sky-400/35 to-emerald-400/40" />

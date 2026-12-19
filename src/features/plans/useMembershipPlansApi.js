@@ -1,7 +1,7 @@
 // API data and actions of the Membership Plans tab (Fees & Payments).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { activatePlan, archivePlan, createPlan, listPlans, updatePlan } from '../../services/membershipPlans';
+import { activatePlan, archivePlan, createPlan, deletePlan, listPlans, updatePlan } from '../../services/membershipPlans';
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -33,7 +33,8 @@ export function useMembershipPlansApi() {
     error: query.error || null,
     create: (body) => run(() => createPlan(body), 'Plan added.'),
     update: (id, body) => run(() => updatePlan(id, body), 'Plan updated.'),
-    archive: (id, reason) => run(() => archivePlan(id, reason), 'Plan archived. It is hidden from new sales.'),
+    archive: (id, reason) => run(() => archivePlan(id, reason), 'Plan deactivated. It is hidden from new sales.'),
+    remove: (id, reason) => run(() => deletePlan(id, reason), 'Plan deleted.'),
     activate: (id, reason) => run(() => activatePlan(id, reason), 'Plan is active again.'),
   };
 }

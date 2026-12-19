@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Child Development & Skill Journey Service
+ * Little Spartans CRM - Child Development & Skill Journey Service
  * 
  * Provides centralized data models, badge definitions, milestone tracking,
  * radar chart calculation, coach session observation rubrics, and Super Coach verification.

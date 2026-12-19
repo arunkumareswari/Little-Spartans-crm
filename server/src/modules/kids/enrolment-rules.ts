@@ -12,7 +12,7 @@ export interface DateRange {
 
 /** The part of an enrolment the overlap rules need. */
 export interface EnrolmentSpan {
-  status: 'ACTIVE' | 'WITHDRAWN';
+  status: 'ACTIVE' | 'WITHDRAWN' | 'PENDING';
   firstSessionDate: string;
   endDate: string;
   withdrawnOn: string | null;

@@ -101,6 +101,12 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
     return detail(childId);
   });
 
+  // A pending pack (enrolled, waiting for payment) joins the class lists once the payment is recorded.
+  app.post('/enrolments/:id/activate', { preHandler: enrol, schema: { params: idParams, response: { 200: kidDetailSchema } } }, async (request) => {
+    const { childId } = await enrolmentService.activate(getAuth(request), request.params.id);
+    return detail(childId);
+  });
+
   app.get('/kids/:id/sensitive', { preHandler: requirePermission('customer:list', 'child_sensitive:read'), schema: { params: kidParams, response: { 200: sensitiveSchema } } }, async (request) =>
     kidService.readSensitive(getAuth(request), request.params.id),
   );

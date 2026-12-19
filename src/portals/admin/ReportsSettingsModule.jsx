@@ -520,7 +520,7 @@ export default function ReportsSettingsModule() {
               </div>
               <div>
                 <h3 className="text-base font-black text-[#172B50]">Confirm System Restore</h3>
-                <p className="text-xs text-[#172B50] opacity-70">Little Spartans ZenConnect Database</p>
+                <p className="text-xs text-[#172B50] opacity-70">Little Spartans Database</p>
               </div>
             </div>
 

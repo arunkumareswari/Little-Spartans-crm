@@ -32,6 +32,8 @@ const renderPage = () => {
   return render(<QueryClientProvider client={client}><StudentManagement /></QueryClientProvider>);
 };
 const field = (labelText) => screen.getByText(labelText).parentElement.querySelector('input, select');
+/** The options of a dropdown field (kept hidden in the field's box). */
+const optionsOf = (labelText) => screen.getByText(labelText).parentElement.querySelectorAll('option');
 const consentBox = () => screen.getByLabelText(/Parent has signed the data-processing consent form/);
 const submit = () => act(async () => { fireEvent.submit(screen.getByRole('button', { name: /Confirm Enrollment|Saving/ }).closest('form')); });
 
@@ -39,11 +41,11 @@ async function openAndFill(childName = 'Asha Kumar') {
   renderPage();
   await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/batches?status=ACTIVE'), expect.anything()));
   await act(async () => { fireEvent.click(screen.getAllByText(/Enroll New/)[0].closest('button')); });
-  await waitFor(() => expect(field('Academy Center *').querySelectorAll('option').length).toBeGreaterThan(0));
-  await waitFor(() => expect(field('Sport Program *').querySelectorAll('option').length).toBeGreaterThan(0));
+  await waitFor(() => expect(optionsOf('Academy Center *').length).toBeGreaterThan(0));
+  await waitFor(() => expect(optionsOf('Sport Program *').length).toBeGreaterThan(0));
   fireEvent.change(field('Sport Program *'), { target: { value: PROGRAM.name } });
   fireEvent.change(field('Academy Center *'), { target: { value: CENTER.name.toUpperCase() } });
-  await waitFor(() => expect(field('Training Batch *').querySelectorAll('option').length).toBeGreaterThan(1));
+  await waitFor(() => expect(optionsOf('Training Batch *').length).toBeGreaterThan(1));
   fireEvent.change(field('Athlete Full Name *'), { target: { value: childName } });
   fireEvent.change(field('Date of Birth *'), { target: { value: '2019-05-10' } });
   fireEvent.change(field('Training Batch *'), { target: { value: BATCH.id } });
@@ -181,9 +183,9 @@ describe('StudentManagement: status and KPI counts', () => {
   it('a kid with no enrolment counts as Inactive; RUNNING/UPCOMING are Active, ENDED is Inactive', async () => {
     renderPage();
     await screen.findAllByText('Chitra');
-    expect(kpi('Total Kids')).toBe('4');
-    expect(kpi('Active Kids')).toBe('2');
-    expect(kpi('Inactive Kids')).toBe('2');
+    await waitFor(() => expect(kpi('Total Kids')).toBe('4'));
+    await waitFor(() => expect(kpi('Active Kids')).toBe('2'));
+    await waitFor(() => expect(kpi('Inactive Kids')).toBe('2'));
   });
 
   it('a kid with no enrolment shows "Not enrolled" (edit form status)', async () => {

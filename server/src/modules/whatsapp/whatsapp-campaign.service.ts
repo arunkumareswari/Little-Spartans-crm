@@ -1,0 +1,417 @@
+import type { ActorContext, Clock } from '../../core/context.js';
+import { BusinessRuleError, CodedConflictError, NotFoundError } from '../../core/errors.js';
+import type { UnitOfWork } from '../../db/unit-of-work.js';
+import { WhatsappApiError } from '../../integrations/whatsapp-cloud.js';
+import { isoToDate, todayIst } from '../../lib/time-ist.js';
+import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { FollowUpKid, PaymentRepository } from '../payments/payment.repository.js';
+import type { AudienceFilter, AudienceKid, CampaignRecipient, MessageCounts, RetargetTarget, WhatsappCampaign, WhatsappCampaignRepository, WhatsappTemplate } from './whatsapp-campaign.repository.js';
+import type { WhatsappRepository } from './whatsapp.repository.js';
+import type { WhatsappService } from './whatsapp.service.js';
+
+type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; audit: AuditRepository };
+
+export const PARAM_SOURCES = ['parent_name', 'kid_name', 'batch', 'location', 'due_amount', 'due_date', 'custom'] as const;
+export type ParamSource = (typeof PARAM_SOURCES)[number];
+export interface ParamSpec {
+  source: ParamSource;
+  /** For `custom`: the same text for everyone. */
+  text?: string | undefined;
+}
+
+/** How far ahead a campaign can be scheduled. */
+const MAX_SCHEDULE_DAYS = 90;
+/** A time this far in the past still counts as "now" (the Admin took a minute on the review step). */
+const PAST_GRACE_MS = 5 * 60_000;
+/**
+ * A scheduled campaign this late (the server was down at its time) is not sent on its own: parents may have been
+ * told another way meanwhile, or the message may be stale ("fee due tomorrow"). It is PAUSED for the Admin instead.
+ */
+export const LATE_PAUSE_MS = 60 * 60_000;
+const RETARGET_LABEL: Record<RetargetTarget, string> = { FAILED: 'Failed', NOT_READ: 'Not read', NOT_REPLIED: 'No reply' };
+
+const TEMPLATE_STATUS: Record<string, WhatsappTemplate['status']> = {
+  APPROVED: 'APPROVED',
+  PENDING: 'PENDING',
+  IN_APPEAL: 'PENDING',
+  REJECTED: 'REJECTED',
+  PAUSED: 'PAUSED',
+  LIMIT_EXCEEDED: 'PAUSED',
+};
+
+const FEE_LABEL = { not_paid: 'Fee not paid this month', overdue: 'Fee overdue', renewal: 'Pack ends in 30 days' } as const;
+const KID_LABEL = { ACTIVE: 'Active kids', PENDING: 'Pending payment', ALL: 'Active and pending' } as const;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The highest {{n}} in a template body: how many values it needs. */
+export function paramCount(body: string): number {
+  let max = 0;
+  for (const m of body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)) max = Math.max(max, Number(m[1]));
+  return max;
+}
+
+/** "Arjun", "Arjun and Meera", "Arjun, Meera and Kavin". */
+function joinNames(names: string[]): string {
+  const u = [...new Set(names)];
+  return u.length <= 1 ? (u[0] ?? '') : `${u.slice(0, -1).join(', ')} and ${u[u.length - 1]}`;
+}
+
+/** Meta refuses empty values and values with new lines, tabs or long runs of spaces. */
+function cleanParam(v: string): string {
+  const s = v.replace(/\s+/g, ' ').trim();
+  return s ? s.slice(0, 1000) : '-';
+}
+
+const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+const addDay = (iso: string) => new Date(isoToDate(iso).getTime() + 86_400_000).toISOString().slice(0, 10);
+
+interface Recipient {
+  parentId: string;
+  phoneE164: string;
+  parentName: string;
+  kids: AudienceKid[];
+}
+
+interface Due {
+  amountInr: number;
+  dueDate: string;
+}
+
+export interface CampaignView {
+  id: string;
+  name: string;
+  audienceLabel: string;
+  templateName: string;
+  templateLanguage: string;
+  /** SENDING / COMPLETED come from the messages of a STARTED campaign. */
+  status: 'SCHEDULED' | 'SENDING' | 'COMPLETED' | 'CANCELLED' | 'PAUSED';
+  pausedReason: string | null;
+  retargetOfId: string | null;
+  scheduledAt: Date;
+  startedAt: Date | null;
+  recipientCount: number;
+  skippedCount: number;
+  /** Cumulative: a read message also counts as sent and delivered. */
+  counts: { queued: number; sent: number; delivered: number; read: number; replied: number; failed: number };
+  createdAt: Date;
+}
+
+export interface TemplateView {
+  name: string;
+  language: string;
+  category: string;
+  status: WhatsappTemplate['status'];
+  body: string;
+  paramCount: number;
+  rejectedReason: string | null;
+  syncedAt: Date;
+}
+
+function toTemplateView(t: WhatsappTemplate): TemplateView {
+  return { name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, syncedAt: t.syncedAt };
+}
+
+function toCampaignView(c: WhatsappCampaign, n: MessageCounts = {}): CampaignView {
+  const read = n.READ ?? 0;
+  const delivered = (n.DELIVERED ?? 0) + read;
+  const queued = (n.QUEUED ?? 0) + (n.SENDING ?? 0);
+  const status = c.status === 'STARTED' ? (queued > 0 ? 'SENDING' : 'COMPLETED') : c.status;
+  return {
+    id: c.id,
+    name: c.name,
+    audienceLabel: c.audienceLabel,
+    templateName: c.templateName,
+    templateLanguage: c.templateLanguage,
+    status,
+    pausedReason: c.pausedReason,
+    retargetOfId: c.retargetOfId,
+    scheduledAt: c.scheduledAt,
+    startedAt: c.startedAt,
+    recipientCount: c.recipientCount,
+    skippedCount: c.skippedCount,
+    counts: { queued, sent: (n.SENT ?? 0) + delivered, delivered, read, replied: n.REPLIED ?? 0, failed: n.FAILED ?? 0 },
+    createdAt: c.createdAt,
+  };
+}
+
+/**
+ * WhatsApp phase 2: the approved-template list (synced from Meta) and campaigns: one template to a filtered group
+ * of parents, now or later. Only parents with WhatsApp consent get it; a parent with two kids gets one message.
+ */
+export class WhatsappCampaignService {
+  constructor(
+    private readonly uow: UnitOfWork<Repos>,
+    private readonly whatsapp: WhatsappService,
+    private readonly clock: Clock,
+  ) {}
+
+  async templates(): Promise<TemplateView[]> {
+    return (await this.uow.repos.whatsappCampaigns.templates()).map(toTemplateView);
+  }
+
+  /** Replaces our list with Meta's: new ones appear, changed statuses update, deleted ones go. */
+  async syncTemplates(actor: ActorContext): Promise<TemplateView[]> {
+    const account = await this.whatsapp.activeAccount();
+    if (!account) throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+    let list;
+    try {
+      list = await this.whatsapp.api.listTemplates(account.creds, account.wabaId);
+    } catch (error) {
+      throw new BusinessRuleError('WHATSAPP_SYNC_FAILED', error instanceof WhatsappApiError ? error.message : 'Could not get the templates from WhatsApp.');
+    }
+    const at = this.clock.now();
+    await this.uow.run(async (repos) => {
+      await repos.whatsappCampaigns.replaceTemplates(
+        list.map((t) => ({
+          metaId: t.metaId || null,
+          name: t.name,
+          language: t.language,
+          category: t.category,
+          status: TEMPLATE_STATUS[t.status] ?? 'DISABLED',
+          body: t.body,
+          paramCount: paramCount(t.body),
+          rejectedReason: t.rejectedReason,
+        })),
+        at,
+      );
+      await repos.audit.append(auditFrom(actor, { action: 'whatsapp.templates_sync', entityType: 'whatsapp_template', entityId: 'all', after: { count: list.length } }));
+    });
+    return this.templates();
+  }
+
+  /** The parents a filter reaches, with what each would need for the template values. */
+  private async resolve(repos: Repos, f: AudienceFilter, needDues: boolean): Promise<{ recipients: Recipient[]; skipped: number; paused: number; dues: Map<string, Due> }> {
+    const now = this.clock.now();
+    const today = todayIst(now);
+    let kids = await repos.whatsappCampaigns.audienceKids(f, isoToDate(today));
+    const dues = new Map<string, Due>();
+    if (f.fee || needDues) {
+      // The same numbers as the Payments page: kids not paid this month, overdue (7+ days), packs ending in 30 days.
+      const s = await repos.payments.summary(today.slice(0, 7), today);
+      const add = (list: FollowUpKid[]) => {
+        for (const k of list) if (!dues.has(k.childId)) dues.set(k.childId, { amountInr: k.estMonthlyInr, dueDate: k.paidUntil ? addDay(k.paidUntil) : today });
+      };
+      const chosen = f.fee === 'not_paid' ? s.notPaid : f.fee === 'overdue' ? s.overdue : f.fee === 'renewal' ? s.renewals : null;
+      if (chosen) {
+        const ids = new Set(chosen.map((k) => k.childId));
+        kids = kids.filter((k) => ids.has(k.childId));
+        add(chosen);
+      }
+      add(s.overdue);
+      add(s.notPaid);
+      add(s.renewals);
+    }
+    const byParent = new Map<string, Recipient & { optIn: boolean; paused: boolean }>();
+    for (const k of kids) {
+      const r = byParent.get(k.parent.id) ?? { parentId: k.parent.id, phoneE164: k.parent.phoneE164, parentName: k.parent.fullName, kids: [], optIn: k.parent.whatsappOptIn, paused: !!k.parent.whatsappCampaignsPausedAt };
+      if (!r.kids.some((x) => x.childId === k.childId && x.batchName === k.batchName)) r.kids.push(k);
+      byParent.set(k.parent.id, r);
+    }
+    const all = [...byParent.values()];
+    return {
+      recipients: all.filter((r) => r.optIn && !r.paused),
+      skipped: all.filter((r) => !r.optIn).length,
+      paused: all.filter((r) => r.optIn && r.paused).length,
+      dues,
+    };
+  }
+
+  private values(r: Recipient, params: ParamSpec[], dues: Map<string, Due>): string[] {
+    const kidDues = [...new Set(r.kids.map((k) => k.childId))].map((id) => dues.get(id)).filter((d): d is Due => !!d);
+    return params.map((p) => {
+      switch (p.source) {
+        case 'parent_name': return cleanParam(r.parentName);
+        case 'kid_name': return cleanParam(joinNames(r.kids.map((k) => k.firstName)));
+        case 'batch': return cleanParam([...new Set(r.kids.map((k) => k.batchName))].join(', '));
+        case 'location': return cleanParam([...new Set(r.kids.map((k) => k.centerName))].join(', '));
+        case 'due_amount': return cleanParam(kidDues.reduce((s, d) => s + d.amountInr, 0).toLocaleString('en-IN'));
+        case 'due_date': return cleanParam(kidDues.length ? shortDate(kidDues.map((d) => d.dueDate).sort()[0]!) : '-');
+        case 'custom': return cleanParam(p.text ?? '');
+      }
+    });
+  }
+
+  /** How many parents a filter reaches now, and the values the first one would get. */
+  async preview(f: AudienceFilter, params: ParamSpec[] = []): Promise<{ recipients: number; skippedNoConsent: number; skippedPaused: number; sample: { parentName: string; values: string[] } | null }> {
+    const needDues = params.some((p) => p.source === 'due_amount' || p.source === 'due_date');
+    const { recipients, skipped, paused, dues } = await this.resolve(this.uow.repos, f, needDues);
+    const first = recipients[0];
+    return { recipients: recipients.length, skippedNoConsent: skipped, skippedPaused: paused, sample: first ? { parentName: first.parentName, values: this.values(first, params, dues) } : null };
+  }
+
+  private async label(f: AudienceFilter): Promise<string> {
+    const n = await this.uow.repos.whatsappCampaigns.filterNames(f);
+    return [n.center ?? 'All locations', n.program, n.batch, KID_LABEL[f.kidStatus], f.fee ? FEE_LABEL[f.fee] : null].filter(Boolean).join(' · ');
+  }
+
+  async create(
+    actor: ActorContext,
+    input: { name: string; audience: AudienceFilter; templateName: string; language: string; params: ParamSpec[]; scheduledAt?: Date | undefined },
+    retarget?: { of: WhatsappCampaign; target: RetargetTarget },
+  ): Promise<CampaignView> {
+    if (!(await this.whatsapp.activeAccount())) throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+    const template = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
+    if (!template) throw new BusinessRuleError('TEMPLATE_NOT_FOUND', 'This template is not in the list. Sync templates from Meta and try again.');
+    if (template.status !== 'APPROVED') throw new BusinessRuleError('TEMPLATE_NOT_APPROVED', 'Only a template Meta has approved can be sent.');
+    if (input.params.length !== template.paramCount) {
+      throw new BusinessRuleError('TEMPLATE_PARAMS', `This template needs ${template.paramCount} value${template.paramCount === 1 ? '' : 's'}.`);
+    }
+    if (input.params.some((p) => p.source === 'custom' && !p.text?.trim())) throw new BusinessRuleError('TEMPLATE_PARAMS', 'Fill in the custom text.');
+    const now = this.clock.now();
+    const at = input.scheduledAt ?? now;
+    if (at.getTime() < now.getTime() - PAST_GRACE_MS) throw new BusinessRuleError('SCHEDULE_IN_PAST', 'That time has passed. Pick a later time.');
+    if (at.getTime() > now.getTime() + MAX_SCHEDULE_DAYS * 86_400_000) throw new BusinessRuleError('SCHEDULE_TOO_FAR', `Schedule within ${MAX_SCHEDULE_DAYS} days.`);
+    const { recipients } = await this.resolve(this.uow.repos, input.audience, false);
+    if (recipients.length === 0) throw new BusinessRuleError('AUDIENCE_EMPTY', 'No parent in this group can get it: no WhatsApp consent, or campaigns are paused for them.');
+
+    const campaign = await this.uow.run(async (repos) => {
+      const c = await repos.whatsappCampaigns.create({
+        name: input.name,
+        audience: input.audience,
+        audienceLabel: retarget ? `${RETARGET_LABEL[retarget.target]} of "${retarget.of.name}"` : await this.label(input.audience),
+        retargetOfId: retarget?.of.id,
+        retargetTarget: retarget?.target,
+        templateName: template.name,
+        templateLanguage: template.language,
+        params: input.params,
+        scheduledAt: at,
+        createdBy: actor.userId,
+        at: now,
+      });
+      await repos.audit.append(
+        auditFrom(actor, { action: 'whatsapp.campaign_create', entityType: 'whatsapp_campaign', entityId: c.id, after: { name: c.name, templateName: c.templateName, scheduledAt: at.toISOString(), audience: input.audience } }),
+      );
+      return c;
+    });
+    if (at.getTime() <= now.getTime()) await this.start(campaign.id);
+    return this.view(campaign.id);
+  }
+
+  /**
+   * Queues a campaign's messages: claim (SCHEDULED → STARTED), find the parents as of now, queue one message each,
+   * all in one transaction, so a crash leaves it SCHEDULED to be tried again, never half queued.
+   */
+  async start(id: string): Promise<boolean> {
+    return this.uow.run(async (repos) => {
+      const now = this.clock.now();
+      if (!(await repos.whatsappCampaigns.markStarted(id, now))) return false;
+      const c = (await repos.whatsappCampaigns.findById(id))!;
+      const params = c.params as unknown as ParamSpec[];
+      const needDues = params.some((p) => p.source === 'due_amount' || p.source === 'due_date');
+      const resolved = await this.resolve(repos, c.audience as unknown as AudienceFilter, needDues);
+      const { dues } = resolved;
+      let { recipients } = resolved;
+      let skipped = resolved.skipped + resolved.paused;
+      // A marketing template is not sent to parents who told WhatsApp to stop our marketing messages.
+      const template = await repos.whatsappCampaigns.findTemplate(c.templateName, c.templateLanguage);
+      if ((template?.category ?? 'MARKETING').toUpperCase() === 'MARKETING') {
+        const stopped = await repos.whatsappCampaigns.marketingStopped(recipients.map((r) => r.phoneE164));
+        skipped += recipients.filter((r) => stopped.has(r.phoneE164)).length;
+        recipients = recipients.filter((r) => !stopped.has(r.phoneE164));
+      }
+      await repos.whatsappCampaigns.queueMessages(
+        c,
+        recipients.map((r) => ({ parentId: r.parentId, phoneE164: r.phoneE164, params: this.values(r, params, dues) })),
+        skipped,
+        c.createdBy,
+        now,
+      );
+      return true;
+    });
+  }
+
+  /** For the sender loop: starts scheduled campaigns whose time has come. Returns how many started. */
+  async startDue(): Promise<number> {
+    let started = 0;
+    const now = this.clock.now();
+    for (const c of await this.uow.repos.whatsappCampaigns.due(now, 5)) {
+      if (now.getTime() - c.scheduledAt.getTime() > LATE_PAUSE_MS) {
+        await this.uow.repos.whatsappCampaigns.markPaused(
+          c.id,
+          `It was due ${Math.round((now.getTime() - c.scheduledAt.getTime()) / 60_000)} minutes ago and did not start in time. Check it is still right, then resume or cancel it.`,
+        );
+        continue;
+      }
+      if (await this.start(c.id)) started += 1;
+    }
+    return started;
+  }
+
+  /** Starts a PAUSED campaign now, after the Admin checked it is still right. */
+  async resume(actor: ActorContext, id: string, reason: string): Promise<CampaignView> {
+    const c = await this.uow.repos.whatsappCampaigns.findById(id);
+    if (!c) throw new NotFoundError('Campaign', id);
+    if (c.status !== 'PAUSED') throw new CodedConflictError('CAMPAIGN_NOT_PAUSED', 'Only a paused campaign can be resumed.');
+    if (!(await this.whatsapp.activeAccount())) throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+    await this.start(id);
+    await this.uow.repos.audit.append(auditFrom(actor, { action: 'whatsapp.campaign_resume', entityType: 'whatsapp_campaign', entityId: id, reason }));
+    return this.view(id);
+  }
+
+  /** A new campaign with the same message to some parents of a sent one: those it failed for, who did not read or did not reply. */
+  async retarget(actor: ActorContext, id: string, input: { target: RetargetTarget; name?: string | undefined; scheduledAt?: Date | undefined }): Promise<CampaignView> {
+    const c = await this.uow.repos.whatsappCampaigns.findById(id);
+    if (!c) throw new NotFoundError('Campaign', id);
+    if (c.status !== 'STARTED') throw new BusinessRuleError('CAMPAIGN_NOT_SENT', 'Only a campaign that was sent can be sent again.');
+    const parentIds = await this.uow.repos.whatsappCampaigns.retargetParents(id, input.target);
+    if (parentIds.length === 0) throw new BusinessRuleError('RETARGET_EMPTY', 'No parent matches, so there is nobody to send it to again.');
+    return this.create(
+      actor,
+      {
+        name: input.name?.trim() || `${c.name} (again: ${RETARGET_LABEL[input.target].toLowerCase()})`.slice(0, 80),
+        audience: { ...(c.audience as unknown as AudienceFilter), parentIds },
+        templateName: c.templateName,
+        language: c.templateLanguage,
+        params: c.params as unknown as ParamSpec[],
+        scheduledAt: input.scheduledAt,
+      },
+      { of: c, target: input.target },
+    );
+  }
+
+  /** Stops (or allows again) campaigns to one parent. One-to-one messages such as receipts are not affected. */
+  async setParentCampaignsPaused(actor: ActorContext, parentId: string, paused: boolean, reason: string): Promise<{ parentId: string; campaignsPaused: boolean }> {
+    const p = await this.uow.repos.whatsappCampaigns.parentExists(parentId);
+    if (!p) throw new NotFoundError('Parent', parentId);
+    if (paused !== !!p.whatsappCampaignsPausedAt) {
+      await this.uow.run(async (repos) => {
+        await repos.whatsappCampaigns.setCampaignsPaused(parentId, paused ? this.clock.now() : null, paused ? actor.userId : null);
+        await repos.audit.append(
+          auditFrom(actor, { action: paused ? 'whatsapp.parent_campaigns_pause' : 'whatsapp.parent_campaigns_resume', entityType: 'parent', entityId: parentId, reason }),
+        );
+      });
+    }
+    return { parentId, campaignsPaused: paused };
+  }
+
+  /** Stops a campaign: a scheduled one never starts; a sending one stops what is still queued. */
+  async cancel(actor: ActorContext, id: string, reason: string): Promise<CampaignView> {
+    const c = await this.uow.repos.whatsappCampaigns.findById(id);
+    if (!c) throw new NotFoundError('Campaign', id);
+    await this.uow.run(async (repos) => {
+      const now = this.clock.now();
+      if (!(await repos.whatsappCampaigns.cancel(id, actor.userId, now))) throw new CodedConflictError('CAMPAIGN_CANCELLED', 'This campaign is already cancelled.');
+      const stopped = await repos.whatsappCampaigns.failQueued(id, now);
+      await repos.audit.append(auditFrom(actor, { action: 'whatsapp.campaign_cancel', entityType: 'whatsapp_campaign', entityId: id, before: { status: c.status }, after: { stoppedMessages: stopped }, reason }));
+    });
+    return this.view(id);
+  }
+
+  async view(id: string): Promise<CampaignView> {
+    const c = await this.uow.repos.whatsappCampaigns.findById(id);
+    if (!c) throw new NotFoundError('Campaign', id);
+    return toCampaignView(c, (await this.uow.repos.whatsappCampaigns.counts([id])).get(id));
+  }
+
+  /** Every parent of a campaign with how far their message got, for the insights page. */
+  async recipients(id: string): Promise<{ campaign: CampaignView; items: CampaignRecipient[] }> {
+    const campaign = await this.view(id);
+    return { campaign, items: await this.uow.repos.whatsappCampaigns.recipients(id) };
+  }
+
+  async list(): Promise<CampaignView[]> {
+    const rows = await this.uow.repos.whatsappCampaigns.list(100);
+    const counts = await this.uow.repos.whatsappCampaigns.counts(rows.map((r) => r.id));
+    return rows.map((r) => toCampaignView(r, counts.get(r.id)));
+  }
+}

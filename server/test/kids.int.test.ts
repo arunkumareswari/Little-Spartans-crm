@@ -72,6 +72,29 @@ describe('batch roster and seats', () => {
   });
 });
 
+describe('a pack that waits for payment', () => {
+  it('holds the seat but stays off the class list until paid and activated', async () => {
+    const kid = await enrolKid({ enrolment: { pending: true } });
+    const pack = kid.enrolments[0];
+    expect(pack.phase).toBe('PENDING');
+    expect((await admin('GET', `/batches/${batchId}`)).json().enrolled).toBe(1); // the seat is held
+    expect((await admin('GET', `/batches/${batchId}/roster`)).json().items).toEqual([]);
+
+    const early = await admin('POST', `/enrolments/${pack.id}/activate`);
+    expect(early.statusCode).toBeGreaterThanOrEqual(400);
+    expect(early.json().code).toBe('PAYMENT_REQUIRED');
+
+    const paid = await admin('POST', '/payments', { childId: kid.id, periodFrom: '2026-12', periodTo: '2026-12', amountInr: 3000, method: 'CASH', paidOn: '2026-11-29' });
+    expect(paid.statusCode, paid.body).toBe(201);
+    const on = await admin('POST', `/enrolments/${pack.id}/activate`);
+    expect(on.statusCode, on.body).toBe(200);
+    expect(on.json().enrolments[0]).toMatchObject({ phase: 'UPCOMING', firstSessionDate: '2026-12-01', endDate: '2027-02-25' });
+    expect((await admin('GET', `/batches/${batchId}/roster`)).json().items).toEqual([expect.objectContaining({ code: kid.code })]);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'enrolment.activate', entityId: pack.id } })).toBe(1);
+    expect((await admin('POST', `/enrolments/${pack.id}/activate`)).statusCode).toBe(409);
+  });
+});
+
 describe('S1: enrol a new kid', () => {
   it('previews first session, end date and seats, then creates everything in one go', async () => {
     const preview = await admin('POST', '/enrolments/preview', { batchId, startDate: '2026-12-01', dob: '2022-03-10' });

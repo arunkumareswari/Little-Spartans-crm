@@ -6,7 +6,7 @@ import { isoDate, uuid } from '../scheduling/scheduling.schemas.js';
 
 export const RELATIONSHIPS = ['MOTHER', 'FATHER', 'GUARDIAN', 'OTHER'] as const;
 export const GENDERS = ['FEMALE', 'MALE', 'OTHER'] as const;
-export const PHASES = ['UPCOMING', 'RUNNING', 'ENDED', 'WITHDRAWN'] as const;
+export const PHASES = ['PENDING', 'UPCOMING', 'RUNNING', 'ENDED', 'WITHDRAWN'] as const;
 export const FLAGS = ['specialNeeds', 'outsideAgeBand', 'reEnrolled', 'endingSoon'] as const;
 export const CONSENT_PURPOSES = ['DATA_PROCESSING', 'PHOTO_VIDEO_CAPTURE', 'WHATSAPP_UTILITY'] as const;
 
@@ -42,6 +42,8 @@ export const enrolNewKidBody = z.object({
     sessionsTotal: z.number().int().min(1).max(200).optional(),
     ageBandOverrideReason: optionalText(300),
     paymentNote: optionalText(200),
+    /** true: the pack waits for the first payment and is activated afterwards (seat held, not on class lists). */
+    pending: z.boolean().default(false),
   }),
 });
 

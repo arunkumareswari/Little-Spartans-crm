@@ -38,6 +38,10 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   /** Shared rate-limit counters (CC-02). Set it when more than one API process runs; without it each process counts on its own. */
   REDIS_URL: z.string().url().optional(),
+  /** Meta Graph API version for WhatsApp Cloud API calls. */
+  WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v23.0'),
+  /** Seconds between passes of the WhatsApp send queue; 0 turns the sender off (e.g. on a second API process). */
+  WHATSAPP_SENDER_INTERVAL_SECONDS: z.coerce.number().int().min(0).max(3600).default(5),
 });
 
 export type AppConfig = {
@@ -60,6 +64,8 @@ export type AppConfig = {
   cookieSecure: boolean;
   uploadDir: string;
   redisUrl: string | null;
+  whatsappGraphVersion: string;
+  whatsappSenderIntervalSeconds: number;
 };
 
 /** Parses and validates process.env once at startup. Fails fast on bad config. */
@@ -91,5 +97,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
     uploadDir: e.UPLOAD_DIR,
     redisUrl: e.REDIS_URL ?? null,
+    whatsappGraphVersion: e.WHATSAPP_GRAPH_VERSION,
+    whatsappSenderIntervalSeconds: e.WHATSAPP_SENDER_INTERVAL_SECONDS,
   };
 }

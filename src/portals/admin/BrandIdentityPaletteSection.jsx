@@ -464,7 +464,7 @@ export default function BrandIdentityPaletteSection({
                     style={{ color: previewColors.navyBlue }}
                     className="text-sm font-black tracking-tight"
                   >
-                    Little Spartans ZenConnect
+                    Little Spartans
                   </h5>
                   <p
                     style={{ color: previewColors.navyBlue, opacity: 0.7 }}

@@ -294,23 +294,23 @@ export default function SportsProgramsPage({ onNavigateModule }) {
 
       {/* KPI summary cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          <div className="bg-[#FFF4E8] rounded-xl p-3 border border-[#F5D5B8]">
+          <div className="bg-[#FFF4E8] border border-[#F5D5B8] rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Programs</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalPrograms}</p>
           </div>
-          <div className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200">
+          <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Active Programs</p>
             <p className="text-2xl font-black text-emerald-700 mt-0.5">{dashboardMetrics.activePrograms}</p>
           </div>
-          <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Inactive Programs</p>
             <p className="text-2xl font-black text-slate-700 mt-0.5">{dashboardMetrics.inactivePrograms}</p>
           </div>
-          <div className="bg-blue-50/60 rounded-xl p-3 border border-blue-200">
+          <div className="bg-blue-50/60 border border-blue-200 rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700">Training Batches</p>
             <p className="text-2xl font-black text-blue-700 mt-0.5">{dashboardMetrics.totalBatches}</p>
           </div>
-          <div className="bg-orange-50/70 rounded-xl p-3 border border-[#F5D5B8]">
+          <div className="bg-orange-50/70 border border-[#F5D5B8] rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#F4510B]">Total Enrollments</p>
             <p className="text-2xl font-black text-[#172B50] mt-0.5">{dashboardMetrics.totalEnrollments}</p>
           </div>

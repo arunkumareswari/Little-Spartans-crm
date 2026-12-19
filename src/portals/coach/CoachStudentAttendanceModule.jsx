@@ -542,39 +542,39 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
             return (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="bg-[#F5F3FF] border border-[#DDD6FE] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#DDD6FE] flex items-center justify-center shrink-0">
+                <div className="bg-[#F5F3FF] border border-[#DDD6FE] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+                  <div className="w-11 h-11 rounded-full bg-white border border-[#DDD6FE] flex items-center justify-center shrink-0">
                     <Users className="w-5 h-5 text-[#F4510B]" />
                   </div>
                   <div>
-                    <p className="text-xl font-black text-[#172B50] leading-none">{totalKidsCount}</p>
+                    <p className="text-2xl font-black text-[#172B50] leading-none">{totalKidsCount}</p>
                     <p className="text-[11px] font-bold text-[#172B50]/65 mt-1">Total Kids</p>
                   </div>
                 </div>
-                <div className="bg-[#ECFDF3] border border-[#BBF7D0] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#BBF7D0] flex items-center justify-center shrink-0">
+                <div className="bg-[#ECFDF3] border border-[#BBF7D0] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+                  <div className="w-11 h-11 rounded-full bg-white border border-[#BBF7D0] flex items-center justify-center shrink-0">
                     <Check className="w-5 h-5 text-[#16A34A]" />
                   </div>
                   <div>
-                    <p className="text-xl font-black text-[#172B50] leading-none">{presentCount}</p>
+                    <p className="text-2xl font-black text-[#172B50] leading-none">{presentCount}</p>
                     <p className="text-[11px] font-bold text-[#15803D] mt-1">Present</p>
                   </div>
                 </div>
-                <div className="bg-[#FFF1F2] border border-[#FECDD3] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#FECDD3] flex items-center justify-center shrink-0">
+                <div className="bg-[#FFF1F2] border border-[#FECDD3] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+                  <div className="w-11 h-11 rounded-full bg-white border border-[#FECDD3] flex items-center justify-center shrink-0">
                     <X className="w-5 h-5 text-[#E11D48]" />
                   </div>
                   <div>
-                    <p className="text-xl font-black text-[#172B50] leading-none">{absentCount}</p>
+                    <p className="text-2xl font-black text-[#172B50] leading-none">{absentCount}</p>
                     <p className="text-[11px] font-bold text-[#E11D48] mt-1">Absent</p>
                   </div>
                 </div>
-                <div className="bg-[#FFF4E8] border border-[#FED7AA] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#FED7AA] flex items-center justify-center shrink-0">
+                <div className="bg-[#FFF4E8] border border-[#FED7AA] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+                  <div className="w-11 h-11 rounded-full bg-white border border-[#FED7AA] flex items-center justify-center shrink-0">
                     <CheckCircle2 className="w-5 h-5 text-[#16A34A]" />
                   </div>
                   <div>
-                    <p className="text-xl font-black text-[#172B50] leading-none">{attendancePct}%</p>
+                    <p className="text-2xl font-black text-[#172B50] leading-none">{attendancePct}%</p>
                     <p className="text-[11px] font-bold text-[#172B50]/65 mt-1">Attendance</p>
                   </div>
                 </div>

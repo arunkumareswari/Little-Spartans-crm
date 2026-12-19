@@ -157,12 +157,18 @@ export function useEnquiryApi() {
 
       const [firstName, ...rest] = String(enquiry.childName || '').trim().split(/\s+/);
       try {
+        // A lead closed as "Not Converted" (or lost) whose parent now joins is reopened first, with a note.
+        // (Skipped quietly when it is already open, e.g. reopened by an earlier try; the server checks the lead anyway.)
+        if (enquiry.isLost) {
+          await changeLeadStage(enquiry.id, { stage: 'CONTACTED', reason: 'Reopened to enrol after the demo' }).catch(() => null);
+          await refresh(enquiry.id);
+        }
         const kid = await enrolNewKid({
           leadId: enquiry.id,
           child: { firstName, lastName: rest.join(' ') || null, dob: birth, gender: GENDER_BODY[gender] || null, specialNeeds: Boolean(specialNeeds), medicalNotes: medicalNotes.trim() || null },
           guardians: [{ phone: enquiry.phone, fullName: enquiry.parentName, relationship: 'GUARDIAN', email: email || enquiry.email || null }],
           consent: { dataProcessing: true, photoVideo: false, whatsapp: false, evidenceNote: 'Recorded by staff at enrolment' },
-          enrolment: { batchId, startDate },
+          enrolment: { batchId, startDate, pending: true }, // waits for the payment, then is activated
         });
         await Promise.all([refresh(enquiry.id), qc.invalidateQueries({ queryKey: ['kids'] })]);
         const batch = (batchesQuery.data || []).find((b) => b.id === batchId);

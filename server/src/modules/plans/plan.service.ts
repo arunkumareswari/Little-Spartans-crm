@@ -1,5 +1,6 @@
 import type { ActorContext, Clock } from '../../core/context.js';
-import { BusinessRuleError, ConflictError, NotFoundError } from '../../core/errors.js';
+import { BusinessRuleError, CodedConflictError, ConflictError, NotFoundError } from '../../core/errors.js';
+import { isForeignKeyViolation } from '../../lib/prisma.js';
 import type { ConfirmedChange } from '../../core/pagination.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
@@ -58,7 +59,24 @@ export class PlanService {
     });
   }
 
-  /** Plans are never deleted: a plan that was sold stays readable. Archive hides it from new sales. */
+  /** Deletes a plan that was never used. A plan with payments or offers stays (deactivate it instead). */
+  async remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
+    try {
+      await this.uow.run(async ({ plans, audit }) => {
+        const before = await plans.findById(id);
+        if (!before) throw new NotFoundError('Plan', id);
+        await plans.delete(id);
+        await audit.append(auditFrom(actor, { action: 'plan.delete', entityType: 'membership_plan', entityId: id, before, after: null, reason: change.reason }));
+      });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new CodedConflictError('PLAN_IN_USE', 'This plan has payments or offers, so it cannot be deleted. Deactivate it instead.');
+      }
+      throw error;
+    }
+  }
+
+  /** Deactivate hides a plan from new sales; a plan that was sold stays readable. */
   setStatus(actor: ActorContext, id: string, status: 'ACTIVE' | 'INACTIVE', change: ConfirmedChange): Promise<PlanView> {
     return this.uow.run(async ({ plans, audit }) => {
       const before = await plans.findById(id);

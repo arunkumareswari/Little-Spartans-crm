@@ -1552,44 +1552,44 @@ export default function ParentPortalView() {
 
           {/* Top 4 KPI Cards matching Admin StudentManagement */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
+            <div className="bg-[#FFF4E8] border border-[#F4510B25] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
                 <GraduationCap className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Registered Children</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myChildren.length}
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#F0FDF4] border border-[#16A34A20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
+            <div className="bg-[#F0FDF4] border border-[#16A34A20] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#16A34A18] text-[#16A34A] flex items-center justify-center shrink-0">
                 <Award className="w-4 h-4 text-[#16A34A]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Active Programs</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {new Set(myChildren.map(c => c.program)).size}
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#F0F7FF] border border-[#0284C720] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
+            <div className="bg-[#F0F7FF] border border-[#0284C720] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#0284C718] text-[#0284C7] flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4 text-[#0284C7]" />
               </div>
               <div>
                 <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Overall Turnout</div>
-                <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
+                <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myChildren.length > 0 ? Math.round(myChildren.reduce((acc, c) => acc + (c.attendanceRate || 0), 0) / myChildren.length) : 0}%
                 </div>
               </div>
             </div>
 
-            <div className="bg-[#FFF9F5] border border-[#F4510B20] rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs">
-              <div className="w-8 h-8 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
+            <div className="bg-[#FFF9F5] border border-[#F4510B20] flex items-center gap-3 shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
+              <div className="w-11 h-11 rounded-xl bg-[#F4510B15] text-[#F4510B] flex items-center justify-center shrink-0">
                 <Trophy className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>

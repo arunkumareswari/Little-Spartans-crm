@@ -268,31 +268,31 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
       {/* 1. Four Horizontally Aligned Dynamic KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         {/* Card 1 – Total Locations */}
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 sm:p-5 shadow-xs flex items-center gap-3.5 transition-all hover:border-[#F4510B]/30">
-          <div className="w-12 h-12 rounded-full bg-[#FFF0E6] flex items-center justify-center shrink-0">
+        <div className="bg-white border border-[#172B5014] shadow-xs flex items-center gap-3.5 transition-all hover:border-[#F4510B]/30 rounded-2xl p-4 h-[98px] overflow-hidden">
+          <div className="w-11 h-11 rounded-full bg-[#FFF0E6] flex items-center justify-center shrink-0">
             <MapPin className="w-5 h-5 text-[#F4510B]" />
           </div>
           <div>
             <span className="text-[11px] sm:text-xs font-bold text-[#172B50]/65 block">
               Total Locations
             </span>
-            <span className="text-2xl sm:text-3xl font-black text-[#172B50] leading-tight block mt-0.5">
+            <span className="text-2xl font-black text-[#172B50] leading-tight block mt-0.5">
               {locationsCount}
             </span>
           </div>
         </div>
 
         {/* Card 2 – Total Batches */}
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 transition-all hover:border-[#F4510B]/30">
+        <div className="bg-white border border-[#172B5014] shadow-xs flex items-center justify-between gap-3 transition-all hover:border-[#F4510B]/30 rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-full bg-[#FFF0E6] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-full bg-[#FFF0E6] flex items-center justify-center shrink-0">
               <Layers className="w-5 h-5 text-[#F4510B]" />
             </div>
             <div>
               <span className="text-[11px] sm:text-xs font-bold text-[#172B50]/65 block">
                 Total Batches
               </span>
-              <span className="text-2xl sm:text-3xl font-black text-[#172B50] leading-tight block mt-0.5">
+              <span className="text-2xl font-black text-[#172B50] leading-tight block mt-0.5">
                 {batchesCount}
               </span>
             </div>
@@ -305,16 +305,16 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
         </div>
 
         {/* Card 3 – Enrolled Students */}
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 transition-all hover:border-emerald-300">
+        <div className="bg-white border border-[#172B5014] shadow-xs flex items-center justify-between gap-3 transition-all hover:border-emerald-300 rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-full bg-[#E8F8EE] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-full bg-[#E8F8EE] flex items-center justify-center shrink-0">
               <Users className="w-5 h-5 text-[#16A34A]" />
             </div>
             <div>
               <span className="text-[11px] sm:text-xs font-bold text-[#172B50]/65 block">
                 Enrolled Students
               </span>
-              <span className="text-2xl sm:text-3xl font-black text-[#172B50] leading-tight block mt-0.5">
+              <span className="text-2xl font-black text-[#172B50] leading-tight block mt-0.5">
                 {enrolledStudentsCount}
               </span>
             </div>
@@ -327,16 +327,16 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
         </div>
 
         {/* Card 4 – Available Slots */}
-        <div className="bg-white rounded-2xl border border-[#172B5014] p-4 sm:p-5 shadow-xs flex items-center justify-between gap-3 transition-all hover:border-sky-300">
+        <div className="bg-white border border-[#172B5014] shadow-xs flex items-center justify-between gap-3 transition-all hover:border-sky-300 rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-full bg-[#E8F4FD] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-full bg-[#E8F4FD] flex items-center justify-center shrink-0">
               <Armchair className="w-5 h-5 text-[#0284C7]" />
             </div>
             <div>
               <span className="text-[11px] sm:text-xs font-bold text-[#172B50]/65 block">
                 Available Slots
               </span>
-              <span className="text-2xl sm:text-3xl font-black text-[#172B50] leading-tight block mt-0.5">
+              <span className="text-2xl font-black text-[#172B50] leading-tight block mt-0.5">
                 {availableSlotsCount}
               </span>
             </div>

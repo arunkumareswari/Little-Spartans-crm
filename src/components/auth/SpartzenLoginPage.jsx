@@ -140,8 +140,8 @@ export default function SpartzenLoginPage() {
         {/* ============================================================ */}
         <div className="w-full lg:w-1/2 flex justify-center items-center">
           <img 
-            src="/assets/zenconnect-logo-4k-crisp.png" 
-            alt="Little Spartans ZenConnect" 
+            src="/assets/little-spartans-logo-kids.png" 
+            alt="Little Spartans" 
             className="w-full max-w-[340px] sm:max-w-[370px] lg:max-w-[385px] h-auto object-contain pointer-events-none drop-shadow-xs transition-transform hover:scale-[1.02] duration-300"
             style={{ 
               imageRendering: '-webkit-optimize-contrast',
@@ -151,7 +151,7 @@ export default function SpartzenLoginPage() {
         </div>
 
         {/* ============================================================ */}
-        {/* RIGHT COLUMN: 4K VECTOR-CRISP NATIVE ZENCONNECT LOGIN CARD   */}
+        {/* RIGHT COLUMN: 4K VECTOR-CRISP NATIVE LOGIN CARD   */}
         {/* ============================================================ */}
         <div className="w-full lg:w-1/2 flex justify-center items-center">
           
@@ -203,9 +203,9 @@ export default function SpartzenLoginPage() {
                 </svg>
               </div>
 
-              {/* 4. Welcome to ZenConnect Title (Pure Vector Text) */}
+              {/* 4. Welcome Title (Pure Vector Text) */}
               <h2 className="text-[23px] sm:text-[25px] font-extrabold text-[#172B50] tracking-tight text-center font-sans">
-                Welcome to ZenConnect
+                Welcome to Little Spartans
               </h2>
               <svg className="w-36 h-2 mx-auto mt-1" viewBox="0 0 144 8" fill="none">
                 <path d="M 4 2 Q 72 8 140 2" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
@@ -313,7 +313,7 @@ export default function SpartzenLoginPage() {
                 {/* Sign In CTA Button */}
                 <button
                   type="submit"
-                  title="Sign in to ZenConnect"
+                  title="Sign in to Little Spartans"
                   className="w-full py-2.5 sm:py-3 bg-[#F4510B] hover:bg-[#E04505] active:scale-[0.99] text-white text-[14px] font-bold rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-2 font-sans"
                 >
                   <span>Sign In</span>
@@ -326,7 +326,7 @@ export default function SpartzenLoginPage() {
 
               {/* Bottom Footer Text (Pure Vector Text) */}
               <p className="text-[12px] text-[#485C82] text-center font-sans">
-                New to <strong className="font-bold text-[#172B50]">ZenConnect</strong>? Contact your academy administrator.
+                New to <strong className="font-bold text-[#172B50]">Little Spartans</strong>? Contact your academy administrator.
               </p>
 
             </div>

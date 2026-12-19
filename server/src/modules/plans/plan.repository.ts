@@ -32,6 +32,8 @@ export interface PlanRepository {
   findByName(name: string): Promise<Plan | null>;
   create(input: PlanInput, createdBy: string): Promise<Plan>;
   update(id: string, input: Partial<PlanInput> & { status?: RecordStatus }): Promise<Plan>;
+  /** Fails with a foreign-key error when a payment or an offer uses the plan. */
+  delete(id: string): Promise<void>;
 }
 
 function toPlan(row: MembershipPlan): Plan {
@@ -59,6 +61,10 @@ export class PrismaPlanRepository implements PlanRepository {
 
   async create(input: PlanInput, createdBy: string): Promise<Plan> {
     return toPlan(await this.db.membershipPlan.create({ data: { ...input, createdBy } }));
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.db.membershipPlan.delete({ where: { id } });
   }
 
   async update(id: string, input: Partial<PlanInput> & { status?: RecordStatus }): Promise<Plan> {

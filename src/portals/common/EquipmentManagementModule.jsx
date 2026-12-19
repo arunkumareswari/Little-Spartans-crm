@@ -619,73 +619,73 @@ export default function EquipmentManagementModule({
       {/* ============================================================ */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Total Equipment Units */}
-        <FloatingCard className="bg-white rounded-2xl p-4 border border-[#172B5014] shadow-card flex items-center justify-between">
+        <FloatingCard className="bg-white border border-[#172B5014] shadow-card flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-75 block">
               {isCoach ? 'Location Total Units' : 'Total Inventory Units'}
             </span>
-            <p className="text-2xl sm:text-3xl font-black text-[#172B50] mt-0.5">
+            <p className="text-2xl font-black text-[#172B50] mt-0.5">
               <AnimatedCounter value={metrics.totalItems} />
             </p>
             <span className="text-[11px] font-semibold text-[#172B50] opacity-60">
               {metrics.totalTypes} distinct sports gear types
             </span>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center shrink-0">
             <Package className="w-5 h-5 text-[#F4510B]" />
           </div>
         </FloatingCard>
 
         {/* Available in Service */}
-        <FloatingCard className="bg-white rounded-2xl p-4 border border-[#172B5014] shadow-card flex items-center justify-between">
+        <FloatingCard className="bg-white border border-[#172B5014] shadow-card flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 opacity-80 block">
               In Service & Ready
             </span>
-            <p className="text-2xl sm:text-3xl font-black text-emerald-600 mt-0.5">
+            <p className="text-2xl font-black text-emerald-600 mt-0.5">
               <AnimatedCounter value={metrics.availableItems} />
             </p>
             <span className="text-[11px] font-semibold text-emerald-700">
               {metrics.healthRate}% Operational Health
             </span>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5 text-emerald-600" />
           </div>
         </FloatingCard>
 
         {/* Damaged & Missing */}
-        <FloatingCard className="bg-white rounded-2xl p-4 border border-[#172B5014] shadow-card flex items-center justify-between">
+        <FloatingCard className="bg-white border border-[#172B5014] shadow-card flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800 opacity-80 block">
               Damaged / Missing
             </span>
-            <p className="text-2xl sm:text-3xl font-black text-rose-600 mt-0.5">
+            <p className="text-2xl font-black text-rose-600 mt-0.5">
               <AnimatedCounter value={metrics.damagedItems + metrics.missingItems} />
             </p>
             <span className="text-[11px] font-semibold text-rose-700">
               {metrics.damagedItems} damaged · {metrics.missingItems} missing
             </span>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
             <ShieldAlert className="w-5 h-5 text-rose-600" />
           </div>
         </FloatingCard>
 
         {/* Pending Requests Queue */}
-        <FloatingCard className="bg-white rounded-2xl p-4 border border-[#172B5014] shadow-card flex items-center justify-between">
+        <FloatingCard className="bg-white border border-[#172B5014] shadow-card flex items-center justify-between rounded-2xl p-4 h-[98px] overflow-hidden">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 opacity-80 block">
               {isCoach ? 'My Pending Requests' : 'Coach Requests Queue'}
             </span>
-            <p className="text-2xl sm:text-3xl font-black text-amber-600 mt-0.5">
+            <p className="text-2xl font-black text-amber-600 mt-0.5">
               <AnimatedCounter value={metrics.pendingReports} />
             </p>
             <span className="text-[11px] font-semibold text-amber-700">
               {metrics.pendingReports > 0 ? 'Requires Super Coach review' : 'All requests processed'}
             </span>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5 text-amber-600" />
           </div>
         </FloatingCard>

@@ -129,8 +129,8 @@ export default function AdminEquipmentPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.map(({ label, value, icon: Icon }) => (
-          <div key={label} className="bg-white border border-[#172B5012] rounded-2xl px-4 py-3 flex items-center gap-3 shadow-card">
-            <div className="w-9 h-9 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0"><Icon className="w-4 h-4" /></div>
+          <div key={label} className="bg-white border border-[#172B5012] flex items-center gap-3 shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
+            <div className="w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0"><Icon className="w-4 h-4" /></div>
             <div>
               <div className="text-[11px] font-bold text-[#172B50]/70">{label}</div>
               <div className="text-2xl font-black text-[#172B50] leading-none mt-0.5">{value}</div>

@@ -511,13 +511,13 @@ export default function CoachLeaveRequestsManager({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div
             onClick={() => { setActiveTab('ALL'); setScPage(1); }}
-            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
-              activeTab === 'ALL'
-                ? 'ring-2 ring-sky-400 bg-sky-50/90 border-sky-200'
-                : 'bg-sky-50/60 border-sky-100 hover:bg-sky-50'
-            }`}
+            className={`border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+ activeTab === 'ALL'
+ ? 'ring-2 ring-sky-400 bg-sky-50/90 border-sky-200'
+ : 'bg-sky-50/60 border-sky-100 hover:bg-sky-50'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
           >
-            <div className="w-10 h-10 rounded-full bg-white border border-sky-200 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-11 h-11 rounded-full bg-white border border-sky-200 flex items-center justify-center shrink-0 mt-0.5">
               <FileText className="w-5 h-5 text-sky-600" />
             </div>
             <div>
@@ -529,13 +529,13 @@ export default function CoachLeaveRequestsManager({
 
           <div
             onClick={() => { setActiveTab('PENDING_SC'); setScPage(1); }}
-            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
-              activeTab === 'PENDING_SC'
-                ? 'ring-2 ring-amber-400 bg-amber-50/90 border-amber-200'
-                : 'bg-amber-50/60 border-amber-100 hover:bg-amber-50'
-            }`}
+            className={`border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+ activeTab === 'PENDING_SC'
+ ? 'ring-2 ring-amber-400 bg-amber-50/90 border-amber-200'
+ : 'bg-amber-50/60 border-amber-100 hover:bg-amber-50'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
           >
-            <div className="w-10 h-10 rounded-full bg-white border border-amber-200 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-11 h-11 rounded-full bg-white border border-amber-200 flex items-center justify-center shrink-0 mt-0.5">
               <Clock className="w-5 h-5 text-amber-600" />
             </div>
             <div>
@@ -547,13 +547,13 @@ export default function CoachLeaveRequestsManager({
 
           <div
             onClick={() => { setActiveTab('APPROVED'); setScPage(1); }}
-            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
-              activeTab === 'APPROVED'
-                ? 'ring-2 ring-emerald-400 bg-emerald-50/90 border-emerald-200'
-                : 'bg-emerald-50/60 border-emerald-100 hover:bg-emerald-50'
-            }`}
+            className={`border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+ activeTab === 'APPROVED'
+ ? 'ring-2 ring-emerald-400 bg-emerald-50/90 border-emerald-200'
+ : 'bg-emerald-50/60 border-emerald-100 hover:bg-emerald-50'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
           >
-            <div className="w-10 h-10 rounded-full bg-white border border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-11 h-11 rounded-full bg-white border border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-600" />
             </div>
             <div>
@@ -565,13 +565,13 @@ export default function CoachLeaveRequestsManager({
 
           <div
             onClick={() => { setActiveTab('REJECTED'); setScPage(1); }}
-            className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
-              activeTab === 'REJECTED'
-                ? 'ring-2 ring-rose-400 bg-rose-50/90 border-rose-200'
-                : 'bg-rose-50/60 border-rose-100 hover:bg-rose-50'
-            }`}
+            className={`border shadow-2xs cursor-pointer transition-all flex items-start gap-3.5 ${
+ activeTab === 'REJECTED'
+ ? 'ring-2 ring-rose-400 bg-rose-50/90 border-rose-200'
+ : 'bg-rose-50/60 border-rose-100 hover:bg-rose-50'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
           >
-            <div className="w-10 h-10 rounded-full bg-white border border-rose-200 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-11 h-11 rounded-full bg-white border border-rose-200 flex items-center justify-center shrink-0 mt-0.5">
               <XCircle className="w-5 h-5 text-rose-600" />
             </div>
             <div>
@@ -584,71 +584,71 @@ export default function CoachLeaveRequestsManager({
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {/* Total Requests */}
-        <div className="bg-white rounded-2xl p-4 border border-[#172B5015] shadow-2xs">
+        <div className="bg-white border border-[#172B5015] shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B50]/65 block">
             {mode === 'coach' ? 'My Requests' : 'Total Requests'}
           </span>
-          <p className="text-2xl sm:text-3xl font-black text-[#172B50] mt-1">{metrics.total}</p>
+          <p className="text-2xl font-black text-[#172B50] mt-1">{metrics.total}</p>
           <span className="text-[10px] text-[#172B50]/50 font-medium">All historical leaves</span>
         </div>
 
         {/* Pending Super Coach Review */}
         <div
           onClick={() => setActiveTab('PENDING_SC')}
-          className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'PENDING_SC' ? 'ring-2 ring-amber-500 bg-[#FFFBEB] border-amber-300' : 'bg-[#FFFBEB]/70 border-amber-200 hover:bg-[#FFFBEB]'
-          }`}
+          className={`border shadow-2xs cursor-pointer transition-all ${
+ activeTab === 'PENDING_SC' ? 'ring-2 ring-amber-500 bg-[#FFFBEB] border-amber-300' : 'bg-[#FFFBEB]/70 border-amber-200 hover:bg-[#FFFBEB]'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
         >
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-900 block flex items-center justify-between">
             <span>Pending Super Coach</span>
             <Clock className="w-3.5 h-3.5 text-amber-600" />
           </span>
-          <p className="text-2xl sm:text-3xl font-black text-amber-700 mt-1">{metrics.pendingSuperCoach}</p>
+          <p className="text-2xl font-black text-amber-700 mt-1">{metrics.pendingSuperCoach}</p>
           <span className="text-[10px] text-amber-800/80 font-medium">Stage 1: Initial Review</span>
         </div>
 
         {/* Pending Admin Final Approval */}
         <div
           onClick={() => setActiveTab('PENDING_ADMIN')}
-          className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'PENDING_ADMIN' ? 'ring-2 ring-blue-500 bg-blue-50 border-blue-300' : 'bg-blue-50/70 border-blue-200 hover:bg-blue-50'
-          }`}
+          className={`border shadow-2xs cursor-pointer transition-all ${
+ activeTab === 'PENDING_ADMIN' ? 'ring-2 ring-blue-500 bg-blue-50 border-blue-300' : 'bg-blue-50/70 border-blue-200 hover:bg-blue-50'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
         >
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-blue-900 block flex items-center justify-between">
             <span>Pending Admin</span>
             <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
           </span>
-          <p className="text-2xl sm:text-3xl font-black text-blue-700 mt-1">{metrics.pendingAdmin}</p>
+          <p className="text-2xl font-black text-blue-700 mt-1">{metrics.pendingAdmin}</p>
           <span className="text-[10px] text-blue-800/80 font-medium">Stage 2: Final Signoff</span>
         </div>
 
         {/* Returned for Correction */}
         <div
           onClick={() => setActiveTab('RETURNED')}
-          className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'RETURNED' ? 'ring-2 ring-orange-500 bg-[#FFF5ED] border-orange-300' : 'bg-[#FFF5ED]/70 border-orange-200 hover:bg-[#FFF5ED]'
-          }`}
+          className={`border shadow-2xs cursor-pointer transition-all ${
+ activeTab === 'RETURNED' ? 'ring-2 ring-orange-500 bg-[#FFF5ED] border-orange-300' : 'bg-[#FFF5ED]/70 border-orange-200 hover:bg-[#FFF5ED]'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
         >
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-orange-900 block flex items-center justify-between">
             <span>Needs Correction</span>
             <RotateCcw className="w-3.5 h-3.5 text-orange-600" />
           </span>
-          <p className="text-2xl sm:text-3xl font-black text-orange-700 mt-1">{metrics.returned}</p>
+          <p className="text-2xl font-black text-orange-700 mt-1">{metrics.returned}</p>
           <span className="text-[10px] text-orange-800/80 font-medium">Sent back to coach</span>
         </div>
 
         {/* Final Approved */}
         <div
           onClick={() => setActiveTab('APPROVED')}
-          className={`rounded-2xl p-4 border shadow-2xs cursor-pointer transition-all ${
-            activeTab === 'APPROVED' ? 'ring-2 ring-emerald-500 bg-emerald-50 border-emerald-300' : 'bg-emerald-50/70 border-emerald-200 hover:bg-emerald-50'
-          }`}
+          className={`border shadow-2xs cursor-pointer transition-all ${
+ activeTab === 'APPROVED' ? 'ring-2 ring-emerald-500 bg-emerald-50 border-emerald-300' : 'bg-emerald-50/70 border-emerald-200 hover:bg-emerald-50'
+ } rounded-2xl p-4 h-[98px] overflow-hidden`}
         >
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-900 block flex items-center justify-between">
             <span>Approved (Final)</span>
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
           </span>
-          <p className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1">{metrics.approved}</p>
+          <p className="text-2xl font-black text-emerald-700 mt-1">{metrics.approved}</p>
           <span className="text-[10px] text-emerald-800/80 font-medium">Attendance locked</span>
         </div>
         </div>

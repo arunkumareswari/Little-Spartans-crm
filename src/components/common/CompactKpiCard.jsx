@@ -12,11 +12,19 @@ const THEMES = {
 };
 const WAVE = 'M0,26 Q25,18 50,22 T100,12 T150,18 T200,8';
 
-export default function CompactKpiCard({ title, value, chip, icon: Icon, color = 'orange' }) {
+export default function CompactKpiCard({ title, value, chip, icon: Icon, color = 'orange', onClick, active = false }) {
   const t = THEMES[color] || THEMES.orange;
   const fillId = `compactKpi-${color}`;
   return (
-    <div className={`${t.cardBg} rounded-2xl border border-[#172B5012] shadow-xs overflow-hidden relative pt-4 px-4 pb-0 flex flex-col justify-between`}>
+    <div
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+      className={`${t.cardBg} rounded-2xl border shadow-xs overflow-hidden relative pt-4 px-4 pb-0 flex flex-col justify-between ${
+        active ? 'border-[#F4510B] ring-2 ring-[#F4510B]/30' : 'border-[#172B5012]'
+      } ${onClick ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
+    >
       <div className="flex items-center gap-3.5 z-10">
         <div className={`w-11 h-11 rounded-xl ${t.iconBg} flex items-center justify-center shrink-0`}>
           <Icon className={`w-5 h-5 ${t.iconColor}`} />
@@ -25,7 +33,7 @@ export default function CompactKpiCard({ title, value, chip, icon: Icon, color =
           <p className="text-xs font-bold text-[#172B50]/75 truncate">{title}</p>
           <div className="flex items-center gap-2 mt-0.5 min-w-0">
             <span className="text-2xl font-black text-[#172B50] leading-none">
-              <AnimatedCounter value={value} />
+              {typeof value === 'number' ? <AnimatedCounter value={value} /> : value}
             </span>
             {chip && <span className={`truncate px-2 py-0.5 rounded-full text-[10px] font-extrabold ${t.chip}`}>{chip}</span>}
           </div>

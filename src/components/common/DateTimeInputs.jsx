@@ -72,32 +72,73 @@ export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onP
   const move = (step) => setView(({ y, m }) => ({ y: m + step < 0 ? y - 1 : m + step > 11 ? y + 1 : y, m: (m + step + 12) % 12 }));
   const minYear = firstDay ? Number(firstDay.slice(0, 4)) : Number(todayYmd().slice(0, 4)) - 80;
   const maxYear = lastDay ? Number(lastDay.slice(0, 4)) : Number(todayYmd().slice(0, 4)) + 10;
-  const years = [];
-  for (let y = maxYear; y >= minYear; y -= 1) years.push(y);
-  const selectCls = 'text-[11px] font-extrabold text-[#172B50] bg-transparent rounded-md px-0.5 py-0.5 hover:bg-[#FFF4E8] cursor-pointer outline-none';
+  // 'days' (the month), 'months' (pick a month) or 'years' (pick a year from a page of 12)
+  const [mode, setMode] = useState('days');
+  const [yearPage, setYearPage] = useState(() => view.y - (view.y % 12));
+  const cellCls = (on, open = true) =>
+    `h-7 rounded-md text-[11px] font-bold transition-colors ${
+      on ? 'bg-[#F4510B] text-white' : open ? 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer' : 'text-[#172B50]/55 cursor-not-allowed'
+    }`;
+  const titleCls = 'text-[11px] font-extrabold text-[#172B50] rounded-md px-1.5 py-0.5 hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer';
 
   return (
     <Popup anchorRef={anchorRef} label={label} width={232} height={250} padding="p-2.5" onClose={onClose}>
       <div className="flex items-center justify-between mb-1.5">
-        <button type="button" aria-label="Previous month" disabled={Boolean(firstDay) && key <= firstDay.slice(0, 7)} onClick={() => move(-1)} className="p-1 rounded-md hover:bg-[#FFF4E8] disabled:opacity-30 cursor-pointer">
+        <button
+          type="button"
+          aria-label={mode === 'years' ? 'Earlier years' : 'Previous month'}
+          disabled={mode === 'years' ? yearPage <= minYear : mode === 'days' && Boolean(firstDay) && key <= firstDay.slice(0, 7)}
+          onClick={() => (mode === 'years' ? setYearPage((p) => p - 12) : mode === 'months' ? setView((v) => ({ ...v, y: v.y - 1 })) : move(-1))}
+          className="p-1 rounded-md hover:bg-[#FFF4E8] disabled:opacity-30 cursor-pointer"
+        >
           <ChevronLeft className="w-3.5 h-3.5 text-[#172B50]" />
         </button>
         <div className="flex items-center gap-0.5">
-          <select aria-label="Month" value={view.m} onChange={(e) => setView((v) => ({ ...v, m: Number(e.target.value) }))} className={selectCls}>
-            {MONTHS.map((name, i) => (
-              <option key={name} value={i}>{name}</option>
-            ))}
-          </select>
-          <select aria-label="Year" value={view.y} onChange={(e) => setView((v) => ({ ...v, y: Number(e.target.value) }))} className={selectCls}>
-            {years.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
+          {mode === 'days' && (
+            <button type="button" aria-label="Pick a month" onClick={() => setMode('months')} className={titleCls}>{MONTHS[view.m]}</button>
+          )}
+          {mode === 'years' ? (
+            <span className="text-[11px] font-extrabold text-[#172B50]">{yearPage} – {yearPage + 11}</span>
+          ) : (
+            <button type="button" aria-label="Pick a year" onClick={() => { setYearPage(view.y - (view.y % 12)); setMode('years'); }} className={titleCls}>{view.y}</button>
+          )}
         </div>
-        <button type="button" aria-label="Next month" disabled={Boolean(lastDay) && key >= lastDay.slice(0, 7)} onClick={() => move(1)} className="p-1 rounded-md hover:bg-[#FFF4E8] disabled:opacity-30 cursor-pointer">
+        <button
+          type="button"
+          aria-label={mode === 'years' ? 'Later years' : 'Next month'}
+          disabled={mode === 'years' ? yearPage + 11 >= maxYear : mode === 'days' && Boolean(lastDay) && key >= lastDay.slice(0, 7)}
+          onClick={() => (mode === 'years' ? setYearPage((p) => p + 12) : mode === 'months' ? setView((v) => ({ ...v, y: v.y + 1 })) : move(1))}
+          className="p-1 rounded-md hover:bg-[#FFF4E8] disabled:opacity-30 cursor-pointer"
+        >
           <ChevronRight className="w-3.5 h-3.5 text-[#172B50]" />
         </button>
       </div>
+      {mode === 'years' && (
+        <div className="grid grid-cols-3 gap-1 text-center">
+          {Array.from({ length: 12 }, (_, i) => yearPage + i).map((y) => {
+            const open = y >= minYear && y <= maxYear;
+            return (
+              <button key={y} type="button" disabled={!open} onClick={() => { setView((v) => ({ ...v, y })); setMode('months'); }} className={cellCls(y === view.y, open)}>
+                {y}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {mode === 'months' && (
+        <div className="grid grid-cols-3 gap-1 text-center">
+          {MONTHS.map((name, i) => {
+            const ym = `${view.y}-${pad(i + 1)}`;
+            const open = (!firstDay || ym >= firstDay.slice(0, 7)) && (!lastDay || ym <= lastDay.slice(0, 7));
+            return (
+              <button key={name} type="button" disabled={!open} onClick={() => { setView((v) => ({ ...v, m: i })); setMode('days'); }} className={cellCls(i === view.m, open)}>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {mode === 'days' && (
       <div className="grid grid-cols-7 gap-0.5 text-center">
         {WEEK.map((w) => (
           <span key={w} className="text-[9px] font-bold uppercase text-[#172B5080] py-0.5">{w}</span>
@@ -120,7 +161,7 @@ export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onP
                   ? 'bg-[#F4510B] text-white'
                   : open
                   ? 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer'
-                  : 'text-[#172B5040] cursor-not-allowed'
+                  : 'text-[#172B50]/55 cursor-not-allowed'
               }`}
             >
               {i + 1}
@@ -128,8 +169,9 @@ export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onP
           );
         })}
       </div>
+      )}
       <div className="flex justify-between mt-1.5 pt-1.5 border-t border-[#172B5010]">
-        <button type="button" onClick={() => onPick('')} className="text-[10px] font-bold text-[#172B5099] hover:text-[#F4510B] cursor-pointer">
+        <button type="button" onClick={() => onPick('')} className="text-[10px] font-bold text-[#172B50] hover:text-[#F4510B] cursor-pointer">
           Clear
         </button>
         <button
@@ -214,11 +256,12 @@ function PickerField({ kind, value, onChange, min, max, required, disabled, clas
         name={name}
         type={kind}
         tabIndex={-1}
+        onFocus={() => !disabled && setOpen(true)}
+        min={min}
+        max={max}
         aria-label={ariaLabel}
         required={required}
         disabled={disabled}
-        min={min}
-        max={max}
         value={v}
         onChange={(e) => onChange?.(e)}
         className="sr-only"
@@ -265,4 +308,78 @@ export function DateInput(props) {
 
 export function TimeInput(props) {
   return <PickerField kind="time" {...props} />;
+}
+
+/** "2026-12" -> "Dec 2026". */
+export const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+/** A year with its twelve months to click; months outside min..max (yyyy-mm) are off. */
+function MonthGrid({ anchorRef, value, min = '', max = '', onPick, onClose }) {
+  const thisMonth = todayYmd().slice(0, 7);
+  const [year, setYear] = useState(() => Number((value || thisMonth).slice(0, 4)));
+  const cell = (on, open) =>
+    `h-7 rounded-md text-[11px] font-bold transition-colors ${
+      on ? 'bg-[#F4510B] text-white' : open ? 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer' : 'text-[#172B50]/55 cursor-not-allowed'
+    }`;
+  return (
+    <Popup anchorRef={anchorRef} label="Pick a month" width={216} height={190} padding="p-2.5" onClose={onClose}>
+      <div className="flex items-center justify-between mb-1.5">
+        <button type="button" aria-label="Previous year" disabled={Boolean(min) && `${year - 1}-12` < min} onClick={() => setYear((y) => y - 1)} className="p-1 rounded-md hover:bg-[#FFF4E8] disabled:opacity-30 cursor-pointer">
+          <ChevronLeft className="w-3.5 h-3.5 text-[#172B50]" />
+        </button>
+        <span className="text-[11px] font-extrabold text-[#172B50]">{year}</span>
+        <button type="button" aria-label="Next year" disabled={Boolean(max) && `${year + 1}-01` > max} onClick={() => setYear((y) => y + 1)} className="p-1 rounded-md hover:bg-[#FFF4E8] disabled:opacity-30 cursor-pointer">
+          <ChevronRight className="w-3.5 h-3.5 text-[#172B50]" />
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-1 text-center">
+        {MONTHS.map((name, i) => {
+          const ym = `${year}-${pad(i + 1)}`;
+          const open = (!min || ym >= min) && (!max || ym <= max);
+          return (
+            <button key={name} type="button" disabled={!open} aria-pressed={ym === value} onClick={() => onPick(ym)} className={cell(ym === value, open)}>
+              {name}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex justify-between mt-1.5 pt-1.5 border-t border-[#172B5010]">
+        <button type="button" onClick={() => onPick('')} className="text-[10px] font-bold text-[#172B50] hover:text-[#F4510B] cursor-pointer">Clear</button>
+        <button type="button" disabled={(Boolean(min) && thisMonth < min) || (Boolean(max) && thisMonth > max)} onClick={() => onPick(thisMonth)} className="text-[10px] font-bold text-[#F4510B] hover:underline disabled:opacity-30 cursor-pointer">
+          This month
+        </button>
+      </div>
+    </Popup>
+  );
+}
+
+/** In place of <input type="month">: value "yyyy-mm", onChange(event). */
+export function MonthInput({ value, onChange, min, max, required, disabled, className, id, name, title, 'aria-label': ariaLabel }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef(null);
+  const v = value || '';
+  const emit = (next) => {
+    const target = { value: next, name, id, type: 'month' };
+    onChange?.({ target, currentTarget: target, preventDefault() {}, stopPropagation() {} });
+    setOpen(false);
+  };
+  return (
+    <>
+      <input id={id} name={name} type="text" tabIndex={-1} aria-label={ariaLabel} required={required} disabled={disabled} value={v} onChange={(e) => onChange?.(e)} onFocus={() => !disabled && setOpen(true)} className="sr-only" />
+      <button
+        ref={buttonRef}
+        type="button"
+        title={title}
+        disabled={disabled}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`${className || fieldClass} flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${v ? '' : 'text-[#172B5080]'}`}
+      >
+        <span className="truncate">{v ? monthLabel(v) : 'Select month'}</span>
+        <CalendarDays className="w-4 h-4 text-[#F4510B] shrink-0" />
+      </button>
+      {open && <MonthGrid anchorRef={buttonRef} value={v} min={min || ''} max={max || ''} onPick={emit} onClose={() => setOpen(false)} />}
+    </>
+  );
 }

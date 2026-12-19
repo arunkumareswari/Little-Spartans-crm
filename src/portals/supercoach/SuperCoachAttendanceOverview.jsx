@@ -244,12 +244,12 @@ export default function SuperCoachAttendanceOverview({
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-3.5">
         
         {/* Total Students */}
-        <div className="bg-white rounded-2xl p-4 border border-[#172B5014] shadow-card">
+        <div className="bg-white border border-[#172B5014] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-[#172B50]/60 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Total Athletes</span>
             <Users className="w-4 h-4 text-[#172B50]/40" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-[#172B50]">
+          <div className="text-2xl font-black text-[#172B50]">
             {kpis.totalStudents}
           </div>
           <span className="text-[10px] text-[#172B50]/60 font-semibold mt-1 block">
@@ -258,12 +258,12 @@ export default function SuperCoachAttendanceOverview({
         </div>
 
         {/* Present Students */}
-        <div className="bg-[#F0FDF4] rounded-2xl p-4 border border-[#16A34A20] shadow-card">
+        <div className="bg-[#F0FDF4] border border-[#16A34A20] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-emerald-800 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Present</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-800">
+          <div className="text-2xl font-black text-emerald-800">
             {kpis.present}
           </div>
           <span className="text-[10px] text-emerald-700 font-semibold mt-1 block">
@@ -272,12 +272,12 @@ export default function SuperCoachAttendanceOverview({
         </div>
 
         {/* Absent Students */}
-        <div className="bg-[#FEF2F2] rounded-2xl p-4 border border-[#DC262620] shadow-card">
+        <div className="bg-[#FEF2F2] border border-[#DC262620] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-rose-800 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Absent</span>
             <XCircle className="w-4 h-4 text-rose-600" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-rose-800">
+          <div className="text-2xl font-black text-rose-800">
             {kpis.absent}
           </div>
           <span className="text-[10px] text-rose-700 font-semibold mt-1 block">
@@ -286,12 +286,12 @@ export default function SuperCoachAttendanceOverview({
         </div>
 
         {/* Approved Leave */}
-        <div className="bg-[#FFFBEB] rounded-2xl p-4 border border-[#D9770625] shadow-card">
+        <div className="bg-[#FFFBEB] border border-[#D9770625] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-amber-800 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Approved Leave</span>
             <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-800">
+          <div className="text-2xl font-black text-amber-800">
             {kpis.leave}
           </div>
           <span className="text-[10px] text-amber-700 font-semibold mt-1 block">
@@ -300,12 +300,12 @@ export default function SuperCoachAttendanceOverview({
         </div>
 
         {/* Compensation Sessions */}
-        <div className="bg-[#F3EEFF] rounded-2xl p-4 border border-[#7C3AED35] shadow-xs">
+        <div className="bg-[#F3EEFF] border border-[#7C3AED35] shadow-xs rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-purple-800 mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Compensation</span>
             <ArrowLeftRight className="w-4 h-4 text-purple-600" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-purple-800">
+          <div className="text-2xl font-black text-purple-800">
             {kpis.compensation}
           </div>
           <span className="text-[10px] text-purple-700 font-semibold mt-1 block">
@@ -314,12 +314,12 @@ export default function SuperCoachAttendanceOverview({
         </div>
 
         {/* Attendance Percentage */}
-        <div className="bg-[#FFF4E8] rounded-2xl p-4 border border-[#F4510B25] shadow-card">
+        <div className="bg-[#FFF4E8] border border-[#F4510B25] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-[#F4510B] mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider">Turnout Rate</span>
             <TrendingUp className="w-4 h-4 text-[#F4510B]" />
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-[#F4510B]">
+          <div className="text-2xl font-black text-[#F4510B]">
             {kpis.attendancePct}%
           </div>
           <span className="text-[10px] text-[#172B50]/70 font-semibold mt-1 block">

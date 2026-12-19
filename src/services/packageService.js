@@ -1,5 +1,5 @@
 /**
- * Little Spartans ZenConnect CRM - Student Class Package & Attendance Tracking Service
+ * Little Spartans CRM - Student Class Package & Attendance Tracking Service
  *
  * Implements individual class package configuration, 3-month validity calculations,
  * strictly attendance-based consumption (Present only, demo/absent excluded, duplicate-safe),

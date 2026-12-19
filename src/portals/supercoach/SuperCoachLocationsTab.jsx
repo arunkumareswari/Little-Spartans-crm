@@ -46,13 +46,13 @@ export default function SuperCoachLocationsTab({ setActiveTab }) {
   const loadError = centersQuery.error || batchesQuery.error || summaryQuery.error;
 
   const kpi = (bg, border, iconBg, Icon, label, value) => (
-    <div className={`${bg} border ${border} rounded-2xl px-3.5 sm:px-4 py-2.5 flex items-center gap-3 shadow-2xs`}>
-      <div className={`w-8 h-8 rounded-xl ${iconBg} flex items-center justify-center shrink-0`}>
-        <Icon className="w-4 h-4" />
+    <div className={`${bg} border ${border} rounded-2xl p-4 h-[98px] overflow-hidden flex items-center gap-3 shadow-2xs`}>
+      <div className={`w-11 h-11 rounded-xl ${iconBg} flex items-center justify-center shrink-0`}>
+        <Icon className="w-5 h-5" />
       </div>
       <div>
         <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">{label}</div>
-        <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">{value}</div>
+        <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">{value}</div>
       </div>
     </div>
   );
