@@ -17,7 +17,23 @@ async function main(): Promise<void> {
   const container = createContainer(config, prisma, notifier);
   const app = await buildApp(config, container, logger);
   const whatsappSender = new WhatsappSenderLoop(
-    async () => (await container.whatsappCampaignService.startDue()) + (await container.whatsappService.processQueue()),
+    async () => {
+      // Each step on its own: one failing (logged) does not hold up the others.
+      let n = 0;
+      for (const step of [
+        () => container.whatsappCampaignService.startDue(),
+        () => container.whatsappAutomationService.runEvents(),
+        () => container.whatsappAutomationService.runDaily(),
+        () => container.whatsappService.processQueue(),
+      ]) {
+        try {
+          n += await step();
+        } catch (err) {
+          app.log.error({ err }, 'whatsapp sender step failed');
+        }
+      }
+      return n;
+    },
     config.whatsappSenderIntervalSeconds * 1000,
     app.log,
   );

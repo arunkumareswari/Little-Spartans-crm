@@ -11,6 +11,7 @@ type Grant = 'SELECT' | 'INSERT' | 'UPDATE' | 'DELETE';
 const S: Grant[] = ['SELECT'];
 const SI: Grant[] = ['SELECT', 'INSERT'];
 const SID: Grant[] = ['SELECT', 'INSERT', 'DELETE'];
+const SU: Grant[] = ['SELECT', 'UPDATE'];
 const SIU: Grant[] = ['SELECT', 'INSERT', 'UPDATE'];
 const SIUD: Grant[] = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'];
 
@@ -23,7 +24,7 @@ const PLAN: Record<string, Grant[]> = {
   guardianships: SIUD, offer_plans: SIUD, center_equipment: SIUD, child_evaluation_scores: SIUD, idempotency_keys: SIUD,
   users: SIUD, membership_plans: SIUD, offers: SIU, payments: SIU, centers: SIU, programs: SIU, batches: SIU, coach_assignments: SIU, session_details: SIU, app_settings: SIU,
   compensation_slots: SIU, compensation_slot_bookings: SIU, compensation_credits: SIU, compensation_bookings: SIU,
-  whatsapp_connection: SIU, whatsapp_messages: SIU, whatsapp_templates: SIUD, whatsapp_campaigns: SIU,
+  whatsapp_connection: SIU, whatsapp_messages: SIU, whatsapp_templates: SIUD, whatsapp_campaigns: SIU, whatsapp_automations: SU, whatsapp_automation_events: SI,
   holidays: SIU, parents: SIU, children: SIU, consents: SIU, enrolments: SIU, id_sequences: SIU, leads: SIU,
   demo_bookings: SIU, coaches: SIUD, coach_sensitive: SIU, equipment_items: SIU, equipment_requests: SIU,
   attendance: SIU, coach_leaves: SIU, coach_attendance: SIU, coach_ratings: SIU, evaluation_skills: SIU,

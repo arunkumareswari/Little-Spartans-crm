@@ -7,9 +7,10 @@ import type { FileStore } from '../../integrations/file-store.js';
 import { parseProofDataUrl } from '../../lib/image-upload.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { DomainEventRepository } from '../events/domain-event.repository.js';
 import type { NewPayment, Payment, PaymentFilter, PaymentRepository } from './payment.repository.js';
 
-type PaymentRepos = { payments: PaymentRepository; audit: AuditRepository };
+type PaymentRepos = { payments: PaymentRepository; audit: AuditRepository; events: DomainEventRepository };
 
 export type PaymentInput = Pick<NewPayment, 'childId' | 'periodFrom' | 'periodTo' | 'amountInr' | 'method' | 'reference' | 'paidOn' | 'notes'> & {
   programId?: string | null | undefined;
@@ -55,7 +56,7 @@ export class PaymentService {
 
   async record(actor: ActorContext, input: PaymentInput): Promise<Payment> {
     const proofKey = input.proof ? await this.storeProof(input.proof) : null;
-    return this.uow.run(async ({ payments, audit }) => {
+    return this.uow.run(async ({ payments, audit, events }) => {
       if (input.periodTo < input.periodFrom) throw new BusinessRuleError('PAYMENT_PERIOD', 'The last month cannot be before the first month.');
       if (!(await payments.childExists(input.childId))) throw new NotFoundError('Kid', input.childId);
       const name = async (id: string | null | undefined, find: (id: string) => Promise<string | null>, what: string) => {
@@ -79,6 +80,8 @@ export class PaymentService {
         actor.userId,
       );
       await audit.append(auditFrom(actor, { action: 'payment.create', entityType: 'payment', entityId: created.id, after: created }));
+      // For the WhatsApp receipt (and any later listener), in the same transaction as the payment.
+      await events.append('PAYMENT_RECORDED', { paymentId: created.id, childId: created.childId });
       return created;
     });
   }

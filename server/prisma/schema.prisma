@@ -1812,11 +1812,14 @@ model WhatsappMessage {
 
   /// Set when the message was sent for a campaign.
   campaignId       String?               @map("campaign_id") @db.Uuid
+  /// Set when an automation sent it (payment receipt, fee reminder, ...).
+  automation       WhatsappAutomationKey?
 
   parent   Parent?           @relation(fields: [parentId], references: [id], onDelete: SetNull)
   campaign WhatsappCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
 
   @@index([campaignId, status])
+  @@index([automation, createdAt])
   @@index([status, nextAttemptAt])
   @@index([phoneE164, createdAt])
   @@index([parentId, createdAt])
@@ -1895,4 +1898,38 @@ model WhatsappCampaign {
   @@index([status, scheduledAt])
   @@index([createdAt])
   @@map("whatsapp_campaigns")
+}
+
+/// The automatic messages. Events: a payment recorded, a pack activated. Daily: fee due soon, fee overdue.
+enum WhatsappAutomationKey {
+  PAYMENT_RECEIPT
+  PACK_ACTIVATED
+  FEE_DUE_REMINDER
+  FEE_OVERDUE
+}
+
+/// One row per automation: off until the Admin picks an approved template and turns it on.
+model WhatsappAutomation {
+  key              WhatsappAutomationKey @id
+  enabled          Boolean               @default(false)
+  /// When it was last turned on: only events and due dates from then on send (no flood of old ones).
+  enabledAt        DateTime?             @map("enabled_at") @db.Timestamptz(3)
+  templateName     String?               @map("template_name")
+  templateLanguage String?               @map("template_language")
+  /// Where each {{n}} comes from: [{ source, text? }].
+  params           Json                  @default("[]")
+  /// FEE_DUE_REMINDER: days before the due date. FEE_OVERDUE: days after it.
+  offsetDays       Int                   @default(3) @map("offset_days")
+  updatedBy        String?               @map("updated_by") @db.Uuid
+  updatedAt        DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("whatsapp_automations")
+}
+
+/// Domain events the automations have handled, so each is handled once (domain_events itself is append-only).
+model WhatsappAutomationEvent {
+  eventId   String   @id @map("event_id") @db.Uuid
+  handledAt DateTime @default(now()) @map("handled_at") @db.Timestamptz(3)
+
+  @@map("whatsapp_automation_events")
 }

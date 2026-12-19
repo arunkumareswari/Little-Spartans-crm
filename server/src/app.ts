@@ -146,7 +146,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(classPlanRoutes, { prefix: '/class-plan', classPlanService: container.classPlanService });
       await api.register(compensationSlotRoutes, { prefix: '/compensation-slots', compensationSlotService: container.compensationSlotService });
       await api.register(settingsRoutes, { prefix: '/settings', settingsService: container.settingsService });
-      await api.register(whatsappRoutes, { prefix: '/whatsapp', whatsappService: container.whatsappService, campaigns: container.whatsappCampaignService });
+      await api.register(whatsappRoutes, { prefix: '/whatsapp', whatsappService: container.whatsappService, campaigns: container.whatsappCampaignService, automations: container.whatsappAutomationService });
       await api.register(whatsappWebhookRoutes, { prefix: '/webhooks/whatsapp', whatsappService: container.whatsappService });
       await api.register(reportsRoutes, { reportsService: container.reportsService });
       await api.register(holidayRoutes, { prefix: '/holidays', holidayService: container.holidayService });
