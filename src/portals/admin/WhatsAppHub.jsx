@@ -1,18 +1,20 @@
 // The WhatsApp page, opened from the WhatsApp button on the right of the Admin page headers.
-// Inbox → Templates → Campaigns → Connection. Inbox still shows sample data; the rest is live.
+// Inbox → Templates → Campaigns → Automations → Connection. Inbox still shows sample data; the rest is live.
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Copy, FileText, Inbox, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle } from 'lucide-react';
+import { CheckCircle2, Copy, FileText, Inbox, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
 import { checkConnection, disconnect, getConnection, listTemplates, saveConnection, sendTestMessage, syncTemplates } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
 import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
 import WhatsAppCampaigns from './WhatsAppCampaigns';
+import WhatsAppAutomations from './WhatsAppAutomations';
 
 const TABS = [
   { id: 'inbox', label: 'Inbox', icon: Inbox, badge: 2 },
   { id: 'templates', label: 'Templates', icon: FileText },
   { id: 'campaigns', label: 'Campaigns', icon: Megaphone },
+  { id: 'automations', label: 'Automations', icon: Zap },
   { id: 'connection', label: 'Connection', icon: Plug },
 ];
 const SAMPLE_TABS = new Set(['inbox']);
@@ -331,7 +333,7 @@ function Connection() {
 export default function WhatsAppHub() {
   const { activeSubTab, setActiveSubTab } = useCrm();
   const tab = TABS.some((t) => t.id === activeSubTab) ? activeSubTab : 'inbox';
-  const Body = { inbox: InboxView, templates: Templates, campaigns: WhatsAppCampaigns, connection: Connection }[tab];
+  const Body = { inbox: InboxView, templates: Templates, campaigns: WhatsAppCampaigns, automations: WhatsAppAutomations, connection: Connection }[tab];
   return (
     <div className="space-y-4">
       <PageHeader title="WhatsApp Automation" icon={(p) => <WhatsAppIcon {...p} />} />

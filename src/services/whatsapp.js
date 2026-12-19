@@ -29,3 +29,7 @@ export const resumeCampaign = (id, reason) => request('POST', `/whatsapp/campaig
 /** Body: { target: 'FAILED' | 'NOT_READ' | 'NOT_REPLIED', name?, scheduledAt? } → the new campaign */
 export const retargetCampaign = (id, body) => request('POST', `/whatsapp/campaigns/${id}/retarget`, body);
 export const setParentCampaignsPaused = (parentId, paused, reason) => request('PUT', `/whatsapp/parents/${parentId}/campaigns-paused`, { paused, reason });
+
+export const listAutomations = async () => (await request('GET', '/whatsapp/automations')).items;
+/** Body: { enabled, templateName?, language?, params: [{ source, text? }], offsetDays? } */
+export const updateAutomation = (key, body) => request('PUT', `/whatsapp/automations/${key}`, body);
