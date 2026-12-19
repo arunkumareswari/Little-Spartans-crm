@@ -2,7 +2,8 @@
 import { request } from './http';
 
 /** Sessions between two dates (yyyy-mm-dd, at most 62 days apart), earliest first. */
-export const listSessions = async (from, to) => (await request('GET', `/sessions?from=${from}&to=${to}`)).items;
+export const listSessions = async (from, to, { batchId } = {}) =>
+  (await request('GET', `/sessions?from=${from}&to=${to}${batchId ? `&batchId=${batchId}` : ''}`)).items;
 export const getSession = (id) => request('GET', `/sessions/${id}`);
 /** Body: { confirm: true, reason, grantCompCredit? } */
 export const cancelSession = (id, body) => request('POST', `/sessions/${id}/cancel`, body);

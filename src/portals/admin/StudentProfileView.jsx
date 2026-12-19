@@ -25,6 +25,17 @@ import AddPaymentModal from './AddPaymentModal';
 import { PaymentsTable, VoidPaymentModal } from './PaymentsTab';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 
+// Program tab: enrolments that are over, how a date reads, and the status colours.
+const PAST_STATUSES = ['Ended', 'Withdrawn'];
+const longDate = (ymd) => (ymd ? new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const dayDate = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const STATUS_TONE = {
+  Active: 'bg-emerald-50 text-emerald-700',
+  Upcoming: 'bg-blue-50 text-blue-700',
+  Ended: 'bg-slate-100 text-slate-600',
+  Withdrawn: 'bg-rose-50 text-rose-700',
+};
+
 const PROFILE_TABS = [
   { id: 'overview', label: 'Overview', icon: User },
   { id: 'info', label: 'Info', icon: FileText },
@@ -293,11 +304,11 @@ export default function StudentProfileView({ student, onBack }) {
           {[
             {
               title: 'Current Subscriptions',
-              items: studentEnrollments.filter((e) => !['Completed', 'Expired', 'Past'].includes(e.status)),
+              items: studentEnrollments.filter((e) => !PAST_STATUSES.includes(e.status)),
             },
             {
               title: 'Past Subscriptions',
-              items: studentEnrollments.filter((e) => ['Completed', 'Expired', 'Past'].includes(e.status)),
+              items: studentEnrollments.filter((e) => PAST_STATUSES.includes(e.status)),
             },
           ].map((group) => (
             <div key={group.title} className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs overflow-x-auto space-y-3">
@@ -321,29 +332,38 @@ export default function StudentProfileView({ student, onBack }) {
                   </thead>
                   <tbody className="divide-y divide-[#172B500C]">
                     {group.items.map((enr) => {
-                      const total = Number(enr.totalSessions ?? 24);
-                      const attended = Number(enr.completedSessions ?? presentCount);
-                      const remaining = Math.max(0, total - attended);
-                      const pct = total > 0 ? Math.min(100, Math.round((attended / total) * 100)) : 0;
+                      const total = Number(enr.totalSessions || 0);
+                      const done = enr.completedSessions; // null when withdrawn: no count to show
+                      const pct = total > 0 && done !== null ? Math.min(100, Math.round((done / total) * 100)) : 0;
                       return (
                         <tr key={enr.id} className="hover:bg-[#FFF9F2]">
                           <td className="py-2.5 pr-3 font-bold text-[#172B50]">{enr.program}</td>
+                          <td className="py-2.5 pr-3 text-[#172B50]/80 whitespace-nowrap">
+                            {longDate(enr.startDate)}{enr.endDate ? ` – ${longDate(enr.endDate)}` : ''}
+                          </td>
                           <td className="py-2.5 pr-3 text-[#172B50]/80">
-                            {enr.startDate || '—'}{enr.endDate ? ` – ${enr.endDate}` : ''}
+                            <span className="block font-bold text-[#172B50]">{enr.batch || enr.batchName || '—'}</span>
+                            <span className="block text-[11px]">{[enr.center, enr.schedule].filter(Boolean).join(' · ')}</span>
+                            {enr.coaches?.length > 0 && <span className="block text-[11px]">Coach: {enr.coaches.join(', ')}</span>}
                           </td>
-                          <td className="py-2.5 pr-3 text-[#172B50]/80">{enr.batch || enr.batchName || '—'}</td>
                           <td className="py-2.5 pr-3 min-w-[140px]">
-                            <div className="flex items-center justify-between text-[11px] font-bold text-[#172B50] mb-1">
-                              <span>{attended} / {total}</span>
-                              <span className="text-[#F4510B]">{pct}%</span>
-                            </div>
-                            <div className="w-full h-1.5 rounded-full bg-[#172B5012] overflow-hidden">
-                              <div className="h-full rounded-full bg-[#F4510B]" style={{ width: `${pct}%` }} />
-                            </div>
+                            {done === null ? (
+                              <span className="text-[#172B50]/60">—</span>
+                            ) : (
+                              <>
+                                <div className="flex items-center justify-between text-[11px] font-bold text-[#172B50] mb-1">
+                                  <span>{done} / {total}</span>
+                                  <span className="text-[#F4510B]">{pct}%</span>
+                                </div>
+                                <div className="w-full h-1.5 rounded-full bg-[#172B5012] overflow-hidden">
+                                  <div className="h-full rounded-full bg-[#F4510B]" style={{ width: `${pct}%` }} />
+                                </div>
+                              </>
+                            )}
                           </td>
-                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">{remaining}</td>
+                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">{enr.sessionsLeft ?? '—'}</td>
                           <td className="py-2.5">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10.5px] font-bold">
+                            <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>
                               {enr.status || 'Active'}
                             </span>
                           </td>
@@ -353,6 +373,32 @@ export default function StudentProfileView({ student, onBack }) {
                   </tbody>
                 </table>
               )}
+              {group.title === 'Current Subscriptions' &&
+                group.items
+                  .filter((enr) => enr.nextClasses?.length > 0)
+                  .map((enr) => (
+                    <div key={`next-${enr.id}`} className="pt-3 border-t border-[#172B5012]">
+                      <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-[#172B50]/70 mb-2">
+                        Next classes · {enr.program} – {enr.batch}
+                      </h4>
+                      <table className="w-full text-left text-xs">
+                        <tbody className="divide-y divide-[#172B500C]">
+                          {enr.nextClasses.map((c) => (
+                            <tr key={c.id}>
+                              <td className="py-2 pr-3 font-bold text-[#172B50] whitespace-nowrap">{dayDate(c.date)}</td>
+                              <td className="py-2 pr-3 text-[#172B50]/80 whitespace-nowrap">{c.time}</td>
+                              <td className="py-2 pr-3 text-[#172B50]/80">{c.coaches.length ? c.coaches.join(', ') : 'Coach not assigned'}</td>
+                              <td className="py-2 text-right">
+                                {c.status !== 'Scheduled' && (
+                                  <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10.5px] font-bold">{c.status}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
             </div>
           ))}
         </div>

@@ -50,7 +50,9 @@ import {
 import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEnquiryApi';
-import DemoSlotPicker from '../../features/enquiries/DemoSlotPicker';
+import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
+import FilterSelect from '../../components/common/FilterSelect';
+import CompactKpiCard from '../../components/common/CompactKpiCard';
 import { resolveRefs } from '../../features/enquiries/enquiryAdapter';
 import Modal from '../../components/common/Modal';
 import EnquiryLiveCalendarFilter, { getDateFilterBounds } from '../../components/common/EnquiryLiveCalendarFilter';
@@ -82,6 +84,10 @@ import {
   parseCSVLeads,
   getSampleLeadsCSV,
 } from '../../services/enquiryFunnelService';
+
+/** An enquiry has moved to a demo once a demo was booked for it (or it went on to enrol). */
+const movedToDemo = (enq) =>
+  Boolean(enq.demoId) || [LEAD_STATUS.DEMO_REQUESTED, LEAD_STATUS.DEMO_ATTENDED, LEAD_STATUS.CONVERTED].includes(enq.resolvedStatus);
 
 export default function EnquiryManagement() {
   const {
@@ -122,10 +128,12 @@ export default function EnquiryManagement() {
   const [selectedLocation, setSelectedLocation] = useState('All');
   const [selectedProgram, setSelectedProgram] = useState('All');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState('All');
+  // All, only the enquiries not yet moved to a demo, or only those moved (demo booked, attended or enrolled).
+  const [demoFilter, setDemoFilter] = useState('All');
   const [dateFilterMode, setDateFilterMode] = useState('all'); // all, today, yesterday, this_week, last_7_days, this_month, single_date, custom_range
   const [selectedCalendarDate, setSelectedCalendarDate] = useState(''); // YYYY-MM-DD
   const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
-  const [activeTab, setActiveTab] = useState('All');
+  const activeTab = 'All'; // the status tabs are gone; the status dropdown filters
   const [sortField, setSortField] = useState('code'); // newest enquiry (highest ENQ number) first
   const [sortAsc, setSortAsc] = useState(false);
   const [showFilterDrawer, setShowFilterDrawer] = useState(false);
@@ -367,6 +375,9 @@ export default function EnquiryManagement() {
         if (enq.resolvedStatus !== activeTab) return false;
       }
 
+      // 1b. Moved to Demo or not
+      if (demoFilter !== 'All' && movedToDemo(enq) !== (demoFilter === 'Moved')) return false;
+
       // 2. Location Filter
       if (selectedLocation !== 'All') {
         const locVal = selectedLocation.trim().toLowerCase();
@@ -434,6 +445,7 @@ export default function EnquiryManagement() {
     selectedLocation,
     selectedProgram,
     selectedStatusFilter,
+    demoFilter,
     selectedSource,
     dateFilterMode,
     selectedCalendarDate,
@@ -615,12 +627,19 @@ export default function EnquiryManagement() {
 
   // Convert to Demo
   const handleOpenConvertDemo = (enq) => {
+    const notes = enq.notes ? `Enquiry note: ${enq.notes}` : '';
     setDemoModalEnquiry(enq);
-    setDemoModalForm({
+    setDemoModalForm({ demoDate: '', demoTime: '', notes });
+    // No demo day yet, so open straight on the date and time.
+    setDemoEditDraft({
+      location: enq.center || enq.location || '',
+      program: enq.interestedProgram || enq.program || '',
+      contact: enq.phone || '',
       demoDate: '',
       demoTime: '',
-      notes: enq.notes ? `Enquiry note: ${enq.notes}` : '',
+      notes,
     });
+    setIsDemoEditMode(true);
     setActiveMenuId(null);
   };
 
@@ -954,123 +973,30 @@ export default function EnquiryManagement() {
       {/* ======================================================== */}
       {/* 2. Five Dynamic KPI Cards (1 Row on Desktop)             */}
       {/* ======================================================== */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        {/* KPI 1: Total Enquiries */}
-        <div className="bg-gradient-to-br from-[#FFF4E8] via-[#FFF9F3] to-white rounded-2xl border border-[#F4510B]/15 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
-          <div className="flex items-start justify-between gap-2 z-10">
-            <div className="w-9 h-9 rounded-xl bg-[#F4510B]/12 border border-[#F4510B]/15 flex items-center justify-center text-[#F4510B] shrink-0">
-              <Users className="w-4.5 h-4.5" />
-            </div>
-            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#F4510B]/60 shrink-0" fill="none">
-              <path d="M2 19 C12 18, 18 11, 28 13 C38 15, 46 6, 62 4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div className="mt-3 z-10">
-            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.totalEnquiries}</div>
-            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Total Enquiries</div>
-            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#F4510B]/10 text-[#F4510B] text-[10.5px] font-bold">
-              Across {kpis.locationsCount} locations
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 2: Active Leads */}
-        <div className="bg-gradient-to-br from-[#E8F8F0] via-[#F2FBF6] to-white rounded-2xl border border-[#10B981]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
-          <div className="flex items-start justify-between gap-2 z-10">
-            <div className="w-9 h-9 rounded-xl bg-[#10B981]/12 border border-[#10B981]/15 flex items-center justify-center text-[#10B981] shrink-0">
-              <Zap className="w-4.5 h-4.5" />
-            </div>
-            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#10B981]/60 shrink-0" fill="none">
-              <path d="M2 18 C14 16, 22 14, 32 10 C42 6, 52 8, 62 3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div className="mt-3 z-10">
-            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.activeLeads}</div>
-            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Active Leads</div>
-            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#10B981]/12 text-[#059669] text-[10.5px] font-bold">
-              ≤ 14 days
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 3: Stale Leads */}
-        <div className="bg-gradient-to-br from-[#FEF6E0] via-[#FFFBEB] to-white rounded-2xl border border-[#F59E0B]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
-          <div className="flex items-start justify-between gap-2 z-10">
-            <div className="w-9 h-9 rounded-xl bg-[#F59E0B]/15 border border-[#F59E0B]/20 flex items-center justify-center text-[#D97706] shrink-0">
-              <Clock className="w-4.5 h-4.5" />
-            </div>
-            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#F59E0B]/60 shrink-0" fill="none">
-              <path d="M2 10 C14 11, 22 15, 34 14 C44 13, 52 17, 62 16" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div className="mt-3 z-10">
-            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.staleLeads}</div>
-            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Stale Leads</div>
-            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#F59E0B]/15 text-[#B45309] text-[10.5px] font-bold">
-              &gt; 14 days
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 4: Converted */}
-        <div className="bg-gradient-to-br from-[#E8F4FF] via-[#F3F9FF] to-white rounded-2xl border border-[#3B82F6]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
-          <div className="flex items-start justify-between gap-2 z-10">
-            <div className="w-9 h-9 rounded-xl bg-[#3B82F6]/12 border border-[#3B82F6]/15 flex items-center justify-center text-[#2563EB] shrink-0">
-              <GraduationCap className="w-4.5 h-4.5" />
-            </div>
-            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#3B82F6]/60 shrink-0" fill="none">
-              <path d="M2 20 C14 19, 24 12, 34 11 C46 10, 52 5, 62 3" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div className="mt-3 z-10">
-            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.converted}</div>
-            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Converted</div>
-            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#3B82F6]/12 text-[#2563EB] text-[10.5px] font-bold">
-              (Enrolled)
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 5: Lost Leads */}
-        <div className="col-span-2 sm:col-span-1 bg-gradient-to-br from-[#FEECEC] via-[#FFF5F5] to-white rounded-2xl border border-[#EF4444]/20 p-4 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden flex flex-col justify-between">
-          <div className="flex items-start justify-between gap-2 z-10">
-            <div className="w-9 h-9 rounded-xl bg-[#EF4444]/12 border border-[#EF4444]/15 flex items-center justify-center text-[#EF4444] shrink-0">
-              <XCircle className="w-4.5 h-4.5" />
-            </div>
-            <svg viewBox="0 0 64 24" className="w-14 h-6 text-[#EF4444]/55 shrink-0" fill="none">
-              <path d="M2 8 C14 9, 22 13, 34 15 C46 17, 54 19, 62 20" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            </svg>
-          </div>
-          <div className="mt-3 z-10">
-            <div className="text-3xl font-black text-[#172B50] tracking-tight leading-none">{kpis.lostLeads}</div>
-            <div className="text-xs font-extrabold text-[#172B50] mt-1.5">Lost Leads</div>
-            <div className="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-[#EF4444]/12 text-[#DC2626] text-[10.5px] font-bold">
-              No response for 30 days
-            </div>
-          </div>
-        </div>
+      {/* The Dashboard's compact KPI cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <CompactKpiCard title="Total Enquiries" value={kpis.totalEnquiries} chip={`${commonLocations.length} locations`} icon={Users} color="orange" />
+        <CompactKpiCard title="Active Leads" value={kpis.activeLeads} chip="≤ 14 days" icon={Zap} color="green" />
+        <CompactKpiCard title="Stale Leads" value={kpis.staleLeads} chip="> 14 days" icon={Clock} color="amber" />
+        <CompactKpiCard title="Converted" value={kpis.converted} chip="Enrolled" icon={GraduationCap} color="blue" />
+        <CompactKpiCard title="Lost Leads" value={kpis.lostLeads} chip="30 days" icon={XCircle} color="red" />
       </div>
 
-      {/* ======================================================== */}
-      {/* 3. Lead Status Filter Tabs (6 Segmented Buttons)         */}
-      {/* ======================================================== */}
+      {/* Moved to Demo or not */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
         {[
-          { key: 'All', label: 'All Leads', count: kpis.totalEnquiries, icon: Layers },
-          { key: 'New', label: 'New', count: kpis.newLeads, icon: Sparkles },
-          { key: 'Active', label: 'Active', count: kpis.activeLeads, icon: Zap },
-          { key: 'Stale', label: 'Stale', count: kpis.staleLeads, icon: Clock },
-          { key: 'Converted', label: 'Converted', count: kpis.converted, icon: GraduationCap },
-          { key: 'Lost', label: 'Lost', count: kpis.lostLeads, icon: XCircle },
+          { key: 'All', label: 'All Enquiries', count: enrichedEnquiries.length, icon: Layers },
+          { key: 'NotMoved', label: 'Not Moved to Demo', count: enrichedEnquiries.filter((e) => !movedToDemo(e)).length, icon: Sparkles },
+          { key: 'Moved', label: 'Moved to Demo', count: enrichedEnquiries.filter(movedToDemo).length, icon: Calendar },
         ].map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.key;
+          const isActive = demoFilter === tab.key;
           return (
             <button
               key={tab.key}
               type="button"
               onClick={() => {
-                setActiveTab(tab.key);
+                setDemoFilter(tab.key);
                 setCurrentPage(1);
               }}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shadow-2xs ${
@@ -1081,11 +1007,7 @@ export default function EnquiryManagement() {
             >
               <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-[#172B50]/70'}`} />
               <span>{tab.label}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                  isActive ? 'bg-white/20 text-white' : 'bg-[#172B500C] text-[#172B50]'
-                }`}
-              >
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${isActive ? 'bg-white/20 text-white' : 'bg-[#172B500C] text-[#172B50]'}`}>
                 {tab.count}
               </span>
             </button>
@@ -1096,80 +1018,52 @@ export default function EnquiryManagement() {
       {/* ======================================================== */}
       {/* 6. Search and Filters Toolbar Bar                       */}
       {/* ======================================================== */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#172B5015] shadow-2xs">
+      {/* relative z-30: its popups (date filter, dropdowns) open above the table */}
+      <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#172B5015] shadow-2xs">
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
           {/* Location Selector */}
-          <div className="relative inline-flex items-center">
-            <MapPin className="w-3.5 h-3.5 text-[#F4510B] absolute left-3 pointer-events-none z-10" />
-            <select
-              aria-label="Filter enquiries by location"
-              value={selectedLocation}
-              onChange={(e) => {
-                setSelectedLocation(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="pl-8 pr-7 py-2 text-xs font-bold bg-[#F8FAFC] text-[#172B50] border border-[#172B5018] rounded-xl hover:border-[#F4510B50] focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] cursor-pointer appearance-none"
-            >
-              <option value="All">All Locations</option>
-              {commonLocations.map((loc) => {
-                const displayName = loc.name
-                  .split(' ')
-                  .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-                  .join(' ');
-                return (
-                  <option key={loc.id} value={loc.name}>
-                    {displayName}
-                  </option>
-                );
-              })}
-            </select>
-            <ChevronDown className="w-3 h-3 text-[#172B50]/50 absolute right-2.5 pointer-events-none" />
-          </div>
+          <FilterSelect
+            ariaLabel="Filter enquiries by location"
+            icon={MapPin}
+            value={selectedLocation}
+            onChange={(v) => {
+              setSelectedLocation(v);
+              setCurrentPage(1);
+            }}
+            options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '))(loc.name) }))]}
+          />
 
           {/* Program Selector */}
-          <div className="relative inline-flex items-center">
-            <LayoutGrid className="w-3.5 h-3.5 text-[#F4510B] absolute left-3 pointer-events-none z-10" />
-            <select
-              aria-label="Filter enquiries by program"
-              value={selectedProgram}
-              onChange={(e) => {
-                setSelectedProgram(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="pl-8 pr-7 py-2 text-xs font-bold bg-[#F8FAFC] text-[#172B50] border border-[#172B5018] rounded-xl hover:border-[#F4510B50] focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] cursor-pointer appearance-none"
-            >
-              <option value="All">All Programs</option>
-              {apiPrograms.map((prog) => (
-                <option key={prog.id} value={prog.name}>
-                  {prog.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3 h-3 text-[#172B50]/50 absolute right-2.5 pointer-events-none" />
-          </div>
+          <FilterSelect
+            ariaLabel="Filter enquiries by program"
+            icon={LayoutGrid}
+            value={selectedProgram}
+            onChange={(v) => {
+              setSelectedProgram(v);
+              setCurrentPage(1);
+            }}
+            options={[{ value: 'All', label: 'All Programs' }, ...apiPrograms.map((prog) => ({ value: prog.name, label: prog.name }))]}
+          />
 
           {/* Status Dropdown */}
-          <div className="relative inline-flex items-center">
-            <UserCheck className="w-3.5 h-3.5 text-[#F4510B] absolute left-3 pointer-events-none z-10" />
-            <select
-              aria-label="Filter enquiries by lead status"
-              value={selectedStatusFilter}
-              onChange={(e) => {
-                setSelectedStatusFilter(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="pl-8 pr-7 py-2 text-xs font-bold bg-[#F8FAFC] text-[#172B50] border border-[#172B5018] rounded-xl hover:border-[#F4510B50] focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] cursor-pointer appearance-none"
-            >
-              <option value="All">All Status</option>
-              <option value={LEAD_STATUS.ACTIVE}>Active</option>
-              <option value={LEAD_STATUS.STALE}>Stale</option>
-              <option value={LEAD_STATUS.DEMO_REQUESTED}>Demo Scheduled</option>
-              <option value={LEAD_STATUS.DEMO_ATTENDED}>Demo Attended</option>
-              <option value={LEAD_STATUS.CONVERTED}>Converted</option>
-              <option value={LEAD_STATUS.LOST}>Lost</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-[#172B50]/50 absolute right-2.5 pointer-events-none" />
-          </div>
+          <FilterSelect
+            ariaLabel="Filter enquiries by lead status"
+            icon={UserCheck}
+            value={selectedStatusFilter}
+            onChange={(v) => {
+              setSelectedStatusFilter(v);
+              setCurrentPage(1);
+            }}
+            options={[
+              { value: 'All', label: 'All Status' },
+              { value: LEAD_STATUS.ACTIVE, label: 'Active' },
+              { value: LEAD_STATUS.STALE, label: 'Stale' },
+              { value: LEAD_STATUS.DEMO_REQUESTED, label: 'Demo Scheduled' },
+              { value: LEAD_STATUS.DEMO_ATTENDED, label: 'Demo Attended' },
+              { value: LEAD_STATUS.CONVERTED, label: 'Converted' },
+              { value: LEAD_STATUS.LOST, label: 'Lost' },
+            ]}
+          />
 
           {/* Live Calendar Date Filter */}
           <EnquiryLiveCalendarFilter
@@ -1341,6 +1235,11 @@ export default function EnquiryManagement() {
                   Location
                 </th>
 
+                {/* 5b. The demo day and time the parent asked for */}
+                <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
+                  Demo Date &amp; Time
+                </th>
+
                 {/* 6. Status (Sortable) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
                   <span>Status</span>
@@ -1356,7 +1255,7 @@ export default function EnquiryManagement() {
             <tbody className="divide-y divide-[#172B500C]">
               {paginatedEnquiries.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-16 px-4 text-center">
+                  <td colSpan={10} className="py-16 px-4 text-center">
                     <div className="max-w-md mx-auto flex flex-col items-center">
                       <div className="w-16 h-16 rounded-2xl bg-[#FFF5ED] flex items-center justify-center text-[#F4510B] mb-3 shadow-2xs">
                         <Inbox className="w-8 h-8" />
@@ -1454,6 +1353,20 @@ export default function EnquiryManagement() {
                         </span>
                       </td>
 
+                      {/* 5b. Demo date and time */}
+                      <td className="py-3.5 px-3 whitespace-nowrap text-xs text-[#172B50]">
+                        {enq.trialDate && enq.trialDate !== '-' ? (
+                          <>
+                            <span className="block font-bold">
+                              {new Date(`${enq.trialDate}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                            </span>
+                            {enq.demoTime && <span className="block text-[11px] text-[#172B50]/70">{clockLabel(enq.demoTime)}</span>}
+                          </>
+                        ) : (
+                          <span className="text-[#172B50]/40">—</span>
+                        )}
+                      </td>
+
                       {/* 6. Status Badge */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         {status === LEAD_STATUS.DEMO_ATTENDED && (
@@ -1494,170 +1407,24 @@ export default function EnquiryManagement() {
                         )}
                       </td>
 
-                      {/* 7. Actions (Three-Dot Menu) */}
-                      <td className="py-3.5 px-3 text-right whitespace-nowrap relative">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActiveMenuId(isMenuOpen ? null : enq.id);
-                          }}
-                          className="w-8 h-8 rounded-lg bg-[#F8FAFC] border border-[#172B5015] hover:bg-[#FFF5ED] hover:border-[#F4510B50] text-[#172B50] flex items-center justify-center transition-all cursor-pointer ml-auto"
-                          title="Actions menu"
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-
-                        {/* Dropdown Menu */}
-                        {isMenuOpen && (
-                          <div
-                            ref={menuRef}
-                            className="absolute right-3 top-10 w-48 bg-white rounded-2xl shadow-[0_10px_35px_rgba(23,43,80,0.15)] border border-[#172B5015] py-1.5 z-50 text-left text-xs animate-in fade-in zoom-in-95 duration-100"
+                      {/* 7. Actions: only Move to Demo. Attended, not interested and reschedule are handled in Demo Management. */}
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                        {[LEAD_STATUS.NEW, LEAD_STATUS.ACTIVE, LEAD_STATUS.STALE].includes(status) ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenConvertDemo(enq);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F4510B] hover:bg-orange-600 text-white text-[10px] font-bold cursor-pointer transition-colors"
                           >
-                            {/* 1. View Enquiry */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDetailEnquiryId(enq.id);
-                                setActiveMenuId(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-[#172B50]/70" />
-                              <span>View Enquiry</span>
-                            </button>
-
-                            {/* 2. Edit Enquiry */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleOpenEditModal(enq);
-                                setActiveMenuId(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                            >
-                              <Edit3 className="w-3.5 h-3.5 text-[#172B50]/70" />
-                              <span>Edit Enquiry</span>
-                            </button>
-
-                            {/* 3. WhatsApp */}
-                            <a
-                              href={`https://wa.me/${(enq.phone || '').replace(/[^0-9]/g, '')}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={() => {
-                                addEnquiryActivity(enq.id, {
-                                  type: 'WhatsApp Initiated',
-                                  description: `Opened WhatsApp chat with ${enq.phone}`,
-                                  author: 'Admin Desk',
-                                });
-                                setActiveMenuId(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                            >
-                              <MessageSquare className="w-3.5 h-3.5 text-[#10B981]" />
-                              <span>WhatsApp</span>
-                            </a>
-
-                            {/* 4. Schedule Demo */}
-                            {status !== LEAD_STATUS.CONVERTED && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleOpenConvertDemo(enq);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                              >
-                                <Calendar className="w-3.5 h-3.5 text-[#3B82F6]" />
-                                <span>Schedule Demo</span>
-                              </button>
-                            )}
-
-                            {/* 5. Add Follow-up */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleOpenFollowUp(enq);
-                                setActiveMenuId(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                            >
-                              <Clock className="w-3.5 h-3.5 text-[#F59E0B]" />
-                              <span>Add Follow-up</span>
-                            </button>
-
-                            {/* 6. Update Status */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleOpenStatusUpdate(enq);
-                                setActiveMenuId(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                            >
-                              <RotateCw className="w-3.5 h-3.5 text-[#6366F1]" />
-                              <span>Update Status</span>
-                            </button>
-
-                            {/* 7. View in Demo Management (if linked) */}
-                            {(enq.demoId || demos.some((d) => d.enquiryId === enq.id)) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const matched = demos.find(
-                                    (d) => d.id === enq.demoId || d.enquiryId === enq.id
-                                  );
-                                  handleNavigateToDemo(matched ? matched.id : (enq.demoId || enq.id));
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-[#F4510B] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                              >
-                                <ArrowRight className="w-3.5 h-3.5 text-[#F4510B]" />
-                                <span>View in Demo</span>
-                              </button>
-                            )}
-
-                            {/* 8. Mark as Lost / Reopen Lead */}
-                            {status !== LEAD_STATUS.LOST && status !== LEAD_STATUS.CONVERTED ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleMarkAsLost(enq);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-[#EF4444] hover:bg-rose-50 flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                              >
-                                <XCircle className="w-3.5 h-3.5 text-[#EF4444]" />
-                                <span>Mark as Lost</span>
-                              </button>
-                            ) : status === LEAD_STATUS.LOST ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleReopenLead(enq);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full px-3 py-1.5 text-[#10B981] hover:bg-emerald-50 flex items-center gap-2.5 font-bold cursor-pointer transition-colors"
-                              >
-                                <RefreshCw className="w-3.5 h-3.5 text-[#10B981]" />
-                                <span>Reopen Lead</span>
-                              </button>
-                            ) : null}
-
-                            {/* 8. View Activity History */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                handleOpenActivityHistory(enq);
-                                setActiveMenuId(null);
-                              }}
-                              className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold border-t border-[#172B5010] mt-0.5 cursor-pointer transition-colors"
-                            >
-                              <History className="w-3.5 h-3.5 text-[#172B50]/60" />
-                              <span>View Activity History</span>
-                            </button>
-                          </div>
+                            <Calendar className="w-3 h-3" />
+                            <span>Move to Demo</span>
+                          </button>
+                        ) : [LEAD_STATUS.DEMO_REQUESTED, LEAD_STATUS.DEMO_ATTENDED].includes(status) ? (
+                          <span className="text-[11px] font-bold text-[#172B50]/50">In Demo</span>
+                        ) : (
+                          <span className="text-[#172B50]/40">—</span>
                         )}
                       </td>
                     </tr>
@@ -1734,7 +1501,7 @@ export default function EnquiryManagement() {
                   {/* Funnel Stage 1: Enquiries */}
                   <div
                     onClick={() => {
-                      setActiveTab('All');
+                      setSelectedStatusFilter('All');
                       setIsLeadFunnelModalOpen(false);
                     }}
                     className="w-full py-2.5 px-3 bg-[#FCD5B5] text-[#172B50] rounded-xl flex items-center justify-center font-extrabold text-xs shadow-2xs transition-all hover:scale-[1.02] hover:brightness-95 cursor-pointer select-none"
@@ -1749,7 +1516,7 @@ export default function EnquiryManagement() {
                   {/* Funnel Stage 2: Demo Requested */}
                   <div
                     onClick={() => {
-                      setActiveTab('Demo Requested');
+                      setSelectedStatusFilter('Demo Requested');
                       setIsLeadFunnelModalOpen(false);
                     }}
                     className="w-[88%] mx-auto py-2.5 px-3 bg-[#DCEEFA] text-[#172B50] rounded-xl flex items-center justify-center font-extrabold text-xs shadow-2xs transition-all hover:scale-[1.02] hover:brightness-95 cursor-pointer select-none"
@@ -1764,7 +1531,7 @@ export default function EnquiryManagement() {
                   {/* Funnel Stage 3: Demo Attended */}
                   <div
                     onClick={() => {
-                      setActiveTab('Demo Attended');
+                      setSelectedStatusFilter('Demo Attended');
                       setIsLeadFunnelModalOpen(false);
                     }}
                     className="w-[76%] mx-auto py-2.5 px-3 bg-[#CCE3F7] text-[#172B50] rounded-xl flex items-center justify-center font-extrabold text-xs shadow-2xs transition-all hover:scale-[1.02] hover:brightness-95 cursor-pointer select-none"
@@ -1779,7 +1546,7 @@ export default function EnquiryManagement() {
                   {/* Funnel Stage 4: Converted */}
                   <div
                     onClick={() => {
-                      setActiveTab('Converted');
+                      setSelectedStatusFilter('Converted');
                       setIsLeadFunnelModalOpen(false);
                     }}
                     className="w-[64%] mx-auto py-2.5 px-3 bg-[#D4F4DD] text-[#172B50] rounded-xl flex items-center justify-center font-extrabold text-xs shadow-2xs transition-all hover:scale-[1.02] hover:brightness-95 cursor-pointer select-none"
@@ -1913,7 +1680,7 @@ export default function EnquiryManagement() {
                       <div
                         key={idx}
                         onClick={() => {
-                          setActiveTab(statusTarget);
+                          setSelectedStatusFilter(statusTarget);
                           setIsLeadFunnelModalOpen(false);
                         }}
                         className="flex items-center justify-between py-1 px-1.5 rounded-lg hover:bg-[#FFF4E8]/60 cursor-pointer transition-colors group"
@@ -1956,7 +1723,7 @@ export default function EnquiryManagement() {
               {/* Rule 1: Active 0-5 days */}
               <div
                 onClick={() => {
-                  setActiveTab('Active');
+                  setSelectedStatusFilter('Active');
                   setIsLeadFunnelModalOpen(false);
                 }}
                 className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
@@ -1978,7 +1745,7 @@ export default function EnquiryManagement() {
               {/* Rule 2: Stale > 14 days */}
               <div
                 onClick={() => {
-                  setActiveTab('Stale');
+                  setSelectedStatusFilter('Stale');
                   setIsLeadFunnelModalOpen(false);
                 }}
                 className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
@@ -2000,7 +1767,7 @@ export default function EnquiryManagement() {
               {/* Rule 3: Lost */}
               <div
                 onClick={() => {
-                  setActiveTab('Lost');
+                  setSelectedStatusFilter('Lost');
                   setIsLeadFunnelModalOpen(false);
                 }}
                 className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity"
@@ -2528,10 +2295,11 @@ export default function EnquiryManagement() {
                     onClick={() => {
                       setDemoEditDraft(null);
                       setIsDemoEditMode(false);
+                      if (!demoModalForm.demoDate) setDemoModalEnquiry(null); // nothing chosen yet: close
                     }}
                     className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer"
                   >
-                    Cancel Edit
+                    Cancel
                   </button>
                   <button
                     type="button"
@@ -2550,7 +2318,7 @@ export default function EnquiryManagement() {
                     }}
                     className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 cursor-pointer"
                   >
-                    Save Changes
+                    Next
                   </button>
                 </div>
               </>
