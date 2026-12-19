@@ -20,6 +20,8 @@ export const updateCoach = (id, body) => request('PATCH', `/coaches/${id}`, body
 /** Body: { confirm: true, reason, version } */
 export const deactivateCoach = (id, body) => request('POST', `/coaches/${id}/deactivate`, body);
 export const reactivateCoach = (id, body) => request('POST', `/coaches/${id}/reactivate`, body);
+/** Deletes for good a coach with no history. Body: { confirm: true, reason } */
+export const deleteCoach = (id, body) => request('DELETE', `/coaches/${id}`, body);
 /** Body: { photo } as a JPEG/PNG data URL, up to 2 MB. */
 export const putCoachPhoto = (id, photo) => request('PUT', `/coaches/${id}/photo`, { photo });
 export const resendCoachInvite = (id) => request('POST', `/coaches/${id}/invite`);

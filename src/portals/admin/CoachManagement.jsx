@@ -37,7 +37,8 @@ import {
   List,
   Shield,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  Trash2
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useCoachesApi } from '../../features/people/useCoachesApi';
@@ -309,6 +310,7 @@ export default function CoachManagement() {
   const [busy, setBusy] = useState(false);
   const [inviteInfo, setInviteInfo] = useState(null); // { name, url }
   const [statusDialog, setStatusDialog] = useState(null); // { coach, activate, reason }
+  const [deleteDialog, setDeleteDialog] = useState(null); // { coach, reason }
   const [originalBank, setOriginalBank] = useState(null);
 
   const latestOf = (coach) => coaches.find((c) => c.uuid === coach.uuid) || coach;
@@ -404,6 +406,20 @@ export default function CoachManagement() {
 
   // Deactivate / activate: asks for a reason, the server enforces the rules (e.g. upcoming demos)
   const handleToggleStatus = (coach) => setStatusDialog({ coach: latestOf(coach), activate: coach.status !== 'Active', reason: '' });
+
+  // Delete for good: only a coach with no history; the server refuses the rest (deactivate them instead)
+  const handleConfirmDelete = async () => {
+    const reason = deleteDialog.reason.trim();
+    if (reason.length < 3) {
+      addToast('Please give a reason (at least 3 characters).', 'error');
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    const ok = await api.remove(deleteDialog.coach, reason);
+    setBusy(false);
+    if (ok) setDeleteDialog(null);
+  };
 
   const handleConfirmStatus = async () => {
     const reason = statusDialog.reason.trim();
@@ -724,6 +740,15 @@ export default function CoachManagement() {
                     }`}
                   >
                     {coach.status === 'Active' ? 'Deactivate' : 'Activate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteDialog({ coach: latestOf(coach), reason: '' })}
+                    title="Delete permanently"
+                    aria-label={`Delete ${coach.name}`}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -2157,6 +2182,41 @@ export default function CoachManagement() {
               </button>
               <button type="button" onClick={() => setInviteInfo(null)} className="px-4 py-2 text-xs font-bold text-[#172B50] bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors">
                 Done
+              </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
+
+      {/* Delete for good: a reason is required and kept in the audit log */}
+      {deleteDialog && createPortal(
+        <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A]">
+            <div className="w-12 h-12 rounded-full bg-red-50 mx-auto flex items-center justify-center mb-3">
+              <Trash2 className="w-6 h-6 text-red-600" />
+            </div>
+            <h3 className="text-base font-extrabold text-[#172B50] text-center">Delete {deleteDialog.coach.name} permanently?</h3>
+            <p className="text-xs text-[#172B50]/70 mt-1 text-center">
+              The coach and their login are removed and cannot be brought back. Only a coach with no classes, attendance or other records can be deleted; otherwise deactivate them.
+            </p>
+            <textarea
+              rows={2}
+              value={deleteDialog.reason}
+              onChange={(e) => setDeleteDialog((prev) => ({ ...prev, reason: e.target.value }))}
+              placeholder="Reason (required)"
+              className="mt-3 w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-red-500 outline-none resize-none"
+            />
+            <div className="flex items-center justify-center gap-2 mt-4">
+              <button type="button" onClick={() => setDeleteDialog(null)} className="px-4 py-2 text-xs font-bold text-[#172B50] bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={busy}
+                className="px-4 py-2 text-xs font-bold bg-red-600 text-white rounded-xl shadow-sm hover:bg-red-700 transition-all"
+              >
+                Delete permanently
               </button>
             </div>
           </div>

@@ -57,7 +57,7 @@ import EvaluationReviewModule from './EvaluationReviewModule';
 import SuperCoachInspectOperations from './SuperCoachInspectOperations';
 import ClassSchedulesPage from '../admin/programs/ClassSchedulesPage';
 import SuperCoachReportsModule from './SuperCoachReportsModule';
-import CoachManagementModule from './CoachManagementModule';
+import CoachManagement from '../admin/CoachManagement';
 import SuperCoachDashboardView from './SuperCoachDashboardView';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
 import { useStudentProgressionApi } from '../../features/attendance/useStudentProgressionApi';
@@ -564,8 +564,12 @@ export default function SuperCoachPortalView() {
       {/* ============================================================ */}
       {/* 4. TAB 3: COACH MANAGEMENT                                    */}
       {/* ============================================================ */}
+      {/* The Super Coach manages coaches with the Admin's page: add, edit, KYC and pay, deactivate, delete. */}
       {activeTab === 'coaches' && coachSubView === 'directory' && (
-        <CoachManagementModule data={data} onNavigateToEvaluations={() => setActiveTab('evaluations')} />
+        <div className="space-y-6">
+          <PageHeader />
+          <CoachManagement />
+        </div>
       )}
       {/* Coach calendar: every centre and coach from the server (no per-Super-Coach location scope). */}
       {activeTab === 'coaches' && coachSubView === 'coach_calendar' && (

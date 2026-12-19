@@ -6,6 +6,7 @@ import { useCrm } from '../../context/CrmContext';
 import {
   createCoach,
   deactivateCoach,
+  deleteCoach,
   getCoachAudit,
   getCoachSensitive,
   listAllCoaches,
@@ -114,6 +115,17 @@ export function useCoachesApi() {
     [addToast, attempt, refresh],
   );
 
+  /** Deletes a coach for good (only one with no history); needs a reason. Resolves to true on success. */
+  const remove = useCallback(
+    async (coach, reason) => {
+      const { ok } = await attempt(() => deleteCoach(coach.uuid, { confirm: true, reason }));
+      await refresh();
+      if (ok) addToast(`${coach.name} deleted.`, 'success');
+      return ok;
+    },
+    [addToast, attempt, refresh],
+  );
+
   /** A fresh invite link. Resolves to the URL or null. */
   const resendInvite = useCallback(
     async (coach) => {
@@ -132,6 +144,7 @@ export function useCoachesApi() {
     addCoach,
     saveCoach,
     changeStatus,
+    remove,
     resendInvite,
   };
 }
