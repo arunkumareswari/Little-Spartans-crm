@@ -21,13 +21,12 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useDashboardApi } from '../../features/dashboard/useDashboardApi';
-import Modal from '../../components/common/Modal';
+import { requestQuickAction } from '../../utils/quickAction';
 import { AnimatedCounter } from '../../components/common/KpiCard';
 import { getCommonLocations } from '../../services/locationService';
-import { ENQUIRY_SOURCES, calculateDemoMetrics } from '../../services/demoService';
+import { calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
 import { getTimeBasedGreeting } from '../../utils/greeting';
-import AppSelect from '../../components/common/AppSelect';
 import WhatsAppButton from '../../components/common/WhatsAppButton';
 
 function formatRelativeTime(isoStr) {
@@ -44,7 +43,7 @@ function formatRelativeTime(isoStr) {
 }
 
 export default function AdminDashboard() {
-  const { currentUser, currentPortal, setCurrentView, setActiveSubTab, addToast } = useCrm();
+  const { currentUser, currentPortal, setCurrentView, setActiveSubTab } = useCrm();
   const api = useDashboardApi();
   const { data } = api;
 
@@ -69,16 +68,6 @@ export default function AdminDashboard() {
   });
 
   const commonLocations = getCommonLocations(data);
-  const [modalType, setModalType] = useState(null); // 'enquiry' or null
-
-  // Quick form states
-  const [enqChild, setEnqChild] = useState('');
-  const [enqParent, setEnqParent] = useState('');
-  const [enqPhone, setEnqPhone] = useState('');
-  const [enqEmail, setEnqEmail] = useState('');
-  const [enqLocation, setEnqLocation] = useState('');
-  const [enqProgram, setEnqProgram] = useState(data.programs?.[0]?.name || '');
-
   const todayYmd = useMemo(() => new Date().toLocaleDateString('en-CA'), []);
   const todayWeekday = useMemo(
     () => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()],
@@ -236,28 +225,6 @@ export default function AdminDashboard() {
         };
       });
   }, [data.classSchedules, data.coachAttendanceRecords, todayYmd]);
-
-  // Quick Modal Handlers
-  const handleCreateEnquiry = async (e) => {
-    e.preventDefault();
-    if (!enqChild.trim() || !enqPhone.trim()) return;
-    const saved = await api.saveEnquiry(null, {
-      childName: enqChild.trim(),
-      parentName: enqParent.trim() || 'Parent',
-      phone: enqPhone.trim(),
-      email: enqEmail.trim(),
-      center: enqLocation || commonLocations[0]?.name || '',
-      interestedProgram: enqProgram || data.programs[0]?.name || '',
-      source: ENQUIRY_SOURCES.MANUAL,
-    });
-    if (!saved) return;
-    addToast('Enquiry added.', 'success');
-    setEnqChild('');
-    setEnqParent('');
-    setEnqPhone('');
-    setEnqEmail('');
-    setModalType(null);
-  };
 
   const kpiCards = [
     {
@@ -533,7 +500,10 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 flex-1">
             <button
               type="button"
-              onClick={() => setModalType('enquiry')}
+              onClick={() => {
+                requestQuickAction('enquiry:new');
+                setCurrentView('enquiries');
+              }}
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <UserPlus className="w-5 h-5 text-[#F4510B]" />
@@ -543,8 +513,9 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => {
+                requestQuickAction('batch:new');
                 setCurrentView('programs');
-                setActiveSubTab('schedules');
+                setActiveSubTab('batches');
               }}
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
@@ -554,7 +525,10 @@ export default function AdminDashboard() {
 
             <button
               type="button"
-              onClick={() => setCurrentView('students')}
+              onClick={() => {
+                requestQuickAction('kid:enrol');
+                setCurrentView('students');
+              }}
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <GraduationCap className="w-5 h-5 text-[#F4510B]" />
@@ -610,7 +584,7 @@ export default function AdminDashboard() {
               type="button"
               onClick={() => {
                 setCurrentView('settings');
-                setActiveSubTab('academy');
+                setActiveSubTab('centers');
               }}
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
@@ -848,111 +822,6 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* 2. Add Enquiry Modal */}
-      <Modal
-        isOpen={modalType === 'enquiry'}
-        onClose={() => setModalType(null)}
-        title="Add New Enquiry"
-        subtitle="Capture prospective student information"
-      >
-        <form onSubmit={handleCreateEnquiry} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Child Name *</label>
-              <input
-                type="text"
-                required
-                value={enqChild}
-                onChange={(e) => setEnqChild(e.target.value)}
-                placeholder="Child's name"
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Name *</label>
-              <input
-                type="text"
-                required
-                value={enqParent}
-                onChange={(e) => setEnqParent(e.target.value)}
-                placeholder="Parent's name"
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Phone Number *</label>
-              <input
-                type="tel"
-                required
-                value={enqPhone}
-                onChange={(e) => setEnqPhone(e.target.value)}
-                placeholder="+91 98..."
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Email ID</label>
-              <input
-                type="email"
-                value={enqEmail}
-                onChange={(e) => setEnqEmail(e.target.value)}
-                placeholder="parent@example.com"
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Location *</label>
-              <AppSelect
-                value={enqLocation}
-                onChange={(e) => setEnqLocation(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
-                {commonLocations.map((loc) => (
-                  <option key={loc.id} value={loc.name}>
-                    {loc.name}
-                  </option>
-                ))}
-              </AppSelect>
-            </div>
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Interested Program</label>
-              <AppSelect
-                value={enqProgram}
-                onChange={(e) => setEnqProgram(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
-                {(data.programs || []).map((p) => (
-                  <option key={p.id} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </AppSelect>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setModalType(null)}
-              className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all"
-            >
-              Save Enquiry
-            </button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

@@ -30,6 +30,7 @@ import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import { takeQuickAction } from '../../utils/quickAction';
 
 export default function StudentManagement() {
   const { focusedRecord, setFocusedRecord } = useCrm();
@@ -159,6 +160,12 @@ export default function StudentManagement() {
     setAgeBandReason('');
     setIsAddOpen(true);
   };
+
+  // Dashboard quick action: arrive with the form open.
+  useEffect(() => {
+    if (takeQuickAction('kid:enrol')) handleOpenAddModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Batches that fit the chosen centre and program
   const batchChoices = useMemo(

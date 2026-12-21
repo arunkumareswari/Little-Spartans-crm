@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Plus,
@@ -23,6 +23,7 @@ import { todayLocalIso } from '../../../features/scheduling/batchAdapter';
 import Modal from '../../../components/common/Modal';
 import { DateInput, TimeInput } from '../../../components/common/DateTimeInputs';
 import AppSelect from '../../../components/common/AppSelect';
+import { takeQuickAction } from '../../../utils/quickAction';
 
 /** Coach-to-kid ratios offered in the batch form (1 : n). */
 const RATIOS = [3, 4, 5, 6, 8, 10, 12];
@@ -143,6 +144,12 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
     });
     setIsBatchModalOpen(true);
   };
+
+  // Dashboard quick action: arrive with the form open.
+  useEffect(() => {
+    if (takeQuickAction('batch:new')) openCreateModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openEditModal = (batch) => {
         const matchedProg = (data.programs || []).find((p) => p.id === batch.programId || p.name === batch.program);
