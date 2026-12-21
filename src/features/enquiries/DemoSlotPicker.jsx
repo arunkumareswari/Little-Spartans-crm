@@ -17,7 +17,7 @@ const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400
  * `date` / `time` are the chosen values ('' when none); `onChange({ demoDate, demoTime })` reports a change.
  * Any day from today and any half-hour slot can be chosen; on today only the slots still ahead.
  */
-export default function DemoSlotPicker({ date, time, onChange, required = false }) {
+export default function DemoSlotPicker({ date, time, onChange, required = false, disabled = false }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
   const dateButtonRef = useRef(null);
@@ -43,15 +43,16 @@ export default function DemoSlotPicker({ date, time, onChange, required = false 
           type="button"
           aria-haspopup="dialog"
           aria-expanded={calendarOpen}
+          disabled={disabled}
           onClick={() => setCalendarOpen((o) => !o)}
-          className={`${fieldClass} flex items-center justify-between gap-2 text-left cursor-pointer ${date ? 'font-semibold' : 'text-[#172B5080]'}`}
+          className={`${fieldClass} flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:bg-[#172B5008] ${date ? 'font-semibold' : 'text-[#172B5080]'}`}
         >
           <span>{date ? dateLabel(date) : 'Select date'}</span>
           <CalendarDays className="w-4 h-4 text-[#F4510B] shrink-0" />
         </button>
         {/* Keeps the browser's "required" check on the date. */}
         <input tabIndex={-1} aria-hidden="true" required={required} value={date || ''} onChange={() => {}} className="sr-only" />
-        {calendarOpen && (
+        {calendarOpen && !disabled && (
           <DayCalendar anchorRef={dateButtonRef} label="Pick a demo date" value={date} firstDay={today} lastDay={lastDay} onPick={pickDate} onClose={() => setCalendarOpen(false)} />
         )}
       </div>
@@ -62,13 +63,14 @@ export default function DemoSlotPicker({ date, time, onChange, required = false 
           type="button"
           aria-haspopup="dialog"
           aria-expanded={timeOpen}
+          disabled={disabled}
           onClick={() => setTimeOpen((o) => !o)}
-          className={`${fieldClass} flex items-center justify-between gap-2 text-left cursor-pointer ${time ? 'font-semibold' : 'text-[#172B5080]'}`}
+          className={`${fieldClass} flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:bg-[#172B5008] ${time ? 'font-semibold' : 'text-[#172B5080]'}`}
         >
           <span>{time ? clockLabel(time) : 'Select time'}</span>
           <Clock className="w-4 h-4 text-[#F4510B] shrink-0" />
         </button>
-        {timeOpen && (
+        {timeOpen && !disabled && (
           <Popup anchorRef={timeButtonRef} label="Pick a demo time" width={176} height={190} padding="p-2" onClose={() => setTimeOpen(false)}>
             <TimeColumns value={time} onPick={(t) => onChange({ demoDate: date || '', demoTime: t })} onDone={() => setTimeOpen(false)} />
           </Popup>
