@@ -86,6 +86,7 @@ import {
 } from '../../services/enquiryFunnelService';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import { takeQuickAction } from '../../utils/quickAction';
 
 /** An enquiry has moved to a demo once a demo was booked for it (or it went on to enrol). */
 const movedToDemo = (enq) =>
@@ -558,6 +559,12 @@ export default function EnquiryManagement() {
     });
     setIsFormModalOpen(true);
   };
+
+  // Dashboard quick action: arrive with the form open.
+  useEffect(() => {
+    if (takeQuickAction('enquiry:new')) handleOpenAddModal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleOpenEditModal = (enq) => {
     setEditingEnquiry(enq);
