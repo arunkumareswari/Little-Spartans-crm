@@ -264,3 +264,26 @@ export function sourceToApi(label) {
 
 /** The API stores phones as +91XXXXXXXXXX: compare ignoring spaces. */
 export const samePhone = (a, b) => String(a || '').replace(/\D/g, '').slice(-10) === String(b || '').replace(/\D/g, '').slice(-10);
+
+/** The child's age in whole months on `today` (yyyy-mm-dd): from the date of birth, else the age in years. */
+export function childAgeMonths({ dob, childAge }, today) {
+  if (dob) {
+    const [dy, dm, dd] = dob.split('-').map(Number);
+    const [ty, tm, td] = today.split('-').map(Number);
+    return (ty - dy) * 12 + (tm - dm) - (td < dd ? 1 : 0);
+  }
+  const years = parseInt(childAge, 10);
+  return Number.isFinite(years) ? years * 12 : null;
+}
+
+const yearsLabel = (months) => String(Math.round((months / 12) * 10) / 10);
+
+/**
+ * Why this child cannot take a demo in this program (the server's rule: min <= age < max), or null when they can
+ * or the age or program is not known yet.
+ */
+export function ageBandProblem(program, ageMonths) {
+  if (!program || ageMonths == null || program.minAgeMonths == null || program.maxAgeMonths == null) return null;
+  if (ageMonths >= program.minAgeMonths && ageMonths < program.maxAgeMonths) return null;
+  return `${program.name} is for ages ${yearsLabel(program.minAgeMonths)}-${yearsLabel(program.maxAgeMonths)} years; this child is ${yearsLabel(ageMonths)}. Pick a program that fits to book a demo.`;
+}

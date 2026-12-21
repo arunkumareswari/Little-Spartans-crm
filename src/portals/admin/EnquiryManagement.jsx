@@ -53,7 +53,7 @@ import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEn
 import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
 import FilterSelect from '../../components/common/FilterSelect';
 import CompactKpiCard from '../../components/common/CompactKpiCard';
-import { resolveRefs } from '../../features/enquiries/enquiryAdapter';
+import { ageBandProblem, childAgeMonths, resolveRefs } from '../../features/enquiries/enquiryAdapter';
 import Modal from '../../components/common/Modal';
 import EnquiryLiveCalendarFilter, { getDateFilterBounds } from '../../components/common/EnquiryLiveCalendarFilter';
 import { getCommonLocations, filterEnquiries } from '../../services/locationService';
@@ -598,6 +598,16 @@ export default function EnquiryManagement() {
     }));
   };
 
+  // A demo can be booked only in a program that fits the child's age (the server's rule); say so before saving.
+  const formAgeProblem = ageBandProblem(
+    apiPrograms.find((p) => p.name === formState.interestedProgram),
+    childAgeMonths(formState, todayYmd),
+  );
+  const draftAgeProblem =
+    demoEditDraft && demoModalEnquiry
+      ? ageBandProblem(apiPrograms.find((p) => p.name === demoEditDraft.program), childAgeMonths(demoModalEnquiry, todayYmd))
+      : null;
+
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formState.childName.trim() || !formState.parentName.trim() || !formState.phone.trim()) return;
@@ -620,7 +630,7 @@ export default function EnquiryManagement() {
     if (!saved) return;
 
     addToast(editingEnquiry ? `Enquiry ${saved.code} updated successfully.` : `Enquiry ${saved.code} added.`, 'success');
-    if (!editingEnquiry && formState.demoDate && formState.demoTime) {
+    if (!editingEnquiry && !formAgeProblem && formState.demoDate && formState.demoTime) {
       const booked = await scheduleDemo(saved, {
         demoDate: formState.demoDate,
         demoTime: formState.demoTime,
@@ -1941,6 +1951,7 @@ export default function EnquiryManagement() {
                   </option>
                 ))}
               </AppSelect>
+              {formAgeProblem && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{formAgeProblem}</p>}
             </div>
           </div>
 
@@ -1982,10 +1993,12 @@ export default function EnquiryManagement() {
               <DemoSlotPicker
                 centerId={formRefs.centerId}
                 programId={formRefs.programId}
-                date={formState.demoDate}
-                time={formState.demoTime}
+                date={formAgeProblem ? '' : formState.demoDate}
+                time={formAgeProblem ? '' : formState.demoTime}
+                disabled={Boolean(formAgeProblem)}
                 onChange={({ demoDate, demoTime }) => setFormState((prev) => ({ ...prev, demoDate, demoTime }))}
               />
+              {formAgeProblem && <p className="mt-1 text-[11px] text-[#172B50]/60">The enquiry can still be saved; book the demo after choosing a program that fits.</p>}
             </div>
           )}
 
@@ -2260,6 +2273,7 @@ export default function EnquiryManagement() {
                         return <option key={p.id} value={name}>{name}</option>;
                       })}
                     </AppSelect>
+                    {draftAgeProblem && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{draftAgeProblem}</p>}
                   </div>
                 </div>
 
@@ -2279,8 +2293,9 @@ export default function EnquiryManagement() {
                 <DemoSlotPicker
                   centerId={draftRefs.centerId}
                   programId={draftRefs.programId}
-                  date={demoEditDraft?.demoDate}
-                  time={demoEditDraft?.demoTime}
+                  date={draftAgeProblem ? '' : demoEditDraft?.demoDate}
+                  time={draftAgeProblem ? '' : demoEditDraft?.demoTime}
+                  disabled={Boolean(draftAgeProblem)}
                   onChange={({ demoDate, demoTime }) => setDemoEditDraft((prev) => ({ ...prev, demoDate, demoTime }))}
                   allowManual
                   required
@@ -2312,7 +2327,7 @@ export default function EnquiryManagement() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!demoEditDraft?.demoDate || !demoEditDraft?.demoTime) return;
+                      if (draftAgeProblem || !demoEditDraft?.demoDate || !demoEditDraft?.demoTime) return;
                       setDemoModalForm({
                         location: demoEditDraft.location,
                         program: demoEditDraft.program,
