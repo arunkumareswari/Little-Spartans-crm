@@ -66,11 +66,14 @@ beforeEach(() => {
 });
 
 describe('TrainingBatchesPage', () => {
-  it('shows the regular coach, dates, classes per term, ratio and the real seat total', async () => {
+  it('shows dates, classes per term and the real seat total; no coach, level or ratio line', async () => {
     renderPage();
     expect(await screen.findByText('Movers KK Evening')).toBeTruthy();
-    expect(screen.getByText('Ravi Kumar')).toBeTruthy();
-    expect(screen.getByText(/From 1 Dec 2026 • 12 classes \/ term • Ratio 1 : 3/)).toBeTruthy();
+    expect(screen.queryByText(/Lead Coach/)).toBeNull();
+    expect(screen.queryByText(/Level:/)).toBeNull();
+    expect(screen.getByText('From 1 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('12 classes / term')).toBeTruthy();
+    expect(screen.queryByText(/Ratio 1 : 3/)).toBeNull();
     expect(screen.getByText('6 seats in total')).toBeTruthy();
   });
 
