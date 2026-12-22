@@ -213,6 +213,29 @@ describe('ClassSchedulesPage', () => {
     expect(screen.getByText(/Coach Chitra — Available/)).toBeTruthy();
   });
 
+  it('Admin: a class whose coach is on leave gets a replacement for that class only, with no reason', async () => {
+    api.listAssignments.mockResolvedValue([]);
+    api.listLeaveGaps.mockResolvedValue([{ sessionId: SESSION, sessionDate: TODAY, coach: { id: COACH_A, name: 'Coach Asha' } }]);
+    api.getAvailability.mockResolvedValue([
+      { coachId: COACH_A, code: 'C1', name: 'Coach Asha', free: true, onLeave: true, role: null, busyWith: null },
+      { coachId: COACH_C, code: 'C3', name: 'Coach Chitra', free: true, onLeave: false, role: null, busyWith: null },
+    ]);
+    api.assignCoach.mockResolvedValue({ created: 1, alreadyAssigned: 0, skipped: 0 });
+    renderPage();
+    await ready();
+    await openMenu();
+    expect(screen.queryByText('Assign Coach')).toBeNull();
+    await menuItem('Assign Replacement Coach');
+    expect(await screen.findByText('Coach Asha is on leave for this class')).toBeTruthy();
+    const select = (await screen.findByText(/Coach Chitra — Available/)).closest('select');
+    expect(screen.queryByRole('checkbox', { name: /8 weeks/ })).toBeNull();
+    expect(screen.queryByText('Reason for Replacement *')).toBeNull();
+    fireEvent.change(select, { target: { value: COACH_C } });
+    await act(async () => { fireEvent.submit(select.closest('form')); });
+    await waitFor(() => expect(api.assignCoach).toHaveBeenCalled());
+    expect(api.assignCoach.mock.calls[0][0]).toMatchObject({ coachId: COACH_C, role: 'COACH_1', sessionIds: [SESSION] });
+  });
+
   it('Super Coach: a class without a coach gets one, for this class or the batch for 8 weeks, with no reason', async () => {
     crm.portal = 'super_coach';
     api.listAssignments.mockResolvedValue([]);

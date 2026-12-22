@@ -303,7 +303,7 @@ export default function ClassSchedulesPage() {
     });
   }, [replacementDrawerSchedule, replacementAvailability.items]);
 
-  // Only the Super Coach may assign coaches: the Admin sees the server's refusal in the drawer's error style.
+  // The Admin and the Super Coach both assign coaches; a refusal shows in the drawer's error style.
   useEffect(() => {
     if (replacementDrawerSchedule && replacementAvailability.error) setReplacementError(replacementAvailability.error.message);
   }, [replacementDrawerSchedule, replacementAvailability.error]);
@@ -320,6 +320,8 @@ export default function ClassSchedulesPage() {
 
   // A class with no coach yet gets its first one (no reason needed); otherwise this is a replacement.
   const isFirstAssignment = Boolean(replacementDrawerSchedule) && !replacementDrawerSchedule.assignmentId;
+  // A class whose coach went on approved leave: a first assignment on the server, a replacement to the user.
+  const isLeaveCover = isFirstAssignment && Boolean(replacementDrawerSchedule?.leaveCoachName);
   const [assignWholeBatch, setAssignWholeBatch] = useState(false);
   useEffect(() => setAssignWholeBatch(false), [replacementDrawerSchedule]);
 
@@ -327,7 +329,7 @@ export default function ClassSchedulesPage() {
     if (e && e.preventDefault) e.preventDefault();
     if (!replacementDrawerSchedule) return;
     if (!replacementCoachId) {
-      setReplacementError(isFirstAssignment ? 'Please select a coach.' : 'Please select a replacement coach.');
+      setReplacementError(isFirstAssignment && !isLeaveCover ? 'Please select a coach.' : 'Please select a replacement coach.');
       return;
     }
     if (!isFirstAssignment && !replacementReason.trim()) {
@@ -1103,7 +1105,7 @@ export default function ClassSchedulesPage() {
                                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors text-left cursor-pointer"
                                       >
                                         <ArrowLeftRight className="w-3.5 h-3.5 text-[#F4510B]" />
-                                        <span>{sch.assignmentId ? 'Assign Replacement Coach' : 'Assign Coach'}</span>
+                                        <span>{sch.assignmentId || sch.leaveCoachName ? 'Assign Replacement Coach' : 'Assign Coach'}</span>
                                       </button>
                                     )}
 
@@ -1497,7 +1499,7 @@ export default function ClassSchedulesPage() {
                                         className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors text-left cursor-pointer"
                                       >
                                         <ArrowLeftRight className="w-3.5 h-3.5 text-[#F4510B]" />
-                                        <span>{sch.assignmentId ? 'Assign Replacement Coach' : 'Assign Coach'}</span>
+                                        <span>{sch.assignmentId || sch.leaveCoachName ? 'Assign Replacement Coach' : 'Assign Coach'}</span>
                                       </button>
                                     )}
 
@@ -2281,10 +2283,10 @@ export default function ClassSchedulesPage() {
                 </div>
                 <div>
                   <h3 className="text-base font-black text-[#172B50]">
-                    {isFirstAssignment ? 'Assign Coach' : 'Assign Replacement Coach'}
+                    {isFirstAssignment && !isLeaveCover ? 'Assign Coach' : 'Assign Replacement Coach'}
                   </h3>
                   <p className="text-[11px] text-[#172B50]/65 font-medium">
-                    {isFirstAssignment ? 'Choose the coach of this class' : 'Emergency replacement for a scheduled class'}
+                    {isLeaveCover ? `${replacementDrawerSchedule.leaveCoachName} is on leave for this class` : isFirstAssignment ? 'Choose the coach of this class' : 'Emergency replacement for a scheduled class'}
                   </p>
                 </div>
               </div>
@@ -2360,7 +2362,7 @@ export default function ClassSchedulesPage() {
                 {/* Replacement Coach Selection */}
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-[#172B50]">
-                    {isFirstAssignment ? 'Coach *' : 'Replacement Coach *'}
+                    {isFirstAssignment && !isLeaveCover ? 'Coach *' : 'Replacement Coach *'}
                   </label>
                   <AppSelect
                     required
@@ -2407,7 +2409,7 @@ export default function ClassSchedulesPage() {
                 </div>
 
                 {/* Reason for Replacement */}
-                {isFirstAssignment ? (
+                {isLeaveCover ? null : isFirstAssignment ? (
                   <label className="flex items-start gap-2 text-xs font-bold text-[#172B50] cursor-pointer">
                     <input
                       type="checkbox"
@@ -2458,7 +2460,7 @@ export default function ClassSchedulesPage() {
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-black bg-[#F4510B] text-white hover:bg-[#d84306] shadow-sm cursor-pointer active:scale-95 transition-all"
                 >
-                  {isFirstAssignment ? 'Assign Coach' : 'Confirm Replacement'}
+                  {isFirstAssignment && !isLeaveCover ? 'Assign Coach' : 'Confirm Replacement'}
                 </button>
               </div>
             </form>
