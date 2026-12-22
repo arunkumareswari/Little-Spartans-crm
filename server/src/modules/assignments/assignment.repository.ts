@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { DbClient } from '../../lib/prisma.js';
 import type { SessionDependencies } from '../scheduling/session-dependencies.js';
-import type { AssignmentFilter, AssignmentRecord, AssignmentRole, AssignmentView, Clash, NewAssignment, Replacement, TimeSlot } from './assignment.types.js';
+import { LEAVE_REMOVAL, type AssignmentFilter, type AssignmentRecord, type AssignmentRole, type AssignmentView, type Clash, type LeaveGap, type NewAssignment, type Replacement, type TimeSlot } from './assignment.types.js';
 
 /** Persistence of coach assignments (module 1, CLS-04). Services depend on this interface, not on Prisma. */
 export interface AssignmentRepository {
@@ -13,6 +13,8 @@ export interface AssignmentRepository {
   findLive(id: string): Promise<AssignmentRecord | null>;
   liveForSessions(sessionIds: string[]): Promise<AssignmentRecord[]>;
   list(filter: AssignmentFilter): Promise<AssignmentView[]>;
+  /** LV-07: scheduled classes in [from, to] whose COACH_1 was taken off for leave and that have no COACH_1 yet. */
+  leaveGaps(from: string, to: string): Promise<LeaveGap[]>;
   /** Coach swaps among the latest 500 assignment changes, newest first; `coachId` keeps those the coach was part of. */
   replacements(coachId?: string): Promise<Replacement[]>;
   /** Slots where the coach already has a live assignment on a SCHEDULED session that overlaps. `ignoreAssignmentId` skips one row (a swap). */
@@ -112,6 +114,21 @@ export class PrismaAssignmentRepository implements AssignmentRepository, Session
         id: r.session.id, sessionDate: dateToIso(r.session.sessionDate), startAt: r.session.startAt, endAt: r.session.endAt, status: r.session.status,
         batch: { id: r.session.batch.id, name: r.session.batch.name }, center: r.session.batch.center, program: r.session.batch.program,
       },
+    }));
+  }
+
+  async leaveGaps(from: string, to: string): Promise<LeaveGap[]> {
+    const rows = await this.db.coachAssignment.findMany({
+      where: {
+        status: 'REMOVED', removeReason: LEAVE_REMOVAL, role: 'COACH_1',
+        session: { status: 'SCHEDULED', sessionDate: { gte: isoToDate(from), lte: isoToDate(to) }, assignments: { none: { status: 'ACTIVE', role: 'COACH_1' } } },
+      },
+      select: { sessionId: true, session: { select: { sessionDate: true } }, coach: { select: { id: true, user: { select: { fullName: true } } } } },
+      orderBy: { removedAt: 'desc' },
+    });
+    const seen = new Set<string>();
+    return rows.filter((r) => !seen.has(r.sessionId) && seen.add(r.sessionId)).map((r) => ({
+      sessionId: r.sessionId, sessionDate: dateToIso(r.session.sessionDate), coach: { id: r.coach.id, name: r.coach.user.fullName },
     }));
   }
 

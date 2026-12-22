@@ -78,6 +78,11 @@ export const assignmentRoutes: FastifyPluginAsyncZod<{ assignmentService: Assign
 
   const person = z.object({ id: uuid, name: z.string() });
   app.get(
+    '/leave-gaps',
+    { preHandler: read, schema: { querystring: rangeQuery, response: { 200: z.object({ items: z.array(z.object({ sessionId: uuid, sessionDate: isoDate, coach: person })) }) } } },
+    async (request) => ({ items: await assignmentService.leaveGaps(await assignmentService.viewerOf(getAuth(request)), request.query.from, request.query.to) }),
+  );
+  app.get(
     '/replacements',
     {
       preHandler: read,
