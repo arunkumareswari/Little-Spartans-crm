@@ -37,6 +37,19 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
 
   const activeLocations = data.locations.filter((l) => l.status === 'Active');
   const activePrograms = (data.programs || []).filter((p) => (p.status || 'Active') === 'Active');
+  // The branches a program runs at (picked on the program, or where it already has a batch). A program with none
+  // set yet offers every branch, so a batch can still be made.
+  const locationsFor = (programName) => {
+    const prog = (data.programs || []).find((p) => p.name === programName);
+    const where = prog?.locations || [];
+    return where.length ? activeLocations.filter((l) => where.includes(l.name)) : activeLocations;
+  };
+  /** The branch to keep after the program changes: the current one if it is still offered, else the only one. */
+  const branchFor = (programName, current) => {
+    const offered = locationsFor(programName);
+    const keep = offered.find((l) => l.name === current) || (offered.length === 1 ? offered[0] : null);
+    return { center: keep?.name || '', locationId: keep?.id || '' };
+  };
 
   const [locationFilter, setLocationFilter] = useState('All');
   const [programFilter, setProgramFilter] = useState(initialProgram);
@@ -53,7 +66,6 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
     programId: activePrograms[0]?.id || '',
     name: '',
     description: '',
-    ageGroup: '',
     level: 'Beginner',
     capacity: '20',
     availableDays: 'Mon, Wed, Fri',
@@ -112,22 +124,21 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
   }, [data.students, managingBatch, studentSearch]);
 
   const openCreateModal = () => {
-    const defaultLocName = locationFilter !== 'All' ? locationFilter : activeLocations[0]?.name || '';
-    const defaultLocObj = activeLocations.find((l) => l.name === defaultLocName) || activeLocations[0];
     const defaultProgObj =
       (programFilter !== 'All'
         ? activePrograms.find((p) => p.name === programFilter)
         : activePrograms[0]) || null;
+    // Program first, then a branch it runs at.
+    const branch = branchFor(defaultProgObj?.name, locationFilter !== 'All' ? locationFilter : '');
 
     setEditingBatch(null);
     setBatchForm({
-      center: defaultLocObj?.name || defaultLocName,
-      locationId: defaultLocObj?.id || '',
+      center: branch.center,
+      locationId: branch.locationId,
       program: defaultProgObj?.name || '',
       programId: defaultProgObj?.id || '',
       name: '',
       description: '',
-      ageGroup: defaultProgObj?.ageGroup || '5 - 10 Yrs',
       level: defaultProgObj?.skillLevel || 'Beginner',
       capacity: '20',
       availableDays: 'Mon, Wed, Fri',
@@ -162,7 +173,6 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
       programId: batch.programId || matchedProg?.id || '',
       name: batch.name || '',
       description: batch.description || '',
-      ageGroup: batch.ageGroup || '',
       level: batch.level || 'Beginner',
       capacity: String(batch.capacity || 15),
       availableDays: batch.availableDays,
@@ -190,7 +200,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
         ...prev,
         program: programName,
         programId: prog?.id || '',
-        ageGroup: follow(prev.ageGroup, old?.ageGroup, prog?.ageGroup),
+        ...branchFor(programName, prev.center),
         level: follow(prev.level, old?.skillLevel, prog?.skillLevel),
       };
     });
@@ -686,27 +696,11 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
         isOpen={isBatchModalOpen}
         onClose={() => setIsBatchModalOpen(false)}
         title={editingBatch ? `Edit Batch: ${editingBatch.name}` : 'Create Training Batch'}
-        subtitle="Hierarchy: Academy Location → Sports Program → Training Batch"
+        subtitle="Hierarchy: Sports Program → Academy Location → Training Batch"
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSaveBatch} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
-              <AppSelect
-                required
-                value={batchForm.center}
-                onChange={(e) => setBatchForm({ ...batchForm, center: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              >
-                <option value="">Select Location</option>
-                {activeLocations.map((loc) => (
-                  <option key={loc.id} value={loc.name}>
-                    {loc.name}
-                  </option>
-                ))}
-              </AppSelect>
-            </div>
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Sports Program *</label>
               <AppSelect
@@ -719,6 +713,22 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                 {(data.programs || []).map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
+                  </option>
+                ))}
+              </AppSelect>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">Academy Location *</label>
+              <AppSelect
+                required
+                value={batchForm.center}
+                onChange={(e) => setBatchForm({ ...batchForm, center: e.target.value })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+              >
+                <option value="">{batchForm.program ? 'Select Location' : 'Select a program first'}</option>
+                {(batchForm.program ? locationsFor(batchForm.program) : []).map((loc) => (
+                  <option key={loc.id} value={loc.name}>
+                    {loc.name}
                   </option>
                 ))}
               </AppSelect>
@@ -738,13 +748,16 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Age Group</label>
+              <label htmlFor="batch-age-group" className="block text-xs font-bold text-[#172B50] mb-1">Age Group</label>
+              {/* The program's ages, set on the program: shown here, not edited per batch. */}
               <input
+                id="batch-age-group"
                 type="text"
-                value={batchForm.ageGroup}
-                onChange={(e) => setBatchForm({ ...batchForm, ageGroup: e.target.value })}
-                placeholder="e.g., 4 - 6 Yrs"
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
+                readOnly
+                tabIndex={-1}
+                value={(data.programs || []).find((p) => p.name === batchForm.program)?.ageGroup || ''}
+                placeholder="From the program"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-[#172B5008] cursor-default"
               />
             </div>
           </div>
@@ -902,7 +915,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
               </AppSelect>
             </div>
             <div>
-              <label htmlFor="batch-coach2" className="block text-xs font-bold text-[#172B50] mb-1">Coach 2</label>
+              <label htmlFor="batch-coach2" className="block text-xs font-bold text-[#172B50] mb-1">Coach 2 <span className="font-medium text-[#172B50]/50">(optional)</span></label>
               <AppSelect
                 id="batch-coach2"
                 value={batchForm.coach2Id}

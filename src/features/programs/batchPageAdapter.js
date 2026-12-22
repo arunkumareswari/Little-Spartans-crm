@@ -1,6 +1,11 @@
 // Training batches: API records <-> the fields of the Training Batches screen.
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+const yearsOf = (months) => Math.round((months / 12) * 10) / 10;
+/** A batch's ages are its program's: set once on the program, not typed per batch. */
+const programAges = (program) =>
+  program?.minAgeMonths == null || program?.maxAgeMonths == null ? '' : `${yearsOf(program.minAgeMonths)} - ${yearsOf(program.maxAgeMonths)} Yrs`;
+
 /** "Mon, Wed, Fri", "Tue/Thu" or "Mon - Fri" -> ISO weekdays (Mon = 1). */
 export function parseDays(text) {
   const value = String(text || '').toLowerCase();
@@ -52,7 +57,7 @@ export function toUiBatch(b, { coach } = {}) {
     program: b.program.name,
     programId: b.programId,
     description: b.description || '',
-    ageGroup: b.ageLabel || '',
+    ageGroup: programAges(b.program),
     level: b.level || 'Beginner',
     capacity: b.capacity,
     validFrom: b.validFrom,
@@ -101,7 +106,7 @@ export function toBatchBody(form) {
     endTime,
     capacity: Number(form.capacity),
     description: form.description.trim() || null,
-    ageLabel: form.ageGroup.trim() || null,
+    ageLabel: null, // the program's ages are shown instead
     level: form.level || null,
   };
 }
