@@ -9,7 +9,7 @@ import { addClasses, completeClass, copyDay, getClassPlan, saveClassDetails, sav
 import { listAllCoaches } from '../../services/coaches';
 import { listAllKids } from '../../services/kids';
 import { listAllCenters, listAllPrograms } from '../../services/masterData';
-import { cancelSession, listAssignments, listSessions, rescheduleSession } from '../../services/sessions';
+import { cancelSession, listAssignments, listLeaveGaps, listSessions, rescheduleSession } from '../../services/sessions';
 import { checkScheduleConflict } from '../../services/scheduleService';
 import { todayLocalIso } from '../scheduling/batchAdapter';
 import { addDaysIso, istTime, mondayOf } from '../scheduling/sessionAdapter';
@@ -40,6 +40,7 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
   const sessionsQuery = useQuery({ queryKey: ['sessions', from, to], queryFn: () => listSessions(from, to) });
   const planQuery = useQuery({ queryKey: ['sessions', 'plan', from, to], queryFn: () => getClassPlan(from, to) });
   const assignmentsQuery = useQuery({ queryKey: ['sessions', 'assignments', from, to], queryFn: () => listAssignments(from, to) });
+  const leaveGapsQuery = useQuery({ queryKey: ['sessions', 'leave-gaps', from, to], queryFn: () => listLeaveGaps(from, to), retry: false });
   const batchesQuery = useQuery({ queryKey: ['batches', 'all'], queryFn: listAllBatches });
   const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
@@ -66,10 +67,11 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
       coachesOf.get(a.session.id).push(a);
     }
     const batchOf = new Map(batches.map((b) => [b.id, b]));
+    const leaveOf = new Map((leaveGapsQuery.data || []).map((g) => [g.sessionId, g.coach]));
     return (sessionsQuery.data || [])
       .filter((s) => s.status !== 'RESCHEDULED')
-      .map((s) => toUiSchedule(s, { details: details.get(s.id), assignments: coachesOf.get(s.id), batch: batchOf.get(s.batchId), istTime }));
-  }, [sessionsQuery.data, planQuery.data, assignmentsQuery.data, batches]);
+      .map((s) => toUiSchedule(s, { details: details.get(s.id), assignments: coachesOf.get(s.id), batch: batchOf.get(s.batchId), istTime, leaveCoach: leaveOf.get(s.id) }));
+  }, [sessionsQuery.data, planQuery.data, assignmentsQuery.data, leaveGapsQuery.data, batches]);
 
   const data = {
     classSchedules,

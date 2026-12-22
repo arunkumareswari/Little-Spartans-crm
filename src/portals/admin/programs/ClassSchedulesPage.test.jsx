@@ -15,6 +15,7 @@ vi.mock('../../../context/CrmContext', () => ({
 const api = vi.hoisted(() => ({
   listSessions: vi.fn(),
   listAssignments: vi.fn(),
+  listLeaveGaps: vi.fn(),
   cancelSession: vi.fn(),
   rescheduleSession: vi.fn(),
   getClassPlan: vi.fn(),
@@ -30,7 +31,7 @@ const api = vi.hoisted(() => ({
   listReplacements: vi.fn(),
 }));
 vi.mock('../../../services/sessions', () => ({
-  listSessions: api.listSessions, listAssignments: api.listAssignments, cancelSession: api.cancelSession, rescheduleSession: api.rescheduleSession,
+  listSessions: api.listSessions, listAssignments: api.listAssignments, listLeaveGaps: api.listLeaveGaps, cancelSession: api.cancelSession, rescheduleSession: api.rescheduleSession,
 }));
 vi.mock('../../../services/classPlan', () => ({
   getClassPlan: api.getClassPlan, saveClassDetails: api.saveClassDetails, addClasses: vi.fn(), completeClass: vi.fn(), copyDay: vi.fn(), saveDayNote: vi.fn(),
@@ -77,6 +78,7 @@ beforeEach(() => {
   api.listSessions.mockResolvedValue([session()]);
   api.listAssignments.mockResolvedValue([{ id: 'as1', role: 'COACH_1', coach: { id: COACH_A, name: 'Coach Asha' }, session: { id: SESSION } }]);
   api.getClassPlan.mockResolvedValue({ details: [], dayNotes: [] });
+  api.listLeaveGaps.mockResolvedValue([]);
   api.listAllBatches.mockResolvedValue([batch]);
   api.listAllCoaches.mockResolvedValue([{ id: COACH_A, fullName: 'Coach Asha' }, { id: COACH_B, fullName: 'Coach Bala' }]);
   api.listAllKids.mockResolvedValue([]);
@@ -105,6 +107,14 @@ describe('ClassSchedulesPage', () => {
     expect(api.listSessions).toHaveBeenCalled();
     expect(screen.getAllByText(/10:00 AM/).length).toBeGreaterThan(0);
     expect(screen.queryByText('No Class Sessions Scheduled for this Day')).toBeNull();
+  });
+
+  it('a class whose coach went on approved leave says so until someone covers it', async () => {
+    api.listAssignments.mockResolvedValue([]);
+    api.listLeaveGaps.mockResolvedValue([{ sessionId: SESSION, sessionDate: '2026-12-10', coach: { id: COACH_A, name: 'Coach Asha' } }]);
+    renderPage();
+    await ready();
+    expect((await screen.findAllByText(/Coach Asha on leave – needs replacement/)).length).toBeGreaterThan(0);
   });
 
   it('renders while loading and the empty state with no sessions', async () => {

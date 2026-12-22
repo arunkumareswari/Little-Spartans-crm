@@ -1177,6 +1177,11 @@ export default function ClassSchedulesPage() {
                                   Cover: {sch.replacement.replacementCoachName}
                                 </span>
                               </div>
+                            ) : sch.leaveCoachName ? (
+                              <span className="inline-flex items-center gap-1.5 self-start px-2 py-0.5 rounded-lg text-[11px] font-extrabold bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]/60">
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{sch.leaveCoachName} on leave – needs replacement</span>
+                              </span>
                             ) : (
                               <span className="flex items-center gap-1.5 font-bold">
                                 <User className="w-3.5 h-3.5 text-[#172B50]/70 shrink-0" />
@@ -1577,6 +1582,17 @@ export default function ClassSchedulesPage() {
                                     <span className="truncate">{sch.replacement.replacementCoachName} (Cover)</span>
                                   </div>
                                 </>
+                              ) : sch.leaveCoachName ? (
+                                <div className="space-y-0.5">
+                                  <div className="flex items-center gap-1 text-slate-400 font-semibold line-through text-[10px]">
+                                    <User className="w-2.5 h-2.5 shrink-0" />
+                                    <span className="truncate">{sch.leaveCoachName}</span>
+                                  </div>
+                                  <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-[#FEE2E2] text-[#DC2626] border border-[#FCA5A5]/60">
+                                    <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                    <span>On leave – needs replacement</span>
+                                  </div>
+                                </div>
                               ) : (
                                 <div className="flex items-center gap-1 text-[#172B50] font-bold text-[10.5px]">
                                   <User className="w-2.5 h-2.5 shrink-0 text-[#172B50]/70" />
@@ -1740,7 +1756,10 @@ export default function ClassSchedulesPage() {
                       </span>
                     </div>
                     <div className="text-xs font-black text-[#172B50] truncate">{sch.className || sch.batch}</div>
-                    <div className="text-[10.5px] text-[#172B50]/70 truncate">{sch.location} • {sch.coachName}</div>
+                    <div className="text-[10.5px] text-[#172B50]/70 truncate">
+                      {sch.location} •{' '}
+                      {sch.leaveCoachName ? <span className="font-extrabold text-[#DC2626]">{sch.leaveCoachName} on leave</span> : sch.coachName}
+                    </div>
                   </div>
                 ))}
               </div>
