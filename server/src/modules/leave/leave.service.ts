@@ -4,6 +4,7 @@ import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError } 
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
+import { LEAVE_REMOVAL } from '../assignments/assignment.types.js';
 import type { LeaveFilter, LeaveHalf, LeaveStatus, LeaveType, LeaveView } from './leave.types.js';
 
 export type LeaveRepos = Pick<Repositories, 'leaves' | 'coaches' | 'assignments' | 'audit' | 'events'>;
@@ -36,7 +37,8 @@ const NOT_PENDING = 'This leave request has already moved on. Refresh and check 
  *  LV-04 A returned leave can be edited by its coach and goes back to the Super Coach.
  *  LV-05 Admin decision on a leave waiting for the Super Coach or recommended to the Admin: APPROVE, or REJECT (comment required).
  *  LV-06 A coach cancels their own leave until it is over for them: pending and returned any time, approved only before it starts.
- *  LV-07 Approved leave takes the coach off the assignment list for those dates (BR-24) and the Super Coach is told about assignments already in the range.
+ *  LV-07 Approved leave takes the coach off the assignment list for those dates (BR-24) and off their classes there that have not started;
+ *        those classes wait for a replacement and the Super Coach is told.
  *  LV-08 The Super Coach asks for leave for a coach, or for themself if they have a coach profile; it then waits for review like any other.
  *  LV-09 Nobody reviews or decides a leave of their own coach profile.
  */
@@ -59,11 +61,19 @@ export class LeaveService {
     if (own && own.id === coachId) throw new ForbiddenError('You cannot decide your own leave.');
   }
 
-  /** LV-07: approved leave counts the assignments already inside it, and tells the Super Coach about them. */
-  private async approved(repos: LeaveRepos, leave: { coachId: string; dateFrom: string; dateTo: string }, id: string): Promise<number> {
-    const conflicts = (await repos.assignments.list({ from: leave.dateFrom, to: leave.dateTo, coachId: leave.coachId })).length;
-    if (conflicts > 0) await repos.events.append('LEAVE_CONFLICT', { leaveId: id, coachId: leave.coachId, from: leave.dateFrom, to: leave.dateTo, assignments: conflicts });
-    return conflicts;
+  /**
+   * LV-07: approved leave takes the coach off their classes that have not started yet inside it (a half day frees the whole day,
+   * like BR-24). The classes then wait for a replacement; the Super Coach is told. Returns how many classes were freed.
+   */
+  private async approved(repos: LeaveRepos, actor: ActorContext, leave: { coachId: string; dateFrom: string; dateTo: string }, id: string): Promise<number> {
+    const now = this.deps.clock.now();
+    const freed = (await repos.assignments.list({ from: leave.dateFrom, to: leave.dateTo, coachId: leave.coachId }))
+      .filter((a) => a.session.status === 'SCHEDULED' && a.session.startAt > now);
+    if (freed.length === 0) return 0;
+    await repos.assignments.remove(freed.map((a) => a.id), { at: now, by: actor.userId, reason: LEAVE_REMOVAL });
+    await repos.audit.append(auditFrom(actor, { action: 'coach_assignment.remove_for_leave', entityType: 'coach_leave', entityId: id, after: { coachId: leave.coachId, sessions: freed.map((a) => a.session.id) }, reason: LEAVE_REMOVAL }));
+    await repos.events.append('LEAVE_CONFLICT', { leaveId: id, coachId: leave.coachId, from: leave.dateFrom, to: leave.dateTo, assignments: freed.length });
+    return freed.length;
   }
 
   /** Coaches see their own leave, the Super Coach and Admin see everyone's. */
@@ -120,7 +130,7 @@ export class LeaveService {
     });
   }
 
-  /** LV-03, LV-07, LV-09. Returns how many assignments already sit inside a leave the Super Coach approved. */
+  /** LV-03, LV-07, LV-09. Returns how many classes the approval took the coach off. */
   review(actor: ActorContext, id: string, decision: { decision: 'APPROVE' | 'RECOMMEND' | 'RETURN' | 'REJECT'; comment?: string | undefined }): Promise<{ conflicts: number }> {
     return this.deps.uow.run(async (repos) => {
       const { leaves, audit, events } = repos;
@@ -134,14 +144,14 @@ export class LeaveService {
       if (!(await leaves.transition(id, ['PENDING_SUPER_COACH'], { status: next, scActorId: actor.userId, scAt: this.deps.clock.now(), scComment: comment }))) {
         throw new CodedConflictError('LEAVE_NOT_PENDING', NOT_PENDING);
       }
-      const conflicts = next === 'APPROVED' ? await this.approved(repos, leave, id) : 0;
+      const conflicts = next === 'APPROVED' ? await this.approved(repos, actor, leave, id) : 0;
       await audit.append(auditFrom(actor, { action: `coach_leave.${decision.decision.toLowerCase()}`, entityType: 'coach_leave', entityId: id, before: { status: leave.status }, after: { status: next, ...(next === 'APPROVED' ? { conflicts } : {}) }, reason: comment }));
       await events.append('LEAVE_DECISION', { leaveId: id, coachId: leave.coachId, status: next, step: 'SUPER_COACH' });
       return { conflicts };
     });
   }
 
-  /** LV-05, LV-07, LV-09. Returns how many assignments already sit inside an approved leave. */
+  /** LV-05, LV-07, LV-09. Returns how many classes the approval took the coach off. */
   decide(actor: ActorContext, id: string, decision: { decision: 'APPROVE' | 'REJECT'; comment?: string | undefined }): Promise<{ conflicts: number }> {
     return this.deps.uow.run(async (repos) => {
       const { leaves, audit, events } = repos;
@@ -157,7 +167,7 @@ export class LeaveService {
       if (!(await leaves.transition(id, pending, { status, adminActorId: actor.userId, adminAt: this.deps.clock.now(), adminComment: comment }))) {
         throw new CodedConflictError('LEAVE_NOT_PENDING', NOT_PENDING);
       }
-      const conflicts = approve ? await this.approved(repos, leave, id) : 0;
+      const conflicts = approve ? await this.approved(repos, actor, leave, id) : 0;
       await audit.append(auditFrom(actor, { action: approve ? 'coach_leave.approve' : 'coach_leave.reject', entityType: 'coach_leave', entityId: id, before: { status: leave.status }, after: { status, conflicts }, reason: comment }));
       await events.append('LEAVE_DECISION', { leaveId: id, coachId: leave.coachId, status, step: 'ADMIN' });
       return { conflicts };

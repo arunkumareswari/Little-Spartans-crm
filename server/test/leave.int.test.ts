@@ -219,13 +219,28 @@ describe('BR-24 effect on assignments', () => {
     expect(cal.map((l: { id: string }) => l.id)).toEqual([id]);
   });
 
-  it('approving leave over an existing assignment reports the conflict', async () => {
+  it('approving leave takes the coach off their classes in it; the class shows as a leave gap until someone covers it', async () => {
     const thu = sessions.find((s) => s.sessionDate === '2026-12-10')!.id;
     await api('POST', '/coach-assignments', await as('SUPER_COACH'), { coachId, role: 'COACH_1', sessionIds: [thu] });
     const id = (await ask({ dateFrom: '2026-12-10', dateTo: '2026-12-10' })).json().id;
     await review(id, 'RECOMMEND');
     expect((await decide(id, 'APPROVE')).json()).toEqual({ conflicts: 1 });
     expect(await ctx.prisma.domainEvent.count({ where: { type: 'LEAVE_CONFLICT' } })).toBe(1);
+    const live = (await api('GET', '/coach-assignments?from=2026-12-10&to=2026-12-10', await as('ADMIN'))).json().items;
+    expect(live).toEqual([]);
+    const removed = await ctx.prisma.coachAssignment.findFirstOrThrow({ where: { sessionId: thu } });
+    expect(removed).toMatchObject({ status: 'REMOVED', removeReason: 'Coach on approved leave' });
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'coach_assignment.remove_for_leave', entityId: id } })).toBe(1);
+
+    const gaps = (await api('GET', '/coach-assignments/leave-gaps?from=2026-12-01&to=2026-12-31', await as('ADMIN'))).json().items;
+    expect(gaps).toEqual([{ sessionId: thu, sessionDate: '2026-12-10', coach: { id: coachId, name: expect.any(String) } }]);
+    expect((await api('GET', '/coach-assignments/leave-gaps?from=2026-12-01&to=2026-12-31', await as('COACH'))).json().items).toEqual([]);
+
+    // Another coach covers it: no longer a gap.
+    const otherUser = await ctx.prisma.user.create({ data: { email: 'cover@test.local', fullName: 'Cover Coach', status: 'ACTIVE', passwordHash: 'x', roles: { create: [{ role: 'COACH' }] } } });
+    const other = await ctx.prisma.coach.create({ data: { userId: otherUser.id, code: 'COACH-0003', joinedOn: new Date('2026-01-01') } });
+    expect((await api('POST', '/coach-assignments', await as('SUPER_COACH'), { coachId: other.id, role: 'COACH_1', sessionIds: [thu] })).statusCode).toBe(201);
+    expect((await api('GET', '/coach-assignments/leave-gaps?from=2026-12-01&to=2026-12-31', await as('ADMIN'))).json().items).toEqual([]);
   });
 
   it('the Super Coach approving over an existing assignment reports it too', async () => {

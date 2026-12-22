@@ -11,3 +11,5 @@ export const cancelSession = (id, body) => request('POST', `/sessions/${id}/canc
 export const rescheduleSession = (id, body) => request('POST', `/sessions/${id}/reschedule`, body);
 /** Live coach assignments for the same window (admin can read, a Super Coach writes). */
 export const listAssignments = async (from, to) => (await request('GET', `/coach-assignments?from=${from}&to=${to}`)).items;
+/** Classes waiting for a replacement because their coach is on approved leave: [{ sessionId, sessionDate, coach: { id, name } }]. */
+export const listLeaveGaps = async (from, to) => (await request('GET', `/coach-assignments/leave-gaps?from=${from}&to=${to}`)).items;

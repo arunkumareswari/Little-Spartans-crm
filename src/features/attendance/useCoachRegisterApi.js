@@ -72,10 +72,11 @@ export function useCoachLeaveApi(enabled = true) {
       const approve = status === 'Approved';
       const res = await decideCoachLeave(id, { decision: approve ? 'APPROVE' : 'REJECT', comment: reviewNotes });
       addToast(
-        res.conflicts ? `Leave approved. ${res.conflicts} class(es) in these dates still have this coach: ask the Super Coach to reassign.` : `Leave ${approve ? 'approved' : 'rejected'}.`,
+        res.conflicts ? `Leave approved. The coach is off ${res.conflicts} class(es) in these dates: assign a replacement in Class Schedule.` : `Leave ${approve ? 'approved' : 'rejected'}.`,
         res.conflicts ? 'warning' : 'success',
       );
       await qc.invalidateQueries({ queryKey: ['coach-leaves'] });
+      if (approve) await qc.invalidateQueries({ queryKey: ['sessions'] });
       return { success: true, request: { ...requests.find((r) => r.id === id), status } };
     } catch (error) {
       addToast(error.message, 'error');
@@ -88,11 +89,12 @@ export function useCoachLeaveApi(enabled = true) {
     try {
       const res = await reviewCoachLeave(id, { decision, ...(comment ? { comment } : {}) });
       if (decision === 'APPROVE' && res?.conflicts) {
-        addToast(`Leave approved. ${res.conflicts} class(es) in these dates still have this coach: reassign them.`, 'warning');
+        addToast(`Leave approved. The coach is off ${res.conflicts} class(es) in these dates: assign a replacement in Class Schedule.`, 'warning');
       } else {
         addToast(decision === 'APPROVE' ? 'Leave approved.' : decision === 'RECOMMEND' ? 'Sent to the Admin for the final answer.' : decision === 'RETURN' ? 'Returned to the coach for correction.' : 'Leave request rejected.', 'success');
       }
       await qc.invalidateQueries({ queryKey: ['coach-leaves'] });
+      if (decision === 'APPROVE') await qc.invalidateQueries({ queryKey: ['sessions'] });
       return { success: true, request: null };
     } catch (error) {
       addToast(error.message, 'error');

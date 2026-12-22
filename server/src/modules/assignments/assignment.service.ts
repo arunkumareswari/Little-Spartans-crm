@@ -8,7 +8,7 @@ import type { CoachRepository } from '../coaches/coach.repository.js';
 import type { CoachRecord } from '../coaches/coach.types.js';
 import type { SessionMoveListener } from '../scheduling/enrolment-listener.js';
 import type { SessionWithCentre } from '../scheduling/scheduling.types.js';
-import { SLOT_ROLES, type AssignmentFilter, type AssignmentRole, type AssignmentView, type Clash, type Replacement, type TimeSlot } from './assignment.types.js';
+import { SLOT_ROLES, type AssignmentFilter, type LeaveGap, type AssignmentRole, type AssignmentView, type Clash, type Replacement, type TimeSlot } from './assignment.types.js';
 
 export type AssignmentRepos = Pick<Repositories, 'locks' | 'assignments' | 'classSessions' | 'coaches' | 'audit' | 'events'>;
 
@@ -91,6 +91,22 @@ export class AssignmentService implements SessionMoveListener {
   async list(viewer: AssignViewer, filter: AssignmentFilter): Promise<AssignmentView[]> {
     this.checkRange(filter.from, filter.to);
     return this.deps.uow.repos.assignments.list({ ...filter, ...(viewer.all ? {} : { coachId: viewer.coachId }) });
+  }
+
+  /** LV-07: classes waiting for a replacement because their coach is on approved leave (coaches see none). */
+  async leaveGaps(viewer: AssignViewer, from: string, to: string): Promise<LeaveGap[]> {
+    this.checkRange(from, to);
+    if (!viewer.all) return [];
+    const gaps = await this.deps.uow.repos.assignments.leaveGaps(from, to);
+    // A leave cancelled after the approval gives the class back to nobody, but it is no longer a leave gap.
+    const byCoach = new Map<string, LeaveGap[]>();
+    for (const g of gaps) byCoach.set(g.coach.id, [...(byCoach.get(g.coach.id) ?? []), g]);
+    const out: LeaveGap[] = [];
+    for (const [coachId, list] of byCoach) {
+      const away = new Set(await this.leave.onLeave(coachId, [...new Set(list.map((g) => g.sessionDate))]));
+      out.push(...list.filter((g) => away.has(g.sessionDate)));
+    }
+    return out;
   }
 
   /** The coaches a Super Coach can pick for one session, with who is already busy then. */

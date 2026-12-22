@@ -4,6 +4,15 @@ export const ASSIGNMENT_ROLES = ['COACH_1', 'COACH_2', 'COACH_3', 'DEMO', 'TRAIN
 export type AssignmentRole = (typeof ASSIGNMENT_ROLES)[number];
 /** BR-27: at most one coach per COACH_n slot of a session; DEMO and TRAINEE can be several. */
 export const SLOT_ROLES: readonly AssignmentRole[] = ['COACH_1', 'COACH_2', 'COACH_3'];
+/** LV-07: the remove reason of an assignment taken away because its coach's leave was approved. */
+export const LEAVE_REMOVAL = 'Coach on approved leave';
+
+/** A class still waiting for a replacement because its lead coach went on approved leave. */
+export interface LeaveGap {
+  sessionId: string;
+  sessionDate: string;
+  coach: { id: string; name: string };
+}
 
 export interface AssignmentRecord {
   id: string;
