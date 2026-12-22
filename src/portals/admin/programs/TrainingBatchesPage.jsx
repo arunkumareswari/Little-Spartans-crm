@@ -16,6 +16,8 @@ import {
   Layers,
   Armchair,
   ChevronDown,
+  CalendarDays,
+  Clock,
 } from 'lucide-react';
 import { useBatchesPageApi } from '../../../features/programs/useBatchesPageApi';
 import { DAYS, to24h } from '../../../features/programs/batchPageAdapter';
@@ -536,25 +538,31 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                     {batch.description && (
                       <p className="text-xs text-slate-600 mt-1 line-clamp-2">{batch.description}</p>
                     )}
-                    <p className="text-xs text-[#172B50] opacity-70 mt-1">
-                      Lead Coach: <strong className="text-[#172B50]">{batch.coach || 'Unassigned'}</strong>
-                      {batch.coach2 && (
-                        <>
-                          {' '}• Coach 2: <strong className="text-[#172B50]">{batch.coach2}</strong>
-                        </>
-                      )}{' '}
-                      • Level: {batch.level || 'Beginner'}
-                    </p>
-                    <p className="text-[11px] text-[#172B50]/70 mt-0.5">
-                      From {shortDate(batch.validFrom)}
-                      {batch.validTo ? ` to ${shortDate(batch.validTo)}` : ''}
-                      {batch.sessionsPerTerm ? ` • ${batch.sessionsPerTerm} classes / term` : ''}
-                      {batch.kidsPerCoach ? ` • Ratio 1 : ${batch.kidsPerCoach}` : ''}
-                    </p>
-                    {(batch.schedule || batch.timing) && (
-                      <p className="text-[11px] font-semibold text-[#F4510B] mt-1">
-                        {batch.schedule || batch.timing}
-                      </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] font-semibold text-[#172B50]/75">
+                      <span className="inline-flex items-center gap-1">
+                        <CalendarDays className="w-3.5 h-3.5 text-[#172B50]/45" />
+                        {batch.validTo ? `${shortDate(batch.validFrom)} – ${shortDate(batch.validTo)}` : `From ${shortDate(batch.validFrom)}`}
+                      </span>
+                      {(() => {
+                        // The batch's own number, else the program's default (what new terms use).
+                        const perTerm = batch.sessionsPerTerm || (data.programs || []).find((p) => p.id === batch.programId)?.defaultSessionsTotal;
+                        return perTerm ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Layers className="w-3.5 h-3.5 text-[#172B50]/45" />
+                            {perTerm} classes / term
+                          </span>
+                        ) : null;
+                      })()}
+                    </div>
+                    {batch.availableDays && (
+                      <div className="inline-flex items-center gap-2 mt-2 px-2.5 py-1 rounded-lg bg-[#FFF4E8] border border-[#F4510B20] text-[11px] font-bold text-[#F4510B]">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>{batch.availableDays}</span>
+                        <span className="w-px h-3 bg-[#F4510B40]" aria-hidden="true" />
+                        <span>
+                          {batch.startTime} – {batch.endTime}
+                        </span>
+                      </div>
                     )}
                   </div>
 
