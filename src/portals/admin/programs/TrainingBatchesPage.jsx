@@ -18,15 +18,12 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { useBatchesPageApi } from '../../../features/programs/useBatchesPageApi';
-import { DAYS, ratioLimit, to24h } from '../../../features/programs/batchPageAdapter';
+import { DAYS, to24h } from '../../../features/programs/batchPageAdapter';
 import { todayLocalIso } from '../../../features/scheduling/batchAdapter';
 import Modal from '../../../components/common/Modal';
 import { DateInput, TimeInput } from '../../../components/common/DateTimeInputs';
 import AppSelect from '../../../components/common/AppSelect';
 import { takeQuickAction } from '../../../utils/quickAction';
-
-/** Coach-to-kid ratios offered in the batch form (1 : n). */
-const RATIOS = [3, 4, 5, 6, 8, 10, 12];
 
 const shortDate = (iso) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -226,16 +223,6 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
   const setFormDays = (days) =>
     setBatchForm((prev) => ({ ...prev, availableDays: DAYS.filter((d) => days.includes(d)).join(', ') }));
   const formProgram = (data.programs || []).find((p) => p.name === batchForm.program) || null;
-  const formCoachCount = (batchForm.coach1Id ? 1 : 0) + (batchForm.coach2Id ? 1 : 0);
-  const formLimit = ratioLimit(Number(batchForm.kidsPerCoach) || null, formCoachCount);
-  const formRatioNote = !formLimit
-    ? null
-    : Number(batchForm.capacity) > formLimit
-    ? {
-        warn: true,
-        text: `At 1 : ${batchForm.kidsPerCoach} with ${Math.max(1, formCoachCount)} coach${formCoachCount > 1 ? 'es' : ''}, up to ${formLimit} kids. Capacity ${batchForm.capacity} is more: add a coach or lower the capacity.`,
-      }
-    : { warn: false, text: `At 1 : ${batchForm.kidsPerCoach} with ${Math.max(1, formCoachCount)} coach${formCoachCount > 1 ? 'es' : ''}, up to ${formLimit} kids.` };
 
   // An enrolment change by the Admin is always confirmed first.
   const confirmEnrol = (studentId) => {
@@ -696,7 +683,6 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
         isOpen={isBatchModalOpen}
         onClose={() => setIsBatchModalOpen(false)}
         title={editingBatch ? `Edit Batch: ${editingBatch.name}` : 'Create Training Batch'}
-        subtitle="Hierarchy: Sports Program → Academy Location → Training Batch"
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSaveBatch} className="space-y-4">
@@ -883,61 +869,9 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
                 />
               </div>
-              <div>
-                <label htmlFor="batch-ratio" className="block text-xs font-bold text-[#172B50] mb-1">Coach : Kids Ratio</label>
-                <AppSelect id="batch-ratio" value={batchForm.kidsPerCoach} onChange={(e) => setBatchForm({ ...batchForm, kidsPerCoach: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]">
-                  <option value="">Not set</option>
-                  {RATIOS.map((n) => (
-                    <option key={n} value={String(n)}>
-                      1 : {n}
-                    </option>
-                  ))}
-                </AppSelect>
-              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="batch-coach1" className="block text-xs font-bold text-[#172B50] mb-1">Coach 1</label>
-              <AppSelect
-                id="batch-coach1"
-                value={batchForm.coach1Id}
-                onChange={(e) => setBatchForm({ ...batchForm, coach1Id: e.target.value, coach2Id: e.target.value ? batchForm.coach2Id : '' })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-              >
-                <option value="">No regular coach</option>
-                {(data.coaches || []).map((c) => (
-                  <option key={c.id} value={c.id} disabled={c.id === batchForm.coach2Id}>
-                    {c.name}
-                  </option>
-                ))}
-              </AppSelect>
-            </div>
-            <div>
-              <label htmlFor="batch-coach2" className="block text-xs font-bold text-[#172B50] mb-1">Coach 2 <span className="font-medium text-[#172B50]/50">(optional)</span></label>
-              <AppSelect
-                id="batch-coach2"
-                value={batchForm.coach2Id}
-                disabled={!batchForm.coach1Id}
-                onChange={(e) => setBatchForm({ ...batchForm, coach2Id: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] disabled:opacity-50"
-              >
-                <option value="">None</option>
-                {(data.coaches || []).map((c) => (
-                  <option key={c.id} value={c.id} disabled={c.id === batchForm.coach1Id}>
-                    {c.name}
-                  </option>
-                ))}
-              </AppSelect>
-            </div>
-          </div>
-          <p className="text-[11px] text-[#172B50]/60 -mt-2">Every upcoming class of this batch gets these coaches, except days they are on leave or busy elsewhere.</p>
-          {formRatioNote && (
-            <p className={`text-[11px] font-semibold rounded-lg px-3 py-2 ${formRatioNote.warn ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-[#172B50]/70'}`}>
-              {formRatioNote.text}
-            </p>
-          )}
 
           {editingBatch && (
             <div>

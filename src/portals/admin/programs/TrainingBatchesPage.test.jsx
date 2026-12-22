@@ -74,7 +74,7 @@ describe('TrainingBatchesPage', () => {
     expect(screen.getByText('6 seats in total')).toBeTruthy();
   });
 
-  it('creates a batch with day chips, dates, term, ratio and two coaches; warns when capacity is over the ratio', { timeout: 15000 }, async () => {
+  it('creates a batch with day chips, dates and term; coaches and ratio are not set here', { timeout: 15000 }, async () => {
     renderPage();
     await screen.findByText('Movers KK Evening');
     await click(screen.getAllByRole('button', { name: /Create Batch/ })[0]);
@@ -90,37 +90,31 @@ describe('TrainingBatchesPage', () => {
     await type(within(dialog).getByLabelText('End Date'), '2027-06-30');
     expect(within(dialog).getByLabelText('Classes per Term').getAttribute('placeholder')).toBe('Program default: 24');
     await type(within(dialog).getByLabelText('Classes per Term'), '16');
-    await type(within(dialog).getByLabelText('Coach : Kids Ratio'), '6');
-
-    const coach1 = within(dialog).getByLabelText('Coach 1');
-    expect(within(coach1).queryByText('Old Coach')).toBeNull(); // inactive coaches are not offered
-    await type(coach1, RAVI);
-    expect(within(dialog).getByText(/Capacity 20 is more: add a coach or lower the capacity/)).toBeTruthy();
-    await type(within(dialog).getByLabelText(/Coach 2/), MEENA);
-    expect(within(dialog).getByText(/Capacity 20 is more/)).toBeTruthy(); // 2 coaches × 6 = 12
     await type(within(dialog).getByDisplayValue('20'), '12');
-    expect(within(dialog).getByText('At 1 : 6 with 2 coaches, up to 12 kids.')).toBeTruthy();
+    expect(within(dialog).queryByLabelText('Coach : Kids Ratio')).toBeNull();
+    expect(within(dialog).queryByLabelText('Coach 1')).toBeNull();
+    expect(within(dialog).queryByLabelText(/Coach 2/)).toBeNull();
 
     await click(within(dialog).getByRole('button', { name: 'Create Batch' }));
     expect(api.createBatch).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Movers Weekend', programId: PROGRAM, centerId: CENTER, daysOfWeek: [6, 7], startTime: '09:00', endTime: '10:00',
-      validFrom: '2027-01-02', validTo: '2027-06-30', sessionsPerTerm: 16, kidsPerCoach: 6, capacity: 12,
-      defaultCoachId: RAVI, defaultCoach2Id: MEENA,
+      validFrom: '2027-01-02', validTo: '2027-06-30', sessionsPerTerm: 16, kidsPerCoach: null, capacity: 12,
+      defaultCoachId: null, defaultCoach2Id: null,
     }));
   });
 
-  it('an edit sends the reason the admin typed, not a fixed one', async () => {
+  it('an edit sends the reason the admin typed and keeps the batch coaches and ratio', async () => {
     renderPage();
     await screen.findByText('Movers KK Evening');
     await click(screen.getByRole('button', { name: /Edit/ }));
     const dialog = screen.getByRole('button', { name: 'Cancel' }).closest('form');
-    expect(within(dialog).getByLabelText('Coach 1').value).toBe(RAVI);
     expect(within(dialog).getByLabelText('Start Time *').value).toBe('17:00');
-    await type(within(dialog).getByLabelText('Coach 1'), MEENA);
-    await type(within(dialog).getByLabelText('Reason for change *'), 'Ravi moved to mornings');
+    await type(within(dialog).getByLabelText('Start Time *'), '17:30');
+    await type(within(dialog).getByLabelText('End Time *'), '18:30');
+    await type(within(dialog).getByLabelText('Reason for change *'), 'Parents asked for later');
     await click(within(dialog).getByRole('button', { name: 'Save Batch' }));
     expect(api.updateBatch).toHaveBeenCalledWith(BATCH, expect.objectContaining({
-      defaultCoachId: MEENA, daysOfWeek: [2, 4], startTime: '17:00', confirm: true, reason: 'Ravi moved to mornings',
+      defaultCoachId: RAVI, kidsPerCoach: 3, daysOfWeek: [2, 4], startTime: '17:30', confirm: true, reason: 'Parents asked for later',
     }));
   });
 
@@ -146,6 +140,5 @@ describe('TrainingBatchesPage', () => {
     const age = within(dialog).getByLabelText('Age Group');
     expect(age.value).toBe('3.5-5 yrs'); // the program's ages, not typed per batch
     expect(age.readOnly).toBe(true);
-    expect(within(dialog).getByLabelText(/Coach 2/).closest('div').textContent).toMatch(/optional/);
   });
 });
