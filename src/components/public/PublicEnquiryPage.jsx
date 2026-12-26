@@ -6,7 +6,6 @@ import SportsBallsCorner from '../auth/SportsBallsCorner';
 import { fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
 import { DateInput } from '../common/DateTimeInputs';
 import AppSelect from '../common/AppSelect';
-import WhatsAppConsentFields from '../common/WhatsAppConsentFields';
 
 const EMPTY = {
   parentName: '',
@@ -18,15 +17,7 @@ const EMPTY = {
   centerId: '',
   programId: '',
   message: '',
-  consent: false,
-  whatsappConsent: false,
-  whatsappMarketingConsent: false,
   website: '', // honeypot: people never see or fill this
-};
-
-const WHATSAPP_LABELS = {
-  utility: 'Send me updates on WhatsApp (demo, class and fee messages). Optional.',
-  marketing: 'Send me offers and camp news on WhatsApp. Optional.',
 };
 
 const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -61,14 +52,19 @@ export default function PublicEnquiryPage() {
 
   const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
 
-  // Once the date of birth is known, only the programs that fit the child's age are offered.
+  // Only the programs for the child's age and the chosen centre are offered (a program without centres runs at all of them).
   const childMonths = form.childDob ? ageInMonths(form.childDob) : null;
   const fittingPrograms = useMemo(
-    () => (childMonths === null ? programs : programs.filter((p) => childMonths >= p.minAgeMonths && childMonths < p.maxAgeMonths)),
-    [programs, childMonths]
+    () =>
+      programs.filter(
+        (p) =>
+          (childMonths === null || (childMonths >= p.minAgeMonths && childMonths < p.maxAgeMonths)) &&
+          (!form.centerId || p.centerIds.length === 0 || p.centerIds.includes(form.centerId))
+      ),
+    [programs, childMonths, form.centerId]
   );
 
-  // The chosen program no longer fits the age: it is cleared, and the parent is told why.
+  // The chosen program no longer fits the age or the centre: it is cleared, and the parent is told why.
   const [droppedProgram, setDroppedProgram] = useState('');
   useEffect(() => {
     if (form.programId && !fittingPrograms.some((p) => p.id === form.programId)) {
@@ -83,14 +79,11 @@ export default function PublicEnquiryPage() {
     if (!form.parentName.trim() || !form.phone.trim()) return setError('Please enter your name and mobile number.');
     if (!/^(\+?91)?[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) return setError('Please enter a valid 10-digit mobile number.');
     if (form.childDob && (form.childDob >= todayIso() || childMonths >= 15 * 12)) return setError("Please check your kid's date of birth (under 15 years old).");
-    if (!form.consent) return setError('Please tick the box so we may contact you about this enquiry.');
 
     const body = {
       parentName: form.parentName.trim(),
       phone: form.phone.trim(),
-      consent: true,
-      whatsappConsent: form.whatsappConsent,
-      whatsappMarketingConsent: form.whatsappMarketingConsent,
+      consent: true, // sending the form is the agreement: the line under the button says so. WhatsApp updates and offers are not asked here.
       website: form.website,
       ...(form.email.trim() && { email: form.email.trim() }),
       ...(form.childName.trim() && { childName: form.childName.trim() }),
@@ -225,9 +218,12 @@ export default function PublicEnquiryPage() {
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}
                         </AppSelect>
-                        {droppedProgram && !form.programId && (
+                        {programs.length > 0 && fittingPrograms.length === 0 && (
+                          <p className="text-[11px] font-semibold text-[#172B50]/70 mt-1" role="status">No program for this age at this centre yet. You can still send the form.</p>
+                        )}
+                        {droppedProgram && !form.programId && fittingPrograms.length > 0 && (
                           <p className="text-[11px] font-semibold text-[#F4510B] mt-1" role="status">
-                            {droppedProgram} is not for this age. Please pick another program.
+                            {droppedProgram} is not for this age or centre. Please pick another program.
                           </p>
                         )}
                       </div>
@@ -242,18 +238,6 @@ export default function PublicEnquiryPage() {
                       <label>Website<input tabIndex={-1} autoComplete="off" value={form.website} onChange={set('website')} /></label>
                     </div>
 
-                    <label className="flex items-start gap-2 cursor-pointer text-[12px] font-semibold">
-                      <input type="checkbox" checked={form.consent} onChange={set('consent')} className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer" />
-                      <span>I agree that Little Spartans may call or message me about this enquiry.</span>
-                    </label>
-                    <WhatsAppConsentFields
-                      utility={form.whatsappConsent}
-                      marketing={form.whatsappMarketingConsent}
-                      onChange={(c) => setForm((prev) => ({ ...prev, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing }))}
-                      labels={WHATSAPP_LABELS}
-                      className="text-[12px] font-semibold"
-                    />
-
                     <button
                       type="submit"
                       disabled={sending}
@@ -262,6 +246,7 @@ export default function PublicEnquiryPage() {
                       <span>{sending ? 'Sending…' : 'Request a demo'}</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
+                    <p className="text-[11px] font-medium text-center text-[#172B50]/65">By sending this form, you agree that Little Spartans may call or message you about this enquiry.</p>
                   </form>
                 </>
               )}

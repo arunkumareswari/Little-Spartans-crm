@@ -42,6 +42,7 @@ export const PERMISSIONS = [
   'comp:request',
   'comp:decide',
   'comp:summary',
+  'comp:read',
   'break:request',
   'break:decide',
   'coach:read',
@@ -104,7 +105,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach_assignment:read', 'coach_assignment:write', // the Admin assigns coaches too (changed from BR-23 on the co-developer's request)
     'attendance:mark', 'attendance:override', 'attendance:read',
     'coach_attendance:read',
-    'comp:request', 'comp:decide', 'comp:summary', 'break:request', 'break:decide',
+    'comp:request', 'comp:decide', 'comp:read', 'comp:summary', 'break:request', 'break:decide',
     'coach:read', 'coach:write', 'coach_rating:read', 'coach_sensitive:read', 'coach_sensitive:write',
     'coach_issue:read', 'coach_issue:resolve',
     'leave:decide',
@@ -126,7 +127,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'coach:read', 'coach:write', 'coach_sensitive:read', 'coach_sensitive:write',
     'coach_rating:write', 'coach_rating:read',
     'coach_issue:report', 'coach_issue:read',
-    'comp:summary', // centre counts only, no kid named
+    'comp:read', 'comp:summary', // sees the booked compensation classes of every centre; only the Admin books, moves or cancels
     'leave:review', 'leave:request', // leave:request: their own leave, or a coach's (LV-08)
     'training:write', 'lesson_plan:write',
     'evaluation:confirm', 'evaluation_skill:write', 'catalog:write', 'progress:read',

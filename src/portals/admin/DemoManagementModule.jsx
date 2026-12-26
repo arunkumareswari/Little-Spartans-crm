@@ -36,7 +36,7 @@ import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
 import KpiCard from '../../components/common/KpiCard';
-import { demoRef } from '../../features/enquiries/enquiryAdapter';
+import { ageBandProblem, childAgeMonths, demoRef, programFits, programsFor, resolveRefs } from '../../features/enquiries/enquiryAdapter';
 import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import { getCommonLocations } from '../../services/locationService';
@@ -256,13 +256,13 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     enquiryId: '',
     childName: '',
     childAge: '',
-    gender: 'Male',
+    gender: '',
     dob: '',
     parentName: '',
     phone: '',
     email: '',
-    location: commonLocations[0]?.name || 'KK NAGAR',
-    program: apiPrograms[0]?.name || 'Spartan Gymnastics & Agility',
+    location: '',
+    program: '',
     demoDate: todayYmd,
     demoTime: '17:00',
     notes: '',
@@ -389,13 +389,13 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         enquiryId: fromEnquiry.id || '',
         childName: fromEnquiry.childName || '',
         childAge: derivedAge !== null ? String(derivedAge) : '',
-        gender: fromEnquiry.gender || 'Male',
+        gender: fromEnquiry.gender || '',
         dob: fromEnquiry.dob || '',
         parentName: fromEnquiry.parentName || '',
         phone: fromEnquiry.phone || '',
         email: fromEnquiry.email || '',
-        location: fromEnquiry.center || commonLocations[0]?.name || 'KK NAGAR',
-        program: fromEnquiry.interestedProgram || apiPrograms[0]?.name || '',
+        location: fromEnquiry.center || '',
+        program: fromEnquiry.interestedProgram || '',
         demoDate: todayYmd,
         demoTime: '17:00',
         notes: fromEnquiry.notes ? `Enquiry note: ${fromEnquiry.notes}` : '',
@@ -405,13 +405,13 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         enquiryId: '',
         childName: '',
         childAge: '',
-        gender: 'Male',
+        gender: '',
         dob: '',
         parentName: '',
         phone: '',
         email: '',
-        location: commonLocations[0]?.name || 'KK NAGAR',
-        program: apiPrograms[0]?.name || 'Spartan Gymnastics & Agility',
+        location: '',
+        program: '',
         demoDate: todayYmd,
         demoTime: '17:00',
         notes: '',
@@ -419,6 +419,15 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     }
     setIsAddModalOpen(true);
   };
+
+  const centerIdOf = (location) => resolveRefs({ center: location }, { centers: api.centers, programs: apiPrograms }).centerId;
+  const programsOf = (form) => programsFor(apiPrograms, { ageMonths: childAgeMonths(form, todayYmd), centerId: centerIdOf(form.location), chosen: form.program });
+  // Date of birth or location changed: a program that no longer fits both is cleared.
+  const withFittingProgram = (form) => {
+    const program = apiPrograms.find((p) => p.name === form.program);
+    return !program || programFits(program, childAgeMonths(form, todayYmd), centerIdOf(form.location)) ? form : { ...form, program: '' };
+  };
+  const addAgeProblem = ageBandProblem(apiPrograms.find((p) => p.name === addForm.program), childAgeMonths(addForm, todayYmd));
 
   const handleSaveAddDemo = async (e) => {
     e.preventDefault();
@@ -442,12 +451,12 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       childName: demo.childName || '',
       dob: demo.dob || '',
       childAge: autoAge,
-      gender: demo.gender || 'Male',
+      gender: demo.gender || '',
       parentName: demo.parentName || '',
       phone: demo.phone || '',
       email: demo.email || '',
       location: demo.location || activeLocations[0]?.name || 'KK NAGAR',
-      program: demo.program || apiPrograms[0]?.name || 'Spartan Gymnastics & Agility',
+      program: demo.program || '',
       demoDate: demo.demoDate || todayYmd,
       demoTime: demo.demoTime || '17:00',
       notes: demo.notes || '',
@@ -1349,9 +1358,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <AppSelect
                 required
                 value={addForm.location}
-                onChange={(e) => setAddForm({ ...addForm, location: e.target.value })}
+                onChange={(e) => setAddForm(withFittingProgram({ ...addForm, location: e.target.value }))}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
+                <option value="">Select location</option>
                 {activeLocations.map((loc) => (
                   <option key={loc.id} value={loc.name}>
                     {loc.name}
@@ -1368,12 +1378,14 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 onChange={(e) => setAddForm({ ...addForm, program: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
-                {apiPrograms.map((p) => (
+                <option value="">Select program</option>
+                {programsOf(addForm).map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
                   </option>
                 ))}
               </AppSelect>
+              {addAgeProblem && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{addAgeProblem}</p>}
             </div>
           </div>
 
@@ -1399,11 +1411,11 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 onChange={(e) => {
                   const newDob = e.target.value;
                   const autoAge = calculateAgeFromDob(newDob);
-                  setAddForm({
+                  setAddForm(withFittingProgram({
                     ...addForm,
                     dob: newDob,
                     childAge: autoAge !== null ? String(autoAge) : '',
-                  });
+                  }));
                 }}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               />
@@ -1425,6 +1437,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 onChange={(e) => setAddForm({ ...addForm, gender: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
+                <option value="">Select gender</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
@@ -2220,7 +2233,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 <AppSelect
                   required
                   value={editDemoForm.location}
-                  onChange={(e) => setEditDemoForm({ ...editDemoForm, location: e.target.value })}
+                  onChange={(e) => setEditDemoForm(withFittingProgram({ ...editDemoForm, location: e.target.value }))}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 >
                   {activeLocations.map((loc) => (
@@ -2239,7 +2252,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, program: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 >
-                  {apiPrograms.map((p) => (
+                  <option value="">Select program</option>
+                  {programsOf(editDemoForm).map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
                     </option>
@@ -2268,11 +2282,11 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   onChange={(e) => {
                     const newDob = e.target.value;
                     const autoAge = calculateAgeFromDob(newDob);
-                    setEditDemoForm({
+                    setEditDemoForm(withFittingProgram({
                       ...editDemoForm,
                       dob: newDob,
                       childAge: autoAge !== null ? String(autoAge) : editDemoForm.childAge,
-                    });
+                    }));
                   }}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 />
@@ -2294,7 +2308,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   onChange={(e) => setEditDemoForm({ ...editDemoForm, gender: e.target.value })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 >
-                  <option value="Male">Male</option>
+                  <option value="">Select gender</option>
+                <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
                 </AppSelect>

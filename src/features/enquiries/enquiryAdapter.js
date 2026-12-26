@@ -283,6 +283,16 @@ export function childAgeMonths({ dob, childAge }, today) {
   return Number.isFinite(years) ? years * 12 : null;
 }
 
+/** True when the program is for this age and runs at this centre. Not known yet = fits; a program without centres runs at all. */
+export function programFits(program, ageMonths, centerId) {
+  return !ageBandProblem(program, ageMonths) && (!centerId || !program.centerIds?.length || program.centerIds.includes(centerId));
+}
+
+/** The programs to offer for this age at this centre. A program already chosen stays in the list. */
+export function programsFor(programs, { ageMonths, centerId, chosen = '' }) {
+  return programs.filter((p) => p.name === chosen || programFits(p, ageMonths, centerId));
+}
+
 const yearsLabel = (months) => String(Math.round((months / 12) * 10) / 10);
 
 /**

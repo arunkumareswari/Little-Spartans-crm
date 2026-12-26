@@ -133,7 +133,7 @@ export class LeadService {
           ...this.refs(input),
           priorityFlag: true, // LEAD-06: call back on priority
           lastResponseAt: now,
-          consentAt: now, // the form only submits with the consent box ticked (DPDP)
+          consentAt: now, // sending the form is the consent; the form says so next to its button (DPDP)
           ...this.consentDates(input, now),
           notes: input.message,
         });

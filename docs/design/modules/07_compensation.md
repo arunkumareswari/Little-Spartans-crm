@@ -14,13 +14,15 @@ Built: credits from absences, Admin booking of make-up sessions, comp rows in th
 - CP-05 A seat is free (capacity minus enrolled kids and bookings); the kid is not on that session's own roster and not already booked.
 - CP-06 Admin booking is CONFIRMED at once (BR-20); the credit becomes USED and the kid appears in that session's roster as `kind: COMPENSATION`.
 - CP-07 Cancelling a CONFIRMED booking before the session releases the credit.
+- CP-11 The session does not overlap another class of the kid (own classes or other bookings).
+- CP-12 A CONFIRMED booking can be moved to another session: same credit, same rules. When its class was cancelled it can still be moved or cancelled later.
 - Marking the make-up session moves the booking to ATTENDED or MISSED; a miss earns no new credit.
 
 ## API (Admin, `comp:decide`)
-`GET /compensation-credits?childId&status`, `GET /compensations/eligible-sessions?childId`, `GET /compensations?childId&status&from&to`, `POST /compensations {childId, sessionId}`, `POST /compensations/:id/cancel {reason}`. Events `COMP_CONFIRMED`, `COMP_CANCELLED`.
+`GET /compensation-credits?childId&status`, `GET /compensations/eligible-sessions?childId&creditId&bookingId`, `GET /compensations?childId&centerId&status&from&to` (`comp:read`: also the Super Coach), `POST /compensations {childId, sessionId, creditId?}`, `POST /compensations/:id/move {sessionId}`, `POST /compensations/:id/cancel {reason}`. Events `COMP_CONFIRMED`, `COMP_CANCELLED`.
 
 ## Screen
-Admin > Attendance and Compensation > Compensation Management: Credits and Bookings tabs, "Book Make-up Class" dialog with the eligible sessions. The old `AdminCompensationSlotManager` mock is no longer mounted.
+Admin > Kids > Compensation Classes (`AdminCompensationPage`): Waiting Kids (Book) and Booked (Reallocate, Cancel). Super Coach > Inspect Operations > Compensation: the bookings of a centre, view only. The coach sees the kid in the class roster. Separate compensation slots (`/compensation-slots`) have no screen any more.
 
 ## Make-up slots (added 2026-12-04, owner decision)
 `/compensation-slots` (`comp:decide`): list, create, `/:id/allocate {childId, note}`, `/:id/cancel`. Rules CP-08..CP-10 in `compensation-slot.service.ts`. The `AdminCompensationSlotManager` screen is mounted again and uses these.

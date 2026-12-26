@@ -1,13 +1,13 @@
 import React, { useEffect } from 'react';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
-import { useCompensationSlotApi } from '../../features/attendance/useCompensationSlotApi';
+import { useWaitingCompensation } from '../../features/attendance/useWaitingCompensation';
 import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
 import { useCoachIssuesApi } from '../../features/people/useCoachIssuesApi';
 import AttendanceManagement from './AttendanceManagement';
 import CoachAttendanceCalendar from '../common/CoachAttendanceCalendar';
 import AdminLeaveManagementTab from './AdminLeaveManagementTab';
-import AdminCompensationSlotManager from './AdminCompensationSlotManager';
+import AdminCompensationPage from './AdminCompensationPage';
 import AdminFacultyIssuesTab from './AdminFacultyIssuesTab';
 
 export default function AttendanceCompensationModule() {
@@ -15,7 +15,7 @@ export default function AttendanceCompensationModule() {
 
   const coachLeave = useCoachLeaveApi();
   const facultyIssues = useCoachIssuesApi();
-  const compensation = useCompensationSlotApi();
+  const { waiting } = useWaitingCompensation();
 
   // Resolve active subtab with resilient fallback to student_attendance
   const resolveTab = (tab) => {
@@ -38,14 +38,14 @@ export default function AttendanceCompensationModule() {
 
   const pendingLeavesCount = coachLeave.requests.filter(r => r.status === 'Pending Admin Final Approval').length;
   
-  const pendingCompCount = compensation.data.compensationRequests.filter(r => r.status === 'Pending Allocation').length;
+  const pendingCompCount = waiting.length;
 
   return (
     <div className="space-y-6">
       <PageHeader />
 
-      {/* Attendance pages with their pending counts. */}
-      <div className="flex">
+      {/* Attendance pages with their pending counts. Compensation Classes has its own two tabs, so the bar is not shown there. */}
+      {currentTab !== 'compensation_management' && <div className="flex">
         <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs overflow-x-auto max-w-full">
           {[
             { id: 'student_attendance', label: 'Kid Register' },
@@ -56,7 +56,7 @@ export default function AttendanceCompensationModule() {
             },
             { 
               id: 'compensation_management', 
-              label: `Compensation Management${pendingCompCount > 0 ? ` (${pendingCompCount})` : ''}` 
+              label: `Compensation Classes${pendingCompCount > 0 ? ` (${pendingCompCount})` : ''}` 
             },
             {
               id: 'faculty_issues',
@@ -77,7 +77,7 @@ export default function AttendanceCompensationModule() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* SUBTAB 1: Student Attendance Register */}
       {currentTab === 'student_attendance' && (
@@ -101,7 +101,7 @@ export default function AttendanceCompensationModule() {
 
       {/* SUBTAB 6: Compensation Class Management */}
       {currentTab === 'compensation_management' && (
-        <AdminCompensationSlotManager />
+        <AdminCompensationPage />
       )}
     </div>
   );

@@ -1,10 +1,14 @@
-import type { CompBookingStatus, CompCreditStatus } from '@prisma/client';
+import type { CompBookingStatus, CompCreditStatus, SessionStatus } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 
 export type { CompBookingStatus, CompCreditStatus };
 
 const fullName = (c: { firstName: string; lastName: string | null }) => [c.firstName, c.lastName].filter(Boolean).join(' ');
+
+type CoachNames = Array<{ coach: { user: { fullName: string } } }>;
+const activeCoaches = { where: { status: 'ACTIVE' as const }, orderBy: { role: 'asc' as const }, select: { coach: { select: { user: { select: { fullName: true } } } } } };
+const coachNames = (rows: CoachNames): string[] => rows.map((r) => r.coach.user.fullName);
 
 export interface KidRef {
   id: string;
@@ -28,7 +32,9 @@ export interface BookingView {
   cancelReason: string | null;
   createdAt: Date;
   child: KidRef;
-  session: { id: string; sessionDate: string; startAt: Date; endAt: Date; batch: { id: string; name: string }; center: { id: string; name: string }; program: { id: string; name: string } };
+  /** The missed class this one makes up for. */
+  missed: { sessionDate: string; batchName: string };
+  session: { id: string; status: SessionStatus; sessionDate: string; startAt: Date; endAt: Date; batch: { id: string; name: string }; center: { id: string; name: string }; program: { id: string; name: string }; coaches: string[] };
 }
 
 export interface BookingRecord {
@@ -38,6 +44,7 @@ export interface BookingRecord {
   sessionId: string;
   status: CompBookingStatus;
   sessionStartAt: Date;
+  sessionStatus: SessionStatus;
 }
 
 /** A session a kid could be booked into, with the seats already taken. */
@@ -50,6 +57,7 @@ export interface Candidate {
   center: { id: string; name: string };
   program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number };
   taken: number;
+  coaches: string[];
 }
 
 export interface SessionBooking {
@@ -91,6 +99,8 @@ export interface CompensationRepository {
   child(id: string): Promise<(KidRef & { dob: string }) | null>;
   /** True when the kid has a live enrolment in the batch covering the date (they attend that session anyway). */
   onRegularRoster(childId: string, batchId: string, date: string): Promise<boolean>;
+  /** The kid's own classes and booked compensation classes in these dates (for time clashes). */
+  busy(childId: string, from: string, to: string, exceptBookingId?: string): Promise<Array<{ sessionId: string; startAt: Date; endAt: Date }>>;
   candidates(range: { minStart: Date; maxDate: string }): Promise<Candidate[]>;
   candidate(sessionId: string): Promise<Candidate | null>;
 
@@ -99,7 +109,7 @@ export interface CompensationRepository {
   liveBooking(childId: string, sessionId: string): Promise<boolean>;
   setBookingStatus(id: string, from: CompBookingStatus[], to: CompBookingStatus, cancelReason?: string | null): Promise<boolean>;
   creditOfBooking(bookingId: string): Promise<{ id: string; expiresOn: string } | null>;
-  listBookings(filter: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number }>;
+  listBookings(filter: { childId?: string | undefined; centerId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number }>;
   /** Kids booked into a session (cancelled ones excluded), for its roster. */
   forSession(sessionId: string): Promise<SessionBooking[]>;
   bookingOf(childId: string, sessionId: string): Promise<{ id: string; status: CompBookingStatus } | null>;
@@ -194,7 +204,22 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return (await this.db.enrolment.count({ where: { childId, batchId, status: 'ACTIVE', startDate: { lte: d }, endDate: { gte: d } } })) > 0;
   }
 
-  private async toCandidates(rows: Array<{ id: string; sessionDate: Date; startAt: Date; endAt: Date; batch: { id: string; name: string; capacity: number; center: { id: string; name: string }; program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number } } }>): Promise<Candidate[]> {
+  async busy(childId: string, from: string, to: string, exceptBookingId?: string) {
+    const live = await this.db.enrolment.findMany({ where: { childId, status: 'ACTIVE', startDate: { lte: isoToDate(to) }, endDate: { gte: isoToDate(from) } }, select: { batchId: true, startDate: true, endDate: true } });
+    const [own, booked] = await Promise.all([
+      this.db.session.findMany({
+        where: { status: 'SCHEDULED', sessionDate: { gte: isoToDate(from), lte: isoToDate(to) }, OR: live.map((e) => ({ batchId: e.batchId, sessionDate: { gte: e.startDate, lte: e.endDate } })) },
+        select: { id: true, startAt: true, endAt: true },
+      }),
+      this.db.compensationBooking.findMany({
+        where: { childId, status: { not: 'CANCELLED' }, ...(exceptBookingId ? { id: { not: exceptBookingId } } : {}), targetSession: { status: 'SCHEDULED', sessionDate: { gte: isoToDate(from), lte: isoToDate(to) } } },
+        select: { targetSession: { select: { id: true, startAt: true, endAt: true } } },
+      }),
+    ]);
+    return [...own, ...booked.map((b) => b.targetSession)].map((s) => ({ sessionId: s.id, startAt: s.startAt, endAt: s.endAt }));
+  }
+
+  private async toCandidates(rows: Array<{ id: string; sessionDate: Date; startAt: Date; endAt: Date; assignments: CoachNames; batch: { id: string; name: string; capacity: number; center: { id: string; name: string }; program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number } } }>): Promise<Candidate[]> {
     if (rows.length === 0) return [];
     const batchIds = [...new Set(rows.map((r) => r.batch.id))];
     const sessionIds = rows.map((r) => r.id);
@@ -206,13 +231,13 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return rows.map((r) => ({
       sessionId: r.id, sessionDate: dateToIso(r.sessionDate), startAt: r.startAt, endAt: r.endAt,
       batch: { id: r.batch.id, name: r.batch.name, capacity: r.batch.capacity },
-      center: r.batch.center, program: r.batch.program,
+      center: r.batch.center, program: r.batch.program, coaches: coachNames(r.assignments),
       taken: enrolments.filter((e) => e.batchId === r.batch.id && e.startDate <= r.sessionDate && e.endDate >= r.sessionDate).length + (booked.get(r.id) ?? 0),
     }));
   }
 
   private readonly sessionSelect = {
-    id: true, sessionDate: true, startAt: true, endAt: true,
+    id: true, sessionDate: true, startAt: true, endAt: true, assignments: activeCoaches,
     batch: { select: { id: true, name: true, capacity: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true, minAgeMonths: true, maxAgeMonths: true } } } },
   } as const;
 
@@ -221,7 +246,7 @@ export class PrismaCompensationRepository implements CompensationRepository {
       where: { status: 'SCHEDULED', startAt: { gte: minStart }, sessionDate: { lte: isoToDate(maxDate) }, batch: { status: 'ACTIVE' } },
       select: this.sessionSelect,
       orderBy: { startAt: 'asc' },
-      take: 400,
+      take: 2000,
     });
     return this.toCandidates(rows);
   }
@@ -236,8 +261,8 @@ export class PrismaCompensationRepository implements CompensationRepository {
   }
 
   async findBooking(id: string): Promise<BookingRecord | null> {
-    const b = await this.db.compensationBooking.findUnique({ where: { id }, include: { targetSession: { select: { startAt: true } } } });
-    return b ? { id: b.id, creditId: b.creditId, childId: b.childId, sessionId: b.targetSessionId, status: b.status, sessionStartAt: b.targetSession.startAt } : null;
+    const b = await this.db.compensationBooking.findUnique({ where: { id }, include: { targetSession: { select: { startAt: true, status: true } } } });
+    return b ? { id: b.id, creditId: b.creditId, childId: b.childId, sessionId: b.targetSessionId, status: b.status, sessionStartAt: b.targetSession.startAt, sessionStatus: b.targetSession.status } : null;
   }
 
   async liveBooking(childId: string, sessionId: string): Promise<boolean> {
@@ -253,18 +278,22 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return b ? { id: b.credit.id, expiresOn: dateToIso(b.credit.expiresOn) } : null;
   }
 
-  async listBookings(f: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number }> {
+  async listBookings(f: { childId?: string | undefined; centerId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number }> {
     const where = {
       ...(f.childId ? { childId: f.childId } : {}),
       ...(f.status ? { status: f.status } : {}),
-      ...(f.from || f.to ? { targetSession: { sessionDate: { ...(f.from ? { gte: isoToDate(f.from) } : {}), ...(f.to ? { lte: isoToDate(f.to) } : {}) } } } : {}),
+      targetSession: {
+        ...(f.centerId ? { batch: { centerId: f.centerId } } : {}),
+        ...(f.from || f.to ? { sessionDate: { ...(f.from ? { gte: isoToDate(f.from) } : {}), ...(f.to ? { lte: isoToDate(f.to) } : {}) } } : {}),
+      },
     };
     const total = await this.db.compensationBooking.count({ where });
     const rows = await this.db.compensationBooking.findMany({
       where,
       include: {
         child: { select: { id: true, code: true, firstName: true, lastName: true } },
-        targetSession: { select: { id: true, sessionDate: true, startAt: true, endAt: true, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
+        credit: { select: { sourceAttendance: { select: { session: { select: { sessionDate: true, batch: { select: { name: true } } } } } } } },
+        targetSession: { select: { id: true, status: true, sessionDate: true, startAt: true, endAt: true, assignments: activeCoaches, batch: { select: { id: true, name: true, center: { select: { id: true, name: true } }, program: { select: { id: true, name: true } } } } } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (f.page - 1) * f.limit,
@@ -273,7 +302,8 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return { total, items: rows.map((b) => ({
       id: b.id, status: b.status, cancelReason: b.cancelReason, createdAt: b.createdAt,
       child: { id: b.child.id, code: b.child.code, name: fullName(b.child) },
-      session: { id: b.targetSession.id, sessionDate: dateToIso(b.targetSession.sessionDate), startAt: b.targetSession.startAt, endAt: b.targetSession.endAt, batch: { id: b.targetSession.batch.id, name: b.targetSession.batch.name }, center: b.targetSession.batch.center, program: b.targetSession.batch.program },
+      missed: { sessionDate: dateToIso(b.credit.sourceAttendance.session.sessionDate), batchName: b.credit.sourceAttendance.session.batch.name },
+      session: { id: b.targetSession.id, status: b.targetSession.status, coaches: coachNames(b.targetSession.assignments), sessionDate: dateToIso(b.targetSession.sessionDate), startAt: b.targetSession.startAt, endAt: b.targetSession.endAt, batch: { id: b.targetSession.batch.id, name: b.targetSession.batch.name }, center: b.targetSession.batch.center, program: b.targetSession.batch.program },
     })) };
   }
 
