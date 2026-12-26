@@ -191,6 +191,59 @@ describe('make-up booking (CP-02..CP-06)', () => {
     expect((await assign(aarav, target)).statusCode).toBe(201); // can book it again
   });
 
+  it('CP-11 a class at the same time as another class of the kid is refused and not offered', async () => {
+    const clash = await makeBatch('Clash Anna', centerB, [4], 10); // Thursday 17:00, like his own class
+    const target = sessionOn(clash.items, '2026-12-03');
+    expect((await assign(aarav, target)).json().code).toBe('TIME_CLASH');
+    const offered = (await api('GET', `/compensations/eligible-sessions?childId=${aarav}`, await as('ADMIN'))).json().sessions;
+    expect(offered.map((s: { sessionId: string }) => s.sessionId)).not.toContain(target);
+  });
+
+  it('CP-12 moving a booking keeps the credit, frees the first class and follows the same rules', async () => {
+    const move = async (id: string, sessionId: string, role: RoleName = 'ADMIN') => api('POST', `/compensations/${id}/move`, await as(role), { sessionId });
+    const [first, second] = [sessionOn(sessionsB, '2026-12-02'), sessionOn(sessionsB, '2026-12-04')];
+    const id = (await assign(aarav, first)).json().id;
+    const offered = (await api('GET', `/compensations/eligible-sessions?childId=${aarav}&bookingId=${id}`, await as('ADMIN'))).json().sessions.map((s: { sessionId: string }) => s.sessionId);
+    expect(offered).toContain(second);
+    expect(offered).not.toContain(first);
+    expect((await move(id, first)).json().code).toBe('ALREADY_BOOKED');
+    expect((await move(id, sessionOn(sessionsA, '2026-12-03'))).json().code).toBe('ALREADY_ENROLLED');
+    expect((await move(id, second, 'SUPER_COACH')).statusCode).toBe(403);
+    const moved = await move(id, second);
+    expect(moved.statusCode, moved.body).toBe(201);
+    expect((await credits())[0].status).toBe('USED');
+    const rows = async (s: string) => (await api('GET', `/sessions/${s}/roster`, await as('ADMIN'))).json().rows.length;
+    expect([await rows(first), await rows(second)]).toEqual([0, 1]);
+    expect((await move(id, first)).statusCode).toBe(409); // the old booking is closed
+  });
+
+  it('CP-12 a booking whose class was cancelled can be moved even after its time', async () => {
+    const first = sessionOn(sessionsB, '2026-12-02');
+    const id = (await assign(aarav, first)).json().id;
+    await ctx.prisma.session.update({ where: { id: first }, data: { status: 'CANCELLED' } });
+    clock.current = new Date('2026-12-03T04:30:00Z');
+    expect((await api('GET', '/compensations', await as('ADMIN'))).json().items[0].session.status).toBe('CANCELLED');
+    const moved = await api('POST', `/compensations/${id}/move`, await as('ADMIN'), { sessionId: sessionOn(sessionsB, '2026-12-09') });
+    expect(moved.statusCode, moved.body).toBe(201);
+  });
+
+  it('the credit that was picked is the one used', async () => {
+    await mark(sessionOn(sessionsA, '2026-12-03'), aarav, 'ABSENT');
+    const later = (await credits()).find((c: { missed: { sessionDate: string } }) => c.missed.sessionDate === '2026-12-03');
+    const res = await api('POST', '/compensations', await as('ADMIN'), { childId: aarav, sessionId: sessionOn(sessionsB, '2026-12-04'), creditId: later.id });
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await credits()).find((c: { id: string }) => c.id === later.id).status).toBe('USED');
+  });
+
+  it('the Super Coach sees the bookings of every centre; the coach does not', async () => {
+    await assign(aarav, sessionOn(sessionsB, '2026-12-02'));
+    const list = async (role: RoleName, centerId?: string) => api('GET', `/compensations${centerId ? `?centerId=${centerId}` : ''}`, await as(role));
+    expect((await list('SUPER_COACH')).json().items[0]).toMatchObject({ child: { name: 'Aarav' }, missed: { sessionDate: '2026-12-01', batchName: 'Movers KK' }, session: { center: { name: 'Anna Nagar' }, coaches: [] } });
+    const centerA = (await ctx.prisma.batch.findUniqueOrThrow({ where: { id: batchA } })).centerId;
+    expect((await list('SUPER_COACH', centerA)).json().total).toBe(0);
+    for (const role of ['COACH', 'PARENT'] as const) expect((await list(role)).statusCode, role).toBe(403);
+  });
+
   it('only the Admin works with compensation', async () => {
     for (const role of ['SUPER_COACH', 'COACH', 'PARENT'] as const) {
       expect((await api('GET', '/compensation-credits', await as(role))).statusCode, role).toBe(403);

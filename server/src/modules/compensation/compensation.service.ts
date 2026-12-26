@@ -4,13 +4,15 @@ import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import { ageInMonths, inAgeBand } from '../kids/age.js';
-import type { BookingView, Candidate, CompBookingStatus, CompCreditStatus, CompensationCenterSummary, CreditView } from './compensation.repository.js';
+import type { BookingRecord, BookingView, Candidate, CompBookingStatus, CompCreditStatus, CompensationCenterSummary, CreditView } from './compensation.repository.js';
 
 export type CompensationRepos = Pick<Repositories, 'locks' | 'compensation' | 'audit' | 'events'>;
 
 const DAY_MS = 86_400_000;
 const LEAD_HOURS = 24;
 const LOOKAHEAD_DAYS = 60;
+
+const clashes = (c: Candidate, busy: ReadonlyArray<{ startAt: Date; endAt: Date }>): boolean => busy.some((b) => b.startAt < c.endAt && c.startAt < b.endAt);
 
 export interface EligibleSession {
   sessionId: string;
@@ -21,6 +23,13 @@ export interface EligibleSession {
   center: { id: string; name: string };
   program: { id: string; name: string };
   seatsLeft: number;
+  coaches: string[];
+}
+
+/** What the class is for: one credit to spend, a booking to move, or (neither) any credit of the kid. */
+export interface BookingFor {
+  creditId?: string | undefined;
+  bookingId?: string | undefined;
 }
 
 /**
@@ -33,6 +42,8 @@ export interface EligibleSession {
  *  CP-05 The session has a seat left; the kid is not already on that session's regular roster or booked into it.
  *  CP-06 The booking is confirmed straight away and the credit is used (BR-20); the kid joins that session's roster.
  *  CP-07 Cancelling a booking before the session releases the credit.
+ *  CP-11 The session does not overlap another class of the kid.
+ *  CP-12 A booking can be moved to another session (same credit, same rules). A booking whose class was cancelled can still be moved or cancelled later.
  */
 export class CompensationService {
   constructor(private readonly deps: { uow: UnitOfWork<CompensationRepos>; clock: Clock }) {}
@@ -61,7 +72,7 @@ export class CompensationService {
     return { items, total: found.total, page: filter.page, limit: filter.limit };
   }
 
-  async bookings(filter: { childId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number; page: number; limit: number }> {
+  async bookings(filter: { childId?: string | undefined; centerId?: string | undefined; status?: CompBookingStatus | undefined; from?: string | undefined; to?: string | undefined; page: number; limit: number }): Promise<{ items: BookingView[]; total: number; page: number; limit: number }> {
     const found = await this.repos.compensation.listBookings(filter);
     return { ...found, page: filter.page, limit: filter.limit };
   }
@@ -74,54 +85,96 @@ export class CompensationService {
     return null;
   }
 
-  /** Make-up sessions this kid can be booked into (CP-02..CP-05). */
-  async eligibleSessions(childId: string): Promise<{ balance: number; sessions: EligibleSession[] }> {
+  /** The credits a class could use, the first to expire at the front. */
+  private async creditsFor(compensation: CompensationRepos['compensation'], childId: string, use: BookingFor): Promise<Array<{ id: string; expiresOn: string }>> {
+    if (use.bookingId) {
+      const booking = await compensation.findBooking(use.bookingId);
+      const credit = booking?.childId === childId && booking.status === 'CONFIRMED' ? await compensation.creditOfBooking(use.bookingId) : null;
+      return credit && credit.expiresOn >= this.today() ? [credit] : [];
+    }
+    const credits = await compensation.spendable(childId, this.today());
+    return use.creditId ? credits.filter((c) => c.id === use.creditId) : credits;
+  }
+
+  /** Make-up sessions this kid can be booked into (CP-02..CP-05, CP-11). */
+  async eligibleSessions(childId: string, use: BookingFor = {}): Promise<{ balance: number; sessions: EligibleSession[] }> {
     const { compensation } = this.repos;
     const kid = await compensation.child(childId);
     if (!kid) throw new NotFoundError('Kid', childId);
     const today = this.today();
-    const credits = await compensation.spendable(childId, today);
+    const credits = await this.creditsFor(compensation, childId, use);
     if (credits.length === 0) return { balance: 0, sessions: [] };
     const validUntil = credits.map((c) => c.expiresOn).sort().at(-1)!;
     const now = this.deps.clock.now();
     const maxDate = new Date(Math.min(new Date(`${validUntil}T00:00:00Z`).getTime(), new Date(`${today}T00:00:00Z`).getTime() + LOOKAHEAD_DAYS * DAY_MS)).toISOString().slice(0, 10);
-    const out: EligibleSession[] = [];
-    for (const c of await compensation.candidates({ minStart: new Date(now.getTime() + LEAD_HOURS * 3_600_000), maxDate })) {
-      if (this.eligible(c, kid, validUntil, now)) continue;
-      if ((await compensation.onRegularRoster(childId, c.batch.id, c.sessionDate)) || (await compensation.liveBooking(childId, c.sessionId))) continue;
-      out.push({ sessionId: c.sessionId, sessionDate: c.sessionDate, startAt: c.startAt, endAt: c.endAt, batch: { id: c.batch.id, name: c.batch.name }, center: c.center, program: c.program, seatsLeft: c.batch.capacity - c.taken });
-    }
-    return { balance: credits.length, sessions: out };
+    const [candidates, busy, moving] = await Promise.all([
+      compensation.candidates({ minStart: new Date(now.getTime() + LEAD_HOURS * 3_600_000), maxDate }),
+      compensation.busy(childId, today, maxDate, use.bookingId),
+      use.bookingId ? compensation.findBooking(use.bookingId) : null,
+    ]);
+    const sessions = candidates
+      .filter((c) => !this.eligible(c, kid, validUntil, now) && !clashes(c, busy) && c.sessionId !== moving?.sessionId)
+      .map((c) => ({ sessionId: c.sessionId, sessionDate: c.sessionDate, startAt: c.startAt, endAt: c.endAt, batch: { id: c.batch.id, name: c.batch.name }, center: c.center, program: c.program, seatsLeft: c.batch.capacity - c.taken, coaches: c.coaches }));
+    return { balance: credits.length, sessions };
   }
 
-  /** CP-02..CP-06: the Admin books a make-up session for a kid. */
-  assign(actor: ActorContext, childId: string, sessionId: string): Promise<{ id: string }> {
-    return this.deps.uow.run(async ({ locks, compensation, audit, events }) => {
-      const kid = await compensation.child(childId);
-      if (!kid) throw new NotFoundError('Kid', childId);
-      const found = await compensation.candidate(sessionId);
-      if (!found) throw new BusinessRuleError('SESSION_NOT_AVAILABLE', 'That session is not open for bookings.');
-      await locks.batch(found.batch.id); // CC-01: then count again, so a seat taken meanwhile is seen
-      const candidate = await compensation.candidate(sessionId);
-      if (!candidate) throw new BusinessRuleError('SESSION_NOT_AVAILABLE', 'That session is not open for bookings.');
-      const credits = (await compensation.spendable(childId, this.today())).filter((c) => c.expiresOn >= candidate.sessionDate);
-      if (credits.length === 0) throw new BusinessRuleError('NO_CREDIT', 'This kid has no compensation credit that is valid on that date.');
-      const reason = this.eligible(candidate, kid, credits[0]!.expiresOn, this.deps.clock.now());
-      const messages: Record<string, string> = {
-        TOO_SOON: 'A make-up session must start at least 24 hours from now.',
-        AFTER_EXPIRY: 'That date is after the credit expires.',
-        AGE_BAND: "That session's program is not for this kid's age.",
-        FULL: 'That session is full.',
-      };
-      if (reason) throw new BusinessRuleError(reason === 'AGE_BAND' ? 'AGE_BAND_MISMATCH' : reason === 'FULL' ? 'SESSION_FULL' : reason, messages[reason]!);
-      if (await compensation.onRegularRoster(childId, candidate.batch.id, candidate.sessionDate)) throw new BusinessRuleError('ALREADY_ENROLLED', 'This kid already attends that session as part of their own class.');
-      if (await compensation.liveBooking(childId, sessionId)) throw new CodedConflictError('ALREADY_BOOKED', 'This kid is already booked into that session.');
-      const credit = credits[0]!;
-      if (!(await compensation.setCreditStatus(credit.id, ['AVAILABLE'], 'USED'))) throw new CodedConflictError('CREDIT_TAKEN', 'That credit was just used. Try again.');
+  /** Locks the class and checks every booking rule; gives the credit to use. */
+  private async checkSeat({ locks, compensation }: CompensationRepos, childId: string, sessionId: string, use: BookingFor): Promise<{ id: string; expiresOn: string }> {
+    const kid = await compensation.child(childId);
+    if (!kid) throw new NotFoundError('Kid', childId);
+    const found = await compensation.candidate(sessionId);
+    if (!found) throw new BusinessRuleError('SESSION_NOT_AVAILABLE', 'That session is not open for bookings.');
+    await locks.batch(found.batch.id); // CC-01: then count again, so a seat taken meanwhile is seen
+    const candidate = await compensation.candidate(sessionId);
+    if (!candidate) throw new BusinessRuleError('SESSION_NOT_AVAILABLE', 'That session is not open for bookings.');
+    const credits = (await this.creditsFor(compensation, childId, use)).filter((c) => c.expiresOn >= candidate.sessionDate);
+    if (credits.length === 0) throw new BusinessRuleError('NO_CREDIT', 'This kid has no compensation class that is valid on that date.');
+    const reason = this.eligible(candidate, kid, credits[0]!.expiresOn, this.deps.clock.now());
+    const messages: Record<string, string> = {
+      TOO_SOON: 'A compensation class must start at least 24 hours from now.',
+      AFTER_EXPIRY: 'That date is after the compensation expires.',
+      AGE_BAND: "That session's program is not for this kid's age.",
+      FULL: 'That session is full.',
+    };
+    if (reason) throw new BusinessRuleError(reason === 'AGE_BAND' ? 'AGE_BAND_MISMATCH' : reason === 'FULL' ? 'SESSION_FULL' : reason, messages[reason]!);
+    if (await compensation.onRegularRoster(childId, candidate.batch.id, candidate.sessionDate)) throw new BusinessRuleError('ALREADY_ENROLLED', 'This kid already attends that session as part of their own class.');
+    if (await compensation.liveBooking(childId, sessionId)) throw new CodedConflictError('ALREADY_BOOKED', 'This kid is already booked into that session.');
+    if (clashes(candidate, await compensation.busy(childId, candidate.sessionDate, candidate.sessionDate, use.bookingId))) throw new BusinessRuleError('TIME_CLASH', 'This kid has another class at that time.');
+    return credits[0]!;
+  }
+
+  /** CP-02..CP-06, CP-11: the Admin books a make-up session for a kid. */
+  assign(actor: ActorContext, childId: string, sessionId: string, creditId?: string): Promise<{ id: string }> {
+    return this.deps.uow.run(async (repos) => {
+      const { compensation, audit, events } = repos;
+      const credit = await this.checkSeat(repos, childId, sessionId, { creditId });
+      if (!(await compensation.setCreditStatus(credit.id, ['AVAILABLE'], 'USED'))) throw new CodedConflictError('CREDIT_TAKEN', 'That compensation was just used. Try again.');
       const id = await compensation.createBooking({ creditId: credit.id, childId, sessionId, by: actor.userId });
       await audit.append(auditFrom(actor, { action: 'compensation.assign', entityType: 'compensation_booking', entityId: id, after: { childId, sessionId, creditId: credit.id } }));
       await events.append('COMP_CONFIRMED', { bookingId: id, childId, sessionId });
       return { id };
+    });
+  }
+
+  private assertChangeable(booking: BookingRecord): void {
+    if (booking.status !== 'CONFIRMED') throw new CodedConflictError('BOOKING_NOT_CONFIRMED', 'Only a confirmed booking that has not been attended can be changed.');
+    const classHappens = booking.sessionStatus === 'SCHEDULED' || booking.sessionStatus === 'COMPLETED';
+    if (classHappens && booking.sessionStartAt.getTime() <= this.deps.clock.now().getTime()) throw new BusinessRuleError('SESSION_STARTED', 'That session has already started.');
+  }
+
+  /** CP-12: the booking is closed and a new one is made with the same credit, all or nothing. */
+  move(actor: ActorContext, id: string, sessionId: string): Promise<{ id: string }> {
+    return this.deps.uow.run(async (repos) => {
+      const { compensation, audit, events } = repos;
+      const booking = await compensation.findBooking(id);
+      if (!booking) throw new NotFoundError('Compensation booking', id);
+      this.assertChangeable(booking);
+      const credit = await this.checkSeat(repos, booking.childId, sessionId, { bookingId: id });
+      if (!(await compensation.setBookingStatus(id, ['CONFIRMED'], 'CANCELLED', 'Moved to another class'))) throw new CodedConflictError('BOOKING_NOT_CONFIRMED', 'This booking has already changed.');
+      const next = await compensation.createBooking({ creditId: credit.id, childId: booking.childId, sessionId, by: actor.userId });
+      await audit.append(auditFrom(actor, { action: 'compensation.move', entityType: 'compensation_booking', entityId: next, before: { bookingId: id, sessionId: booking.sessionId }, after: { bookingId: next, sessionId } }));
+      await events.append('COMP_CONFIRMED', { bookingId: next, childId: booking.childId, sessionId });
+      return { id: next };
     });
   }
 
@@ -130,8 +183,7 @@ export class CompensationService {
     return this.deps.uow.run(async ({ compensation, audit, events }) => {
       const booking = await compensation.findBooking(id);
       if (!booking) throw new NotFoundError('Compensation booking', id);
-      if (booking.status !== 'CONFIRMED') throw new CodedConflictError('BOOKING_NOT_CONFIRMED', 'Only a confirmed booking that has not been attended can be cancelled.');
-      if (booking.sessionStartAt.getTime() <= this.deps.clock.now().getTime()) throw new BusinessRuleError('SESSION_STARTED', 'That session has already started.');
+      this.assertChangeable(booking);
       if (!(await compensation.setBookingStatus(id, ['CONFIRMED'], 'CANCELLED', reason.trim()))) throw new CodedConflictError('BOOKING_NOT_CONFIRMED', 'This booking has already changed.');
       const credit = await compensation.creditOfBooking(id);
       if (credit) await compensation.setCreditStatus(credit.id, ['USED'], 'AVAILABLE');

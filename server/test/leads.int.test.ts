@@ -172,7 +172,7 @@ describe('public enquiry form', () => {
     expect(centers.json().map((c: { name: string }) => c.name)).toEqual(['KK Nagar']);
     const programs = await ctx.app.inject({ method: 'GET', url: '/api/v1/public/programs' });
     expect(programs.statusCode).toBe(200);
-    expect(programs.json()[0]).toEqual({ id: programId, name: 'Gamers', minAgeMonths: 42, maxAgeMonths: 60 });
+    expect(programs.json()[0]).toEqual({ id: programId, name: 'Gamers', minAgeMonths: 42, maxAgeMonths: 60, centerIds: [] });
   });
 });
 

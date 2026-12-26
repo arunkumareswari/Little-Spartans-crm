@@ -15,7 +15,7 @@ interface PublicRoutesOptions {
 
 const accepted = z.object({ message: z.string() });
 const centerOption = z.object({ id: z.string().uuid(), name: z.string(), address: z.string() });
-const programOption = z.object({ id: z.string().uuid(), name: z.string(), minAgeMonths: z.number(), maxAgeMonths: z.number() });
+const programOption = z.object({ id: z.string().uuid(), name: z.string(), minAgeMonths: z.number(), maxAgeMonths: z.number(), centerIds: z.array(z.string().uuid()) });
 
 /**
  * /api/v1/public: no sign-in. Only what the web enquiry form needs (LLD 2.2).
@@ -31,7 +31,7 @@ export const publicRoutes: FastifyPluginAsyncZod<PublicRoutesOptions> = async (a
 
   app.get('/programs', { schema: { response: { 200: z.array(programOption) } } }, async () => {
     const page = await programService.list({ page: 1, limit: 100, status: 'ACTIVE' });
-    return page.items.map(({ id, name, minAgeMonths, maxAgeMonths }) => ({ id, name, minAgeMonths, maxAgeMonths }));
+    return page.items.map(({ id, name, minAgeMonths, maxAgeMonths, centerIds }) => ({ id, name, minAgeMonths, maxAgeMonths, centerIds }));
   });
 
   app.post(
