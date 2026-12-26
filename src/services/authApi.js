@@ -28,5 +28,6 @@ export function toUiAccount(user) {
 export const loginWithPassword = (email, password) => request('POST', '/auth/login', { email, password });
 export const verifyMfa = (code) => request('POST', '/auth/mfa/verify', { code });
 export const forgotPassword = (email) => request('POST', '/auth/password/forgot', { email });
+export const changePassword = (currentPassword, newPassword) => request('POST', '/auth/password/change', { currentPassword, newPassword });
 export const logoutRequest = () => request('POST', '/auth/logout');
 export const fetchMe = () => request('GET', '/auth/me');
