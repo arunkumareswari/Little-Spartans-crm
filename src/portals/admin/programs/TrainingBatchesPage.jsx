@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Users,
   Plus,
@@ -25,6 +25,7 @@ import { todayLocalIso } from '../../../features/scheduling/batchAdapter';
 import Modal from '../../../components/common/Modal';
 import { DateInput, TimeInput } from '../../../components/common/DateTimeInputs';
 import AppSelect from '../../../components/common/AppSelect';
+import PlanPicker, { useProgramPlans } from '../../../features/plans/PlanPicker';
 import { takeQuickAction } from '../../../utils/quickAction';
 
 const shortDate = (iso) =>
@@ -106,6 +107,12 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
     () => (data.classes || []).find((c) => c.id === managingBatchId) || null,
     [data.classes, managingBatchId]
   );
+
+  // The plan for a kid enrolled from the batch's kids list.
+  const [enrolPlanId, setEnrolPlanId] = useState('');
+  const [enrolPlanError, setEnrolPlanError] = useState('');
+  const { plans: enrolPlans } = useProgramPlans(managingBatch?.programId || '');
+  const pickEnrolPlan = useCallback((id) => { setEnrolPlanId(id); setEnrolPlanError(''); }, []);
 
   // Strict location hierarchy helper: students eligible for a batch must match its centre
   const locationStudentsForModal = useMemo(() => {
@@ -228,7 +235,11 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
 
   // An enrolment change by the Admin is always confirmed first.
   const confirmEnrol = (studentId) => {
-    if (window.confirm(`Enrol this kid in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId);
+    if (enrolPlans.length > 0 && !enrolPlanId) {
+      setEnrolPlanError('Choose the membership plan first.');
+      return;
+    }
+    if (window.confirm(`Enrol this kid in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId, enrolPlanId);
   };
 
   const handleEnrollOrWaitlist = (studentId) => {
@@ -1034,6 +1045,14 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                     className="px-3 py-1.5 text-xs rounded-xl border border-[#172B5020] text-[#172B50]"
                   />
                 </div>
+                <PlanPicker
+                  program={managingBatch.programId}
+                  value={enrolPlanId}
+                  onChange={pickEnrolPlan}
+                  label="Plan for the kid you enrol"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5020] text-[#172B50] bg-white"
+                />
+                {enrolPlanError && <p className="text-xs font-bold text-rose-700">{enrolPlanError}</p>}
                 {availableStudents.length === 0 ? (
                   <p className="text-xs text-[#172B50] opacity-65 py-3 bg-slate-50 rounded-xl text-center">
                     No unassigned kids found at {managingBatch.center}. Add kids under Kid Directory for {managingBatch.center} first.

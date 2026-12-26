@@ -355,7 +355,10 @@ export default function StudentProfileView({ student, onBack }) {
                       const pct = total > 0 && done !== null ? Math.min(100, Math.round((done / total) * 100)) : 0;
                       return (
                         <tr key={enr.id} className="hover:bg-[#FFF9F2]">
-                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">{enr.program}</td>
+                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">
+                            {enr.program}
+                            {enr.plan && <span className="block text-[11px] font-medium text-[#172B50]/70">{enr.plan}</span>}
+                          </td>
                           <td className="py-2.5 pr-3 text-[#172B50]/80 whitespace-nowrap">
                             {longDate(enr.startDate)}{enr.endDate ? ` – ${longDate(enr.endDate)}` : ''}
                           </td>
@@ -457,7 +460,7 @@ export default function StudentProfileView({ student, onBack }) {
         isOpen={addingPayment}
         onClose={() => setAddingPayment(false)}
         onSave={paymentsApi.record}
-        kid={{ id: student.uuid, code: student.id, name: student.name, programId: profile.enrollments[0]?.programId || '' }}
+        kid={{ id: student.uuid, code: student.id, name: student.name, programId: profile.enrollments[0]?.programId || '', planId: profile.enrollments[0]?.planId || '' }}
       />
       <AddPaymentModal isOpen={Boolean(editingPayment)} onClose={() => setEditingPayment(null)} payment={editingPayment} onSave={(body) => paymentsApi.edit(editingPayment.id, body)} onVoid={(p) => { setEditingPayment(null); setVoidingPayment(p); }} />
       <VoidPaymentModal payment={voidingPayment} onClose={() => setVoidingPayment(null)} onConfirm={paymentsApi.voidIt} />

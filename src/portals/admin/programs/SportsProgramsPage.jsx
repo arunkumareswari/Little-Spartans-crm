@@ -28,6 +28,8 @@ import {
   normalizeLoc,
 } from '../../../services/programCatalogService';
 import AppSelect from '../../../components/common/AppSelect';
+import { useQuery } from '@tanstack/react-query';
+import { listPlans } from '../../../services/membershipPlans';
 
 const DEFAULT_PROGRAM_FORM = {
   name: '',
@@ -41,6 +43,8 @@ const DEFAULT_PROGRAM_FORM = {
   skillLevel: 'All Levels',
   ageGroup: '5-14 yrs',
   duration: '60 mins / session',
+  sessionsPerWeek: 2,
+  planIds: [],
   programType: PROGRAM_TYPES[0] || 'Ongoing Term',
   locations: [],
   status: 'Active',
@@ -55,6 +59,7 @@ const parseLinesToArray = (value) => {
 };
 
 export default function SportsProgramsPage({ onNavigateModule }) {
+  const plansQuery = useQuery({ queryKey: ['membership-plans'], queryFn: () => listPlans() });
   const {
     programs,
     data,
@@ -164,6 +169,8 @@ export default function SportsProgramsPage({ onNavigateModule }) {
       skillLevel: SKILL_LEVELS.includes(program.skillLevel) ? program.skillLevel : 'All Levels',
       ageGroup: program.ageGroup || `${program.minAge ?? 5}-${program.maxAge ?? 14} yrs`,
       duration: program.duration || '60 mins / session',
+      sessionsPerWeek: program.sessionsPerWeek ?? 2,
+      planIds: [...(program.planIds || [])],
       programType: PROGRAM_TYPES.includes(program.programType) ? program.programType : PROGRAM_TYPES[0],
       locations: Array.isArray(program.locations) ? [...program.locations] : [],
       status: program.status || 'Active',
@@ -216,6 +223,11 @@ export default function SportsProgramsPage({ onNavigateModule }) {
       setProgramFormError('Please enter a valid Minimum and Maximum Age range.');
       return;
     }
+    const perWeek = Number(programForm.sessionsPerWeek);
+    if (!Number.isInteger(perWeek) || perWeek < 1 || perWeek > 7) {
+      setProgramFormError('Classes per week must be between 1 and 7.');
+      return;
+    }
     if (!programForm.locations.length) {
       setProgramFormError('Select at least one active Academy Location.');
       return;
@@ -237,6 +249,8 @@ export default function SportsProgramsPage({ onNavigateModule }) {
       maxAge: maxA,
       skillLevel: programForm.skillLevel,
       ageGroup: programForm.ageGroup.trim() || `${minA}-${maxA} yrs`,
+      sessionsPerWeek: perWeek,
+      planIds: programForm.planIds,
       duration: programForm.duration.trim() || '60 mins / session',
       programType: programForm.programType,
       locations: programForm.locations,
@@ -469,7 +483,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       <div className="bg-slate-50 rounded-xl px-3 py-2 border border-slate-200">
                         <span className="text-[10px] font-bold uppercase text-slate-500 block">Duration</span>
                         <span className="font-bold text-[#172B50] flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-[#F4510B]" /> {prog.duration}
+                          <Clock className="w-3 h-3 text-[#F4510B]" /> {prog.duration} · {prog.sessionsPerWeek} / week
                         </span>
                       </div>
                     </div>
@@ -789,7 +803,20 @@ export default function SportsProgramsPage({ onNavigateModule }) {
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#172B50]">
               3. Schedule Format, Status & Available Academy Locations
             </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="program-per-week" className="block text-xs font-bold text-[#172B50] mb-1">Classes per Week *</label>
+                <input
+                  id="program-per-week"
+                  type="number"
+                  min={1}
+                  max={7}
+                  required
+                  value={programForm.sessionsPerWeek}
+                  onChange={(e) => setProgramForm({ ...programForm, sessionsPerWeek: e.target.value })}
+                  className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#F4510B]"
+                />
+              </div>
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">Program Duration *</label>
                 <input
@@ -825,6 +852,28 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                   <option value="Active">Active</option>
                   <option value="Inactive">Inactive</option>
                 </AppSelect>
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-xs font-bold text-[#172B50] mb-1.5">Membership Plans (tick none to offer every plan)</span>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {(plansQuery.data || []).filter((p) => p.status === 'ACTIVE' || programForm.planIds.includes(p.id)).map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 text-xs font-bold text-[#172B50] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={programForm.planIds.includes(p.id)}
+                      onChange={(e) =>
+                        setProgramForm((prev) => ({
+                          ...prev,
+                          planIds: e.target.checked ? [...prev.planIds, p.id] : prev.planIds.filter((id) => id !== p.id),
+                        }))
+                      }
+                      className="w-4 h-4 accent-[#F4510B]"
+                    />
+                    <span>{p.name}</span>
+                  </label>
+                ))}
               </div>
             </div>
 

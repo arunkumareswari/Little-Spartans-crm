@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Calendar,
@@ -50,6 +50,7 @@ import {
 } from '../../services/demoService';
 import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import PlanPicker, { useProgramPlans } from '../../features/plans/PlanPicker';
 import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import AddPaymentModal from './AddPaymentModal';
 import { recordPayment } from '../../services/payments';
@@ -309,6 +310,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
   const [convertTarget, setConvertTarget] = useState(null);
   const [convertOverrides, setConvertOverrides] = useState({
     preferredBatchId: '',
+    planId: '',
     notes: '',
     startDate: '',
     dob: '',
@@ -537,6 +539,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     setConvertTarget(demo);
     setConvertOverrides({
       preferredBatchId: '',
+      planId: '',
       startDate: todayYmd,
       dob: demo.dob || '',
       location: demo.location || '',
@@ -557,6 +560,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       setConversionError('This demo has no lead to enrol.');
       return;
     }
+    if (convertPlans.length > 0 && !convertOverrides.planId) {
+      setConversionError('Choose the membership plan.');
+      return;
+    }
     setIsConverting(true);
     setConversionError(null);
     const res = await enrollLead(lead, {
@@ -564,6 +571,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       gender: convertTarget.gender,
       batchId: convertOverrides.preferredBatchId,
       startDate: convertOverrides.startDate,
+      planId: convertOverrides.planId,
       email: convertTarget.email,
       specialNeeds: convertOverrides.specialNeeds,
       medicalNotes: convertOverrides.notes,
@@ -622,6 +630,11 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     );
   }, [api.batches, convertTarget, convertOverrides.location, convertOverrides.program]);
 
+  // The batch decides the program, and the program which plans can be sold.
+  const convertProgram = matchingBatchesForConvert.find((b) => b.id === convertOverrides.preferredBatchId)?.program || convertOverrides.program;
+  const { plans: convertPlans } = useProgramPlans(convertProgram);
+  const setConvertPlan = useCallback((planId) => setConvertOverrides((o) => ({ ...o, planId })), []);
+
   // The chosen batch's age band against the child's age on the start date, shown before enrolling.
   const convertAge = useMemo(() => {
     const batch = matchingBatchesForConvert.find((b) => b.id === convertOverrides.preferredBatchId);
@@ -631,7 +644,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     const [y1, m1, d1] = dob.split('-').map(Number);
     const [y2, m2, d2] = on.split('-').map(Number);
     const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
-    return { months, batch, outside: months < batch.minAgeMonths || months > batch.maxAgeMonths };
+    return { months, batch, outside: months < batch.minAgeMonths || months >= batch.maxAgeMonths };
   }, [matchingBatchesForConvert, convertOverrides.preferredBatchId, convertOverrides.dob, convertOverrides.startDate, todayYmd]);
 
   return (
@@ -2125,6 +2138,16 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 </label>
               </div>
 
+              <PlanPicker
+                program={convertProgram}
+                value={convertOverrides.planId}
+                onChange={setConvertPlan}
+                batchId={convertOverrides.preferredBatchId}
+                startDate={convertOverrides.startDate}
+                dob={convertOverrides.dob}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
+              />
+
               {/* Notes: kept as the kid's medical note */}
               <div>
                 <label className="block text-xs font-bold text-[#172B50] mb-1">
@@ -2174,7 +2197,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         isOpen={payOpen && Boolean(convertResult?.kid)}
         onClose={() => setPayOpen(false)}
         onSave={savePayment}
-        kid={convertResult?.kid ? { id: convertResult.kid.id, code: convertResult.kid.code, name: convertResult.student.name, programId: convertResult.kid.enrolments?.[0]?.program?.id || '' } : null}
+        kid={convertResult?.kid ? { id: convertResult.kid.id, code: convertResult.kid.code, name: convertResult.student.name, programId: convertResult.kid.enrolments?.[0]?.program?.id || '', planId: convertResult.kid.enrolments?.[0]?.plan?.id || '' } : null}
         month={(convertResult?.kid?.enrolments?.[0]?.startDate || '').slice(0, 7)}
       />
 
