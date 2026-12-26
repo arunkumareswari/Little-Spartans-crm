@@ -1,5 +1,5 @@
-// Admin Attendance Management shell: five live tabs, counts from the API hooks, no CrmContext data.
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+// Admin Attendance Management shell: the page the sidebar chose, no tab bar, no CrmContext data.
+import { cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,11 +10,6 @@ let activeSubTab = 'student_attendance';
 vi.mock('../../context/CrmContext', () => ({
   useCrm: () => ({ currentView: 'attendance_compensation', activeSubTab, setActiveSubTab }),
 }));
-vi.mock('../../features/attendance/useWaitingCompensation', () => ({ useWaitingCompensation: () => ({ waiting: [{ id: 'c1' }] }) }));
-vi.mock('../../features/attendance/useCoachRegisterApi', () => ({
-  useCoachLeaveApi: () => ({ requests: [{ status: 'Pending Admin Final Approval' }, { status: 'Approved' }] }),
-}));
-vi.mock('../../features/people/useCoachIssuesApi', () => ({ useCoachIssuesApi: () => ({ openCount: 3 }) }));
 vi.mock('./AttendanceManagement', () => ({ default: () => <div>register-stub</div> }));
 vi.mock('../common/CoachAttendanceCalendar', () => ({ default: () => <div>coach-calendar-stub</div> }));
 vi.mock('./AdminLeaveManagementTab', () => ({ default: () => <div>leave-stub</div> }));
@@ -24,16 +19,6 @@ vi.mock('./AdminFacultyIssuesTab', () => ({ default: () => <div>issues-stub</div
 afterEach(() => { cleanup(); activeSubTab = 'student_attendance'; });
 
 describe('AttendanceCompensationModule', () => {
-  it('shows the five tabs with counts from the API hooks', () => {
-    render(<AttendanceCompensationModule />);
-    for (const label of ['Kid Register', 'Coach Attendance', 'Leave Requests (1)', 'Compensation Classes (1)', 'Faculty Issues (3)']) {
-      expect(screen.getByRole('button', { name: label })).toBeTruthy();
-    }
-    expect(screen.getByText('register-stub')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Requests (1)' }));
-    expect(setActiveSubTab).toHaveBeenCalledWith('leave_requests');
-  });
-
   it.each([
     ['student_attendance', 'register-stub'], ['coach_attendance', 'coach-calendar-stub'], ['leave_requests', 'leave-stub'],
     ['compensation_management', 'compensation-stub'], ['faculty_issues', 'issues-stub'],
@@ -43,10 +28,11 @@ describe('AttendanceCompensationModule', () => {
     expect(screen.getByText(stub)).toBeTruthy();
   });
 
-  it('Compensation Classes has no second tab bar', () => {
-    activeSubTab = 'compensation_management';
+  it('has no tab bar: the sidebar already lists every page', () => {
     render(<AttendanceCompensationModule />);
-    expect(screen.queryByRole('button', { name: 'Kid Register' })).toBeNull();
+    for (const label of [/Kid Register/, /Coach Attendance/, /Leave Requests/, /Compensation Classes/, /Faculty Issues/]) {
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    }
   });
 
   it('keeps no dead mock comp code', () => {

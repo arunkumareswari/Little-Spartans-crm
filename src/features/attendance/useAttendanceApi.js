@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { listAttendance, markAttendance, reviewAttendance } from '../../services/attendance';
+import { listAttendance, markAttendance } from '../../services/attendance';
 import { listAllBatches } from '../../services/batches';
 import { listAllKids } from '../../services/kids';
 import { listAllCenters, listAllPrograms } from '../../services/masterData';
@@ -18,7 +18,7 @@ const MARK = { PRESENT: 'Present', ABSENT: 'Absent' };
 
 /**
  * `viewOnly` (Super Coach): no kid list (it carries parent contacts and needs `customer:list`); the students come
- * from the marks themselves, and approve, return and edit stay with the Admin.
+ * from the marks themselves, and only the Admin edits.
  */
 export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
   const qc = useQueryClient();
@@ -53,6 +53,9 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
         batch: k.current.batch.name,
         batchId: k.current.batch.id,
         enrolledClasses: [k.current.batch.id],
+        // The days the plan covers. A renewed kid was here before this term too.
+        planFrom: k.current.renewalOfId ? '' : k.current.startDate,
+        planTo: k.current.endDate,
         parentName: k.primaryGuardian?.name || '',
         parentPhone: k.primaryGuardian?.phoneE164 || '',
         status: 'Active',
@@ -101,13 +104,14 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
         rejectionReason: a.approvalStatus === 'REJECTED' ? a.reviewNote : '',
         adminNotes: a.reviewNote || '',
         coachName: a.coachName || 'Unassigned',
-        submittedByName: a.coachName || 'Admin',
+        submittedByName: a.markedByName || a.coachName || 'Admin',
         submittedAt: a.markedAt,
         parentName: student?.parentName || '',
         parentPhone: student?.parentPhone || '',
       };
     });
     return {
+      dates: { from, to }, // the days that were read
       attendanceRecords,
       students,
       classes: batches.map((b) => toUiBatch(b)),
@@ -119,7 +123,7 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
       parents: [],
       userAccounts: [],
     };
-  }, [marksQuery.data, sessionsQuery.data, batchesQuery.data, kidsQuery.data, centersQuery.data, programsQuery.data, viewOnly]);
+  }, [marksQuery.data, sessionsQuery.data, batchesQuery.data, kidsQuery.data, centersQuery.data, programsQuery.data, viewOnly, from, to]);
 
   const run = async (call, message) => {
     try {
@@ -134,38 +138,19 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
     }
   };
 
-  const idsOf = ({ batchId, date, studentIds }) =>
-    data.attendanceRecords
-      .filter((r) => r.batchId === batchId && r.date === date && r.approvalStatus !== 'Approved' && (!studentIds || studentIds.includes(r.studentId)))
-      .map((r) => r.id);
-
-  const review = (attendanceIds, decision, note) => {
-    if (!attendanceIds.length) {
-      addToast('There is nothing waiting for approval here.', 'warning');
-      return Promise.resolve({ success: false });
-    }
-    return run(
-      () => reviewAttendance({ attendanceIds, decision, note: note || undefined, confirm: true }),
-      decision === 'APPROVE' ? 'Attendance approved.' : 'Attendance returned for correction.',
-    );
-  };
-
   if (!enabled) {
-    const { data: local, approveAttendanceBatch, approveAttendanceRecordsByIds, rejectAttendanceBatch, editSingleStudentAttendanceRecord } = crm;
-    return { data: local, loadError: null, approveAttendanceBatch, approveAttendanceRecordsByIds, rejectAttendanceBatch, editSingleStudentAttendanceRecord };
+    const { data: local, editSingleStudentAttendanceRecord } = crm;
+    return { data: local, loadError: null, editSingleStudentAttendanceRecord };
   }
 
   if (viewOnly) {
     const adminOnly = () => {
-      addToast('Attendance is approved, returned and corrected by the Admin.', 'warning');
+      addToast('Attendance is corrected by the Admin.', 'warning');
       return Promise.resolve({ success: false });
     };
     return {
       data,
       loadError: marksQuery.error || sessionsQuery.error || batchesQuery.error || null,
-      approveAttendanceBatch: adminOnly,
-      approveAttendanceRecordsByIds: adminOnly,
-      rejectAttendanceBatch: adminOnly,
       editSingleStudentAttendanceRecord: adminOnly,
     };
   }
@@ -173,10 +158,6 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
   return {
     data,
     loadError: marksQuery.error || sessionsQuery.error || batchesQuery.error || kidsQuery.error || null,
-    approveAttendanceBatch: ({ adminNotes, ...target }) => review(idsOf(target), 'APPROVE', adminNotes),
-    approveAttendanceRecordsByIds: ({ recordIds, adminNotes }) => review(recordIds, 'APPROVE', adminNotes),
-    rejectAttendanceBatch: ({ reason, ...target }) => review(idsOf(target), 'REJECT', reason?.trim() || 'Returned for correction by Admin.'),
-    /** The Admin's own mark is approved at once. */
     editSingleStudentAttendanceRecord: ({ studentId, batchId, date, sessionId, newStatus, reason }) => {
       const student = data.students.find((s) => s.id === studentId);
       const target = sessionId || data.classSchedules.find((s) => s.batchId === batchId && s.date === date && s.status !== 'Cancelled')?.id;
