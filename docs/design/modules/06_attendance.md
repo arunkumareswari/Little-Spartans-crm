@@ -41,9 +41,9 @@ Screen: one shared `portals/common/CoachAttendanceCalendar.jsx` (week view) used
 `GET /attendance/summary?from&to&centerId` (Admin, Super Coach; at most 92 days). Counts sessions up to today that can carry attendance, per centre, class and day: `expected` = kids enrolled on that date plus make-up kids, `present`, `absent`, `unmarked` = expected minus marked, `ratePct` = present out of the kids marked (null when none).
 Screen: `SuperCoachAttendanceOverview.jsx` (Admin overview tab and Super Coach) with range and location filters, six totals, a day-by-day bar chart and two tables. The old 824-line mock is replaced. Not built: per-program and per-coach breakdowns, export.
 
-## Approval (added 2026-12-04, owner decision)
-- AT-06 A coach's mark is PENDING; the Admin's is APPROVED. A coach cannot change an approved mark.
-- AT-07 `POST /attendance/review {attendanceIds, decision: APPROVE|REJECT, note, confirm}` (`attendance:override`): rejecting needs a reason; an approved mark cannot be rejected. Make-up credits (BR-15) are created on approval.
+## No approval (owner decision 2026-12-26, replaces the approval of 2026-12-04)
+- AT-06 A coach's Present or Absent is final at once. Nobody approves it, and an absence earns its make-up credit (BR-15) right away. `POST /attendance/review` is removed; `attendance.approval_status` stays in the table and is always APPROVED.
+- AT-07 A coach may correct a coach's mark while marking is open (AT-02). A mark the Admin made or changed is changed by the Admin only (`MARKED_BY_ADMIN`).
 
 ## Added 2026-12-14: photo at coach check-in and check-out (CA-06, CA-07)
 - `POST /coach-attendance/check-in` and `/check-out` accept an optional `photo` (a JPEG or PNG data URL, up to 2 MB, checked by its bytes, not its label) or, when the camera cannot be used, an `exceptionReason`. The request limit for these two routes is 3.5 MB.

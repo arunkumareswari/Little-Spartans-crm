@@ -46,8 +46,8 @@ export class PrismaReportsRepository implements ReportsRepository {
       db.lead.count(),
       db.lead.count({ where: { stage: 'CONVERTED' } }),
       db.lead.groupBy({ by: ['source'], _count: { _all: true } }),
-      db.attendance.count({ where: { status: 'PRESENT', approvalStatus: 'APPROVED', session } }),
-      db.attendance.count({ where: { status: 'ABSENT', approvalStatus: 'APPROVED', session } }),
+      db.attendance.count({ where: { status: 'PRESENT', session } }),
+      db.attendance.count({ where: { status: 'ABSENT', session } }),
       db.program.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }),
       db.enrolment.findMany({ where: { status: 'ACTIVE' }, select: { programId: true, childId: true }, distinct: ['programId', 'childId'] }),
       db.child.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true } }),
@@ -164,14 +164,14 @@ export class PrismaReportsRepository implements ReportsRepository {
       orderBy: { session: { sessionDate: 'desc' } },
       take: LIMIT,
       select: {
-        status: true, approvalStatus: true, markedAt: true,
+        status: true, markedAt: true,
         child: { select: { code: true, firstName: true, lastName: true } },
         session: { select: { sessionDate: true, batch: { select: { name: true, center: { select: { name: true } }, program: { select: { name: true } } } } } },
       },
     });
     return rows.map((a) => ({
       Date: day(a.session.sessionDate), Location: a.session.batch.center.name, Program: a.session.batch.program.name, Batch: a.session.batch.name,
-      ChildID: a.child.code, ChildName: fullName(a.child), Status: a.status, Approval: a.approvalStatus, RecordedAt: a.markedAt.toISOString(),
+      ChildID: a.child.code, ChildName: fullName(a.child), Status: a.status, RecordedAt: a.markedAt.toISOString(),
     }));
   }
 }

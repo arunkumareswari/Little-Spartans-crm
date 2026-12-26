@@ -1219,7 +1219,7 @@ model Attendance {
   markedAt       DateTime           @map("marked_at") @db.Timestamptz(3)
   /// Set when an Admin changed the mark after the fact (BR-14).
   overrideReason String?            @map("override_reason")
-  /// A coach's mark is PENDING until the Admin approves it (AT-06).
+  /// Always APPROVED since 2026-12-26: a mark is final at once (AT-06).
   approvalStatus AttendanceApproval @default(APPROVED) @map("approval_status")
   reviewedBy     String?            @map("reviewed_by") @db.Uuid
   reviewedAt     DateTime?          @map("reviewed_at") @db.Timestamptz(3)
