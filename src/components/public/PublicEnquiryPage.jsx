@@ -73,14 +73,12 @@ export default function PublicEnquiryPage() {
     [programs, childMonths, form.centerId]
   );
 
-  // The chosen program no longer fits the age or the centre: it is cleared, and the parent is told why.
-  const [droppedProgram, setDroppedProgram] = useState('');
+  // The chosen program no longer fits the age or the centre: it is cleared.
   useEffect(() => {
     if (form.programId && !fittingPrograms.some((p) => p.id === form.programId)) {
-      setDroppedProgram(programs.find((p) => p.id === form.programId)?.name || 'The program');
       setForm((prev) => ({ ...prev, programId: '' }));
     }
-  }, [fittingPrograms, form.programId, programs]);
+  }, [fittingPrograms, form.programId]);
 
   // The classes of that program at that centre: the demo is one of them. A new centre or program starts the choice again.
   const [classes, setClasses] = useState(null); // null: not known (nothing chosen yet, loading, or could not be read)
@@ -238,10 +236,7 @@ export default function PublicEnquiryPage() {
                           id="pe-program"
                           className={inputClass}
                           value={form.programId}
-                          onChange={(e) => {
-                            setDroppedProgram('');
-                            set('programId')(e);
-                          }}
+                          onChange={set('programId')}
                         >
                           <option value="">Not sure yet</option>
                           {fittingPrograms.map((p) => (
@@ -250,11 +245,6 @@ export default function PublicEnquiryPage() {
                         </AppSelect>
                         {programs.length > 0 && fittingPrograms.length === 0 && (
                           <p className="text-[11px] font-semibold text-[#172B50]/70 mt-1" role="status">No program for this age at this centre yet. You can still send the form.</p>
-                        )}
-                        {droppedProgram && !form.programId && fittingPrograms.length > 0 && (
-                          <p className="text-[11px] font-semibold text-[#F4510B] mt-1" role="status">
-                            {droppedProgram} is not for this age or centre. Please pick another program.
-                          </p>
                         )}
                       </div>
                     </div>
