@@ -7,13 +7,13 @@ import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { isUniqueViolation } from '../../lib/prisma.js';
 import { normaliseIndianMobile, maskPhone } from '../../lib/phone.js';
 import { todayIst } from '../../lib/time-ist.js';
-import { ageInMonths, validDob } from '../kids/age.js';
+import { ageInMonths, validDob, inAgeBand } from '../kids/age.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { CenterRepository } from '../centers/center.repository.js';
 import type { DomainEventRepository } from '../events/domain-event.repository.js';
 import type { ProgramRepository } from '../programs/program.repository.js';
 import type { DemoBooking, DemoRepository } from './demo.repository.js';
-import { formatLeadCode, LEAD_SEQUENCE } from './lead-code.js';
+import { formatLeadCode, LEAD_SEQUENCE, DEMO_SEQUENCE, formatDemoCode } from './lead-code.js';
 import { canMoveManually, daysSinceResponse, isReopen, isStale, type ManualStage } from './lead-rules.js';
 import type { Lead, LeadActivity, LeadCounts, LeadEdit, LeadFilter, LeadRepository } from './lead.repository.js';
 
@@ -47,9 +47,14 @@ export interface WebEnquiryInput {
   /** WhatsApp service messages / offers: only when the box was ticked. */
   whatsappConsent?: boolean | undefined;
   whatsappMarketingConsent?: boolean | undefined;
+  /** Web form only: the class picked for the demo. */
+  demoDate?: string | undefined;
+  demoTime?: string | undefined;
 }
 
-export interface ManualLeadInput extends WebEnquiryInput {
+type WebDemoSlot = { centerId: string; programId: string; demoDate: string; startTime: string; childName: string; childAgeMonths: number };
+
+export interface ManualLeadInput extends Omit<WebEnquiryInput, 'demoDate' | 'demoTime'> {
   source: Exclude<LeadSource, 'WEBSITE'>;
 }
 
@@ -108,6 +113,7 @@ export class LeadService {
     const attempt = () =>
       this.uow.run(async (repos) => {
         await this.assertRefs(repos, input);
+        const slot = await this.webDemoSlot(repos, input, now); // before the phone is looked up, so an error says nothing about it
         const open = await repos.leads.findOpenByPhone(phone, input.childName);
         if (open) {
           await repos.leads.fillMissing(open.id, this.refs(input));
@@ -122,6 +128,7 @@ export class LeadService {
           });
           await repos.leads.touchResponse(open.id, now);
           await repos.audit.append({ ...SYSTEM_ACTOR, action: 'lead.merge', entityType: 'lead', entityId: open.id, after: { source: 'WEBSITE', ...this.consentAudit(input, 'WEB_FORM') } });
+          if (slot) await this.bookWebDemo(repos, open.id, slot, now);
           return;
         }
         const lead = await repos.leads.create({
@@ -146,6 +153,7 @@ export class LeadService {
           after: { source: 'WEBSITE', phone: maskPhone(phone), stage: lead.stage, ...this.consentAudit(input, 'WEB_FORM') },
         });
         await repos.events.append('LEAD_CAPTURED', { leadId: lead.id, source: 'WEBSITE' });
+        if (slot) await this.bookWebDemo(repos, lead.id, slot, now);
       });
     try {
       await attempt();
@@ -323,6 +331,35 @@ export class LeadService {
       programInterestId: input.programId,
       preferredCenterId: input.centerId,
     };
+  }
+
+  /** L-12: the demo class picked on the web form, checked: a real upcoming class, for the kid's age. */
+  private async webDemoSlot(repos: LeadRepos, input: WebEnquiryInput, now: Date): Promise<WebDemoSlot | null> {
+    const { demoDate, demoTime: startTime, centerId, programId, childDob } = input;
+    if (!demoDate && !startTime) return null;
+    const childName = input.childName?.trim();
+    if (!demoDate || !startTime || !centerId || !programId || !childName || !childDob) {
+      throw new ValidationError("To pick a demo class, fill the kid's name, date of birth, centre, program, demo date and time.");
+    }
+    const program = await repos.programs.findById(programId);
+    const childAgeMonths = ageInMonths(childDob, todayIst(now));
+    if (!program || !inAgeBand(childAgeMonths, program)) throw new BusinessRuleError('AGE_OUT_OF_BAND', "That program is not for your kid's age. Please pick another program.");
+    const classes = await repos.demos.openings({ centerId, programId, after: now, toDate: demoDate });
+    if (!classes.some((c) => c.date === demoDate && c.startTime === startTime)) throw new BusinessRuleError('CLASS_NOT_AVAILABLE', 'That class is no longer available. Please pick another date or time.');
+    return { centerId, programId, demoDate, startTime, childName, childAgeMonths };
+  }
+
+  /** L-12: books it when the lead never had a demo (one booking per lead); otherwise the wish is noted for the Admin. */
+  private async bookWebDemo(repos: LeadRepos, leadId: string, slot: WebDemoSlot, now: Date): Promise<void> {
+    if ((await repos.demos.listByLead(leadId)).length > 0) {
+      await repos.leads.addActivity({ leadId, type: 'NOTE', body: `Asked on the web form for a demo on ${slot.demoDate} at ${slot.startTime}.`, countsAsResponse: true, actorUserId: null });
+      return;
+    }
+    const demo = await repos.demos.create({ ...slot, code: formatDemoCode(await repos.demos.nextSequence(DEMO_SEQUENCE)), leadId, bookedVia: 'WEBSITE', createdBy: null });
+    await repos.leads.applyStage(leadId, { stage: 'DEMO_REQUESTED', lastResponseAt: now, priorityFlag: true }); // still to be called (LEAD-06)
+    await repos.leads.addActivity({ leadId, type: 'STAGE_CHANGE', body: `Demo picked on the web form: ${demo.demoDate} ${demo.startTime} at ${demo.centerName} (${demo.programName}).`, countsAsResponse: true, actorUserId: null });
+    await repos.audit.append({ ...SYSTEM_ACTOR, action: 'demo.book', entityType: 'demo', entityId: demo.id, after: { bookedVia: 'WEBSITE', leadStage: 'DEMO_REQUESTED', centerId: slot.centerId, programId: slot.programId, demoDate: slot.demoDate, startTime: slot.startTime } });
+    await repos.events.append('DEMO_BOOKED', { demoId: demo.id, leadId });
   }
 
   private async assertRefs(repos: Pick<LeadRepos, 'centers' | 'programs'>, input: { programId?: string | null | undefined; centerId?: string | null | undefined }) {
