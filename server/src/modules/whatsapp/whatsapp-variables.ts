@@ -145,6 +145,9 @@ export function mappingProblem(specs: ParamSpec[], allowed: readonly VariableKey
   return specs.some((s) => s.source === 'custom' && !cleanValue(s.text)) ? 'Fill in the custom text.' : null;
 }
 
+/** Every value some campaign or automation can fill: what may be saved against a template. */
+export const TEMPLATE_SOURCES: readonly VariableKey[] = [...new Set([...CAMPAIGN_SOURCES, ...Object.values(AUTOMATION_SOURCES).flat()])];
+
 export const MISSING_DATA = 'MISSING_DATA';
 export const missingText = (missing: string[]) => `Not sent: no ${missing.map((m) => m.toLowerCase()).join(', ')} for this parent.`;
 

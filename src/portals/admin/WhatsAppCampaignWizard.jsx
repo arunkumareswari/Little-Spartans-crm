@@ -11,6 +11,7 @@ import { createCampaign, previewCampaign } from '../../services/whatsapp';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppPhonePreview from './WhatsAppPhonePreview';
+import WhatsAppTemplateValues from './WhatsAppTemplateValues';
 
 const STEPS = ['Campaign details', 'Audience', 'Send or schedule', 'Review & launch'];
 const CATEGORIES = [
@@ -71,13 +72,14 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   const batches = useQuery({ queryKey: ['batches', 'all'], queryFn: listAllBatches });
   const batchOptions = (batches.data || []).filter((b) => b.status !== 'CLOSED' && (!f.centerId || b.centerId === f.centerId) && (!f.programId || b.programId === f.programId));
 
-  const approved = templates.filter((t) => t.status === 'APPROVED');
+  const approved = templates.filter((t) => t.status === 'APPROVED' && !t.unsupportedReason);
   const inCategory = approved.filter((t) => (t.category || '').toUpperCase() === f.category);
   const template = inCategory.find((t) => keyOf(t) === f.template);
   const nParams = template?.paramCount || 0;
-  const params = Array.from({ length: nParams }, (_, i) => f.params[i] || { source: PARAM_SOURCES[i % (PARAM_SOURCES.length - 1)][0], text: '' });
-  const setParam = (i, patch) => set({ params: params.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
-  const paramBody = params.map((p) => (p.source === 'custom' ? { source: 'custom', text: p.text.trim() } : { source: p.source }));
+  // What was chosen here, else what is saved on the template, else a guess.
+  const usable = (p) => p && PARAM_SOURCES.some(([v]) => v === p.source) && p;
+  const params = Array.from({ length: nParams }, (_, i) => f.params[i] || usable(template.params?.[i]) || { source: PARAM_SOURCES[i % (PARAM_SOURCES.length - 1)][0], text: '' });
+  const paramBody = params.map((p) => (p.source === 'custom' ? { source: 'custom', text: (p.text || '').trim() } : { source: p.source }));
   const audienceBody = {
     kidStatus: f.kidStatus,
     ...(f.centerId ? { centerId: f.centerId } : {}),
@@ -105,7 +107,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   ].filter(Boolean).join(' · ');
 
   const canNext = [
-    f.name.trim().length >= 3 && !!template && params.every((p) => p.source !== 'custom' || p.text.trim()),
+    f.name.trim().length >= 3 && !!template && params.every((p) => p.source !== 'custom' || p.text?.trim()),
     !preview.isFetching && willGet > 0,
     f.when === 'now' || (f.date && f.time),
     true,
@@ -186,22 +188,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                   </AppSelect>
                   {approved.length === 0 && <span className="block mt-1 text-[11px] text-rose-700">Sync templates on the Templates tab first. Only approved ones can be sent.</span>}
                 </label>
-                {params.length > 0 && (
-                  <div className="space-y-2.5">
-                    <span className={labelCls}>Values in the message</span>
-                    {params.map((p, i) => (
-                      <div key={i} className="grid grid-cols-[48px_1fr] gap-2 items-start">
-                        <span className="mt-2.5 text-[11px] font-black text-[#F4510B]">{`{{${i + 1}}}`}</span>
-                        <div className="space-y-1.5">
-                          <AppSelect aria-label={`Value for {{${i + 1}}}`} value={p.source} onChange={(e) => setParam(i, { source: e.target.value })}>
-                            {PARAM_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                          </AppSelect>
-                          {p.source === 'custom' && <input className={inputCls} maxLength={200} value={p.text} onChange={(e) => setParam(i, { text: e.target.value })} placeholder="Same text for everyone" />}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {params.length > 0 && <WhatsAppTemplateValues rows={params} options={PARAM_SOURCES} onChange={(rows) => set({ params: rows })} inputCls={inputCls} labelCls={labelCls} />}
               </Section>
             )}
 

@@ -36,6 +36,8 @@ export interface MetaTemplate {
   /** The BODY component's text, with {{1}}, {{2}}, ... */
   body: string;
   rejectedReason: string | null;
+  /** Why we cannot send it, or null. */
+  unsupportedReason?: string | null;
 }
 
 export interface WhatsappCloudApi {
@@ -44,6 +46,27 @@ export interface WhatsappCloudApi {
   listTemplates(creds: WhatsappCredentials, wabaId: string): Promise<MetaTemplate[]>;
   sendTemplate(creds: WhatsappCredentials, message: TemplateSend): Promise<{ waMessageId: string }>;
   sendText(creds: WhatsappCredentials, to: string, body: string): Promise<{ waMessageId: string }>;
+}
+
+export interface TemplateComponent {
+  type?: string;
+  format?: string;
+  text?: string;
+  buttons?: Array<{ type?: string; url?: string }>;
+}
+
+const FIXED_BUTTONS = new Set(['QUICK_REPLY', 'PHONE_NUMBER', 'URL']);
+
+/** We send only the numbered values of the message text. Anything else that needs a value at send time cannot be sent. */
+export function unsupportedReason(category: string, components: TemplateComponent[]): string | null {
+  if (category === 'AUTHENTICATION') return 'Login code templates cannot be sent from here.';
+  for (const c of components) {
+    if (c.type === 'HEADER' && ((c.format && c.format !== 'TEXT') || c.text?.includes('{{'))) return 'Its header needs a picture, file or changing text. Use a plain text header.';
+    if (c.type === 'BODY' && /\{\{\s*[^\d\s}]/.test(c.text ?? '')) return 'It uses named values. Use numbered values like {{1}}.';
+    if (c.type === 'BUTTONS' && c.buttons?.some((b) => !FIXED_BUTTONS.has(b.type ?? '') || b.url?.includes('{{'))) return 'Its button needs a value. Use a fixed link, phone or quick reply button.';
+    if (c.type && !['HEADER', 'BODY', 'FOOTER', 'BUTTONS'].includes(c.type)) return 'This kind of template cannot be sent from here.';
+  }
+  return null;
 }
 
 /**
@@ -122,7 +145,7 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
 
   async listTemplates(creds: WhatsappCredentials, wabaId: string): Promise<MetaTemplate[]> {
     type Page = {
-      data?: Array<{ id?: string; name?: string; language?: string; category?: string; status?: string; rejected_reason?: string; components?: Array<{ type?: string; text?: string }> }>;
+      data?: Array<{ id?: string; name?: string; language?: string; category?: string; status?: string; rejected_reason?: string; components?: TemplateComponent[] }>;
       paging?: { cursors?: { after?: string }; next?: string };
     };
     const out: MetaTemplate[] = [];
@@ -144,6 +167,7 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
           status: t.status ?? 'PENDING',
           body: t.components?.find((c) => c.type === 'BODY')?.text ?? '',
           rejectedReason: t.rejected_reason && t.rejected_reason !== 'NONE' ? t.rejected_reason : null,
+          unsupportedReason: unsupportedReason(t.category ?? 'UTILITY', t.components ?? []),
         });
       }
       after = r.paging?.next ? r.paging.cursors?.after : undefined;

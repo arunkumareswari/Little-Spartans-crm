@@ -1867,6 +1867,10 @@ model WhatsappTemplate {
   body           String
   paramCount     Int                    @map("param_count")
   rejectedReason String?                @map("rejected_reason")
+  /// Why we cannot send this template (a header picture, a changing link...), or null when we can.
+  unsupportedReason String?             @map("unsupported_reason")
+  /// The Admin's saved values for {{1}}, {{2}}, ...: [{ source, text? }]. Cleared when Meta's text changes.
+  params         Json?
   syncedAt       DateTime               @map("synced_at") @db.Timestamptz(3)
 
   @@unique([name, language])

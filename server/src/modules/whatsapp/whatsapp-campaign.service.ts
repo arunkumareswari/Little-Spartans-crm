@@ -8,7 +8,7 @@ import type { PaymentRepository } from '../payments/payment.repository.js';
 import type { SettingsRepository } from '../settings/settings.repository.js';
 import type { AudienceFilter, AudienceKid, CampaignRecipient, MessageCounts, RetargetTarget, WhatsappCampaign, WhatsappCampaignRepository, WhatsappTemplate } from './whatsapp-campaign.repository.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
-import { academyFrom, buildValues, CAMPAIGN_SOURCES, cleanValue, mappingProblem, resolveParams, type ParamSpec, type Resolved, type VariableContext } from './whatsapp-variables.js';
+import { academyFrom, buildValues, CAMPAIGN_SOURCES, cleanValue, mappingProblem, resolveParams, TEMPLATE_SOURCES, type ParamSpec, type Resolved, type VariableContext } from './whatsapp-variables.js';
 import type { WhatsappRepository } from './whatsapp.repository.js';
 import type { WhatsappService } from './whatsapp.service.js';
 
@@ -90,11 +90,14 @@ export interface TemplateView {
   body: string;
   paramCount: number;
   rejectedReason: string | null;
+  unsupportedReason: string | null;
+  /** The saved values, or empty. */
+  params: ParamSpec[];
   syncedAt: Date;
 }
 
 function toTemplateView(t: WhatsappTemplate): TemplateView {
-  return { name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, syncedAt: t.syncedAt };
+  return { name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, unsupportedReason: t.unsupportedReason, params: (t.params as ParamSpec[] | null) ?? [], syncedAt: t.syncedAt };
 }
 
 function toCampaignView(c: WhatsappCampaign, n: MessageCounts = {}): CampaignView {
@@ -157,10 +160,26 @@ export class WhatsappCampaignService {
           body: t.body,
           paramCount: paramCount(t.body),
           rejectedReason: t.rejectedReason,
+          unsupportedReason: t.unsupportedReason ?? null,
         })),
         at,
       );
       await repos.audit.append(auditFrom(actor, { action: 'whatsapp.templates_sync', entityType: 'whatsapp_template', entityId: 'all', after: { count: list.length } }));
+    });
+    return this.templates();
+  }
+
+  /** Saves which value goes into each {{n}}, so campaigns and automations start with it. */
+  async saveMapping(actor: ActorContext, input: { name: string; language: string; params: ParamSpec[] }): Promise<TemplateView[]> {
+    const t = await this.uow.repos.whatsappCampaigns.findTemplate(input.name, input.language);
+    if (!t) throw new BusinessRuleError('TEMPLATE_NOT_FOUND', 'This template is not in the list. Sync templates from Meta and try again.');
+    if (t.unsupportedReason) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', t.unsupportedReason);
+    if (input.params.length !== t.paramCount) throw new BusinessRuleError('TEMPLATE_PARAMS', `This template needs ${t.paramCount} value${t.paramCount === 1 ? '' : 's'}.`);
+    const problem = mappingProblem(input.params, TEMPLATE_SOURCES);
+    if (problem) throw new BusinessRuleError('TEMPLATE_PARAMS', problem);
+    await this.uow.run(async (repos) => {
+      await repos.whatsappCampaigns.saveTemplateParams(t.id, input.params);
+      await repos.audit.append(auditFrom(actor, { action: 'whatsapp.template_mapping', entityType: 'whatsapp_template', entityId: t.id, after: { name: t.name, params: input.params } }));
     });
     return this.templates();
   }
@@ -246,6 +265,7 @@ export class WhatsappCampaignService {
     const template = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
     if (!template) throw new BusinessRuleError('TEMPLATE_NOT_FOUND', 'This template is not in the list. Sync templates from Meta and try again.');
     if (template.status !== 'APPROVED') throw new BusinessRuleError('TEMPLATE_NOT_APPROVED', 'Only a template Meta has approved can be sent.');
+    if (template.unsupportedReason) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', template.unsupportedReason);
     if (input.params.length !== template.paramCount) {
       throw new BusinessRuleError('TEMPLATE_PARAMS', `This template needs ${template.paramCount} value${template.paramCount === 1 ? '' : 's'}.`);
     }

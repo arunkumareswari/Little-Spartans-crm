@@ -51,6 +51,8 @@ const templateSchema = z.object({
   body: z.string(),
   paramCount: z.number().int(),
   rejectedReason: z.string().nullable(),
+  unsupportedReason: z.string().nullable(),
+  params: z.array(z.object({ source: z.string(), text: z.string().optional() })),
   syncedAt: z.date(),
 });
 
@@ -151,6 +153,18 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
   app.post('/templates/sync', { preHandler: requirePermission('template:write'), schema: { response: { 200: z.object({ items: z.array(templateSchema) }) } } }, async (request) => ({
     items: await campaigns.syncTemplates(getAuth(request)),
   }));
+
+  app.put(
+    '/templates/mapping',
+    {
+      preHandler: requirePermission('template:write'),
+      schema: {
+        body: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(20), params: z.array(z.object({ source: z.string().max(40), text: z.string().max(200).optional() })).max(20) }),
+        response: { 200: z.object({ items: z.array(templateSchema) }) },
+      },
+    },
+    async (request) => ({ items: await campaigns.saveMapping(getAuth(request), request.body) }),
+  );
 
   // Automations: receipt, welcome, fee due reminder, overdue alert.
   const automationSchema = z.object({

@@ -7,6 +7,7 @@ import AppSelect from '../../components/common/AppSelect';
 import { listAutomations, listTemplates, updateAutomation } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppPhonePreview from './WhatsAppPhonePreview';
+import WhatsAppTemplateValues from './WhatsAppTemplateValues';
 
 const META = {
   PAYMENT_RECEIPT: { title: 'Payment receipt', when: 'Right after a payment is recorded.', icon: Receipt, tone: 'bg-emerald-50 text-emerald-600' },
@@ -14,7 +15,7 @@ const META = {
   FEE_DUE_REMINDER: { title: 'Fee due reminder', when: 'Days before the fee is due, once, after 9 AM.', icon: AlarmClock, tone: 'bg-amber-50 text-amber-600' },
   FEE_OVERDUE: { title: 'Fee overdue alert', when: 'Days after the due date if still unpaid, once, after 9 AM.', icon: AlertTriangle, tone: 'bg-rose-50 text-rose-600' },
 };
-const SOURCE_LABEL = {
+export const SOURCE_LABEL = {
   parent_name: 'Parent name',
   kid_name: 'Kid name',
   amount_paid: 'Amount paid',
@@ -61,15 +62,16 @@ function Toggle({ on, disabled, onChange, label }) {
 
 function Editor({ automation: a, templates, onDone }) {
   const { addToast } = useCrm();
-  const approved = templates.filter((t) => t.status === 'APPROVED');
+  const approved = templates.filter((t) => t.status === 'APPROVED' && !t.unsupportedReason);
   const [templateKey, setTemplateKey] = useState(a.templateName ? `${a.templateName}|${a.templateLanguage}` : '');
   const [params, setParams] = useState(a.params);
   const [offset, setOffset] = useState(a.offsetDays);
   const [busy, setBusy] = useState(false);
   const template = approved.find((t) => keyOf(t) === templateKey);
   const n = template?.paramCount || 0;
-  const rows = Array.from({ length: n }, (_, i) => (a.sources.includes(params[i]?.source) ? params[i] : null) || { source: a.sources[Math.min(i, a.sources.length - 2)], text: '' });
-  const setRow = (i, patch) => setParams(rows.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  // What was chosen here, else what is saved on the template, else a guess.
+  const usable = (p) => (p && a.sources.includes(p.source) ? p : null);
+  const rows = Array.from({ length: n }, (_, i) => usable(params[i]) || usable(template.params?.[i]) || { source: a.sources[Math.min(i, a.sources.length - 2)], text: '' });
   const days = DAYS[a.key];
   const m = META[a.key];
   const ready = !!template && rows.every((p) => p.source !== 'custom' || p.text?.trim());
@@ -115,22 +117,7 @@ function Editor({ automation: a, templates, onDone }) {
               </AppSelect>
               {approved.length === 0 && <span className="block mt-1 text-[11px] text-rose-700">Sync templates on the Templates tab first. Only approved ones can be used.</span>}
             </label>
-            {rows.length > 0 && (
-              <div className="space-y-2.5">
-                <span className={labelCls}>Values in the message</span>
-                {rows.map((p, i) => (
-                  <div key={i} className="grid grid-cols-[48px_1fr] gap-2 items-start">
-                    <span className="mt-2.5 text-[11px] font-black text-[#F4510B]">{`{{${i + 1}}}`}</span>
-                    <div className="space-y-1.5">
-                      <AppSelect aria-label={`Value for {{${i + 1}}}`} value={p.source} onChange={(e) => setRow(i, { source: e.target.value })}>
-                        {a.sources.map((s) => <option key={s} value={s}>{SOURCE_LABEL[s] || s}</option>)}
-                      </AppSelect>
-                      {p.source === 'custom' && <input className={inputCls} maxLength={200} value={p.text || ''} onChange={(e) => setRow(i, { text: e.target.value })} placeholder="Same text for everyone" />}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            {rows.length > 0 && <WhatsAppTemplateValues rows={rows} options={a.sources.map((s) => [s, SOURCE_LABEL[s] || s])} onChange={setParams} inputCls={inputCls} labelCls={labelCls} />}
             {days && (
               <label className="block max-w-[220px]">
                 <span className={labelCls}>{days.label}</span>

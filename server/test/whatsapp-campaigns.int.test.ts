@@ -91,6 +91,36 @@ describe('WhatsApp templates', () => {
   });
 });
 
+describe('WhatsApp template values and unsupported templates', () => {
+  const map = (params: object[]) => api('PUT', '/whatsapp/templates/mapping', { name: 'fee_due_reminder', language: FEE_DUE.language, params });
+  const fee = async () => (await api('GET', '/whatsapp/templates')).json().items.find((t: { name: string }) => t.name === 'fee_due_reminder');
+
+  it('saves the values, keeps them over a sync, and forgets them when Meta’s text changes', async () => {
+    const res = await map(FEE_PARAMS);
+    expect(res.statusCode).toBe(200);
+    await api('POST', '/whatsapp/templates/sync');
+    expect((await fee()).params).toEqual(FEE_PARAMS);
+    cloud.templates = [{ ...FEE_DUE, body: 'Hi {{1}}, a new text.' }];
+    await api('POST', '/whatsapp/templates/sync');
+    expect((await fee()).params).toEqual([]);
+  });
+
+  it('refuses the wrong number of values and a value that is off', async () => {
+    expect((await map([{ source: 'parent_name' }])).statusCode).toBe(422);
+    expect((await map([...FEE_PARAMS.slice(1), { source: 'due_amount' }])).statusCode).toBe(422);
+  });
+
+  it('a template we cannot send is refused everywhere', async () => {
+    cloud.templates = [{ ...FEE_DUE, unsupportedReason: 'Its header needs a picture.' }];
+    await api('POST', '/whatsapp/templates/sync');
+    expect((await fee()).unsupportedReason).toBe('Its header needs a picture.');
+    const saved = await map(FEE_PARAMS);
+    const sent = await api('POST', '/whatsapp/campaigns', { name: 'Fees', audience: { kidStatus: 'ACTIVE' }, templateName: 'fee_due_reminder', language: FEE_DUE.language, params: FEE_PARAMS });
+    const auto = await api('PUT', '/whatsapp/automations/FEE_DUE_REMINDER', { enabled: true, templateName: 'fee_due_reminder', language: FEE_DUE.language, params: FEE_PARAMS });
+    for (const res of [saved, sent, auto]) expect(res.body).toContain('TEMPLATE_UNSUPPORTED');
+  });
+});
+
 describe('WhatsApp campaigns', () => {
   it('previews who gets it: one message per parent, parents without consent left out', async () => {
     const all = (await api('POST', '/whatsapp/campaigns/preview', { audience: { kidStatus: 'ACTIVE' } })).json();
