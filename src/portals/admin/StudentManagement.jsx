@@ -10,6 +10,7 @@ import {
   Shield, 
   AlertTriangle, 
   CheckCircle2, 
+  Calendar,
   Clock, 
   MapPin,
   Users,
@@ -20,7 +21,6 @@ import {
   ChevronDown,
   Layers,
   X,
-  Hash,
   Check,
   ArrowLeftRight,
   MoreHorizontal
@@ -444,15 +444,7 @@ export default function StudentManagement() {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="bg-[#FFF4E8] text-[#172B50] border-b border-[#172B5012]">
-                <th className="py-4 px-5 whitespace-nowrap">
-                  <div className="flex items-center gap-2">
-                    <Hash className="w-4 h-4 text-[#F4510B]" />
-                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
-                      Kid ID
-                    </span>
-                  </div>
-                </th>
-                <th className="py-4 px-5">
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                   <div className="flex items-center gap-2">
                     <User className="w-4 h-4 text-[#F4510B]" />
                     <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
@@ -460,7 +452,15 @@ export default function StudentManagement() {
                     </span>
                   </div>
                 </th>
-                <th className="py-4 px-5">
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-[#F4510B]" />
+                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
+                      Age
+                    </span>
+                  </div>
+                </th>
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-[#F4510B]" />
                     <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
@@ -468,7 +468,23 @@ export default function StudentManagement() {
                     </span>
                   </div>
                 </th>
-                <th className="py-4 px-5">
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-[#F4510B]" />
+                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
+                      Batch
+                    </span>
+                  </div>
+                </th>
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#F4510B]" />
+                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
+                      Plan
+                    </span>
+                  </div>
+                </th>
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-[#F4510B]" />
                     <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
@@ -476,7 +492,7 @@ export default function StudentManagement() {
                     </span>
                   </div>
                 </th>
-                <th className="py-4 px-5">
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-[#F4510B]" />
                     <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
@@ -484,7 +500,7 @@ export default function StudentManagement() {
                     </span>
                   </div>
                 </th>
-                <th className="py-4 px-5 text-right">
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap text-right">
                   <div className="flex items-center justify-end gap-1.5">
                     <Settings className="w-4 h-4 text-[#F4510B]" />
                     <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
@@ -497,7 +513,7 @@ export default function StudentManagement() {
             <tbody className="divide-y divide-[#172B5010]">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
+                  <td colSpan="8" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
                     {/* Faint watermark of running kid athletes on the right */}
                     <div className="absolute right-6 bottom-4 opacity-15 pointer-events-none select-none hidden sm:block">
                       <svg className="w-36 h-28 text-[#F4510B]" viewBox="0 0 160 120" fill="currentColor">
@@ -594,74 +610,76 @@ export default function StudentManagement() {
               ) : (
                 filteredStudents.map((student) => (
                   <tr key={student.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
-                    {/* 1. Kid ID */}
-                    <td className="py-3.5 px-5 whitespace-nowrap">
-                      <span className="font-black text-[#F4510B] text-xs tracking-wide">
-                        {student.unifiedJourneyId || student.id}
-                      </span>
-                    </td>
-
-                    {/* 2. Kid Name */}
-                    <td className="py-3.5 px-5">
+                    {/* 1. Kid Name and ID */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5">
                       <div className="flex items-center gap-3">
                         <KidAvatar student={student} size="w-10 h-10" />
                         <div>
                           <button
                             type="button"
                             onClick={() => openProfile(student)}
-                            className="font-extrabold text-[#172B50] hover:text-[#F4510B] text-sm block leading-tight text-left cursor-pointer transition-colors"
+                            className="font-extrabold text-[#172B50] hover:text-[#F4510B] text-sm block leading-tight text-left whitespace-nowrap cursor-pointer transition-colors"
                           >
                             {student.name}
                           </button>
-                          <span className="text-[11px] text-[#172B50]/70 font-semibold block mt-0.5">
-                            {student.age} yrs • {student.gender || 'Kid'}
+                          <span className="text-[11px] font-bold text-[#F4510B] block mt-0.5 whitespace-nowrap">
+                            {student.unifiedJourneyId || student.id}
                           </span>
                         </div>
                       </div>
                     </td>
 
-                    {/* 2. Program */}
-                    <td className="py-3.5 px-5">
+                    {/* 2. Age */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                      <span className="font-semibold text-[#172B50]">{student.age} yrs</span>
+                    </td>
+
+                    {/* 3. Program */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5">
                       <span className="font-bold text-[#172B50] block">{student.program}</span>
-                      {(student.batchName || student.enrolledClasses?.length > 0) && (
-                        <span className="text-[10px] text-[#172B50]/70 block mt-0.5">
-                          Batch: {student.batchName || student.enrolledClasses.join(', ')}
-                        </span>
-                      )}
-                      {student.phase === 'RUNNING' && student.sessionsLeft !== null && (
-                        <span className="text-[10px] font-semibold text-[#172B50]/70 block mt-0.5">
-                          {student.sessionsLeft} {student.sessionsLeft === 1 ? 'class' : 'classes'} left, ends {formatDisplayDate(student.endDate)}
-                        </span>
-                      )}
-                      {student.phase === 'ENDED' && (
-                        <span className="text-[10px] font-bold text-rose-700 block mt-0.5">Plan ended {formatDisplayDate(student.endDate)}</span>
-                      )}
-                      {student.canRenew && (
-                        <button
-                          type="button"
-                          onClick={() => setPackTarget({ kidId: student.uuid, renew: student.enrolmentId })}
-                          className="mt-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer"
-                        >
-                          Renew Plan
-                        </button>
+                    </td>
+
+                    {/* 4. Batch */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5">
+                      <span className="font-semibold text-[#172B50] block">
+                        {student.batchName || student.enrolledClasses?.join(', ') || '-'}
+                      </span>
+                    </td>
+
+                    {/* 5. Plan: what is left and when it ends */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                      {student.phase === 'RUNNING' && student.sessionsLeft !== null ? (
+                        <>
+                          <span className="font-bold text-[#172B50] block">
+                            {student.sessionsLeft} {student.sessionsLeft === 1 ? 'class' : 'classes'} left
+                          </span>
+                          <span className="text-[11px] text-[#172B50]/70 block mt-0.5">Ends {formatDisplayDate(student.endDate)}</span>
+                        </>
+                      ) : student.phase === 'ENDED' ? (
+                        <>
+                          <span className="font-bold text-rose-700 block">Plan ended</span>
+                          <span className="text-[11px] text-[#172B50]/70 block mt-0.5">{formatDisplayDate(student.endDate)}</span>
+                        </>
+                      ) : (
+                        <span className="text-[#172B50]/40">-</span>
                       )}
                     </td>
 
-                    {/* 3. Location */}
-                    <td className="py-3.5 px-5 whitespace-nowrap">
+                    {/* 6. Location */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F4510B]">
                         <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
                         <span>{student.center}</span>
                       </span>
                     </td>
 
-                    {/* 4. Parent Name */}
-                    <td className="py-3.5 px-5">
+                    {/* 7. Parent Name */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5">
                       <span className="font-bold text-[#172B50] block">{student.parentName || 'Guardian'}</span>
                     </td>
 
-                    {/* 5. Actions */}
-                    <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                    {/* 8. Actions */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5 text-right whitespace-nowrap">
                       <button
                         type="button"
                         aria-label={`Actions for ${student.name}`}
