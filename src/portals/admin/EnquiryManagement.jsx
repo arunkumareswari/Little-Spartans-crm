@@ -87,7 +87,6 @@ import {
 } from '../../services/enquiryFunnelService';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
-import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import { takeQuickAction } from '../../utils/quickAction';
 
 /** An enquiry has moved to a demo once a demo was booked for it (or it went on to enrol). */
@@ -112,7 +111,6 @@ export default function EnquiryManagement() {
     reopen: apiReopen,
     logFollowUp,
     changeStatus,
-    enrollLead,
     addActivity: addEnquiryActivity,
   } = api;
   const commonLocations = useMemo(
@@ -211,26 +209,6 @@ export default function EnquiryManagement() {
 
   // 3. Enquiry Details Modal
   const [detailEnquiryId, setDetailEnquiryId] = useState(null);
-
-  // 4. Enrollment Confirmation Modal
-  const [enrollModalEnquiry, setEnrollModalEnquiry] = useState(null);
-  const [enrollOverrides, setEnrollOverrides] = useState({
-    dob: '',
-    childAge: '',
-    gender: 'Male',
-    preferredBatchId: '',
-    center: '',
-    interestedProgram: '',
-    email: '',
-    phone: '',
-    startDate: '',
-    consent: false,
-    whatsappConsent: false,
-    whatsappMarketingConsent: false,
-  });
-  const [enrollErrors, setEnrollErrors] = useState([]);
-  const [isSubmittingEnrollment, setIsSubmittingEnrollment] = useState(false);
-  const [enrollmentResult, setEnrollmentResult] = useState(null);
 
   // 5. Follow-up Modal
   const [followUpModalEnquiry, setFollowUpModalEnquiry] = useState(null);
@@ -508,12 +486,6 @@ export default function EnquiryManagement() {
     [enrichedEnquiries, detailEnquiryId]
   );
 
-  const availableEnrollBatches = useMemo(() => {
-    const loc = enrollOverrides.center || enrollModalEnquiry?.center;
-    const prog = enrollOverrides.interestedProgram || enrollModalEnquiry?.interestedProgram;
-    return api.batches.filter((b) => (!loc || b.center === loc) && (!prog || b.program === prog));
-  }, [api.batches, enrollModalEnquiry, enrollOverrides]);
-
   // Sort handler
   const handleSort = (field) => {
     if (sortField === field) {
@@ -750,7 +722,7 @@ export default function EnquiryManagement() {
     e.preventDefault();
     if (!statusUpdateEnquiry || !newStatusChoice) return;
 
-    // Demo Requested and Converted need details (date and time; batch and consent), so they open the matching dialog.
+    // Demo Requested and Converted are not set here: the demo needs a date and time, and a kid is converted on the Demo page.
     const hasBookedDemo = demos.some((d) => d.enquiryId === statusUpdateEnquiry.id && d.status === 'Scheduled');
     if (newStatusChoice === LEAD_STATUS.DEMO_REQUESTED || (newStatusChoice === LEAD_STATUS.DEMO_ATTENDED && !hasBookedDemo)) {
       const target = statusUpdateEnquiry;
@@ -760,9 +732,8 @@ export default function EnquiryManagement() {
       return;
     }
     if (newStatusChoice === LEAD_STATUS.CONVERTED) {
-      const target = statusUpdateEnquiry;
       setStatusUpdateEnquiry(null);
-      openEnrollConfirmation(target);
+      addToast('Convert the kid from the Demo page, after the demo is attended.', 'info');
       return;
     }
 
@@ -790,55 +761,6 @@ export default function EnquiryManagement() {
   const handleOpenActivityHistory = (enq) => {
     setActivityHistoryEnquiry(enq);
     setActiveMenuId(null);
-  };
-
-  // Enroll Student Confirmation
-  const openEnrollConfirmation = (enq) => {
-    api.refreshBatches();
-    if (enq.resolvedStatus === LEAD_STATUS.CONVERTED || enq.stage === 'Enrolled') return;
-    setEnrollModalEnquiry(enq);
-    setEnrollOverrides({
-      dob: enq.dob || '',
-      childAge: String(enq.childAge || ''),
-      gender: enq.gender || '',
-      preferredBatchId: enq.preferredBatchId || '',
-      center: enq.center || '',
-      interestedProgram: enq.interestedProgram || '',
-      email: enq.email || '',
-      phone: enq.phone || '',
-      startDate: todayYmd,
-      consent: false,
-      whatsappConsent: Boolean(enq.whatsappConsent),
-      whatsappMarketingConsent: Boolean(enq.whatsappMarketingConsent),
-    });
-    setEnrollErrors([]);
-    setEnrollmentResult(null);
-    setIsSubmittingEnrollment(false);
-    setActiveMenuId(null);
-  };
-
-  const handleConfirmEnrollment = async (e) => {
-    e.preventDefault();
-    if (!enrollModalEnquiry || isSubmittingEnrollment) return;
-
-    setIsSubmittingEnrollment(true);
-    setEnrollErrors([]);
-    const res = await enrollLead(enrollModalEnquiry, {
-      dob: enrollOverrides.dob,
-      gender: enrollOverrides.gender,
-      batchId: enrollOverrides.preferredBatchId,
-      startDate: enrollOverrides.startDate,
-      consent: enrollOverrides.consent,
-      whatsappConsent: enrollOverrides.whatsappConsent,
-      whatsappMarketingConsent: enrollOverrides.whatsappMarketingConsent,
-      email: enrollOverrides.email,
-    });
-    setIsSubmittingEnrollment(false);
-    if (!res.success) {
-      setEnrollErrors(res.errors || ['Unable to complete enrollment.']);
-      return;
-    }
-    setEnrollmentResult(res);
   };
 
   // CSV Import Handlers
@@ -1303,7 +1225,8 @@ export default function EnquiryManagement() {
                   return (
                     <tr
                       key={enq.code}
-                      className="hover:bg-[#FFF9F5]/70 transition-colors"
+                      onClick={() => setDetailEnquiryId(enq.id)}
+                      className="hover:bg-[#FFF9F5]/70 transition-colors cursor-pointer"
                     >
                       {/* 1. Enquiry ID */}
                       <td className="py-3.5 px-3 whitespace-nowrap">
@@ -2953,16 +2876,16 @@ export default function EnquiryManagement() {
                     }
                     return null;
                   })()}
-                  {detailEnquiry.resolvedStatus !== LEAD_STATUS.CONVERTED && (
+                  {[LEAD_STATUS.NEW, LEAD_STATUS.ACTIVE, LEAD_STATUS.STALE].includes(detailEnquiry.resolvedStatus) && (
                     <button
                       type="button"
                       onClick={() => {
-                        openEnrollConfirmation(detailEnquiry);
+                        handleOpenConvertDemo(detailEnquiry);
                         setDetailEnquiryId(null);
                       }}
                       className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-2xs"
                     >
-                      Enroll Kid
+                      Move to Demo
                     </button>
                   )}
                   <button
@@ -2977,179 +2900,6 @@ export default function EnquiryManagement() {
             </div>
           );
         })()}
-      </Modal>
-
-      {/* ======================================================== */}
-      {/* MODAL 9: Enroll Student Confirmation & Result           */}
-      {/* ======================================================== */}
-      <Modal
-        isOpen={Boolean(enrollModalEnquiry)}
-        onClose={() => {
-          setEnrollModalEnquiry(null);
-          setEnrollmentResult(null);
-        }}
-        title={enrollmentResult ? 'Kid Enrolled Successfully' : 'Confirm Kid Enrollment'}
-        subtitle={
-          enrollmentResult
-            ? `Kid profile and parent credentials established`
-            : enrollModalEnquiry
-            ? `Converting lead ${enrollModalEnquiry.code} into active enrolled kid`
-            : ''
-        }
-        maxWidth="max-w-2xl"
-      >
-        {enrollmentResult ? (
-          <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 space-y-2">
-              <div className="flex items-center gap-2 text-emerald-800 font-black text-sm">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <span>Enrollment Successful!</span>
-              </div>
-              <p className="text-xs">
-                <strong>{enrollmentResult.student?.name}</strong> is now enrolled at{' '}
-                <strong>{enrollmentResult.student?.center}</strong>.
-              </p>
-              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                <div>
-                  Kid ID: <strong>{enrollmentResult.student?.id}</strong>
-                </div>
-                <div>
-                  Parent ID: <strong>{enrollmentResult.parent?.id}</strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setEnrollModalEnquiry(null);
-                  setEnrollmentResult(null);
-                }}
-                className="px-5 py-2 text-xs font-bold bg-[#172B50] text-white rounded-xl hover:bg-[#F4510B] cursor-pointer"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        ) : (
-          enrollModalEnquiry && (
-            <form onSubmit={handleConfirmEnrollment} className="space-y-4">
-              {enrollErrors.length > 0 && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
-                  <div className="font-bold">Please resolve the following:</div>
-                  <ul className="list-disc list-inside">
-                    {enrollErrors.map((err, i) => (
-                      <li key={i}>{err}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#172B50] block mb-1">Location *</label>
-                  <AppSelect
-                    value={enrollOverrides.center || enrollModalEnquiry.center}
-                    onChange={(e) => setEnrollOverrides({ ...enrollOverrides, center: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
-                  >
-                    {commonLocations.map((loc) => (
-                      <option key={loc.id} value={loc.name}>
-                        {loc.name}
-                      </option>
-                    ))}
-                  </AppSelect>
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-[#172B50] block mb-1">Program *</label>
-                  <AppSelect
-                    value={enrollOverrides.interestedProgram || enrollModalEnquiry.interestedProgram}
-                    onChange={(e) => setEnrollOverrides({ ...enrollOverrides, interestedProgram: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
-                  >
-                    <option value="">Select program</option>
-                    {apiPrograms.map((p) => (
-                      <option key={p.id} value={p.name}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </AppSelect>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Assigned Training Batch</label>
-                <AppSelect
-                  value={enrollOverrides.preferredBatchId || enrollModalEnquiry.preferredBatchId}
-                  onChange={(e) => setEnrollOverrides({ ...enrollOverrides, preferredBatchId: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
-                >
-                  <option value="">Select a batch</option>
-                  {availableEnrollBatches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.center} • {b.timeSlot || 'Session'})
-                    </option>
-                  ))}
-                </AppSelect>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-[#172B50] block mb-1">Start Date *</label>
-                  <DateInput
-                    value={enrollOverrides.startDate || ''}
-                    onChange={(e) => setEnrollOverrides({ ...enrollOverrides, startDate: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
-                  />
-                </div>
-                {!enrollModalEnquiry.dob && (
-                  <div>
-                    <label className="text-xs font-bold text-[#172B50] block mb-1">Kid Date of Birth *</label>
-                    <DateInput
-                      value={enrollOverrides.dob || ''}
-                      max={todayYmd}
-                      onChange={(e) => setEnrollOverrides({ ...enrollOverrides, dob: e.target.value })}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
-                    />
-                  </div>
-                )}
-              </div>
-
-              <label className="flex items-start gap-2 text-xs font-semibold text-[#172B50] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(enrollOverrides.consent)}
-                  onChange={(e) => setEnrollOverrides({ ...enrollOverrides, consent: e.target.checked })}
-                  className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer"
-                />
-                <span>The parent has signed the paper consent form for processing the kid&apos;s data.</span>
-              </label>
-              <WhatsAppConsentFields
-                utility={enrollOverrides.whatsappConsent}
-                marketing={enrollOverrides.whatsappMarketingConsent}
-                onChange={(c) => setEnrollOverrides({ ...enrollOverrides, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing })}
-              />
-
-              <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setEnrollModalEnquiry(null)}
-                  className="px-4 py-2 text-xs font-bold text-[#172B50] hover:bg-slate-100 rounded-xl cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingEnrollment}
-                  className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 disabled:opacity-40 cursor-pointer"
-                >
-                  {isSubmittingEnrollment ? 'Enrolling...' : 'Confirm & Complete Enrollment'}
-                </button>
-              </div>
-            </form>
-          )
-        )}
       </Modal>
     </div>
   );
