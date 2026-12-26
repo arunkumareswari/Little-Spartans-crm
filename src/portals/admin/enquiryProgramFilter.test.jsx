@@ -40,3 +40,17 @@ it('works out the age and offers only matching programs', async () => {
   expect(offered()).toEqual(['Select program', 'Teamers']);
   expect(field('Sports Program').value).toBe('');
 });
+
+it('opens the details from anywhere on the row, but not from its button', async () => {
+  api.enquiries = [{ id: 'e1', code: 'ENQ-0001', childName: 'Sasi', parentName: 'Kaviya', phone: '+91 98400 11199', childAge: 4, center: 'KK NAGAR', interestedProgram: '', stage: 'New', resolvedStatus: 'New', enquiryDate: '2026-12-26', notes: '' }];
+  render(<EnquiryManagement />);
+  const details = () => screen.queryByText('Kid Journey Details: ENQ-0001');
+  const cell = await screen.findByText('Kaviya');
+  fireEvent.click(screen.getByRole('button', { name: 'Move to Demo' }));
+  expect(details()).toBeNull();
+  fireEvent.click(cell);
+  expect(details()).toBeTruthy();
+  expect(screen.queryByText('Enroll Kid')).toBeNull(); // kids are converted on the Demo page
+  expect(screen.getAllByRole('button', { name: 'Move to Demo' }).length).toBeGreaterThan(1); // on the row and in the details
+  api.enquiries = [];
+});
