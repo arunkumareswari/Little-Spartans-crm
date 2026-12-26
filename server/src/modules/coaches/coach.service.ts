@@ -214,7 +214,7 @@ export class CoachService {
     return this.deps.uow.run(async ({ coaches, users, sessions, demos, assignments, audit, events }) => {
       const coach = await this.require(coaches, id);
       if (coach.status === 'LEFT') throw new BusinessRuleError('COACH_ALREADY_LEFT', 'This coach has already left.');
-      if (coach.roles.includes('ADMIN')) throw new BusinessRuleError('COACH_IS_ADMIN', 'This person is also an admin. Manage their access in Access Management.');
+      if (coach.roles.includes('ADMIN')) throw new BusinessRuleError('COACH_IS_ADMIN', 'This person is also an admin. Manage their access in Settings > Staff Logins.');
       if (coach.userId === actor.userId) throw new BusinessRuleError('SELF_LOCKOUT', 'You cannot deactivate yourself.');
       const upcoming = await demos.countBookedForCoach(coach.userId, todayIst(now));
       if (upcoming > 0) {
@@ -243,7 +243,7 @@ export class CoachService {
     try {
       await this.deps.uow.run(async ({ coaches, audit }) => {
         const coach = await this.require(coaches, id);
-        if (coach.roles.includes('ADMIN')) throw new BusinessRuleError('COACH_IS_ADMIN', 'This person is also an admin. Manage their access in Access Management.');
+        if (coach.roles.includes('ADMIN')) throw new BusinessRuleError('COACH_IS_ADMIN', 'This person is also an admin. Manage their access in Settings > Staff Logins.');
         if (coach.userId === actor.userId) throw new BusinessRuleError('SELF_LOCKOUT', 'You cannot delete yourself.');
         await audit.append(auditFrom(actor, { action: 'coach.delete', entityType: 'coach', entityId: id, before: { code: coach.code, fullName: coach.fullName, email: coach.email, phoneE164: coach.phoneE164, roles: coach.roles }, after: null, reason: change.reason }));
         await coaches.deletePermanently(id, coach.userId);
