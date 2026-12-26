@@ -23,3 +23,5 @@ export const getTermsDraft = async () => (await request('GET', '/legal-documents
 export const saveTermsDraft = (content) => request('PUT', '/legal-documents/draft', content);
 export const publishTermsDraft = (termsVersion, conductVersion) => request('POST', '/legal-documents/draft/publish', { termsVersion, conductVersion });
 export const listAcceptances = async () => (await request('GET', '/legal-documents/acceptances')).items;
+/** → { url, kind: 'INVITE' | 'RESET' } */
+export const loginLink = (id) => request('POST', `/users/${id}/login-link`);

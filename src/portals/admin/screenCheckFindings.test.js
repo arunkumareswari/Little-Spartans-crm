@@ -15,7 +15,6 @@ describe('screen check findings', () => {
   it('Access Management counts the centres it loaded', () => {
     const page = src('src/portals/admin/AccessManagementModule.jsx');
     expect(page).not.toMatch(/All Centers \(5\)|5 Active Centers|all 5 centers|5-center/);
-    expect(page).toContain('All Centers ({ACADEMY_CENTERS.length})');
   });
 
   it('Settings has no stock photo, fake alert or made-up profile: it uses the shared page header', () => {

@@ -2,8 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { inviteUser, listAllUsers, listAuditTrail, listRolePermissions, resendInvite, updateUser } from '../../services/access';
-import { forgotPassword } from '../../services/authApi';
+import { inviteUser, listAllUsers, loginLink, listAuditTrail, listRolePermissions, updateUser } from '../../services/access';
 import { listAllCenters } from '../../services/masterData';
 import { listAssignments } from '../../services/sessions';
 import { todayLocalIso } from '../scheduling/batchAdapter';
@@ -117,14 +116,12 @@ export function useAccessApi() {
         setInviteLink({ name, url: inviteUrl });
       }, `${name} invited. Copy the link and send it to them.`);
     },
-    /** Invited people get a fresh invite link; others get a password reset email. */
+    /** A link to copy and send: invite for someone not set up yet, else a password reset. */
     sendLink: (user) =>
-      user.status === 'Pending'
-        ? run(async () => {
-            const { inviteUrl } = await resendInvite(user.id);
-            setInviteLink({ name: user.name, url: inviteUrl });
-          }, `New invite link for ${user.name}.`)
-        : run(() => forgotPassword(user.email), `Password reset link sent to ${user.email}.`),
+      run(async () => {
+        const { url, kind } = await loginLink(user.id);
+        setInviteLink({ name: user.name, url, label: kind === 'RESET' ? 'Password reset link' : 'Invite link' });
+      }, `Link ready for ${user.name}. Copy it and send it to them.`),
     changeRole: (user, role) => {
       if (!API_ROLE[role] || user.role === 'parent') {
         addToast('Parent accounts are managed from enrolment, not here.', 'warning');

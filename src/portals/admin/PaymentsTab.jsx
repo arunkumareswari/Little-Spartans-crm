@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { AlertCircle, CalendarClock, Clock, Paperclip, Plus, SquarePen, Search, Wallet } from 'lucide-react';
+import { AlertCircle, CalendarClock, Clock, Download, Paperclip, Plus, SquarePen, Search, Wallet } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { METHOD_LABEL, monthLabel, periodLabel, usePaymentSummary, usePaymentsApi } from '../../features/plans/usePaymentsApi';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import AddPaymentModal from './AddPaymentModal';
 import { proofUrl } from './PaymentProof';
+import { downloadReceipt } from '../../features/plans/receiptPdf';
 import AppSelect from '../../components/common/AppSelect';
 import { MonthInput } from '../../components/common/DateTimeInputs';
 import { activateEnrolment, getKid } from '../../services/kids';
@@ -86,7 +87,14 @@ export function PaymentsTable({ payments, showKid = true, onEdit }) {
         <tbody className="divide-y divide-[#172B500C]">
           {payments.map((p) => (
             <tr key={p.id} className={`hover:bg-[#FFF4E8]/30 ${p.status === 'VOID' ? 'opacity-60' : ''}`}>
-              <td className="py-3.5 px-3 whitespace-nowrap font-bold">{p.receiptNo}</td>
+              <td className="py-3.5 px-3 whitespace-nowrap font-bold">
+                {p.receiptNo}
+                {p.status === 'PAID' && (
+                  <button type="button" onClick={() => downloadReceipt(p)} aria-label={`Download receipt ${p.receiptNo}`} title="Download receipt (PDF)" className="ml-1.5 align-middle p-1 rounded-lg text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer inline-flex">
+                    <Download className="w-4 h-4" />
+                  </button>
+                )}
+              </td>
               <td className="py-3.5 px-3 whitespace-nowrap font-medium">{shortDate(p.paidOn)}</td>
               {showKid && (
                 <td className="py-3.5 px-3 whitespace-nowrap">

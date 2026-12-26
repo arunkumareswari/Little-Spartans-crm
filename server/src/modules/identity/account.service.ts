@@ -60,6 +60,20 @@ export class AccountService {
     return link;
   }
 
+  /** A password reset link the Admin can copy and send; also emailed when mail is set up. */
+  async issueResetLink(user: UserRecord): Promise<string> {
+    const { tokens, tokenHasher, clock, notifier, appBaseUrl } = this.deps;
+    const now = clock.now();
+    const token = randomLinkToken();
+    await tokens.consumeAll(user.id, 'PASSWORD_RESET', now);
+    await tokens.create({ userId: user.id, purpose: 'PASSWORD_RESET', tokenHash: tokenHasher.hash('PASSWORD_RESET', token), expiresAt: new Date(now.getTime() + RESET_MINUTES * 60_000) });
+    const link = `${appBaseUrl}/reset-password#token=${token}`;
+    if (user.email) {
+      await notifier.send({ channel: 'EMAIL', to: user.email, template: 'PASSWORD_RESET', params: { name: user.fullName, link, minutes: String(RESET_MINUTES) }, secretParams: ['link'] });
+    }
+    return link;
+  }
+
   /** Lets the accept-invite page greet the person before they choose a password. */
   async inspectInvite(token: string): Promise<{ fullName: string; email: string | null }> {
     const user = await this.userForToken('INVITE', token);
