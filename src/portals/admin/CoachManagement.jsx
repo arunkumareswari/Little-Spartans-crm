@@ -436,9 +436,17 @@ export default function CoachManagement() {
     if (ok) setStatusDialog(null);
   };
 
-  const handleResendInvite = async (coach) => {
-    const url = await api.resendInvite(coach);
-    if (url) setInviteInfo({ name: coach.name, url });
+  const handleLoginLink = async (coach) => {
+    const link = await api.getLoginLink(coach);
+    if (link) setInviteInfo({ name: coach.name, url: link.url, label: link.kind === 'RESET' ? 'Password reset link' : 'Invite link' });
+  };
+
+  const handleToggleSuperCoach = async (coach) => {
+    const makeSuper = !coach.roles.includes('SUPER_COACH');
+    if (!window.confirm(`${makeSuper ? `Make ${coach.name} a Super Coach` : `Remove Super Coach from ${coach.name}`}? They will be signed out.`)) return;
+    if (await api.setSuperCoach(coach, makeSuper)) {
+      setViewingCoach((current) => current && { ...current, roles: [makeSuper ? 'SUPER_COACH' : 'COACH'] });
+    }
   };
 
   return (
@@ -660,7 +668,7 @@ export default function CoachManagement() {
                           </span>
                         </div>
                         <h3 className="text-base font-extrabold text-[#172B50] group-hover:text-[#F4510B] transition-colors leading-tight mt-0.5">
-                          {coach.name}
+                          {coach.name}{coach.roles?.includes('SUPER_COACH') && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black uppercase align-middle">Super Coach</span>}
                         </h3>
                         <p className="text-[11px] font-semibold text-[#172B50]/75 line-clamp-1 mt-0.5">
                           {coach.specialization}
@@ -795,7 +803,7 @@ export default function CoachManagement() {
                             </div>
                           )}
                           <div>
-                            <div className="font-extrabold text-[#172B50]">{coach.name}</div>
+                            <div className="font-extrabold text-[#172B50]">{coach.name}{coach.roles?.includes('SUPER_COACH') && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black uppercase align-middle">Super Coach</span>}</div>
                             <span className="text-[10px] font-bold text-[#F4510B]">{coach.id}</span>
                           </div>
                         </div>
@@ -1137,6 +1145,11 @@ export default function CoachManagement() {
                     <Award className="w-4 h-4 text-[#F4510B]" />
                     <span>Professional Information</span>
                   </div>
+
+                  <label className="flex items-center gap-2 p-3 rounded-xl bg-[#FFF4E8]/70 border border-[#F4510B18] text-xs font-bold text-[#172B50] cursor-pointer">
+                    <input type="checkbox" checked={!!formData.superCoach} onChange={(e) => setFormData(prev => ({ ...prev, superCoach: e.target.checked }))} className="w-4 h-4 accent-[#F4510B]" />
+                    <span>Super Coach (head of the coaches; can assign classes to other coaches)</span>
+                  </label>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -1765,15 +1778,26 @@ export default function CoachManagement() {
 
             {/* View Modal Footer */}
             <div className="bg-gray-50/80 border-t border-[#172B5015] px-5 sm:px-6 py-3 flex items-center justify-between shrink-0">
-              {viewingCoach.userStatus === 'INVITED' ? (
-                <button
-                  type="button"
-                  onClick={() => handleResendInvite(viewingCoach)}
-                  className="px-4 py-2 text-xs font-bold text-[#F4510B] bg-[#FFF4E8] rounded-xl hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer"
-                >
-                  Resend invite link
-                </button>
-              ) : <span />}
+              <div className="flex flex-wrap items-center gap-2">
+                {viewingCoach.userStatus !== 'SUSPENDED' && (
+                  <button
+                    type="button"
+                    onClick={() => handleLoginLink(viewingCoach)}
+                    className="px-4 py-2 text-xs font-bold text-[#F4510B] bg-[#FFF4E8] rounded-xl hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer"
+                  >
+                    Login link
+                  </button>
+                )}
+                {!viewingCoach.roles?.includes('ADMIN') && (
+                  <button
+                    type="button"
+                    onClick={() => handleToggleSuperCoach(viewingCoach)}
+                    className="px-4 py-2 text-xs font-bold text-[#172B50] bg-white border border-[#172B5020] rounded-xl hover:bg-gray-100 transition-all cursor-pointer"
+                  >
+                    {viewingCoach.roles?.includes('SUPER_COACH') ? 'Remove Super Coach' : 'Make Super Coach'}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setViewingCoach(null)}
@@ -2161,7 +2185,7 @@ export default function CoachManagement() {
       {inviteInfo && createPortal(
         <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-[#172B501A]">
-            <h3 className="text-base font-extrabold text-[#172B50]">Invite link for {inviteInfo.name}</h3>
+            <h3 className="text-base font-extrabold text-[#172B50]">{inviteInfo.label || 'Invite link'} for {inviteInfo.name}</h3>
             <p className="text-xs text-[#172B50]/70 mt-1">Share this link with the coach so they can set a password and sign in. It stops working after it is used or expires.</p>
             <input
               readOnly

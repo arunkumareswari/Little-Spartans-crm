@@ -16,6 +16,7 @@ import {
   updateCoach,
   putCoachPhoto,
 } from '../../services/coaches';
+import { loginLink, updateUser } from '../../services/access';
 import { listCoachRatings } from '../../services/coachRatings';
 import { formatRating, latestByCoach } from './coachRatings';
 import { toBankBody, toCreateBody, toUiAudit, toUiBank, toUiCoach, toUpdateBody } from './coachAdapter';
@@ -135,7 +136,31 @@ export function useCoachesApi() {
     [attempt],
   );
 
+  /** A link to copy: the invite for someone not set up yet, else a password reset. */
+  const getLoginLink = useCallback(
+    async (coach) => {
+      const { ok, value } = await attempt(() => loginLink(coach.userId));
+      return ok ? value : null;
+    },
+    [attempt],
+  );
+
+  /** Makes a coach the Super Coach, or back. The person is signed out so it takes effect. */
+  const setSuperCoach = useCallback(
+    async (coach, makeSuper) => {
+      const { ok } = await attempt(() =>
+        updateUser(coach.userId, { roles: [makeSuper ? 'SUPER_COACH' : 'COACH'], confirm: true, reason: 'Role changed on the Coaches page' }),
+      );
+      await refresh();
+      if (ok) addToast(`${coach.name} is now ${makeSuper ? 'a Super Coach' : 'a Coach'}.`, 'success');
+      return ok;
+    },
+    [addToast, attempt, refresh],
+  );
+
   return {
+    getLoginLink,
+    setSuperCoach,
     coaches,
     loading: coachesQuery.isLoading,
     loadError: coachesQuery.isError ? coachesQuery.error : null,

@@ -5,7 +5,6 @@ import {
   Shield, 
   Key, 
   MapPin, 
-  CheckSquare, 
   History, 
   Plus, 
   Search, 
@@ -20,13 +19,10 @@ import {
   AlertTriangle, 
   AlertCircle, 
   RefreshCw, 
-  Send, 
   UserX, 
   UserCheck, 
   MoreVertical, 
   ChevronDown, 
-  ChevronRight, 
-  Download, 
   Calendar, 
   Award, 
   GraduationCap, 
@@ -38,7 +34,6 @@ import {
   Sparkles,
   Info
 } from 'lucide-react';
-import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { 
@@ -49,42 +44,10 @@ import {
 import { useAccessApi } from '../../features/access/useAccessApi';
 import AppSelect from '../../components/common/AppSelect';
 
-// 13 Specification Modules
-const PERMISSION_MODULES = [
-  { id: 'dashboard', label: 'Dashboard', desc: 'Main command center, KPIs & live session metrics' },
-  { id: 'enquiries', label: 'Enquiries', desc: 'Prospective lead capture & qualification funnel' },
-  { id: 'demos', label: 'Demo Management', desc: 'Free trial booking, assessments & lead conversion' },
-  { id: 'students', label: 'Kids', desc: 'Enrolled kid directory, health & kid cards' },
-  { id: 'parents', label: 'Parents', desc: 'Guardian records, emergency contacts & linked kids' },
-  { id: 'coaches', label: 'Coaches', desc: 'Faculty profiles, discipline specialties & payroll' },
-  { id: 'programs', label: 'Programs & Classes', desc: 'Curriculum catalog, age groups, timetable & batches' },
-  { id: 'locations', label: 'Locations', desc: 'Academy centers, courts, branches & arena settings' },
-  { id: 'attendance', label: 'Attendance', desc: 'Daily check-in logs, absence alerts & makeups' },
-  { id: 'payments', label: 'Payments', desc: 'Tuition fees, invoices, outstanding dues & ledger' },
-  { id: 'equipment', label: 'Equipment Management', desc: 'Multi-location gear inventory & condition reports' },
-  { id: 'reports', label: 'Reports', desc: 'Executive intelligence, retention & revenue analytics' },
-  { id: 'settings', label: 'Settings', desc: 'Little Spartans branding, academic year & credentials' }
-];
-
 export default function AccessManagementModule() {
-  const { activeSubTab, setActiveSubTab, addToast } = useCrm();
+  const { addToast } = useCrm();
   const api = useAccessApi();
   const ACADEMY_CENTERS = api.centerNames;
-
-  // Active module tab: 'overview' | 'accounts' | 'permissions' | 'activity'
-  const [activeTab, setActiveTab] = useState(() => {
-    if (activeSubTab === 'accounts' || activeSubTab === 'users') return 'accounts';
-    if (activeSubTab && ['overview', 'permissions', 'activity'].includes(activeSubTab)) return activeSubTab;
-    return 'overview';
-  });
-
-  useEffect(() => {
-    if (activeSubTab === 'accounts' || activeSubTab === 'users') {
-      setActiveTab('accounts');
-    } else if (activeSubTab && ['overview', 'permissions', 'activity'].includes(activeSubTab)) {
-      setActiveTab(activeSubTab);
-    }
-  }, [activeSubTab]);
 
   const users = api.users;
   const [searchQuery, setSearchQuery] = useState('');
@@ -97,14 +60,6 @@ export default function AccessManagementModule() {
   const toggleAccountPassword = (userId) => {
     setVisibleAccountPasswords(prev => ({ ...prev, [userId]: !prev[userId] }));
   };
-
-  // The server's role permissions (view only).
-  const permissionMatrix = api.permissionMatrix;
-  const [selectedRoleForMatrix, setSelectedRoleForMatrix] = useState('coach');
-
-  const [activitySearch, setActivitySearch] = useState('');
-  const [activityStatusFilter, setActivityStatusFilter] = useState('ALL');
-  const allActivityLogs = api.activityLogs;
 
   // Modals
   const [modalType, setModalType] = useState(null); // 'add_user' | 'edit_user' | 'view_profile' | 'assign_locations' | 'reset_password' | 'confirm_status' | 'invite_user'
@@ -143,36 +98,6 @@ export default function AccessManagementModule() {
 
   // Delete confirmation modal state
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
-
-  // Dynamic Role Statistics for Donut/Pie Chart
-  const roleStats = useMemo(() => {
-    const superAdminCount = users.filter(u => u.role === 'super_admin' || u.role === 'admin').length;
-    const coachCount = users.filter(u => u.role === 'coach' || u.role === 'super_coach').length;
-    const parentCount = users.filter(u => u.role === 'parent').length;
-    const total = users.length;
-
-    const superAdminPct = total > 0 ? Math.round((superAdminCount / total) * 100) : 0;
-    const coachPct = total > 0 ? Math.round((coachCount / total) * 100) : 0;
-    const parentPct = total > 0 ? Math.max(0, 100 - superAdminPct - coachPct) : 0;
-
-    return {
-      superAdminCount,
-      coachCount,
-      parentCount,
-      total,
-      superAdminPct,
-      coachPct,
-      parentPct
-    };
-  }, [users]);
-
-  const roleConicGradient = useMemo(() => {
-    if (roleStats.total === 0) return '#E2E8F0 0% 100%';
-    if (roleStats.superAdminCount === roleStats.total) return '#4F46E5 0% 100%';
-    const saStop = roleStats.superAdminPct;
-    const cStop = saStop + roleStats.coachPct;
-    return `#4F46E5 0% ${saStop}%, #F4510B ${saStop}% ${cStop}%, #10B981 ${cStop}% 100%`;
-  }, [roleStats]);
 
   const handleInitiateDeleteUser = (user) => {
     if (user.role === 'super_admin' || user.id === 'USR-001' || user.email === 'admin@littlespartans.co.in') {
@@ -216,35 +141,13 @@ export default function AccessManagementModule() {
   }, [users, searchQuery, roleFilter, locationFilter, statusFilter]);
 
   // Filtered Activity Logs
-  const filteredActivityLogs = useMemo(() => {
-    return allActivityLogs.filter(a => {
-      const matchesSearch = 
-        (a.user || '').toLowerCase().includes(activitySearch.toLowerCase()) ||
-        (a.action || '').toLowerCase().includes(activitySearch.toLowerCase()) ||
-        (a.location || '').toLowerCase().includes(activitySearch.toLowerCase());
-      
-      const matchesStatus = activityStatusFilter === 'ALL' || a.status === activityStatusFilter;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [allActivityLogs, activitySearch, activityStatusFilter]);
-
   // Metrics
-  const metrics = useMemo(() => {
-    const total = users.length;
-    const active = users.filter(u => u.status === 'Active').length;
-    const inactive = users.filter(u => u.status === 'Inactive').length;
-    const pending = users.filter(u => u.status === 'Pending').length;
-    const suspended = users.filter(u => u.status === 'Suspended').length;
-    return { total, active, inactive, pending, suspended };
-  }, [users]);
-
   // Handlers
   const handleOpenAddUser = () => {
     setFormName('');
     setFormEmail('');
     setFormPhone('');
-    setFormRole('super_coach');
+    setFormRole('admin');
     setFormLocations(['KK NAGAR']);
     setFormSendInvite(true);
     setFormNotes('');
@@ -360,11 +263,6 @@ export default function AccessManagementModule() {
     addToast('Temporary password copied to clipboard!');
   };
 
-  const viewOnly = () => addToast('Role permissions are shown as the server enforces them; they cannot be changed here.', 'warning');
-  const handleTogglePermission = viewOnly;
-  const handleSavePermissions = viewOnly;
-  const handleResetPermissions = viewOnly;
-
   // Helper formatting badges
   const renderRoleBadge = (role) => {
     switch (role) {
@@ -462,312 +360,21 @@ export default function AccessManagementModule() {
           <button type="button" className="px-2 py-1 rounded-lg border border-emerald-300 cursor-pointer" onClick={api.dismissInviteLink}>Close</button>
         </div>
       )}
-      <PageHeader
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={() => {
-                addToast('User directory exported as Little-Spartans-Users-Audit.csv');
-              }}
-              className="px-3.5 py-2 rounded-xl bg-white border border-[#172B5018] text-[#172B50] text-xs font-bold flex items-center gap-2 hover:bg-[#FFF4E8] hover:border-[#F4510B30] transition-all shadow-2xs cursor-pointer active:scale-95"
-            >
-              <Download className="w-3.5 h-3.5 text-[#172B50]" />
-              <span>Export Directory</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleOpenAddUser}
-              className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
-            >
-              <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-              <span>Add Admin / Super Coach</span>
-            </button>
-
-          </>
-        }
-      />
-
-      {/* ============================================================ */}
-      {/* 2. NAVIGATION SUBTABS (5 KEY PILLARS)                        */}
-      {/* ============================================================ */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none border-b border-[#172B500C]">
-        {[
-          { id: 'overview', label: 'Access Overview', icon: ShieldCheck, badge: null },
-          { id: 'accounts', label: 'Staff Logins', icon: ShieldCheck, badge: users.length },
-          { id: 'permissions', label: 'Roles & Permissions', icon: CheckSquare, badge: '13 Modules' },
-          { id: 'activity', label: 'Activity History', icon: History, badge: allActivityLogs.length }
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(tab.id);
-                setActiveSubTab(tab.id); // the sidebar and the page header follow
-              }}
-              className={`px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
-                isActive
-                  ? 'bg-[#F4510B] text-white shadow-sm'
-                  : 'bg-white text-[#172B50] hover:bg-[#FFF4E8] border border-[#172B5014]'
-              }`}
-            >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-[#172B50]/60'}`} />
-              <span>{tab.label}</span>
-              {tab.badge !== null && (
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                  isActive ? 'bg-white/20 text-white' : 'bg-[#172B500C] text-[#172B50]'
-                }`}>
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={handleOpenAddUser}
+          className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
+        >
+          <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+          <span>Add Admin</span>
+        </button>
       </div>
-
-      {/* ============================================================ */}
-      {/* 3. TAB 1: ACCESS MANAGEMENT DASHBOARD & OVERVIEW             */}
-      {/* ============================================================ */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          {/* Summary KPI Cards (5 Cards) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4 items-stretch">
-            {[
-              {
-                key: 'ALL',
-                title: 'Total Accounts',
-                value: metrics.total,
-                desc: 'All registered credentials',
-                icon: Users,
-                cardClass: 'bg-gradient-to-br from-[#FFF4E8] to-white border-[#F4510B]/20 hover:border-[#F4510B]/50',
-                titleClass: 'text-[#172B50]/75',
-                iconWrapClass: 'bg-[#FFF4E8] border border-[#F4510B]/15 text-[#F4510B]',
-                valueClass: 'text-[#172B50]',
-                descClass: 'text-[#172B50]/60',
-              },
-              {
-                key: 'Active',
-                title: 'Active Accounts',
-                value: metrics.active,
-                desc: 'Fully operational users',
-                icon: UserCheck,
-                cardClass: 'bg-gradient-to-br from-[#F0FDF4] to-white border-[#BBF7D0] hover:border-[#16A34A]',
-                titleClass: 'text-emerald-800',
-                iconWrapClass: 'bg-[#DCFCE7] text-[#16A34A]',
-                valueClass: 'text-emerald-900',
-                descClass: 'text-emerald-700/70',
-              },
-              {
-                key: 'Inactive',
-                title: 'Inactive Accounts',
-                value: metrics.inactive,
-                desc: 'Dormant & seasonal',
-                icon: UserX,
-                cardClass: 'bg-gradient-to-br from-[#EFF6FF] to-white border-[#BFDBFE] hover:border-[#2563EB]',
-                titleClass: 'text-blue-800',
-                iconWrapClass: 'bg-[#DBEAFE] text-[#2563EB]',
-                valueClass: 'text-blue-900',
-                descClass: 'text-blue-700/70',
-              },
-              {
-                key: 'Pending',
-                title: 'Pending Invites',
-                value: metrics.pending,
-                desc: 'Awaiting first sign-in',
-                icon: Send,
-                cardClass: 'bg-gradient-to-br from-[#FEFCE8] to-white border-[#FDE68A] hover:border-[#D97706]',
-                titleClass: 'text-amber-800',
-                iconWrapClass: 'bg-[#FEF3C7] text-[#D97706]',
-                valueClass: 'text-amber-900',
-                descClass: 'text-amber-700/70',
-              },
-              {
-                key: 'Suspended',
-                title: 'Suspended Accounts',
-                value: metrics.suspended,
-                desc: 'Compliance & fee lock',
-                icon: AlertTriangle,
-                cardClass: 'col-span-2 sm:col-span-1 bg-gradient-to-br from-[#FFF1F2] to-white border-[#FECDD3] hover:border-[#E11D48]',
-                titleClass: 'text-rose-800',
-                iconWrapClass: 'bg-[#FFE4E6] text-[#E11D48]',
-                valueClass: 'text-rose-900',
-                descClass: 'text-rose-700/70',
-              },
-            ].map((kpi) => {
-              const Icon = kpi.icon;
-              return (
-                <div
-                  key={kpi.key}
-                  onClick={() => {
-                    setActiveTab('accounts');
-                    setStatusFilter(kpi.key);
-                  }}
-                  className={`${kpi.cardClass} box-border border shadow-2xs flex flex-col justify-between hover:shadow-xs transition-all cursor-pointer group rounded-2xl p-4 h-[98px] overflow-hidden relative`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className={`pr-12 text-[11px] font-bold uppercase tracking-wider leading-tight  flex items-center ${kpi.titleClass}`}>
-                      {kpi.title}
-                    </span>
-                    <div className={`absolute top-4 right-4 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${kpi.iconWrapClass}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="mt-1">
-                    <p className={`text-2xl font-black tracking-tight leading-none ${kpi.valueClass}`}>
-                      {kpi.value}
-                    </p>
-                    <p className={`text-[10.5px] font-medium leading-snug mt-1.5 ${kpi.descClass}`}>
-                      {kpi.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Role Distribution & Center Governance Overview */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            {/* Real Role Distribution Pie / Donut Chart */}
-            <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs flex flex-col justify-between">
-              <div className="flex items-center justify-between pb-3 border-b border-[#172B500C]">
-                <div>
-                  <h3 className="text-base font-black text-[#172B50] tracking-tight">Role Distribution</h3>
-                  <p className="text-xs font-medium text-[#172B50]/60">Live registered credentials by role</p>
-                </div>
-                <div className="w-8 h-8 rounded-xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4 text-[#F4510B]" />
-                </div>
-              </div>
-
-              <div className="py-6 flex flex-col sm:flex-row items-center justify-center gap-6">
-                {/* Conic Donut */}
-                <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
-                  <div
-                    className="w-full h-full rounded-full transition-all duration-700 shadow-inner"
-                    style={{
-                      background: `conic-gradient(${roleConicGradient})`
-                    }}
-                  />
-                  {/* Inner Cutout */}
-                  <div className="absolute w-24 h-24 rounded-full bg-white flex flex-col items-center justify-center shadow-xs">
-                    <span className="text-2xl font-black text-[#172B50]">{roleStats.total}</span>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-[#172B50]/60">Total</span>
-                  </div>
-                </div>
-
-                {/* Role Legend & Real Percentages */}
-                <div className="space-y-2.5 w-full max-w-xs">
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-indigo-50/70 border border-indigo-100">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0" />
-                      <span className="text-xs font-black text-[#172B50]">Admin / Super Admin</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black text-indigo-700">{roleStats.superAdminCount}</span>
-                      <span className="text-[10.5px] font-bold text-indigo-500">({roleStats.superAdminPct}%)</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-[#FFF5ED] border border-[#FED7AA]">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#F4510B] shrink-0" />
-                      <span className="text-xs font-black text-[#172B50]">Coaches</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black text-[#F4510B]">{roleStats.coachCount}</span>
-                      <span className="text-[10.5px] font-bold text-[#F4510B]/70">({roleStats.coachPct}%)</span>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-[#172B500C] text-[11px] font-medium text-[#172B50]/65 text-center">
-                {roleStats.total === 1 && roleStats.superAdminCount === 1 ? (
-                  <span className="text-emerald-700 font-bold">Only the master Super Admin account is active. Zero dummy accounts.</span>
-                ) : (
-                  <span>Dynamic role breakdown updating automatically with account changes.</span>
-                )}
-              </div>
-            </div>
-
-          </div>
-
-          {/* Quick User Management Table Preview */}
-          <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#172B500C]">
-              <div>
-                <h3 className="text-base font-black text-[#172B50] tracking-tight">Active User Directory</h3>
-                <p className="text-xs font-medium text-[#172B50]/60">Manage permissions, center access and credentials</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('accounts')}
-                className="text-xs font-black text-[#F4510B] hover:underline flex items-center gap-1 cursor-pointer self-start sm:self-auto"
-              >
-                <span>View Full Management Table ({users.length})</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Compact Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs whitespace-nowrap">
-                <thead>
-                  <tr className="border-b border-[#172B5010] text-[#172B50]/60 font-black uppercase tracking-wider text-[10px]">
-                    <th className="py-2.5 px-3">User</th>
-                    <th className="py-2.5 px-3">Role</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Last Login</th>
-                    <th className="py-2.5 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#172B500C]">
-                  {users.slice(0, 6).map((u) => (
-                    <tr key={u.id} className="hover:bg-[#FFF4E8]/30 transition-colors">
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <div className={`w-8 h-8 shrink-0 rounded-full ${u.avatarBg} text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
-                            {u.name.charAt(0)}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-black text-[#172B50] truncate">{u.name}</p>
-                            <p className="text-[10.5px] font-medium text-[#172B50]/60 truncate">{u.email}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-3">{renderRoleBadge(u.role)}</td>
-                      <td className="py-3 px-3">{renderStatusBadge(u.status)}</td>
-                      <td className="py-3 px-3 text-[#172B50]/75 font-medium text-[11px]">{u.lastLogin}</td>
-                      <td className="py-3 px-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditUser(u)}
-                            className="p-1.5 rounded-lg border border-[#172B5015] hover:bg-[#FFF4E8] hover:text-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
-                            title="Edit User"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ============================================================ */}
       {/* 4. TAB 2: FULL USER ACCOUNTS DIRECTORY                       */}
       {/* ============================================================ */}
-      {(activeTab === 'accounts' || activeTab === 'users') && (
+      {(
         <div className="space-y-4">
           {/* Search & Filter Toolbar */}
           <div className="bg-white rounded-2xl p-4 border border-[#172B5012] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -785,17 +392,6 @@ export default function AccessManagementModule() {
 
             {/* Filters */}
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Role filter */}
-              <AppSelect
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
-              >
-                <option value="ALL">All Roles</option>
-                <option value="admin">Admin</option>
-                <option value="super_coach">Super Coach</option>
-                <option value="coach">Coach</option>
-              </AppSelect>
 
               {/* Location filter */}
 
@@ -944,306 +540,12 @@ export default function AccessManagementModule() {
       )}
 
       {/* ============================================================ */}
-      {/* 6. TAB 4: ROLES & PERMISSIONS (RBAC MATRIX)                  */}
-      {/* ============================================================ */}
-      {activeTab === 'permissions' && (
-        <div className="space-y-5">
-          {/* Controls Bar */}
-          <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-black text-[#172B50] tracking-tight">Role-Based Access Control (RBAC)</h3>
-                <p className="text-xs font-medium text-[#172B50]/65">
-                  Configure granular View, Create, Edit, Delete and Export authorizations across 13 core CRM modules
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleResetPermissions}
-                  className="px-3.5 py-2 rounded-xl bg-white border border-[#172B5018] text-[#172B50] text-xs font-bold hover:bg-[#FFF4E8] transition-all cursor-pointer shadow-2xs"
-                >
-                  Reset Defaults
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSavePermissions}
-                  className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold hover:bg-[#d94406] transition-all shadow-sm cursor-pointer active:scale-95 flex items-center gap-1.5"
-                >
-                  <Check className="w-4 h-4 text-white" />
-                  <span>Save Matrix</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Role Switcher Tabs */}
-            <div className="flex items-center gap-2 pt-2 border-t border-[#172B500C] overflow-x-auto">
-              {[
-                { id: 'super_coach', label: 'Super Coach', icon: Shield, desc: 'Coach assignment & reviews' },
-                { id: 'admin', label: 'Admin', icon: ShieldCheck, desc: 'Academy operations & admissions' },
-                { id: 'coach', label: 'Coach', icon: Award, desc: 'Session training & attendance' },
-                { id: 'parent', label: 'Parent', icon: GraduationCap, desc: 'Family portal & tuition' }
-              ].map(r => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setSelectedRoleForMatrix(r.id)}
-                  className={`px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer ${
-                    selectedRoleForMatrix === r.id
-                      ? 'bg-[#F4510B] text-white shadow-sm'
-                      : 'bg-[#FFF4E8]/50 text-[#172B50]/70 hover:bg-[#FFF4E8] hover:text-[#172B50] border border-[#172B5010]'
-                  }`}
-                >
-                  <r.icon className={`w-3.5 h-3.5 ${selectedRoleForMatrix === r.id ? 'text-white' : 'text-[#F4510B]'}`} />
-                  <span>{r.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 13-Module Permission Matrix Table */}
-          <div className="bg-white rounded-[24px] border border-[#172B5012] shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs whitespace-nowrap">
-                <thead>
-                  <tr className="border-b border-[#172B5010] bg-[#FFF4E8]/40 text-[#172B50] font-black text-xs uppercase tracking-wider">
-                    <th className="py-3.5 px-4 w-1/3">Module / Capability</th>
-                    <th className="py-3.5 px-4 text-center">View</th>
-                    <th className="py-3.5 px-4 text-center">Create</th>
-                    <th className="py-3.5 px-4 text-center">Edit</th>
-                    <th className="py-3.5 px-4 text-center">Delete</th>
-                    <th className="py-3.5 px-4 text-center">Export</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#172B500C]">
-                  {PERMISSION_MODULES.map((mod) => {
-                    const rolePerms = permissionMatrix[selectedRoleForMatrix] || {};
-                    const modPerms = rolePerms[mod.id] || { view: false, create: false, edit: false, delete: false, export: false };
-
-                    return (
-                      <tr key={mod.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
-                        {/* Module Info */}
-                        <td className="py-3.5 px-4">
-                          <div>
-                            <p className="font-black text-[#172B50] text-sm">{mod.label}</p>
-                            <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-0.5">{mod.desc}</p>
-                          </div>
-                        </td>
-
-                        {/* View Switch */}
-                        <td className="py-3.5 px-4 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!modPerms.view}
-                              onChange={() => handleTogglePermission(mod.id, 'view')}
-                              className="w-4.5 h-4.5 rounded text-[#F4510B] focus:ring-[#F4510B] border-[#172B5025] cursor-pointer accent-[#F4510B]"
-                            />
-                          </label>
-                        </td>
-
-                        {/* Create Switch */}
-                        <td className="py-3.5 px-4 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!modPerms.create}
-                              onChange={() => handleTogglePermission(mod.id, 'create')}
-                              className="w-4.5 h-4.5 rounded text-[#F4510B] focus:ring-[#F4510B] border-[#172B5025] cursor-pointer accent-[#F4510B]"
-                            />
-                          </label>
-                        </td>
-
-                        {/* Edit Switch */}
-                        <td className="py-3.5 px-4 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!modPerms.edit}
-                              onChange={() => handleTogglePermission(mod.id, 'edit')}
-                              className="w-4.5 h-4.5 rounded text-[#F4510B] focus:ring-[#F4510B] border-[#172B5025] cursor-pointer accent-[#F4510B]"
-                            />
-                          </label>
-                        </td>
-
-                        {/* Delete Switch */}
-                        <td className="py-3.5 px-4 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!modPerms.delete}
-                              onChange={() => handleTogglePermission(mod.id, 'delete')}
-                              className="w-4.5 h-4.5 rounded text-[#F4510B] focus:ring-[#F4510B] border-[#172B5025] cursor-pointer accent-[#F4510B]"
-                            />
-                          </label>
-                        </td>
-
-                        {/* Export Switch */}
-                        <td className="py-3.5 px-4 text-center">
-                          <label className="inline-flex items-center justify-center cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={!!modPerms.export}
-                              onChange={() => handleTogglePermission(mod.id, 'export')}
-                              className="w-4.5 h-4.5 rounded text-[#F4510B] focus:ring-[#F4510B] border-[#172B5025] cursor-pointer accent-[#F4510B]"
-                            />
-                          </label>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="p-4 bg-[#FFF4E8]/20 border-t border-[#172B500C] flex items-center justify-between text-xs text-[#172B50]/65 font-bold">
-              <span>Configuring visual permissions for: <strong className="text-[#172B50] capitalize">{selectedRoleForMatrix.replace('_', ' ')}</strong></span>
-              <span className="flex items-center gap-1.5 text-[#F4510B]">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Live server permissions (view only)</span>
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================ */}
-      {/* 7. TAB 5: ACTIVITY HISTORY AUDIT LOG                         */}
-      {/* ============================================================ */}
-      {activeTab === 'activity' && (
-        <div className="space-y-4">
-          {/* Search & Filter Toolbar */}
-          <div className="bg-white rounded-2xl p-4 border border-[#172B5012] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-[#172B50]/40 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search audit trail by user, action or center..."
-                value={activitySearch}
-                onChange={(e) => setActivitySearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] placeholder:text-[#172B50]/40 focus:outline-none focus:border-[#F4510B]"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <AppSelect
-                value={activityStatusFilter}
-                onChange={(e) => setActivityStatusFilter(e.target.value)}
-                className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
-              >
-                <option value="ALL">All Outcomes</option>
-                <option value="Success">Success</option>
-                <option value="Warning">Warning</option>
-                <option value="Failed">Failed</option>
-              </AppSelect>
-
-              <button
-                type="button"
-                onClick={() => addToast('Activity audit log exported to CSV')}
-                className="px-3.5 py-2 rounded-xl bg-white border border-[#172B5018] text-[#172B50] text-xs font-bold flex items-center gap-1.5 hover:bg-[#FFF4E8] transition-all cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export Log</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Activity Log Table */}
-          <div className="bg-white rounded-[24px] border border-[#172B5012] shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs whitespace-nowrap">
-                <thead>
-                  <tr className="border-b border-[#172B5010] bg-[#FFF4E8]/30 text-[#172B50]/65 font-black uppercase tracking-wider text-[10px]">
-                    <th className="py-3 px-4">User Name</th>
-                    <th className="py-3 px-4">Role</th>
-                    <th className="py-3 px-4">Action</th>
-                    <th className="py-3 px-4">Location</th>
-                    <th className="py-3 px-4">Date &amp; Time</th>
-                    <th className="py-3 px-4 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#172B500C]">
-                  {filteredActivityLogs.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="py-12 text-center text-[#172B50]/60">
-                        <History className="w-8 h-8 text-[#172B50]/30 mx-auto mb-2" />
-                        <p className="font-bold text-sm">No activity records match your filter</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredActivityLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-[#FFF4E8]/40 transition-colors">
-                        {/* User */}
-                        <td className="py-3.5 px-4 font-black text-[#172B50]">
-                          {log.user}
-                        </td>
-
-                        {/* Role */}
-                        <td className="py-3.5 px-4">
-                          {renderRoleBadge(log.role)}
-                        </td>
-
-                        {/* Action */}
-                        <td className="py-3.5 px-4 font-bold text-[#172B50]/90">
-                          {log.action}
-                        </td>
-
-                        {/* Location */}
-                        <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172B500C] text-[#172B50]">
-                            {log.location}
-                          </span>
-                        </td>
-
-                        {/* Timestamp */}
-                        <td className="py-3.5 px-4 text-[#172B50]/65 font-medium text-[11px]">
-                          {log.timestamp}
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3.5 px-4 text-right">
-                          {log.status === 'Success' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DCFCE7] text-[#16A34A] border border-[#BBF7D0]">
-                              <CheckCircle2 className="w-3 h-3 text-[#16A34A]" />
-                              Success
-                            </span>
-                          )}
-                          {log.status === 'Warning' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]">
-                              <AlertTriangle className="w-3 h-3 text-[#D97706]" />
-                              Warning
-                            </span>
-                          )}
-                          {log.status === 'Failed' && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#FFE4E6] text-[#E11D48] border border-[#FECDD3]">
-                              <X className="w-3 h-3 text-[#E11D48]" />
-                              Failed
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="p-3 bg-[#FFF4E8]/20 border-t border-[#172B500C] text-xs text-[#172B50]/65 font-bold">
-              Showing {filteredActivityLogs.length} audit trail records
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================ */}
       {/* 8. MODAL 1: ADD USER                                         */}
       {/* ============================================================ */}
       <Modal
         isOpen={modalType === 'add_user'}
         onClose={() => setModalType(null)}
-        title="Add Admin / Super Coach"
+        title="Add Admin"
       >
         <form onSubmit={handleSaveAddUser} className="space-y-4">
           <div>
@@ -1282,59 +584,9 @@ export default function AccessManagementModule() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-black text-[#172B50] mb-1">Assign Role *</label>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { id: 'super_coach', label: 'Super Coach', icon: Shield },
-                { id: 'parent', label: 'Parent', icon: GraduationCap },
-                { id: 'admin', label: 'Admin', icon: ShieldCheck }
-              ].map(r => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setFormRole(r.id)}
-                  className={`p-2.5 rounded-xl border text-xs font-black flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
-                    formRole === r.id
-                      ? 'bg-[#172B50] text-white border-[#172B50]'
-                      : 'bg-[#FFF4E8]/40 text-[#172B50] border-[#172B5015] hover:bg-[#FFF4E8]'
-                  }`}
-                >
-                  <r.icon className={`w-4 h-4 ${formRole === r.id ? 'text-[#F4510B]' : 'text-[#172B50]/60'}`} />
-                  <span>{r.label}</span>
-                </button>
-              ))}
-            </div>
-            <p className="text-[10.5px] font-medium text-[#172B50]/60 mt-1.5">Coaches are added from Coach Management &gt; Coaches, which creates their profile and login.</p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-black text-[#172B50] mb-1">Assign Centers / Locations *</label>
-            <p className="text-[10.5px] font-medium text-[#172B50]/60 mb-2">Select one or multiple Little Spartans training centers</p>
-            <div className="flex flex-wrap gap-2">
-              {ACADEMY_CENTERS.map(c => {
-                const isSelected = formLocations.includes(c);
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => handleToggleLocationInForm(c)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#F4510B] text-white border-[#F4510B] shadow-2xs'
-                        : 'bg-white text-[#172B50] border-[#172B5018] hover:bg-[#FFF4E8]'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <p className="p-3 rounded-xl bg-[#FFF5ED] border border-[#F4510B25] text-xs font-bold text-[#172B50]">
-            An invite link is created when you save. The person sets their own password from it. Parent accounts come from
-            enrolment, and coach locations are assigned by the Super Coach.
+            An invite link is created when you save. The person sets their own password from it. Coaches and Super
+            Coaches are added from Coach Management &gt; Coaches.
           </p>
 
           <div>
@@ -1409,29 +661,6 @@ export default function AccessManagementModule() {
                 className="w-full px-3.5 py-2.5 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-black text-[#172B50] mb-1">Assigned Role</label>
-            <AppSelect
-              value={formRole}
-              onChange={(e) => setFormRole(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
-            >
-              <option value="admin">Admin</option>
-              <option value="super_coach">Super Coach</option>
-            </AppSelect>
-          </div>
-
-          <div>
-            <label className="block text-xs font-black text-[#172B50] mb-1">Internal Notes</label>
-            <textarea
-              rows={2}
-              value={formNotes}
-              onChange={(e) => setFormNotes(e.target.value)}
-              placeholder="Add administrative notes..."
-              className="w-full px-3.5 py-2 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-medium text-[#172B50] focus:outline-none focus:border-[#F4510B]"
-            />
           </div>
 
           <div className="pt-3 border-t border-[#172B5010] flex items-center justify-end gap-2">

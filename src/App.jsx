@@ -21,7 +21,6 @@ import AttendanceCompensationModule from './portals/admin/AttendanceCompensation
 import FeesPaymentsModule from './portals/admin/FeesPaymentsModule';
 import ReportsSettingsModule from './portals/admin/ReportsSettingsModule';
 import WhatsAppHub from './portals/admin/WhatsAppHub'; // PREVIEW ONLY
-import AccessManagementModule from './portals/admin/AccessManagementModule';
 import TermsManagementModule from './portals/admin/TermsManagementModule';
 import AcademySettings from './portals/admin/AcademySettings';
 
@@ -180,13 +179,6 @@ export default function App() {
       // Sports & Events (competitions, certificates) and Communication are out of scope for this delivery and
       // hidden: their views (sports_events, competitions, certificates, communication, feedback, announcements)
       // fall through to the dashboard below.
-
-      // 9. Access Management (User Governance, Location Access, Roles & Permissions, Activity History, Accounts)
-      case 'access_management':
-      case 'access':
-      case 'accounts':
-      case 'users':
-        return <AccessManagementModule />;
 
       // 10. Reports & Settings (Analytics, Data Export, Backup & Recovery)
       case 'reports_settings':

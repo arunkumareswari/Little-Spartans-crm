@@ -22,7 +22,7 @@ describe('PageHeader', () => {
     ['attendance_compensation', 'leave_requests', 'Coach Management', 'Coach Leave Requests'], // the name the Attendance page settles on
     ['programs', 'batches', 'Programs & Classes', 'Training Batches'],
     ['fees_payments', 'offers', 'Fees & Payments', 'Offers'],
-    ['access_management', 'permissions', 'Access Management', 'Roles & Permissions'],
+    ['settings', 'staff', 'Settings', 'Staff Logins'],
     ['settings', 'centers', 'Settings', 'Center Management'],
   ])('%s / %s → %s › %s', (currentView, activeSubTab, section, page) => {
     nav = { currentView, activeSubTab };

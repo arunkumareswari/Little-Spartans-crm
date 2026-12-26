@@ -209,7 +209,6 @@ export default function Sidebar() {
     { id: 'programs', label: 'Programs & Classes', icon: Calendar },
     { id: 'attendance_compensation', label: 'Attendance & Compensation', icon: CalendarCheck },
     { id: 'equipment', label: 'Equipment Management', icon: Package },
-    { id: 'access_management', label: 'Access Management', icon: ShieldCheck },
     { id: 'reports_settings', label: 'Reports', icon: BarChart2 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
@@ -357,18 +356,13 @@ export default function Sidebar() {
       if (!validFeeTabs.includes(activeSubTab)) {
         setActiveSubTab('payments');
       }
-    } else if (itemId === 'access_management' && setActiveSubTab) {
-      const validAccessTabs = ['overview', 'accounts', 'permissions', 'activity'];
-      if (!validAccessTabs.includes(activeSubTab)) {
-        setActiveSubTab('overview');
-      }
     } else if (itemId === 'reports_settings' && setActiveSubTab) {
       const validReportTabs = ['analytics', 'export', 'backup'];
       if (!validReportTabs.includes(activeSubTab)) {
         setActiveSubTab('analytics');
       }
     } else if (itemId === 'settings' && setActiveSubTab) {
-      const validSettingsTabs = ['academy', 'brand', 'centers', 'calendar', 'terms', 'audit'];
+      const validSettingsTabs = ['academy', 'brand', 'centers', 'calendar', 'terms', 'staff', 'audit'];
       if (!validSettingsTabs.includes(activeSubTab)) {
         setActiveSubTab('academy');
       }
@@ -576,11 +570,11 @@ export default function Sidebar() {
                           : 'w-11 h-11 justify-center mx-auto rounded-xl shrink-0'
                       } ${
                         parentActive
-                          ? (parent.single ? 'bg-[#F4510B] text-white font-medium' : 'bg-white/12 text-white font-medium')
+                          ? 'bg-white/12 text-white font-medium'
                           : 'text-white/85 hover:text-white hover:bg-white/10'
                       }`}
                       title={!isFullView ? parent.label : undefined}
-                      aria-expanded={parent.single ? undefined : isExpanded}
+                      aria-expanded={isExpanded}
                     >
                       <div className={`flex items-center ${isFullView ? 'gap-3 min-w-0' : 'justify-center'}`}>
                         <div className="w-6 h-6 flex items-center justify-center shrink-0">
@@ -599,7 +593,7 @@ export default function Sidebar() {
                       </div>
 
                       {/* Expand/Collapse Chevron (Rotates 180° when expanded, hidden in collapsed rail) */}
-                      {isFullView && !parent.single && (
+                      {isFullView && (
                         <div 
                           className="shrink-0 ml-1.5 p-0.5 text-white/70 group-hover:text-white transition-colors"
                           onClick={(e) => handleChevronClick(e, parent)}
@@ -614,7 +608,7 @@ export default function Sidebar() {
                     </button>
 
                     {/* Submenu Accordion Container */}
-                    {isFullView && !parent.single && (
+                    {isFullView && (
                       <div
                         className={`overflow-hidden transition-all duration-200 ease-in-out ${
                           isExpanded

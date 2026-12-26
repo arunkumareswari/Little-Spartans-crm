@@ -1,10 +1,10 @@
-// The Settings Audit Log tab: the server's audit trail in the columns the table shows.
+// The Settings Activity History tab (changes and sign-ins): the server's audit trail in the columns the table shows.
 import { useQuery } from '@tanstack/react-query';
 import { listAuditTrail } from '../../services/access';
 import { ROLE_LABEL, auditSentence } from './auditText';
 
 export function useSettingsAuditApi(enabled) {
-  const query = useQuery({ queryKey: ['access', 'trail', 'changes'], queryFn: () => listAuditTrail(false), enabled });
+  const query = useQuery({ queryKey: ['access', 'trail', 'changes'], queryFn: () => listAuditTrail(true), enabled });
   const logs = (query.data || []).map((entry) => ({
     id: entry.id,
     timestamp: entry.createdAt,
