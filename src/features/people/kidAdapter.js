@@ -62,6 +62,8 @@ export function withDetail(student, detail, sensitive) {
     dob: detail.dob,
     parentId: primary ? primary.id : '',
     parentEmail: primary ? primary.email || '' : '',
+    whatsappConsent: Boolean(primary?.whatsappOptIn),
+    whatsappMarketingConsent: Boolean(primary?.whatsappMarketingOptIn),
     enquiryId: detail.lead ? detail.lead.code : '',
     leadId: detail.lead ? detail.lead.id : '',
     medicalNote: sensitive ? sensitive.medicalNotes || '' : student.medicalNote,

@@ -94,6 +94,27 @@ describe('public enquiry form', () => {
     expect(await leadCount()).toBe(0);
   });
 
+  it('WhatsApp consent is recorded only when ticked, each kind apart, and a later form never takes it back', async () => {
+    await submitForm();
+    expect(await firstLead()).toMatchObject({ whatsappConsentAt: null, whatsappMarketingConsentAt: null }); // the enquiry consent alone is not enough
+    daysLater(1);
+    await submitForm({ whatsappConsent: true });
+    const given = (await firstLead()).whatsappConsentAt;
+    expect(given?.getTime()).toBe(clock.current.getTime());
+    daysLater(2);
+    await submitForm({ whatsappMarketingConsent: true });
+    const lead = await firstLead();
+    expect(lead.whatsappConsentAt).toEqual(given);
+    expect(lead.whatsappMarketingConsentAt?.getTime()).toBe(clock.current.getTime());
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'lead.merge' }, orderBy: { id: 'desc' } });
+    expect(audit.after).toMatchObject({ whatsappMarketingConsent: true, consentSource: 'WEB_FORM' });
+
+    // Staff can record or remove it on the enquiry.
+    const edited = await api('PATCH', `/leads/${lead.id}`, await as('ADMIN'), { version: lead.version, whatsappConsent: true, whatsappMarketingConsent: false });
+    expect(edited.statusCode, edited.body).toBe(200);
+    expect(edited.json()).toMatchObject({ whatsappConsentAt: given!.toISOString(), whatsappMarketingConsentAt: null });
+  });
+
   it('L-01 normalises the phone to +91 and refuses invalid numbers', async () => {
     expect((await submitForm({ phone: '12345' })).statusCode).toBe(400);
     await submitForm();

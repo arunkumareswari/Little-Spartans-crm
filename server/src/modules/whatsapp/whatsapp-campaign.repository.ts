@@ -1,5 +1,6 @@
 import { Prisma, type WhatsappCampaign, type WhatsappMessageStatus, type WhatsappTemplate } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
+import { MISSING_DATA, missingText } from './whatsapp-variables.js';
 
 export type { WhatsappCampaign, WhatsappTemplate };
 
@@ -22,9 +23,10 @@ export type RetargetTarget = 'FAILED' | 'NOT_READ' | 'NOT_REPLIED';
 export interface AudienceKid {
   childId: string;
   firstName: string;
+  programName: string;
   batchName: string;
   centerName: string;
-  parent: { id: string; fullName: string; phoneE164: string; whatsappOptIn: boolean; whatsappCampaignsPausedAt: Date | null };
+  parent: { id: string; fullName: string; phoneE164: string; whatsappOptIn: boolean; whatsappMarketingOptIn: boolean; whatsappCampaignsPausedAt: Date | null };
 }
 
 export interface NewTemplate {
@@ -56,6 +58,8 @@ export interface CampaignMessage {
   phoneE164: string;
   parentId: string;
   params: string[];
+  /** Values we have no data for: the message is stored as failed with this reason, not sent. */
+  missing?: string[] | undefined;
 }
 
 export type MessageCounts = Partial<Record<'QUEUED' | 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED' | 'REPLIED', number>>;
@@ -155,10 +159,11 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
             firstName: true,
             guardianships: {
               where: { isPrimary: true, ...(f.parentIds ? { parentId: { in: f.parentIds } } : {}) },
-              select: { parent: { select: { id: true, fullName: true, phoneE164: true, whatsappOptIn: true, whatsappCampaignsPausedAt: true } } },
+              select: { parent: { select: { id: true, fullName: true, phoneE164: true, whatsappOptIn: true, whatsappMarketingOptIn: true, whatsappCampaignsPausedAt: true } } },
             },
           },
         },
+        program: { select: { name: true } },
         batch: { select: { name: true, center: { select: { name: true } } } },
       },
       orderBy: [{ child: { firstName: 'asc' } }, { childId: 'asc' }],
@@ -166,7 +171,7 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
     const out: AudienceKid[] = [];
     for (const r of rows) {
       for (const g of r.child.guardianships) {
-        out.push({ childId: r.childId, firstName: r.child.firstName, batchName: r.batch.name, centerName: r.batch.center.name, parent: g.parent });
+        out.push({ childId: r.childId, firstName: r.child.firstName, programName: r.program.name, batchName: r.batch.name, centerName: r.batch.center.name, parent: g.parent });
       }
     }
     return out;
@@ -293,7 +298,7 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
       await this.db.whatsappMessage.createMany({
         data: messages.map((m) => ({
           direction: 'OUTBOUND' as const,
-          status: 'QUEUED' as const,
+          ...(m.missing ? { status: 'FAILED' as const, failedAt: at, errorCode: MISSING_DATA, errorText: missingText(m.missing) } : { status: 'QUEUED' as const }),
           kind: 'TEMPLATE' as const,
           phoneE164: m.phoneE164,
           parentId: m.parentId,

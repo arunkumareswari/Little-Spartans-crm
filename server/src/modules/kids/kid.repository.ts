@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { DbClient } from '../../lib/prisma.js';
 import type {
-  ChildRecord, ConsentRecord, EnrolmentRecord, EnrolmentWithContext, GuardianLink, KidListFilter, KidWithEnrolments,
+  ChildRecord, ConsentPurpose, ConsentRecord, EnrolmentRecord, EnrolmentWithContext, GuardianLink, KidListFilter, KidWithEnrolments,
   NewChild, NewConsent, NewEnrolment, NewParent, ParentRecord,
 } from './kid.types.js';
 import type { Gender, Relationship } from './kid.types.js';
@@ -26,6 +26,7 @@ export interface ParentPatch {
   relationship?: Relationship;
   phoneE164?: string;
   whatsappOptIn?: boolean;
+  whatsappMarketingOptIn?: boolean;
 }
 
 /** Children, parents, guardianships, consents and the kid-code counter. */
@@ -66,6 +67,8 @@ export interface KidRepository {
   originLead(childId: string): Promise<{ id: string; code: string } | null>;
   findConsent(id: string): Promise<ConsentRecord | null>;
   withdrawConsent(id: string, at: Date): Promise<void>;
+  /** Withdraws every open consent this parent gave for a purpose, for all their kids. */
+  withdrawConsentsOfParent(parentId: string, purpose: ConsentPurpose, at: Date): Promise<void>;
 }
 
 export interface EnrolmentSpanRow {
@@ -97,7 +100,7 @@ export interface EnrolmentRepository {
 
 // ─── Prisma implementations ─────────────────────────────────────────
 
-const parentSelect = { id: true, userId: true, fullName: true, phoneE164: true, email: true, relationship: true, whatsappOptIn: true } as const satisfies Prisma.ParentSelect;
+const parentSelect = { id: true, userId: true, fullName: true, phoneE164: true, email: true, relationship: true, whatsappOptIn: true, whatsappMarketingOptIn: true } as const satisfies Prisma.ParentSelect;
 const childSelect = { id: true, code: true, firstName: true, lastName: true, dob: true, gender: true, specialNeeds: true, status: true, createdAt: true } as const satisfies Prisma.ChildSelect;
 const consentSelect = { id: true, childId: true, parentId: true, purpose: true, policyVersion: true, method: true, evidenceNote: true, grantedAt: true, withdrawnAt: true } as const satisfies Prisma.ConsentSelect;
 
@@ -291,6 +294,10 @@ export class PrismaKidRepository implements KidRepository {
 
   async withdrawConsent(id: string, at: Date): Promise<void> {
     await this.db.consent.update({ where: { id }, data: { withdrawnAt: at } });
+  }
+
+  async withdrawConsentsOfParent(parentId: string, purpose: ConsentPurpose, at: Date): Promise<void> {
+    await this.db.consent.updateMany({ where: { parentId, purpose, withdrawnAt: null }, data: { withdrawnAt: at } });
   }
 }
 

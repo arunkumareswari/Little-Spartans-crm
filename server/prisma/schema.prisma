@@ -679,7 +679,10 @@ enum ChildStatus {
 enum ConsentPurpose {
   DATA_PROCESSING
   PHOTO_VIDEO_CAPTURE
+  /// Service messages: demo, class and fee updates.
   WHATSAPP_UTILITY
+  /// Offers, camps and other promotions.
+  WHATSAPP_MARKETING
 }
 
 enum ConsentMethod {
@@ -707,7 +710,10 @@ model Parent {
   phoneE164     String       @unique @map("phone_e164")
   email         String?
   relationship  Relationship
+  /// Agreed to service messages (demo, class, fee). The consents table holds when and how.
   whatsappOptIn Boolean      @default(false) @map("whatsapp_opt_in")
+  /// Agreed to offers and other marketing messages.
+  whatsappMarketingOptIn Boolean @default(false) @map("whatsapp_marketing_opt_in")
   /// Set when the Admin stopped campaigns to this parent (fee receipts and other one-to-one messages still go).
   whatsappCampaignsPausedAt DateTime? @map("whatsapp_campaigns_paused_at") @db.Timestamptz(3)
   whatsappCampaignsPausedBy String?   @map("whatsapp_campaigns_paused_by") @db.Uuid
@@ -934,6 +940,10 @@ model Lead {
   closedReason      String?    @map("closed_reason")
   /// DPDP: when the parent ticked consent on the web form.
   consentAt         DateTime?  @map("consent_at") @db.Timestamptz(3)
+  /// When the parent agreed to WhatsApp service messages; null = did not. The audit log says where it was ticked.
+  whatsappConsentAt DateTime?  @map("whatsapp_consent_at") @db.Timestamptz(3)
+  /// The same for offers and other marketing messages.
+  whatsappMarketingConsentAt DateTime? @map("whatsapp_marketing_consent_at") @db.Timestamptz(3)
   notes             String?
   createdBy         String?    @map("created_by") @db.Uuid
   version           Int        @default(1)

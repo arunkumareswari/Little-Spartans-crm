@@ -147,7 +147,7 @@ export function useEnquiryApi() {
    * all in one server transaction. Resolves to `{ success, student?, parent?, errors? }` (the shape the dialogs show).
    */
   const enrollLead = useCallback(
-    async (enquiry, { dob, gender, batchId, startDate, email, specialNeeds = false, medicalNotes = '' }) => {
+    async (enquiry, { dob, gender, batchId, startDate, email, specialNeeds = false, medicalNotes = '', whatsappConsent = false, whatsappMarketingConsent = false }) => {
       const errors = [];
       const birth = dob || enquiry.dob;
       if (!birth) errors.push("Enter the child's date of birth.");
@@ -167,7 +167,7 @@ export function useEnquiryApi() {
           leadId: enquiry.id,
           child: { firstName, lastName: rest.join(' ') || null, dob: birth, gender: GENDER_BODY[gender] || null, specialNeeds: Boolean(specialNeeds), medicalNotes: medicalNotes.trim() || null },
           guardians: [{ phone: enquiry.phone, fullName: enquiry.parentName, relationship: 'GUARDIAN', email: email || enquiry.email || null }],
-          consent: { dataProcessing: true, photoVideo: false, whatsapp: false, evidenceNote: 'Recorded by staff at enrolment' },
+          consent: { dataProcessing: true, photoVideo: false, whatsapp: whatsappConsent, whatsappMarketing: whatsappMarketingConsent, evidenceNote: 'Recorded by staff at enrolment' },
           enrolment: { batchId, startDate, pending: true }, // waits for the payment, then is activated
         });
         await Promise.all([refresh(enquiry.id), qc.invalidateQueries({ queryKey: ['kids'] })]);

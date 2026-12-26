@@ -86,6 +86,7 @@ import {
 } from '../../services/enquiryFunnelService';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import { takeQuickAction } from '../../utils/quickAction';
 
 /** An enquiry has moved to a demo once a demo was booked for it (or it went on to enrol). */
@@ -185,6 +186,8 @@ export default function EnquiryManagement() {
     lastParentResponse: todayYmd,
     notes: '',
     stage: 'New',
+    whatsappConsent: false,
+    whatsappMarketingConsent: false,
   });
 
   // 2. Convert to Demo Modal State
@@ -224,6 +227,8 @@ export default function EnquiryManagement() {
     phone: '',
     startDate: '',
     consent: false,
+    whatsappConsent: false,
+    whatsappMarketingConsent: false,
   });
   const [enrollErrors, setEnrollErrors] = useState([]);
   const [isSubmittingEnrollment, setIsSubmittingEnrollment] = useState(false);
@@ -556,6 +561,8 @@ export default function EnquiryManagement() {
       lastParentResponse: todayYmd,
       notes: '',
       stage: 'New',
+      whatsappConsent: false,
+      whatsappMarketingConsent: false,
     });
     setIsFormModalOpen(true);
   };
@@ -584,6 +591,8 @@ export default function EnquiryManagement() {
       lastParentResponse: enq.lastParentResponse || enq.enquiryDate || todayYmd,
       notes: enq.notes || '',
       stage: enq.stage || 'New',
+      whatsappConsent: Boolean(enq.whatsappConsent),
+      whatsappMarketingConsent: Boolean(enq.whatsappMarketingConsent),
     });
     setIsFormModalOpen(true);
     setActiveMenuId(null);
@@ -812,6 +821,8 @@ export default function EnquiryManagement() {
       phone: enq.phone || '',
       startDate: todayYmd,
       consent: false,
+      whatsappConsent: Boolean(enq.whatsappConsent),
+      whatsappMarketingConsent: Boolean(enq.whatsappMarketingConsent),
     });
     setEnrollErrors([]);
     setEnrollmentResult(null);
@@ -831,6 +842,8 @@ export default function EnquiryManagement() {
       batchId: enrollOverrides.preferredBatchId,
       startDate: enrollOverrides.startDate,
       consent: enrollOverrides.consent,
+      whatsappConsent: enrollOverrides.whatsappConsent,
+      whatsappMarketingConsent: enrollOverrides.whatsappMarketingConsent,
       email: enrollOverrides.email,
     });
     setIsSubmittingEnrollment(false);
@@ -2013,6 +2026,12 @@ export default function EnquiryManagement() {
             />
           </div>
 
+          <WhatsAppConsentFields
+            utility={formState.whatsappConsent}
+            marketing={formState.whatsappMarketingConsent}
+            onChange={(c) => setFormState((prev) => ({ ...prev, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing }))}
+          />
+
           <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
             <button
               type="button"
@@ -3132,6 +3151,11 @@ export default function EnquiryManagement() {
                 />
                 <span>The parent has signed the paper consent form for processing the child&apos;s data.</span>
               </label>
+              <WhatsAppConsentFields
+                utility={enrollOverrides.whatsappConsent}
+                marketing={enrollOverrides.whatsappMarketingConsent}
+                onChange={(c) => setEnrollOverrides({ ...enrollOverrides, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing })}
+              />
 
               <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
                 <button

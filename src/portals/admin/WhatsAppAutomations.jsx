@@ -27,15 +27,16 @@ const SOURCE_LABEL = {
   location: 'Location',
   class_days: 'Class days and time',
   first_class: 'First class date',
-  due_amount: 'Due amount',
   due_date: 'Due date',
   days_overdue: 'Days overdue',
+  academy_name: 'Academy name',
+  academy_phone: 'Academy phone',
   custom: 'Custom text',
 };
 const SAMPLE = {
   parent_name: 'Priya', kid_name: 'Arjun', amount_paid: '3,000', receipt_no: 'LS-RCPT-2627-0042', paid_for: 'Monthly Plan', period: 'Jan–Mar 2027',
   paid_on: '5 Jan', program: 'Football', batch: 'Football U10', location: 'KK Nagar', class_days: 'Tue, Thu 5:00 PM', first_class: '7 Jan',
-  due_amount: '3,000', due_date: '1 Feb', days_overdue: '9',
+  due_date: '1 Feb', days_overdue: '9', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
 };
 const DAYS = { FEE_DUE_REMINDER: { min: 0, max: 30, label: 'Days before the due date' }, FEE_OVERDUE: { min: 8, max: 60, label: 'Days after the due date' } };
 const keyOf = (t) => `${t.name}|${t.language}`;
@@ -67,7 +68,7 @@ function Editor({ automation: a, templates, onDone }) {
   const [busy, setBusy] = useState(false);
   const template = approved.find((t) => keyOf(t) === templateKey);
   const n = template?.paramCount || 0;
-  const rows = Array.from({ length: n }, (_, i) => params[i] || { source: a.sources[Math.min(i, a.sources.length - 2)], text: '' });
+  const rows = Array.from({ length: n }, (_, i) => (a.sources.includes(params[i]?.source) ? params[i] : null) || { source: a.sources[Math.min(i, a.sources.length - 2)], text: '' });
   const setRow = (i, patch) => setParams(rows.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const days = DAYS[a.key];
   const m = META[a.key];

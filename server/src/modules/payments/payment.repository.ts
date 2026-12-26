@@ -66,6 +66,8 @@ export interface FollowUpKid {
   estMonthlyInr: number;
   /** Last day the paid months cover, or null when the kid never paid. */
   paidUntil: string | null;
+  /** The day the next fee is due: the day after the paid months end, or the start date when nothing was paid yet. */
+  dueFrom: string;
   /** Days past paidUntil (or the start date) for overdue kids; 0 otherwise. */
   daysOverdue: number;
 }
@@ -188,6 +190,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         programId: e.programId, programName: e.program.name,
         estMonthlyInr: p ? monthlyRateInr(p) : fallbackInr,
         paidUntil: p ? ymd(lastDayOfMonth(p.periodTo)) : null,
+        dueFrom: ymd(p ? addDaysUtc(lastDayOfMonth(p.periodTo), 1) : e.startDate),
         daysOverdue,
       };
     };

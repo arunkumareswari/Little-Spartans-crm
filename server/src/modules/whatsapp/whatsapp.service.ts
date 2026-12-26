@@ -7,7 +7,9 @@ import { WhatsappApiError, verifyMetaSignature } from '../../integrations/whatsa
 import type { FieldCipher } from '../../lib/field-crypto.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
-import type { DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
+import { hasConsent, isMarketing } from './whatsapp-consent.js';
+import { cleanValue, MISSING_DATA } from './whatsapp-variables.js';
+import type { ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
 
 type Repos = { whatsapp: WhatsappRepository; audit: AuditRepository };
 
@@ -89,6 +91,15 @@ export function toE164(input: string): string | null {
   if (indian) return indian;
   const compact = input.replace(/[\s()-]/g, '');
   return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null;
+}
+
+/** Why a queued message must not go: the parent's answer changed since it was queued, or a value is blank. */
+function sendBlock(c: ConsentNow | undefined, params: unknown): { code: string; text: string } | null {
+  if (!c) return null; // a test message
+  if (!hasConsent(c, c.category)) return { code: 'NO_CONSENT', text: `Not sent: the parent has not agreed to WhatsApp ${isMarketing(c.category) ? 'offers' : 'updates'}.` };
+  if (c.isCampaign && c.campaignsPaused) return { code: 'CAMPAIGNS_PAUSED', text: 'Not sent: campaigns are paused for this parent.' };
+  if (Array.isArray(params) && params.some((p) => !cleanValue(String(p ?? '')))) return { code: MISSING_DATA, text: 'Not sent: a value in the message is empty.' };
+  return null;
 }
 
 /** Meta's webhook body, only the parts we read. */
@@ -274,7 +285,13 @@ export class WhatsappService {
     const creds = c && c.status === 'CONNECTED' ? this.credentials(c) : null;
     if (!creds) return 0; // not connected: messages wait in the queue
     const due = await repo.claimDue(now, limit);
+    const consent = await repo.consentNow(due.map((m) => m.id));
     for (const m of due) {
+      const block = sendBlock(consent.get(m.id), m.params);
+      if (block) {
+        await repo.markFailed(m.id, block.code, block.text, this.clock.now());
+        continue;
+      }
       try {
         const { waMessageId } =
           m.kind === 'TEMPLATE'
