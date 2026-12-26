@@ -14,7 +14,6 @@ import {
   Download,
   Layers,
   User,
-  Hash,
   ChevronDown,
   MoreHorizontal,
   Edit3,
@@ -43,6 +42,18 @@ import { csvLine } from '../../features/reports/exportOptions';
 import { DateInput, dateLabel } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
 import KidAvatar from '../../components/common/KidAvatar';
+
+function KidCell({ student }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <KidAvatar student={student} size="w-10 h-10" />
+      <div>
+        <span className="font-extrabold text-[#172B50] block leading-tight text-sm">{student.name}</span>
+        <span className="text-[11px] font-bold text-[#F4510B] block mt-0.5">{student.id}</span>
+      </div>
+    </div>
+  );
+}
 
 function ParentCell({ parent }) {
   return (
@@ -1117,14 +1128,14 @@ export default function AttendanceManagement({
                 <tr>
                   <th className="py-3.5 px-4 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
-                      <Hash className="w-3.5 h-3.5 text-[#F4510B]" />
-                      <span>Kid ID</span>
+                      <User className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Kid Name</span>
                     </div>
                   </th>
                   <th className="py-3.5 px-4 whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
-                      <User className="w-3.5 h-3.5 text-[#F4510B]" />
-                      <span>Kid Name</span>
+                      <Calendar className="w-3.5 h-3.5 text-[#F4510B]" />
+                      <span>Age</span>
                     </div>
                   </th>
                   <th className="py-3.5 px-4 whitespace-nowrap">
@@ -1168,26 +1179,12 @@ export default function AttendanceManagement({
                     const { student, batch, currentStatus, parentInfo } = row;
                     return (
                       <tr key={row.draftKey} className="hover:bg-[#FFF4E8]/35 transition-colors">
-                        {/* 1. Kid ID */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
-                            {student.id}
-                          </span>
+                          <KidCell student={student} />
                         </td>
 
-                        {/* 2. Kid Name */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            <KidAvatar student={student} />
-                            <div>
-                              <span className="font-extrabold text-[#172B50] block leading-tight text-sm">
-                                {student.name}
-                              </span>
-                              <span className="text-[11px] text-[#172B50]/65 font-medium block mt-0.5">
-                                {[student.age != null && `${student.age} yrs`, student.gender].filter(Boolean).join(' • ')}
-                              </span>
-                            </div>
-                          </div>
+                        <td className="py-3.5 px-4 whitespace-nowrap font-semibold text-[#172B50]">
+                          {student.age != null ? `${student.age} yrs` : '-'}
                         </td>
 
                         <td className="py-3.5 px-4">
@@ -1408,8 +1405,8 @@ export default function AttendanceManagement({
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FFF4E8] text-[#172B50] font-black uppercase tracking-wider text-[11px] border-y border-[#172B5012]">
                 <tr>
-                  <th className="py-3.5 px-4 whitespace-nowrap">Kid ID</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Kid Name</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">Age</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Parent</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Program &amp; Location</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">Date</th>
@@ -1436,19 +1433,12 @@ export default function AttendanceManagement({
                     const { student, batch, date, currentStatus, parentInfo } = row;
                     return (
                       <tr key={row.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
-                        {/* 1. Kid ID */}
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg font-bold text-xs text-[#F4510B] bg-[#FFF5ED] border border-[#F4510B25] shadow-2xs">
-                            {student.id}
-                          </span>
+                          <KidCell student={student} />
                         </td>
 
-                        {/* 2. Kid Name */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            <KidAvatar student={student} />
-                            <span className="font-extrabold text-[#172B50] text-sm">{student.name}</span>
-                          </div>
+                        <td className="py-3.5 px-4 whitespace-nowrap font-semibold text-[#172B50]">
+                          {student.age != null ? `${student.age} yrs` : '-'}
                         </td>
 
                         <td className="py-3.5 px-4">
