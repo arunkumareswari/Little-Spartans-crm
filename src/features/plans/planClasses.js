@@ -4,6 +4,14 @@
 export const plansFor = (program, plans) =>
   plans.filter((p) => p.status === 'ACTIVE' && (!program.planIds?.length || program.planIds.includes(p.id)));
 
+/** What the payment form starts with for a pack: its plan, and the months from its first to its last class. */
+export const packPayment = (pack) => ({
+  programId: pack.program.id,
+  planId: pack.plan?.id || '',
+  periodFrom: pack.startDate.slice(0, 7),
+  periodTo: pack.endDate.slice(0, 7),
+});
+
 /** "24 + 2 free = 26 classes", or "8 classes" when the plan has no free weeks. */
 export function classCountText(plan, program) {
   const perWeek = program.sessionsPerWeek || 2;

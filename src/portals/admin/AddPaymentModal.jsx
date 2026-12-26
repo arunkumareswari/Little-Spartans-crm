@@ -66,7 +66,9 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
       setPicked(kid);
     }
     setSearch(''); setError('');
-  }, [isOpen, kid, month, payment]);
+    // The kid is compared by id and plan: a parent that re-renders must not clear what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, kid?.id, kid?.planId, month, payment]);
 
   const kids = useQuery({ queryKey: ['payment-kid-search', search], queryFn: () => searchKids(search), enabled: isOpen && !kid && search.trim().length >= 1 });
   const programs = useQuery({ queryKey: ['programs-active'], queryFn: listPrograms, enabled: isOpen });
@@ -108,17 +110,19 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
     return `${plan ? `No offer for ${plan.name}. ` : 'Pick a plan to use an offer. '}${parts.join('; ')}.`;
   })();
 
+  // The plan the kid is enrolled on covers the months of its classes (13 weeks from 26 Dec end in March).
+  const packEnd = (p, from) => (picked?.periodTo && p.id === picked.planId && from === picked.periodFrom ? picked.periodTo : '');
   const suggest = (nextPlan, nextOffer, from) => {
     if (!nextPlan) return {};
     const off = nextOffer ? (nextOffer.discountType === 'PERCENT' ? Math.round((nextPlan.priceInr * nextOffer.discountValue) / 100) : nextOffer.discountValue) : 0;
-    return { discountInr: off ? String(off) : '', amountInr: String(Math.max(0, nextPlan.priceInr - off)), periodTo: addMonths(from, nextPlan.durationMonths - 1) };
+    return { discountInr: off ? String(off) : '', amountInr: String(Math.max(0, nextPlan.priceInr - off)), periodTo: packEnd(nextPlan, from) || addMonths(from, nextPlan.durationMonths - 1) };
   };
   const pickPlan = (id) => {
     const p = activePlans.find((x) => x.id === id) || null;
     set({ planId: id, offerId: '', ...suggest(p, null, form.periodFrom) });
   };
   const pickOffer = (id) => set({ offerId: id, ...suggest(plan, runningOffers.find((o) => o.id === id) || null, form.periodFrom) });
-  const pickFrom = (from) => set({ periodFrom: from, ...(plan ? { periodTo: addMonths(from, plan.durationMonths - 1) } : form.periodTo < from ? { periodTo: from } : {}) });
+  const pickFrom = (from) => set({ periodFrom: from, ...(plan ? { periodTo: packEnd(plan, from) || addMonths(from, plan.durationMonths - 1) } : form.periodTo < from ? { periodTo: from } : {}) });
 
   // The plan the kid is enrolled on is the starting choice for a new payment.
   const enrolledPlan = (plans.data || []).find((p) => p.id === picked?.planId) || null;
@@ -157,11 +161,11 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
       ...(form.proof ? { proof: form.proof.dataUrl } : {}),
     });
     setBusy(false);
-    if (res.success) onClose(); else setError(res.error);
+    if (res.success) onClose(true); else setError(res.error);
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={payment ? `Edit Payment · ${payment.receiptNo}` : 'Add Payment'} maxWidth="max-w-[920px]" width="min(920px, calc(100vw - 32px))">
+    <Modal isOpen={isOpen} onClose={() => onClose(false)} title={payment ? `Edit Payment · ${payment.receiptNo}` : 'Add Payment'} maxWidth="max-w-[920px]" width="min(920px, calc(100vw - 32px))">
       <form onSubmit={save} className="space-y-5">
         <div className="space-y-1">
           <span className="text-[13px] font-extrabold text-[#172B50]">Kid *</span>
@@ -272,7 +276,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
               Void this payment
             </button>
           )}
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
+          <button type="button" onClick={() => onClose(false)} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
           <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed">
             {busy ? 'Saving...' : payment ? 'Save Changes' : 'Save Payment'}
           </button>

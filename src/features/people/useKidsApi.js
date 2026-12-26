@@ -105,10 +105,10 @@ export function useKidsApi() {
           child: { firstName, lastName, dob: form.dob, gender: GENDER_TO_API[form.gender] || null, specialNeeds: false, medicalNotes: form.medicalNote || null },
           guardians: [{ phone: form.parentPhone, fullName: form.parentName, relationship: 'GUARDIAN', email: form.parentEmail || null }],
           consent: { dataProcessing: form.consentSigned === true, photoVideo: false, whatsapp: form.whatsappConsent === true, whatsappMarketing: form.whatsappMarketingConsent === true, evidenceNote: null },
-          enrolment: { batchId: form.batchId, startDate: form.startDate, ...(form.planId ? { planId: form.planId } : {}), ...(overrideReason ? { ageBandOverrideReason: overrideReason } : {}) },
+          enrolment: { pending: true, batchId: form.batchId, startDate: form.startDate, ...(form.planId ? { planId: form.planId } : {}), ...(overrideReason ? { ageBandOverrideReason: overrideReason } : {}) },
         });
         await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['leads'] })]);
-        addToast(`${form.name} enrolled as ${kid.code}.`, 'success');
+        addToast(`${form.name} saved as ${kid.code}. Record the payment to start the classes.`, 'success');
         return { kid };
       } catch (error) {
         if (error.code === 'OUTSIDE_AGE_BAND') {

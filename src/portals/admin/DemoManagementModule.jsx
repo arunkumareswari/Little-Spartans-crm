@@ -50,6 +50,7 @@ import {
 } from '../../services/demoService';
 import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import { packPayment } from '../../features/plans/planClasses';
 import PlanPicker, { useProgramPlans } from '../../features/plans/PlanPicker';
 import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import AddPaymentModal from './AddPaymentModal';
@@ -2197,7 +2198,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         isOpen={payOpen && Boolean(convertResult?.kid)}
         onClose={() => setPayOpen(false)}
         onSave={savePayment}
-        kid={convertResult?.kid ? { id: convertResult.kid.id, code: convertResult.kid.code, name: convertResult.student.name, programId: convertResult.kid.enrolments?.[0]?.program?.id || '', planId: convertResult.kid.enrolments?.[0]?.plan?.id || '' } : null}
+        kid={convertResult?.kid ? { id: convertResult.kid.id, code: convertResult.kid.code, name: convertResult.student.name, ...(convertResult.kid.enrolments?.[0] ? packPayment(convertResult.kid.enrolments[0]) : {}) } : null}
         month={(convertResult?.kid?.enrolments?.[0]?.startDate || '').slice(0, 7)}
       />
 

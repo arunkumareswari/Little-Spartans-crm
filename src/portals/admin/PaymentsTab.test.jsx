@@ -35,6 +35,10 @@ beforeEach(() => {
     enrolledKids: 4, expectedInr: 10000, outstandingInr: 2500,
     notPaid: [k('k9', 'LS-KID-26009', 'Diya', 2500, '2026-11-30')],
     renewals: [k('k5', 'LS-KID-26005', 'Kabir', 3000, '2026-12-31')],
+    planRenewals: [
+      { enrolmentId: 'e4', childId: 'k4', code: 'LS-KID-26004', name: 'Zoya', programName: 'Movers', planName: 'Monthly Plan', planPriceInr: 3000, endDate: '2026-11-20', ended: true },
+      { enrolmentId: 'e5', childId: 'k5', code: 'LS-KID-26005', name: 'Kabir', programName: 'Movers', planName: 'Quarterly Plan', planPriceInr: 7500, endDate: '2026-12-31', ended: false },
+    ],
     overdue: [k('k9', 'LS-KID-26009', 'Diya', 2500, '2026-11-30', 16)],
   });
   paymentsApi.voidPayment.mockResolvedValue({});
@@ -113,13 +117,23 @@ describe('PaymentsTab', () => {
     expect(screen.getByText('Next: Kabir, 31 Dec 2026')).toBeTruthy();
     expect(screen.getByText('16d longest')).toBeTruthy();
 
-    // From the renewals list, the payment starts with the month after the paid months.
+    expect(screen.getByText('1 already ended')).toBeTruthy();
+
+    // From the overdue list, the payment starts with the month after the paid months.
     fireEvent.click(screen.getAllByText('View 1 kid →')[1]);
-    fireEvent.click(screen.getByText('Kabir').closest('li').querySelector('button'));
-    expect(screen.getByText('LS-KID-26005')).toBeTruthy();
+    fireEvent.click(screen.getByText('Diya').closest('li').querySelector('button'));
+    expect(screen.getByText('LS-KID-26009')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Amount received (Rs) *'), { target: { value: '3000' } });
     fireEvent.click(screen.getByText('Save Payment'));
-    await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ childId: 'k5', periodFrom: '2027-01', periodTo: '2027-01' })));
+    await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ childId: 'k9', periodFrom: '2026-12', periodTo: '2026-12' })));
+  });
+
+  it('the renewals list shows plans ending soon and plans already over, each with Renew Plan', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByText('View 2 kids →'));
+    expect(screen.getByText('ended 20 Nov 2026')).toBeTruthy();
+    expect(screen.getByText('ends 31 Dec 2026')).toBeTruthy();
+    expect(screen.getAllByText('Renew Plan')).toHaveLength(2);
   });
 
   it('the table offers Edit, not Void; voiding is inside Edit, needs a reason and keeps the payment', async () => {
