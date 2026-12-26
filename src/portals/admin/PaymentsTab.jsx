@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AlertCircle, CalendarClock, Clock, Download, Paperclip, Plus, SquarePen, Search, Wallet } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
@@ -9,49 +9,9 @@ import { proofUrl } from './PaymentProof';
 import { downloadReceipt } from '../../features/plans/receiptPdf';
 import AppSelect from '../../components/common/AppSelect';
 import { MonthInput } from '../../components/common/DateTimeInputs';
-import { activateEnrolment, getKid } from '../../services/kids';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCrm } from '../../context/CrmContext';
-
-/** After a payment: the kid's pending packs (enrolled, waiting for payment) can be activated here. */
-function ActivatePackModal({ target, onClose }) {
-  const { addToast } = useCrm();
-  const queryClient = useQueryClient();
-  const [busyId, setBusyId] = useState(null);
-  const activate = async (pack) => {
-    setBusyId(pack.id);
-    try {
-      await activateEnrolment(pack.id);
-      await queryClient.invalidateQueries({ queryKey: ['kids'] });
-      addToast('Pack activated. The kid now shows in the classes.', 'success');
-      onClose();
-    } catch (error) {
-      addToast(error.message, 'error');
-    } finally {
-      setBusyId(null);
-    }
-  };
-  return (
-    <Modal isOpen={Boolean(target)} onClose={onClose} title="Activate the kid's pack" subtitle={target ? `${target.name} has a pack waiting for payment. Activate it so the kid shows in the classes.` : ''}>
-      <div className="space-y-2">
-        {(target?.packs || []).map((pack) => (
-          <div key={pack.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#172B5014] bg-[#F8FAFC]">
-            <div className="text-xs">
-              <p className="font-extrabold text-[#172B50]">{pack.program.name} · {pack.batch.name}</p>
-              <p className="text-[#172B50]/60">{pack.center.name} · {pack.sessionsTotal} sessions from {formatDisplayDate(pack.startDate)}</p>
-            </div>
-            <button type="button" disabled={busyId === pack.id} onClick={() => activate(pack)} className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap">
-              {busyId === pack.id ? 'Activating...' : 'Activate Pack'}
-            </button>
-          </div>
-        ))}
-        <div className="flex justify-end pt-2">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Later</button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
+import { getKid } from '../../services/kids';
+import ActivatePackModal from './ActivatePackModal';
+import PackFlow from './PackFlow';
 
 const inputCls = 'px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white';
 const nextMonthOf = (ym) => {
@@ -222,7 +182,9 @@ function SummaryCards({ summary, monthName, prevName, onShowList }) {
   const ratePct = s.expectedInr ? Math.round(((s.expectedInr - s.outstandingInr) / s.expectedInr) * 100) : null;
   const trendPct = s.previousInr ? Math.round(((s.collectedInr - s.previousInr) / s.previousInr) * 100) : null;
   const oldest = s.overdue[0];
-  const next = s.renewals[0];
+  const ending = s.planRenewals || [];
+  const ended = ending.filter((k) => k.ended).length;
+  const next = ending.find((k) => !k.ended);
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiTile
@@ -249,11 +211,11 @@ function SummaryCards({ summary, monthName, prevName, onShowList }) {
           icon={CalendarClock}
           tone={TONES.blue}
           title="Renewals Due · next 30 days"
-          value={s.renewals.length}
-          chipText={s.renewals.length ? `~${rupees(sumEst(s.renewals))}/mo` : null}
-          chipCls="bg-white text-sky-700"
-          line={next ? `Next: ${next.name}, ${formatDisplayDate(next.paidUntil)}` : 'No plan ends soon'}
-          link={<ListLink count={s.renewals.length} onClick={() => onShowList('renewals')} />}
+          value={ending.length}
+          chipText={ended ? `${ended} already ended` : null}
+          chipCls="bg-white text-rose-700"
+          line={next ? `Next: ${next.name}, ${formatDisplayDate(next.endDate)}` : ended ? 'Plans over, not renewed yet' : 'No plan ends soon'}
+          link={<ListLink count={ending.length} onClick={() => onShowList('planRenewals')} />}
         />
         <KpiTile
           icon={Clock}
@@ -271,7 +233,7 @@ function SummaryCards({ summary, monthName, prevName, onShowList }) {
 
 const LISTS = {
   notPaid: { title: (m) => `Not paid · ${m}`, subtitle: 'Enrolled kids with no payment covering this month. Amounts are estimates.' },
-  renewals: { title: () => 'Renewals due · next 30 days', subtitle: 'Paid months end soon. Call the parents before the date.' },
+  planRenewals: { title: () => 'Renewals due · next 30 days', subtitle: 'Plans that end soon, or ended in the last 60 days and are not renewed.' },
   overdue: { title: () => 'Overdue · more than 7 days', subtitle: 'Still enrolled, but unpaid for more than a week. Longest first.' },
 };
 
@@ -288,7 +250,9 @@ export default function PaymentsTab() {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const [voiding, setVoiding] = useState(null);
-  const [list, setList] = useState(null); // 'notPaid' | 'renewals' | 'overdue'
+  const [list, setList] = useState(null); // 'notPaid' | 'planRenewals' | 'overdue'
+  const [renewing, setRenewing] = useState(null); // the renewal in progress (PackFlow)
+  const closeRenewal = useCallback(() => setRenewing(null), []);
   const [payFor, setPayFor] = useState(null); // kid picked from the Not Paid list
   const { data: summary } = usePaymentSummary(month);
   const shownMonth = month || thisMonth();
@@ -336,21 +300,29 @@ export default function PaymentsTab() {
       <Modal isOpen={Boolean(list)} onClose={() => setList(null)} title={list ? LISTS[list].title(monthName) : ''} subtitle={list ? LISTS[list].subtitle : ''}>
         <ul className="divide-y divide-[#172B500C] max-h-[60vh] overflow-auto">
           {(list ? summary?.[list] || [] : []).map((k) => (
-            <li key={k.childId} className="flex items-center justify-between gap-3 py-2.5">
+            <li key={k.enrolmentId || k.childId} className="flex items-center justify-between gap-3 py-2.5">
               <span className="text-sm text-[#172B50]">
                 <span className="font-bold">{k.name}</span>
                 <span className="text-xs text-[#F4510B] ml-2">{k.code}</span>
                 <span className="block text-xs text-[#172B50]/60">
-                  {k.programName} · about {rupees(k.estMonthlyInr)}/month ·{' '}
-                  {list === 'overdue' ? `${k.daysOverdue} days overdue` : k.paidUntil ? `paid until ${formatDisplayDate(k.paidUntil)}` : 'never paid'}
+                  {list === 'planRenewals' ? (
+                    <>
+                      {k.programName}{k.planName ? ` · ${k.planName}` : ''} · <span className={k.ended ? 'font-bold text-rose-700' : ''}>{k.ended ? 'ended' : 'ends'} {formatDisplayDate(k.endDate)}</span>
+                    </>
+                  ) : (
+                    <>
+                      {k.programName} · about {rupees(k.estMonthlyInr)}/month ·{' '}
+                      {list === 'overdue' ? `${k.daysOverdue} days overdue` : k.paidUntil ? `paid until ${formatDisplayDate(k.paidUntil)}` : 'never paid'}
+                    </>
+                  )}
                 </span>
               </span>
               <button
                 type="button"
-                onClick={() => { const kind = list; setList(null); setPayFor({ kid: { id: k.childId, code: k.code, name: k.name, programId: k.programId }, month: firstUnpaidMonth(kind, k, summary.month) }); setAdding(true); }}
+                onClick={() => { const kind = list; setList(null); if (kind === 'planRenewals') { setRenewing({ kidId: k.childId, renew: k.enrolmentId }); return; } setPayFor({ kid: { id: k.childId, code: k.code, name: k.name, programId: k.programId }, month: firstUnpaidMonth(kind, k, summary.month) }); setAdding(true); }}
                 className="px-3 py-1.5 rounded-lg bg-[#FFF4E8] text-[#F4510B] text-xs font-extrabold hover:bg-[#F4510B] hover:text-white cursor-pointer whitespace-nowrap"
               >
-                Add Payment
+                {list === 'planRenewals' ? 'Renew Plan' : 'Add Payment'}
               </button>
             </li>
           ))}
@@ -360,6 +332,7 @@ export default function PaymentsTab() {
       <AddPaymentModal isOpen={adding} onClose={() => { setAdding(false); setPayFor(null); }} onSave={recordPayment} kid={payFor?.kid || null} month={payFor?.month || ''} />
       <AddPaymentModal isOpen={Boolean(editing)} onClose={() => setEditing(null)} payment={editing} onSave={(body) => edit(editing.id, body)} onVoid={(p) => { setEditing(null); setVoiding(p); }} />
       <VoidPaymentModal payment={voiding} onClose={() => setVoiding(null)} onConfirm={voidIt} />
+      <PackFlow target={renewing} onClose={closeRenewal} />
       <ActivatePackModal target={activateFor} onClose={() => setActivateFor(null)} />
     </div>
   );

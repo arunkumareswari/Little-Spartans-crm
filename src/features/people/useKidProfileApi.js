@@ -85,6 +85,9 @@ export function useKidProfileApi(kidId) {
       center: e.center.name,
       startDate: e.startDate,
       endDate: e.endDate,
+      version: e.version,
+      // Not renewed and no later enrolment in the same program.
+      canRenew: (e.phase === 'ENDED' || e.phase === 'RUNNING') && !e.renewedById && !(detail.data.enrolments.some((o) => o.program.id === e.program.id && o.phase !== 'WITHDRAWN' && o.startDate > e.startDate)),
       status: PHASE[e.phase] || e.phase,
       totalSessions: e.sessionsTotal,
       completedSessions: e.sessionsLeft === null ? null : e.sessionsTotal - e.sessionsLeft,

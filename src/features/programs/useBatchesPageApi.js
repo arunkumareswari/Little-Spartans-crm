@@ -98,8 +98,8 @@ export function useBatchesPageApi() {
 
   const run = async (call) => {
     try {
-      await call();
-      return { success: true };
+      const value = await call();
+      return { success: true, value };
     } catch (error) {
       addToast(error.message, 'error');
       return { success: false, error: error.message };
@@ -132,11 +132,12 @@ export function useBatchesPageApi() {
       return run(() => patchBatch(id, { status: batch.status === 'Active' ? 'PAUSED' : 'ACTIVE', confirm: true, reason: REASON }));
     },
     deleteBatch: (id) => run(() => closeBatch(id, { confirm: true, reason: REASON })),
-    /** Enrols from today; the plan decides the number of classes; a waiting kid leaves the waiting list. */
+    /** Enrols from today, waiting for the payment; the plan decides the number of classes; a waiting kid leaves the waiting list. */
     enrol: (batchId, kidId, planId) =>
       run(async () => {
-        await addEnrolment(kidId, { batchId, startDate: today, ...(planId ? { planId } : {}) });
+        const kid = await addEnrolment(kidId, { batchId, startDate: today, pending: true, ...(planId ? { planId } : {}) });
         if (waitRows(batchId).some((w) => w.kidId === kidId)) await removeFromWaitlist(batchId, kidId);
+        return { kid, pack: (kid?.enrolments || []).find((e) => e.phase === 'PENDING' && e.batch.id === batchId) };
       }),
     wait: (batchId, kidId) => run(() => addToWaitlist(batchId, kidId)),
     unwait: (batchId, kidId) => run(() => removeFromWaitlist(batchId, kidId)),

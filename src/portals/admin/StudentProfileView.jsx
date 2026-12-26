@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -22,9 +22,11 @@ import { useKidProfileApi } from '../../features/people/useKidProfileApi';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { periodLabel, usePaymentsApi } from '../../features/plans/usePaymentsApi';
 import AddPaymentModal from './AddPaymentModal';
-import { activateEnrolment } from '../../services/kids';
+import PackFlow from './PackFlow';
+import { activateEnrolment, withdrawEnrolment } from '../../services/kids';
 import { useQueryClient } from '@tanstack/react-query';
 import { PaymentsTable, VoidPaymentModal } from './PaymentsTab';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 
 // Program tab: enrolments that are over, how a date reads, and the status colours.
@@ -87,6 +89,24 @@ export default function StudentProfileView({ student, onBack }) {
       setActivatingId(null);
     }
   };
+  /** A pack entered by mistake, or a parent who changed their mind, before any payment. */
+  const cancelPack = async (enr) => {
+    if (!window.confirm(`Cancel ${enr.plan || 'this pack'} for ${student.name}? It has not started.`)) return;
+    setActivatingId(enr.id);
+    try {
+      await withdrawEnrolment(enr.id, { confirm: true, reason: 'Cancelled before payment', effectiveDate: todayLocalIso(), version: enr.version });
+      await queryClient.invalidateQueries({ queryKey: ['kids'] });
+      addToast('Pack cancelled.', 'success');
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setActivatingId(null);
+    }
+  };
+  const [packTarget, setPackTarget] = useState(null);
+  const closePack = useCallback(() => setPackTarget(null), []);
+  const pendingPack = profile.enrollments.find((e) => e.status === 'Pending Payment') || null;
+  const payFor = pendingPack || profile.enrollments[0] || null;
   const [voidingPayment, setVoidingPayment] = useState(null);
   const [editingPayment, setEditingPayment] = useState(null);
 
@@ -387,6 +407,11 @@ export default function StudentProfileView({ student, onBack }) {
                             <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>
                               {enr.status || 'Active'}
                             </span>
+                            {enr.canRenew && (
+                              <button type="button" onClick={() => setPackTarget({ kidId: student.uuid, renew: enr.id })} className="block mt-1.5 px-2 py-1 rounded-lg text-[10px] font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer whitespace-nowrap">
+                                Renew Plan
+                              </button>
+                            )}
                             {enr.status === 'Pending Payment' && (
                               <div className="flex gap-1.5 mt-1.5">
                                 <button type="button" onClick={() => setAddingPayment(true)} className="px-2 py-1 rounded-lg text-[10px] font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer whitespace-nowrap">
@@ -394,6 +419,9 @@ export default function StudentProfileView({ student, onBack }) {
                                 </button>
                                 <button type="button" disabled={activatingId === enr.id} onClick={() => activatePack(enr)} className="px-2 py-1 rounded-lg text-[10px] font-bold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap">
                                   {activatingId === enr.id ? 'Activating...' : 'Activate Pack'}
+                                </button>
+                                <button type="button" disabled={activatingId === enr.id} onClick={() => cancelPack(enr)} className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer whitespace-nowrap">
+                                  Cancel
                                 </button>
                               </div>
                             )}
@@ -460,9 +488,11 @@ export default function StudentProfileView({ student, onBack }) {
         isOpen={addingPayment}
         onClose={() => setAddingPayment(false)}
         onSave={paymentsApi.record}
-        kid={{ id: student.uuid, code: student.id, name: student.name, programId: profile.enrollments[0]?.programId || '', planId: profile.enrollments[0]?.planId || '' }}
+        kid={{ id: student.uuid, code: student.id, name: student.name, programId: payFor?.programId || '', planId: payFor?.planId || '', ...(pendingPack ? { periodFrom: pendingPack.startDate.slice(0, 7), periodTo: pendingPack.endDate.slice(0, 7) } : {}) }}
+        month={pendingPack ? pendingPack.startDate.slice(0, 7) : ''}
       />
       <AddPaymentModal isOpen={Boolean(editingPayment)} onClose={() => setEditingPayment(null)} payment={editingPayment} onSave={(body) => paymentsApi.edit(editingPayment.id, body)} onVoid={(p) => { setEditingPayment(null); setVoidingPayment(p); }} />
+      <PackFlow target={packTarget} onClose={closePack} />
       <VoidPaymentModal payment={voidingPayment} onClose={() => setVoidingPayment(null)} onConfirm={paymentsApi.voidIt} />
 
       {/* TAB 7: ATTENDANCE (Connected to Attendance Management) */}

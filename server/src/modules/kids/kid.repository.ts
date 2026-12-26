@@ -350,19 +350,21 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
   }
 
   async withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean> {
-    const result = await this.db.enrolment.updateMany({
-      where: { id, version: details.version, status: { in: ['ACTIVE', 'PENDING'] } },
-      data: { status: 'WITHDRAWN', withdrawnOn: isoToDate(details.withdrawnOn), withdrawReason: details.reason, version: { increment: 1 } },
-    });
-    return result.count === 1;
+    const data = { status: 'WITHDRAWN' as const, withdrawnOn: isoToDate(details.withdrawnOn), withdrawReason: details.reason, version: { increment: 1 } };
+    // A renewal cancelled before payment lets go of the earlier term, so that term can be renewed again.
+    const pending = await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'PENDING' }, data: { ...data, renewalOfId: null } });
+    if (pending.count === 1) return true;
+    return (await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'ACTIVE' }, data })).count === 1;
   }
 
   async hasPaymentFor(id: string): Promise<boolean> {
-    const e = await this.db.enrolment.findUnique({ where: { id }, select: { childId: true, createdAt: true, startDate: true } });
+    const e = await this.db.enrolment.findUnique({ where: { id }, select: { childId: true, createdAt: true, startDate: true, renewalOf: { select: { startDate: true } } } });
     if (!e) return false;
     const startMonth = new Date(Date.UTC(e.startDate.getUTCFullYear(), e.startDate.getUTCMonth(), 1));
+    // The earlier term's payment can cover the month a renewal starts in; it does not pay for the renewal.
+    const after = e.renewalOf ? { gt: e.renewalOf.startDate } : {};
     const count = await this.db.payment.count({
-      where: { childId: e.childId, status: 'PAID', OR: [{ createdAt: { gte: e.createdAt } }, { periodFrom: { lte: startMonth }, periodTo: { gte: startMonth } }] },
+      where: { childId: e.childId, status: 'PAID', OR: [{ createdAt: { gte: e.createdAt } }, { periodFrom: { lte: startMonth, ...after }, periodTo: { gte: startMonth } }] },
     });
     return count > 0;
   }

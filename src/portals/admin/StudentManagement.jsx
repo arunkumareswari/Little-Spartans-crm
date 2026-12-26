@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import StudentProfileView from './StudentProfileView';
 import { 
   GraduationCap, 
@@ -30,6 +30,8 @@ import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import { formatDisplayDate } from '../../services/enquiryFunnelService';
+import PackFlow from './PackFlow';
 import PlanPicker from '../../features/plans/PlanPicker';
 import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import { takeQuickAction } from '../../utils/quickAction';
@@ -84,6 +86,8 @@ export default function StudentManagement() {
   const [batchId, setBatchId] = useState('');
   const [startDate, setStartDate] = useState(todayYmd);
   const [planId, setPlanId] = useState('');
+  const [packTarget, setPackTarget] = useState(null); // the plan sale in progress (PackFlow)
+  const closePack = useCallback(() => setPackTarget(null), []);
   const [gender, setGender] = useState('Male');
   const [program, setProgram] = useState('');
   const [center, setCenter] = useState('');
@@ -201,6 +205,7 @@ export default function StudentManagement() {
     }
     if (!result.kid) return;
     setIsAddOpen(false);
+    if (result.kid.enrolments?.[0]) setPackTarget({ kid: result.kid, pack: result.kid.enrolments[0] });
     setConsentSigned(false);
     setWhatsapp({ utility: false, marketing: false });
     setAgeBand(null);
@@ -259,6 +264,7 @@ export default function StudentManagement() {
 
   return (
     <div className="space-y-6">
+      <PackFlow target={packTarget} onClose={closePack} />
       {/* 1. Dynamic Student KPI Cards & Filters Container (Matching Reference UI/UX) */}
       <div className="bg-white rounded-3xl sm:rounded-[28px] border border-[#172B5015] shadow-sm p-4 sm:p-5 relative overflow-hidden space-y-4">
         {/* Subtle decorative curved orange wave accent in top-left */}
@@ -611,6 +617,23 @@ export default function StudentManagement() {
                         <span className="text-[10px] text-[#172B50]/70 block mt-0.5">
                           Batch: {student.batchName || student.enrolledClasses.join(', ')}
                         </span>
+                      )}
+                      {student.phase === 'RUNNING' && student.sessionsLeft !== null && (
+                        <span className="text-[10px] font-semibold text-[#172B50]/70 block mt-0.5">
+                          {student.sessionsLeft} {student.sessionsLeft === 1 ? 'class' : 'classes'} left, ends {formatDisplayDate(student.endDate)}
+                        </span>
+                      )}
+                      {student.phase === 'ENDED' && (
+                        <span className="text-[10px] font-bold text-rose-700 block mt-0.5">Plan ended {formatDisplayDate(student.endDate)}</span>
+                      )}
+                      {student.canRenew && (
+                        <button
+                          type="button"
+                          onClick={() => setPackTarget({ kidId: student.uuid, renew: student.enrolmentId })}
+                          className="mt-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer"
+                        >
+                          Renew Plan
+                        </button>
                       )}
                     </td>
 

@@ -41,6 +41,9 @@ export function toUiStudent(kid) {
     sessionsTotal: current ? current.sessionsTotal : null,
     endDate: current ? current.endDate : '',
     enrolmentId: current ? current.id : null,
+    planName: current?.plan?.name || '',
+    // The plan is ending or over and no next one is entered yet.
+    canRenew: Boolean(current && !current.renewedById && (current.phase === 'ENDED' || current.endingSoon)),
     enrolmentVersion: current ? current.version : null,
     specialNeeds: kid.specialNeeds,
     flags: kid.flags,

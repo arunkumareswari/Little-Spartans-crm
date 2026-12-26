@@ -50,6 +50,11 @@ const followUpKid = z.object({
   estMonthlyInr: z.number().int(), paidUntil: day.nullable(), daysOverdue: z.number().int(),
 });
 
+const planRenewal = z.object({
+  enrolmentId: z.string().uuid(), childId: z.string().uuid(), code: z.string(), name: z.string(), programName: z.string(),
+  planName: z.string().nullable(), planPriceInr: z.number().int().nullable(), endDate: day, ended: z.boolean(),
+});
+
 const paymentSchema = z.object({
   id: z.string().uuid(), receiptNo: z.string(), childId: z.string().uuid(), childCode: z.string(), childName: z.string(),
   programId: z.string().nullable(), programName: z.string().nullable(), planId: z.string().nullable(), planName: z.string().nullable(),
@@ -85,7 +90,7 @@ export const paymentRoutes: FastifyPluginAsyncZod<{ paymentService: PaymentServi
             month, collectedInr: z.number().int(), count: z.number().int(), previousInr: z.number().int(), todayInr: z.number().int(), todayCount: z.number().int(),
             cashInr: z.number().int(), onlineInr: z.number().int(), enrolledKids: z.number().int(), expectedInr: z.number().int(), outstandingInr: z.number().int(),
             byMethod: z.array(z.object({ method, amountInr: z.number().int(), count: z.number().int() })),
-            notPaid: z.array(followUpKid), renewals: z.array(followUpKid), overdue: z.array(followUpKid),
+            notPaid: z.array(followUpKid), renewals: z.array(followUpKid), planRenewals: z.array(planRenewal), overdue: z.array(followUpKid),
           }),
         },
       },

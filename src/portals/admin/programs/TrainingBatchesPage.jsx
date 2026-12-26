@@ -25,6 +25,7 @@ import { todayLocalIso } from '../../../features/scheduling/batchAdapter';
 import Modal from '../../../components/common/Modal';
 import { DateInput, TimeInput } from '../../../components/common/DateTimeInputs';
 import AppSelect from '../../../components/common/AppSelect';
+import PackFlow from '../PackFlow';
 import PlanPicker, { useProgramPlans } from '../../../features/plans/PlanPicker';
 import { takeQuickAction } from '../../../utils/quickAction';
 
@@ -110,6 +111,8 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
 
   // The plan for a kid enrolled from the batch's kids list.
   const [enrolPlanId, setEnrolPlanId] = useState('');
+  const [sale, setSale] = useState(null); // { kid, pack } waiting for its payment
+  const closeSale = useCallback(() => setSale(null), []);
   const [enrolPlanError, setEnrolPlanError] = useState('');
   const { plans: enrolPlans } = useProgramPlans(managingBatch?.programId || '');
   const pickEnrolPlan = useCallback((id) => { setEnrolPlanId(id); setEnrolPlanError(''); }, []);
@@ -234,12 +237,18 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
   const formProgram = (data.programs || []).find((p) => p.name === batchForm.program) || null;
 
   // An enrolment change by the Admin is always confirmed first.
-  const confirmEnrol = (studentId) => {
+  const confirmEnrol = async (studentId) => {
     if (enrolPlans.length > 0 && !enrolPlanId) {
       setEnrolPlanError('Choose the membership plan first.');
       return;
     }
-    if (window.confirm(`Enrol this kid in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId, enrolPlanId);
+    if (window.confirm(`Enrol this kid in "${managingBatch.name}" from today? The payment comes next.`)) {
+      const res = await enrol(managingBatch.id, studentId, enrolPlanId);
+      if (res?.success && res.value?.pack) {
+        setManagingBatchId(null);
+        setSale(res.value);
+      }
+    }
   };
 
   const handleEnrollOrWaitlist = (studentId) => {
@@ -925,6 +934,8 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
           </div>
         </form>
       </Modal>
+
+      <PackFlow target={sale} onClose={closeSale} />
 
       {/* Manage Enrolled Students Modal */}
       <Modal
