@@ -75,6 +75,23 @@ describe('WhatsApp sending', () => {
     await api('PUT', '/whatsapp/connection', connectBody);
   });
 
+  it('a message that waited more than a day is not sent', async () => {
+    const old = new Date(Date.now() - 25 * 3_600_000);
+    const m = await ctx.prisma.whatsappMessage.create({ data: { direction: 'OUTBOUND', status: 'QUEUED', kind: 'TEMPLATE', phoneE164: '+919840012345', templateName: 'hello_world', templateLanguage: 'en_US', createdAt: old, nextAttemptAt: old } });
+    await ctx.container.whatsappService.processQueue();
+    expect(await ctx.prisma.whatsappMessage.findUnique({ where: { id: m.id } })).toMatchObject({ status: 'FAILED', errorCode: 'EXPIRED' });
+    expect(cloud.sent).toHaveLength(0);
+  });
+
+  it('a test of a synced template needs all its values', async () => {
+    cloud.templates = [{ metaId: '1', name: 'fee_due', language: 'en', category: 'UTILITY', status: 'APPROVED', body: 'Hi {{1}}, due {{2}}.', rejectedReason: null }];
+    await api('POST', '/whatsapp/templates/sync');
+    const send = (params: string[]) => api('POST', '/whatsapp/test-message', { to: '9840012345', templateName: 'fee_due', language: 'en', params });
+    expect((await send(['Priya'])).body).toContain('TEMPLATE_PARAMS');
+    expect((await send(['Priya', ' '])).body).toContain('TEMPLATE_PARAMS');
+    expect((await send(['Priya', '1 Feb'])).json()).toMatchObject({ status: 'SENT', params: ['Priya', '1 Feb'] });
+  });
+
   it('a test message goes out at once and is logged as SENT', async () => {
     const res = await api('POST', '/whatsapp/test-message', { to: '+91 98400 12345' });
     expect(res.statusCode).toBe(200);

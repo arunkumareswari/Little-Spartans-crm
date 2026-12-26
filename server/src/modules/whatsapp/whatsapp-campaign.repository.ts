@@ -15,6 +15,12 @@ export interface AudienceFilter {
   fee?: 'not_paid' | 'overdue' | 'renewal' | undefined;
   /** Only these parents (a "send again" campaign). Never taken from the client. */
   parentIds?: string[] | undefined;
+  /** With `parentIds` of a one-per-kid campaign: only these kids are sent again. Never taken from the client. */
+  childIds?: string[] | undefined;
+  /** One message per kid instead of one per parent. */
+  perKid?: boolean | undefined;
+  /** The offer a marketing campaign announces. */
+  offerId?: string | undefined;
 }
 
 export type RetargetTarget = 'FAILED' | 'NOT_READ' | 'NOT_REPLIED';
@@ -58,6 +64,7 @@ export interface NewCampaign {
 export interface CampaignMessage {
   phoneE164: string;
   parentId: string;
+  childId?: string | undefined;
   params: string[];
   /** Values we have no data for: the message is stored as failed with this reason, not sent. */
   missing?: string[] | undefined;
@@ -111,7 +118,7 @@ export interface WhatsappCampaignRepository {
   /** SCHEDULED → PAUSED, with the reason shown to the Admin. */
   markPaused(id: string, reason: string): Promise<boolean>;
   /** The parents of a sent campaign to send again to. */
-  retargetParents(campaignId: string, target: RetargetTarget): Promise<string[]>;
+  retargetParents(campaignId: string, target: RetargetTarget): Promise<{ parentId: string; childId: string | null }[]>;
   parentExists(parentId: string): Promise<{ id: string; whatsappCampaignsPausedAt: Date | null } | null>;
   setCampaignsPaused(parentId: string, pausedAt: Date | null, by: string | null): Promise<void>;
   /** Queues one template message per parent and records the counts. */
@@ -275,9 +282,10 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
     return r.count === 1;
   }
 
-  async retargetParents(campaignId: string, target: RetargetTarget): Promise<string[]> {
-    const rows = await this.db.$queryRaw<{ parentId: string }[]>`
-      SELECT DISTINCT m.parent_id AS "parentId"
+  async retargetParents(campaignId: string, target: RetargetTarget): Promise<{ parentId: string; childId: string | null }[]> {
+    // The kid of a one-per-kid message is the last part of its dedupe key: campaign:<id>:<parent>:<kid>.
+    return this.db.$queryRaw<{ parentId: string; childId: string | null }[]>`
+      SELECT DISTINCT m.parent_id AS "parentId", NULLIF(split_part(m.dedupe_key, ':', 4), '') AS "childId"
         FROM whatsapp_messages m
        WHERE m.campaign_id = ${campaignId}::uuid AND m.parent_id IS NOT NULL
          AND CASE ${target}
@@ -288,7 +296,6 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
                        WHERE i.direction = 'INBOUND' AND i.phone_e164 = m.phone_e164
                          AND i.created_at >= m.sent_at AND i.created_at < m.sent_at + ${REPLY_WINDOW}::interval)
              END`;
-    return rows.map((r) => r.parentId);
   }
 
   parentExists(parentId: string): Promise<{ id: string; whatsappCampaignsPausedAt: Date | null } | null> {
@@ -312,8 +319,8 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
           templateName: c.templateName,
           templateLanguage: c.templateLanguage,
           params: m.params,
-          // One message per parent per campaign, even if starting is retried.
-          dedupeKey: `campaign:${c.id}:${m.parentId}`,
+          // One message per parent (or per kid) per campaign, even if starting is retried.
+          dedupeKey: `campaign:${c.id}:${m.parentId}${m.childId ? `:${m.childId}` : ''}`,
           createdBy,
           createdAt: at,
           nextAttemptAt: at,

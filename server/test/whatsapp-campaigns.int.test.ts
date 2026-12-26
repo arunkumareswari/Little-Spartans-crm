@@ -121,6 +121,42 @@ describe('WhatsApp template values and unsupported templates', () => {
   });
 });
 
+describe('WhatsApp per-kid campaigns and offers', () => {
+  const OFFER_TEMPLATE = { metaId: '13', name: 'offer_news', language: 'en', category: 'MARKETING', status: 'APPROVED', body: 'Hi {{1}}, {{2}}: {{3}} off till {{4}}.', rejectedReason: null };
+  const offerParams = [{ source: 'parent_name' }, { source: 'kid_name' }, { source: 'offer_discount' }, { source: 'offer_ends' }];
+  const messages = () => ctx.prisma.whatsappMessage.findMany({ where: { campaignId: { not: null } }, orderBy: [{ phoneE164: 'asc' }, { createdAt: 'asc' }] });
+
+  it('one message per kid, each with its own kid; sending again repeats only the failed kid', async () => {
+    const res = await api('POST', '/whatsapp/campaigns', { name: 'Per kid', audience: { kidStatus: 'ACTIVE', perKid: true }, templateName: 'fee_due_reminder', language: FEE_DUE.language, params: [{ source: 'parent_name' }, { source: 'kid_name' }, { source: 'program' }, { source: 'location' }] });
+    expect(res.statusCode, res.body).toBe(200);
+    const first = await messages();
+    expect(first.map((m) => (m.params as string[])[1]).sort()).toEqual(['Arjun', 'Kavin', 'Meera']);
+    const meera = first.find((m) => (m.params as string[])[1] === 'Meera')!;
+    await ctx.prisma.whatsappMessage.update({ where: { id: meera.id }, data: { status: 'FAILED', errorCode: '131000' } });
+    const again = await api('POST', `/whatsapp/campaigns/${res.json().id}/retarget`, { target: 'FAILED' });
+    expect(again.statusCode, again.body).toBeLessThan(300);
+    const second = (await messages()).filter((m) => m.campaignId === again.json().id);
+    expect(second.map((m) => (m.params as string[])[1])).toEqual(['Meera']);
+  });
+
+  it('an offer goes with a marketing template only, to parents who agreed to offers', async () => {
+    cloud.templates = [FEE_DUE, OFFER_TEMPLATE];
+    await api('POST', '/whatsapp/templates/sync');
+    // Ravi agreed to updates only.
+    await ctx.prisma.parent.updateMany({ where: { phoneE164: '+919840000002' }, data: { whatsappMarketingOptIn: false } });
+    const offer = await ctx.prisma.offer.create({ data: { name: 'Pongal', discountType: 'PERCENT', discountValue: 10, startsOn: new Date('2026-01-01'), endsOn: new Date('2099-01-20'), allPlans: true } });
+    const send = (templateName: string, offerId?: string) =>
+      api('POST', '/whatsapp/campaigns', { name: 'Offer', audience: { kidStatus: 'ACTIVE', ...(offerId ? { offerId } : {}) }, templateName, language: 'en', params: offerParams });
+    expect((await send('fee_due_reminder', offer.id)).body).toContain('OFFER_NEEDS_MARKETING');
+    expect((await send('offer_news')).body).toContain('OFFER_NOT_AVAILABLE');
+    const ok = await send('offer_news', offer.id);
+    expect(ok.statusCode, ok.body).toBe(200);
+    const sent = await messages();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.params).toEqual(['Priya S', 'Arjun and Meera', '10%', '20 Jan']);
+  });
+});
+
 describe('WhatsApp campaigns', () => {
   it('previews who gets it: one message per parent, parents without consent left out', async () => {
     const all = (await api('POST', '/whatsapp/campaigns/preview', { audience: { kidStatus: 'ACTIVE' } })).json();

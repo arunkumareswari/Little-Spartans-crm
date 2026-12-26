@@ -135,7 +135,7 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
               LIMIT ${limit}
                 FOR UPDATE SKIP LOCKED)
       RETURNING m.id, m.phone_e164 AS "phoneE164", m.parent_id AS "parentId", m.kind, m.template_name AS "templateName",
-                m.template_language AS "templateLanguage", m.params, m.body, m.attempts`;
+                m.template_language AS "templateLanguage", m.params, m.body, m.attempts, m.created_at AS "createdAt"`;
   }
 
   async consentNow(ids: string[]): Promise<Map<string, ConsentNow>> {

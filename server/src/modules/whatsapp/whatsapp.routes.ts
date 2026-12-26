@@ -62,6 +62,8 @@ const audienceSchema = z.object({
   batchId: z.string().uuid().optional(),
   kidStatus: z.enum(['ACTIVE', 'PENDING', 'ALL']).default('ACTIVE'),
   fee: z.enum(['not_paid', 'overdue', 'renewal']).optional(),
+  perKid: z.boolean().optional(),
+  offerId: z.string().uuid().optional(),
 });
 
 const paramSchema = z.object({ source: z.string().trim().min(1).max(40), text: z.string().trim().max(500).optional() });

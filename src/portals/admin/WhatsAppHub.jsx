@@ -10,6 +10,7 @@ import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
 import WhatsAppCampaigns from './WhatsAppCampaigns';
 import WhatsAppAutomations from './WhatsAppAutomations';
 import WhatsAppTemplateMapping from './WhatsAppTemplateMapping';
+import WhatsAppTestTemplate, { HELLO } from './WhatsAppTestTemplate';
 
 const TABS = [
   { id: 'inbox', label: 'Inbox', icon: Inbox, badge: 2 },
@@ -171,7 +172,7 @@ function Connection() {
   const conn = query.data;
   const [form, setForm] = useState({ phoneNumberId: '', wabaId: '', accessToken: '', appSecret: '' });
   const [busy, setBusy] = useState('');
-  const [test, setTest] = useState({ to: '', templateName: 'hello_world' });
+  const [test, setTest] = useState({ to: '', ...HELLO });
   const [testResult, setTestResult] = useState(null);
   const [askDisconnect, setAskDisconnect] = useState(false);
   const [reason, setReason] = useState('');
@@ -207,7 +208,7 @@ function Connection() {
   const sendTest = (e) => {
     e.preventDefault();
     setTestResult(null);
-    run('test', () => sendTestMessage({ to: test.to, templateName: test.templateName || 'hello_world' })).then((r) => r && setTestResult(r));
+    run('test', () => sendTestMessage(test)).then((r) => r && setTestResult(r));
   };
 
   if (query.isLoading) return <Card className="text-xs text-[#172B50]/60">Loading…</Card>;
@@ -306,10 +307,7 @@ function Connection() {
               <span className={labelCls}>To (mobile number)</span>
               <input className={inputCls} required value={test.to} onChange={(e) => setTest({ ...test, to: e.target.value })} placeholder="+91 98400 12345" disabled={!connected} />
             </label>
-            <label className="block">
-              <span className={labelCls}>Approved template</span>
-              <input className={inputCls} value={test.templateName} onChange={(e) => setTest({ ...test, templateName: e.target.value })} disabled={!connected} />
-            </label>
+            <WhatsAppTestTemplate value={test} onChange={(template) => setTest({ ...test, ...template })} disabled={!connected} inputCls={inputCls} labelCls={labelCls} />
             <button type="submit" disabled={!connected || !!busy} className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#172B50] hover:bg-[#0f1f3a] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer">
               <Send className="w-4 h-4" /> {busy === 'test' ? 'Sending…' : 'Send test'}
             </button>

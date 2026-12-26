@@ -12,6 +12,7 @@ import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppPhonePreview from './WhatsAppPhonePreview';
 import WhatsAppTemplateValues from './WhatsAppTemplateValues';
+import { listOffers } from '../../services/offers';
 
 const STEPS = ['Campaign details', 'Audience', 'Send or schedule', 'Review & launch'];
 const CATEGORIES = [
@@ -37,16 +38,20 @@ export const PARAM_SOURCES = [
   ['batch', 'Batch'],
   ['location', 'Location'],
   ['due_date', 'Due date'],
+  ['offer_name', 'Offer name'],
+  ['offer_discount', 'Offer discount'],
+  ['offer_ends', 'Offer last date'],
+  ['offer_code', 'Offer code'],
   ['academy_name', 'Academy name'],
   ['academy_phone', 'Academy phone'],
   ['custom', 'Custom text'],
 ];
-const SAMPLE_VALUE = { parent_name: 'Priya', kid_name: 'Arjun', program: 'Football', batch: 'Football U10', location: 'KK Nagar', due_date: '5 Jan', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345' };
+const SAMPLE_VALUE = { parent_name: 'Priya', kid_name: 'Arjun', program: 'Football', batch: 'Football U10', location: 'KK Nagar', due_date: '5 Jan', offer_name: 'Pongal offer', offer_discount: '10%', offer_ends: '20 Jan', offer_code: 'PONGAL10', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345' };
 
 const inputCls = 'w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
 const keyOf = (t) => `${t.name}|${t.language}`;
-const blank = { name: '', category: 'UTILITY', centerId: '', programId: '', batchId: '', kidStatus: 'ACTIVE', fee: '', template: '', params: [], when: 'now', date: '', time: '' };
+const blank = { name: '', category: 'UTILITY', centerId: '', programId: '', batchId: '', kidStatus: 'ACTIVE', fee: '', perKid: false, offerId: '', template: '', params: [], when: 'now', date: '', time: '' };
 
 function Section({ title, hint, children }) {
   return (
@@ -72,6 +77,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   const batches = useQuery({ queryKey: ['batches', 'all'], queryFn: listAllBatches });
   const batchOptions = (batches.data || []).filter((b) => b.status !== 'CLOSED' && (!f.centerId || b.centerId === f.centerId) && (!f.programId || b.programId === f.programId));
 
+  const offers = useQuery({ queryKey: ['offers', 'ACTIVE'], queryFn: () => listOffers('ACTIVE') });
   const approved = templates.filter((t) => t.status === 'APPROVED' && !t.unsupportedReason);
   const inCategory = approved.filter((t) => (t.category || '').toUpperCase() === f.category);
   const template = inCategory.find((t) => keyOf(t) === f.template);
@@ -86,6 +92,8 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
     ...(f.programId ? { programId: f.programId } : {}),
     ...(f.batchId ? { batchId: f.batchId } : {}),
     ...(f.fee ? { fee: f.fee } : {}),
+    ...(f.perKid ? { perKid: true } : {}),
+    ...(f.category === 'MARKETING' && f.offerId ? { offerId: f.offerId } : {}),
   };
   // The real count, and the first parent's own values for the phone preview.
   const preview = useQuery({
@@ -104,6 +112,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
     f.batchId && (batchOptions.find((b) => b.id === f.batchId)?.name || 'One batch'),
     KID_STATUS.find(([v]) => v === f.kidStatus)[1],
     f.fee && FEE_FILTERS.find(([v]) => v === f.fee)[1],
+    f.perKid && 'One per kid',
   ].filter(Boolean).join(' · ');
 
   const canNext = [
@@ -180,6 +189,15 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                     ))}
                   </div>
                 </div>
+                {f.category === 'MARKETING' && (
+                  <label className="block">
+                    <span className={labelCls}>Offer (optional)</span>
+                    <AppSelect value={f.offerId} onChange={(e) => set({ offerId: e.target.value })}>
+                      <option value="">No offer</option>
+                      {(offers.data || []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                    </AppSelect>
+                  </label>
+                )}
                 <label className="block">
                   <span className={labelCls}>Message template *</span>
                   <AppSelect value={template ? keyOf(template) : ''} onChange={(e) => set({ template: e.target.value, params: [] })}>
@@ -193,8 +211,15 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
             )}
 
             {step === 1 && (
-              <Section title="Who gets it?" hint="Each kid's primary parent, one message per parent, only with consent for this kind of message.">
+              <Section title="Who gets it?" hint="Each kid's primary parent, only with consent for this kind of message.">
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  <label className="block">
+                    <span className={labelCls}>Send</span>
+                    <AppSelect value={f.perKid ? 'kid' : 'parent'} onChange={(e) => set({ perKid: e.target.value === 'kid' })}>
+                      <option value="parent">One message per parent</option>
+                      <option value="kid">One message per kid</option>
+                    </AppSelect>
+                  </label>
                   <label className="block">
                     <span className={labelCls}>Location</span>
                     <AppSelect value={f.centerId} onChange={(e) => set({ centerId: e.target.value, batchId: '' })}>
@@ -282,7 +307,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                   {[
                     ['Campaign', f.name.trim()],
                     ['Template', template ? `${template.name} (${template.language})` : ''],
-                    ['To', `${willGet} parents · ${audienceText}`],
+                    ['To', `${willGet} ${f.perKid ? 'messages' : 'parents'} · ${audienceText}`],
                     ['When', f.when === 'now' ? 'Now' : `${f.date}, ${f.time}`],
                   ].map(([k, v]) => (
                     <div key={k} className="flex gap-3 px-4 py-3">

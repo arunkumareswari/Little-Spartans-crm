@@ -21,6 +21,10 @@ export const VARIABLES = {
   due_amount: { label: 'Due amount', off: 'The due amount cannot be sent yet: the exact balance is not worked out.' },
   due_date: { label: 'Due date' },
   days_overdue: { label: 'Days overdue' },
+  offer_name: { label: 'Offer name' },
+  offer_discount: { label: 'Offer discount' },
+  offer_ends: { label: 'Offer last date' },
+  offer_code: { label: 'Offer code' },
   demo_date: { label: 'Demo date' },
   demo_time: { label: 'Demo time' },
   academy_name: { label: 'Academy name' },
@@ -37,7 +41,7 @@ export interface ParamSpec {
   text?: string | undefined;
 }
 
-export const CAMPAIGN_SOURCES: readonly VariableKey[] = ['parent_name', 'kid_name', 'program', 'batch', 'location', 'due_date', 'academy_name', 'academy_phone', 'custom'];
+export const CAMPAIGN_SOURCES: readonly VariableKey[] = ['parent_name', 'kid_name', 'program', 'batch', 'location', 'due_date', 'offer_name', 'offer_discount', 'offer_ends', 'offer_code', 'academy_name', 'academy_phone', 'custom'];
 
 const DEMO_SOURCES: readonly VariableKey[] = ['parent_name', 'kid_name', 'program', 'location', 'demo_date', 'demo_time', 'academy_name', 'academy_phone', 'custom'];
 
@@ -66,6 +70,7 @@ export interface VariableContext {
   /** One per kid; null = this kid has no known due date, so no date is right for the whole message. */
   dueDates?: (string | null)[] | undefined;
   daysOverdue?: number | undefined;
+  offer?: { name: string; percent: boolean; value: number; endsOn: string | null; code: string | null } | undefined;
   demo?: { date: string; startTime: string } | undefined;
   academy?: { name?: string | undefined; phone?: string | undefined } | undefined;
 }
@@ -119,6 +124,10 @@ export function buildValues(c: VariableContext): VariableValues {
     paid_on: p && shortDate(p.paidOn),
     due_date: due && joinNames(due.map(shortDate)),
     days_overdue: c.daysOverdue?.toString(),
+    offer_name: c.offer?.name,
+    offer_discount: c.offer && (c.offer.percent ? `${c.offer.value}%` : `Rs ${c.offer.value.toLocaleString('en-IN')}`),
+    offer_ends: c.offer?.endsOn && shortDate(c.offer.endsOn),
+    offer_code: c.offer?.code,
     demo_date: c.demo && `${weekdayLabel(new Date(`${c.demo.date}T00:00:00Z`).getUTCDay())} ${shortDate(c.demo.date)}`,
     demo_time: c.demo && clock12(c.demo.startTime),
     academy_name: c.academy?.name,

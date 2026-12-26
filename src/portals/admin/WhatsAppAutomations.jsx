@@ -32,13 +32,17 @@ export const SOURCE_LABEL = {
   first_class: 'First class date',
   due_date: 'Due date',
   days_overdue: 'Days overdue',
+  offer_name: 'Offer name',
+  offer_discount: 'Offer discount',
+  offer_ends: 'Offer last date',
+  offer_code: 'Offer code',
   demo_date: 'Demo date',
   demo_time: 'Demo time',
   academy_name: 'Academy name',
   academy_phone: 'Academy phone',
   custom: 'Custom text',
 };
-const SAMPLE = {
+export const SAMPLE = {
   parent_name: 'Priya', kid_name: 'Arjun', amount_paid: '3,000', receipt_no: 'LS-RCPT-2627-0042', paid_for: 'Monthly Plan', period: 'Jan–Mar 2027',
   paid_on: '5 Jan', program: 'Football', batch: 'Football U10', location: 'KK Nagar', class_days: 'Tue, Thu 5:00 PM', first_class: '7 Jan',
   due_date: '1 Feb', days_overdue: '9', demo_date: 'Tue 7 Jan', demo_time: '5:00 PM', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
