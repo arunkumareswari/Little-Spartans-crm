@@ -6,6 +6,7 @@ import SportsBallsCorner from '../auth/SportsBallsCorner';
 import { fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
 import { DateInput } from '../common/DateTimeInputs';
 import AppSelect from '../common/AppSelect';
+import WhatsAppConsentFields from '../common/WhatsAppConsentFields';
 
 const EMPTY = {
   parentName: '',
@@ -18,7 +19,14 @@ const EMPTY = {
   programId: '',
   message: '',
   consent: false,
+  whatsappConsent: false,
+  whatsappMarketingConsent: false,
   website: '', // honeypot: people never see or fill this
+};
+
+const WHATSAPP_LABELS = {
+  utility: 'Send me updates on WhatsApp (demo, class and fee messages). Optional.',
+  marketing: 'Send me offers and camp news on WhatsApp. Optional.',
 };
 
 const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -81,6 +89,8 @@ export default function PublicEnquiryPage() {
       parentName: form.parentName.trim(),
       phone: form.phone.trim(),
       consent: true,
+      whatsappConsent: form.whatsappConsent,
+      whatsappMarketingConsent: form.whatsappMarketingConsent,
       website: form.website,
       ...(form.email.trim() && { email: form.email.trim() }),
       ...(form.childName.trim() && { childName: form.childName.trim() }),
@@ -236,6 +246,13 @@ export default function PublicEnquiryPage() {
                       <input type="checkbox" checked={form.consent} onChange={set('consent')} className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer" />
                       <span>I agree that Little Spartans may call or message me about this enquiry.</span>
                     </label>
+                    <WhatsAppConsentFields
+                      utility={form.whatsappConsent}
+                      marketing={form.whatsappMarketingConsent}
+                      onChange={(c) => setForm((prev) => ({ ...prev, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing }))}
+                      labels={WHATSAPP_LABELS}
+                      className="text-[12px] font-semibold"
+                    />
 
                     <button
                       type="submit"

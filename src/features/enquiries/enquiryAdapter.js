@@ -89,6 +89,8 @@ export function toUiEnquiry(lead, liveDemo = null) {
     isStale: Boolean(lead.isStale),
     isLost: lead.stage === 'LOST' || lead.stage === 'CLOSED',
     priorityFlag: lead.priorityFlag,
+    whatsappConsent: Boolean(lead.whatsappConsentAt),
+    whatsappMarketingConsent: Boolean(lead.whatsappMarketingConsentAt),
     demoId: liveDemo ? liveDemo.id : null,
     enquiryDate: istDate(lead.createdAt),
     createdAt: lead.createdAt,
@@ -228,6 +230,8 @@ export function toCreateBody(form, refs) {
     programId: refs.programId,
     centerId: refs.centerId,
     message: form.notes || null,
+    whatsappConsent: form.whatsappConsent === true,
+    whatsappMarketingConsent: form.whatsappMarketingConsent === true,
     ...ageFields(form),
   };
 }
@@ -243,6 +247,9 @@ export function toUpdateBody(form, refs, version) {
     programInterestId: refs.programId,
     preferredCenterId: refs.centerId,
     notes: form.notes || null,
+    // Only from a form that shows the boxes: any other edit must not take the consent back.
+    ...(typeof form.whatsappConsent === 'boolean' ? { whatsappConsent: form.whatsappConsent } : {}),
+    ...(typeof form.whatsappMarketingConsent === 'boolean' ? { whatsappMarketingConsent: form.whatsappMarketingConsent } : {}),
     ...ageFields(form),
   };
 }

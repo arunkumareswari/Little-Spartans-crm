@@ -11,6 +11,7 @@ import {
   getKidSensitive,
   listAllKids,
   putKidSensitive,
+  setWhatsappConsent,
   updateGuardian,
   updateKid,
   withdrawEnrolment,
@@ -73,6 +74,9 @@ export function useKidsApi() {
           if (form.parentName !== original.parentName) guardianBody.fullName = form.parentName;
           if ((form.parentEmail || '') !== (original.parentEmail || '')) guardianBody.email = form.parentEmail || null;
           if (Object.keys(guardianBody).length > 0) await updateGuardian(original.uuid, original.parentId, guardianBody);
+          if (form.whatsappConsent !== original.whatsappConsent || form.whatsappMarketingConsent !== original.whatsappMarketingConsent) {
+            await setWhatsappConsent(original.uuid, original.parentId, { utility: form.whatsappConsent === true, marketing: form.whatsappMarketingConsent === true });
+          }
         }
         if (!original.medicalLocked && (form.medicalNote || '') !== (original.medicalNote || '')) {
           await putKidSensitive(original.uuid, { medicalNotes: form.medicalNote || '' });
@@ -100,7 +104,7 @@ export function useKidsApi() {
         const kid = await enrolNewKid({
           child: { firstName, lastName, dob: form.dob, gender: GENDER_TO_API[form.gender] || null, specialNeeds: false, medicalNotes: form.medicalNote || null },
           guardians: [{ phone: form.parentPhone, fullName: form.parentName, relationship: 'GUARDIAN', email: form.parentEmail || null }],
-          consent: { dataProcessing: form.consentSigned === true, photoVideo: false, whatsapp: false, evidenceNote: null },
+          consent: { dataProcessing: form.consentSigned === true, photoVideo: false, whatsapp: form.whatsappConsent === true, whatsappMarketing: form.whatsappMarketingConsent === true, evidenceNote: null },
           enrolment: { batchId: form.batchId, startDate: form.startDate, ...(overrideReason ? { ageBandOverrideReason: overrideReason } : {}) },
         });
         await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['leads'] })]);

@@ -32,13 +32,15 @@ const KID_STATUS = [
 export const PARAM_SOURCES = [
   ['parent_name', 'Parent name'],
   ['kid_name', 'Kid name'],
+  ['program', 'Program'],
   ['batch', 'Batch'],
   ['location', 'Location'],
-  ['due_amount', 'Due amount'],
   ['due_date', 'Due date'],
+  ['academy_name', 'Academy name'],
+  ['academy_phone', 'Academy phone'],
   ['custom', 'Custom text'],
 ];
-const SAMPLE_VALUE = { parent_name: 'Priya', kid_name: 'Arjun', batch: 'Football U10', location: 'KK Nagar', due_amount: '3,500', due_date: '5 Jan' };
+const SAMPLE_VALUE = { parent_name: 'Priya', kid_name: 'Arjun', program: 'Football', batch: 'Football U10', location: 'KK Nagar', due_date: '5 Jan', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345' };
 
 const inputCls = 'w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
@@ -73,7 +75,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   const inCategory = approved.filter((t) => (t.category || '').toUpperCase() === f.category);
   const template = inCategory.find((t) => keyOf(t) === f.template);
   const nParams = template?.paramCount || 0;
-  const params = Array.from({ length: nParams }, (_, i) => f.params[i] || { source: PARAM_SOURCES[i % 6][0], text: '' });
+  const params = Array.from({ length: nParams }, (_, i) => f.params[i] || { source: PARAM_SOURCES[i % (PARAM_SOURCES.length - 1)][0], text: '' });
   const setParam = (i, patch) => set({ params: params.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const paramBody = params.map((p) => (p.source === 'custom' ? { source: 'custom', text: p.text.trim() } : { source: p.source }));
   const audienceBody = {
@@ -85,8 +87,8 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   };
   // The real count, and the first parent's own values for the phone preview.
   const preview = useQuery({
-    queryKey: ['whatsapp', 'campaign-preview', audienceBody, paramBody],
-    queryFn: () => previewCampaign({ audience: audienceBody, params: paramBody }),
+    queryKey: ['whatsapp', 'campaign-preview', audienceBody, paramBody, template ? keyOf(template) : ''],
+    queryFn: () => previewCampaign({ audience: audienceBody, params: paramBody, ...(template ? { templateName: template.name, language: template.language } : {}) }),
     placeholderData: (prev) => prev,
   });
   const willGet = preview.data?.recipients ?? 0;
@@ -120,7 +122,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
         params: paramBody,
         ...(f.when === 'later' ? { scheduledAt: new Date(`${f.date}T${f.time}`).toISOString() } : {}),
       });
-      addToast(created.status === 'SCHEDULED' ? 'Campaign scheduled' : `Sending to ${created.recipientCount} parents`, 'success');
+      addToast(created.status === 'SCHEDULED' ? 'Campaign scheduled' : `Sending to ${created.recipientCount - created.counts.failed} parents`, 'success');
       onDone(created);
     } catch (error) {
       addToast(error.message, 'error');
@@ -204,7 +206,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
             )}
 
             {step === 1 && (
-              <Section title="Who gets it?" hint="Each kid's primary parent, one message per parent, only with WhatsApp consent.">
+              <Section title="Who gets it?" hint="Each kid's primary parent, one message per parent, only with consent for this kind of message.">
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                   <label className="block">
                     <span className={labelCls}>Location</span>
@@ -251,8 +253,9 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                       <p><b className="text-base font-black">{willGet} parent{willGet === 1 ? '' : 's'}</b> will get this{preview.isFetching ? ' …' : ''}</p>
                       <p className="text-[11px] text-[#172B50]/65">
                         {willGet === 0 ? 'No parent in this group can get it. ' : ''}
-                        {preview.data.skippedNoConsent} skipped: no WhatsApp consent.
+                        {preview.data.skippedNoConsent} skipped: no consent for WhatsApp {f.category === 'MARKETING' ? 'offers' : 'updates'}.
                         {preview.data.skippedPaused > 0 ? ` ${preview.data.skippedPaused} skipped: campaigns paused.` : ''}
+                        {preview.data.skippedMissing > 0 ? ` ${preview.data.skippedMissing} skipped: no ${preview.data.missing.join(', ').toLowerCase()}.` : ''}
                       </p>
                     </div>
                   )}

@@ -30,6 +30,7 @@ import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import { takeQuickAction } from '../../utils/quickAction';
 
 export default function StudentManagement() {
@@ -91,6 +92,7 @@ export default function StudentManagement() {
   // K-10: the admin confirms the parent signed the consent form; never assumed.
   const [consentSigned, setConsentSigned] = useState(false);
   const [consentError, setConsentError] = useState('');
+  const [whatsapp, setWhatsapp] = useState({ utility: false, marketing: false });
   // K-23: shown only after the server says the kid is outside the program's age band.
   const [ageBand, setAgeBand] = useState(null); // { message, ageMonths, minAgeMonths, maxAgeMonths }
   const [ageBandReason, setAgeBandReason] = useState('');
@@ -156,6 +158,7 @@ export default function StudentManagement() {
     setStartDate(todayYmd);
     setConsentSigned(false);
     setConsentError('');
+    setWhatsapp({ utility: false, marketing: false });
     setAgeBand(null);
     setAgeBandReason('');
     setIsAddOpen(true);
@@ -184,6 +187,8 @@ export default function StudentManagement() {
     const result = await api.addStudent({
       name: name.trim(), dob, gender, parentName: parentName.trim(), parentPhone, parentEmail, medicalNote, batchId, startDate,
       consentSigned,
+      whatsappConsent: whatsapp.utility,
+      whatsappMarketingConsent: whatsapp.marketing,
       ageBandOverrideReason: ageBand ? ageBandReason : '',
     });
     setBusy(false);
@@ -194,6 +199,7 @@ export default function StudentManagement() {
     if (!result.kid) return;
     setIsAddOpen(false);
     setConsentSigned(false);
+    setWhatsapp({ utility: false, marketing: false });
     setAgeBand(null);
     setAgeBandReason('');
     setName('');
@@ -788,6 +794,7 @@ export default function StudentManagement() {
             </label>
             {consentError && <p className="text-[11px] font-bold text-rose-700 mt-1">{consentError}</p>}
           </div>
+          <WhatsAppConsentFields utility={whatsapp.utility} marketing={whatsapp.marketing} onChange={setWhatsapp} className="text-xs font-bold text-[#172B50]" />
 
           <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">
             <button type="button" onClick={() => setIsAddOpen(false)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl">
@@ -874,6 +881,14 @@ export default function StudentManagement() {
                 />
               </div>
             </div>
+
+            {editingStudent.parentId && (
+              <WhatsAppConsentFields
+                utility={editingStudent.whatsappConsent}
+                marketing={editingStudent.whatsappMarketingConsent}
+                onChange={(c) => setEditingStudent({ ...editingStudent, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing })}
+              />
+            )}
 
             <div className="pt-3 border-t border-[#172B5015] flex justify-end gap-2">
               <button type="button" onClick={() => setEditingStudent(null)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer">

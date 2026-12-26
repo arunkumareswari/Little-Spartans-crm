@@ -86,7 +86,7 @@ describe('StudentManagement: enrol consent (K-10)', () => {
     await submit();
     await waitFor(() => expect(posts()).toHaveLength(1));
     const body = lastBody();
-    expect(body.consent).toEqual({ dataProcessing: true, photoVideo: false, whatsapp: false, evidenceNote: null });
+    expect(body.consent).toEqual({ dataProcessing: true, photoVideo: false, whatsapp: false, whatsappMarketing: false, evidenceNote: null });
     expect(body.enrolment).not.toHaveProperty('ageBandOverrideReason');
   });
 
@@ -107,6 +107,19 @@ describe('StudentManagement: enrol consent (K-10)', () => {
     await submit();
     expect(posts()).toHaveLength(1);
     await act(async () => { release(); });
+  });
+});
+
+describe('StudentManagement: WhatsApp consent', () => {
+  it('both boxes start unticked, and only the ticked one is sent', async () => {
+    await openAndFill();
+    const updates = screen.getByLabelText(/agrees to WhatsApp updates/);
+    const offers = screen.getByLabelText(/agrees to WhatsApp offers/);
+    expect([updates.checked, offers.checked]).toEqual([false, false]);
+    fireEvent.click(consentBox());
+    fireEvent.click(updates);
+    await submit();
+    expect(lastBody().consent).toMatchObject({ whatsapp: true, whatsappMarketing: false });
   });
 });
 
