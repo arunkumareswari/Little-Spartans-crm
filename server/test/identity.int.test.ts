@@ -114,6 +114,27 @@ describe('password reset', () => {
   });
 });
 
+describe('change password', () => {
+  it('needs the current password and a strong new one, then signs out everywhere', async () => {
+    const cookie = await loginAs(ctx, 'COACH');
+    const change = (payload: object) => ctx.app.inject({ method: 'POST', url: '/api/v1/auth/password/change', headers: { cookie, ...json }, payload });
+    const wrong = await change({ currentPassword: 'not-my-password', newPassword: 'football-every-saturday' });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.body).toContain('current password is not right');
+    expect((await change({ currentPassword: TEST_PASSWORD, newPassword: 'short' })).statusCode).toBe(400);
+    expect((await change({ currentPassword: TEST_PASSWORD, newPassword: 'football-every-saturday' })).statusCode).toBe(204);
+    expect((await ctx.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } })).statusCode).toBe(401);
+    const login = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'coach@test.local', password: 'football-every-saturday' } });
+    expect(login.statusCode).toBe(200);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'auth.password_changed' } })).toBe(1);
+  });
+
+  it('is not open to someone who is not signed in', async () => {
+    const res = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/password/change', headers: json, payload: { currentPassword: 'a', newPassword: 'football-every-saturday' } });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
 describe('mandatory 2FA for admins', () => {
   it('gates the admin until an authenticator is set up, then requires a code at every sign-in', async () => {
     await createUser(mfaCtx.prisma, 'ADMIN', 'admin@test.local');

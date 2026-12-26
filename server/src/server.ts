@@ -2,6 +2,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config/env.js';
 import { createContainer } from './container.js';
 import { createLogNotifier } from './integrations/notifier.js';
+import { SmtpNotifier, smtpSender } from './integrations/smtp-notifier.js';
 import { createLogger } from './lib/logger.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { createShutdown, installProcessHandlers } from './lib/process-lifecycle.js';
@@ -11,8 +12,9 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
   const prisma = createPrismaClient(config.databaseUrl);
-  // Until the WhatsApp/email adapters land (Module 7), messages go to the log; secrets only outside production.
-  const notifier = createLogNotifier(config.nodeEnv, logger);
+  // Without mail settings, and for WhatsApp codes, messages go to the log; secrets only outside production.
+  const log = createLogNotifier(config.nodeEnv, logger);
+  const notifier = config.smtp ? new SmtpNotifier(config.smtp.from, smtpSender(config.smtp), log, logger) : log;
 
   const container = createContainer(config, prisma, notifier);
   const app = await buildApp(config, container, logger);

@@ -1,0 +1,16 @@
+# Added when another proxy on this server owns ports 80 and 443 (BEHIND_PROXY=1, see deploy.sh).
+# The web container joins the shared `web` network as "crm-web"; its own port answers on this machine only.
+services:
+  web:
+    environment:
+      TRUSTED_PROXIES: private_ranges
+    ports: !override
+      - "127.0.0.1:${HTTP_PORT:-8081}:80"
+    networks:
+      default: {}
+      web:
+        aliases: [crm-web]
+
+networks:
+  web:
+    external: true

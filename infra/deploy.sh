@@ -12,6 +12,8 @@
 # (set it on any run, also later when the address is known). HTTP_PORT=8080 publishes Caddy on that host port
 # instead of 80 (a host that only allows ports above 1023). ADMIN_PASSWORD_FILE=<path>: make a random admin
 # password and write it to that file instead of typing one.
+# BEHIND_PROXY=1 (with DOMAIN=:80, PUBLIC_URL and HTTP_PORT): another proxy on this server owns 80 and 443 and reaches
+# the app as "crm-web" on the Docker network "web".
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +23,11 @@ SKIP_SETUP="${SKIP_SETUP:-0}"
 step() { printf '\n==> %s\n' "$1"; }
 die() { printf 'ERROR: %s\n' "$1" >&2; exit 1; }
 secret() { openssl rand "$@" | tr -d '\r\n'; }
-dc() { docker compose --env-file .env.prod -f docker-compose.prod.yml "$@"; }
+dc() {
+  local extra=()
+  [ "$(setting BEHIND_PROXY)" = 1 ] && extra=(-f docker-compose.behind-proxy.yml)
+  docker compose --env-file .env.prod -f docker-compose.prod.yml "${extra[@]}" "$@"
+}
 setting() { sed -n "s/^$1=//p" .env.prod | tr -d '\r' | head -n 1; }
 
 if [ "$SKIP_SETUP" != 1 ]; then
@@ -47,7 +53,7 @@ docker compose version >/dev/null 2>&1 || die "Docker with the compose plugin is
 
 step "Files in $APP_DIR"
 mkdir -p "$APP_DIR"
-cp "$SRC"/infra/{docker-compose.prod.yml,db-roles.sh,jobs.sh,backup.sh} "$APP_DIR"/
+cp "$SRC"/infra/{docker-compose.prod.yml,docker-compose.behind-proxy.yml,db-roles.sh,jobs.sh,backup.sh} "$APP_DIR"/
 chmod +x "$APP_DIR"/*.sh
 cd "$APP_DIR"
 
@@ -97,6 +103,14 @@ if [ -n "${HTTP_PORT:-}" ] && [ "$(setting HTTP_PORT)" != "$HTTP_PORT" ]; then
   echo "HTTP_PORT=$HTTP_PORT" >> .env.prod
   env_changed=1
   echo "Settings: the web port on this host is now $HTTP_PORT"
+fi
+if [ -n "${BEHIND_PROXY:-}" ] && [ "$(setting BEHIND_PROXY)" != "$BEHIND_PROXY" ]; then
+  sed -i '/^BEHIND_PROXY=/d' .env.prod
+  echo "BEHIND_PROXY=$BEHIND_PROXY" >> .env.prod
+  env_changed=1
+fi
+if [ "$(setting BEHIND_PROXY)" = 1 ]; then
+  docker network inspect web >/dev/null 2>&1 || docker network create web >/dev/null
 fi
 DOMAIN="$(setting DOMAIN)"
 owner="$(setting GHCR_OWNER)"
