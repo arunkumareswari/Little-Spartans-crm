@@ -92,7 +92,7 @@ export class UserAdminService {
   /** The link to hand to a staff member: an invite if they have not set up yet, else a password reset. */
   async loginLink(actor: ActorContext, id: string): Promise<{ url: string; kind: 'INVITE' | 'RESET' }> {
     const user = await this.getUser(this.deps.uow.repos.users, id);
-    if (user.roles.includes('PARENT')) throw new BusinessRuleError('PARENT_DETAILS', 'Parent details are changed from the child record, not here');
+    if (user.roles.includes('PARENT')) throw new BusinessRuleError('PARENT_DETAILS', 'Parent details are changed from the kid record, not here');
     if (user.status === 'SUSPENDED') throw new BusinessRuleError('USER_SUSPENDED', 'Activate this account first.');
     const invited = user.status === 'INVITED';
     const url = invited ? await this.deps.accounts.issueInvite(user) : await this.deps.accounts.issueResetLink(user);
@@ -119,7 +119,7 @@ export class UserAdminService {
     }
     const details = input.fullName !== undefined || input.email !== undefined || input.phone !== undefined;
     if (details && before.roles.includes('PARENT')) {
-      throw new BusinessRuleError('PARENT_DETAILS', 'Parent details are changed from the child record, not here');
+      throw new BusinessRuleError('PARENT_DETAILS', 'Parent details are changed from the kid record, not here');
     }
     const email = input.email?.trim().toLowerCase();
     const newEmail = email !== undefined && email !== before.email ? email : undefined;

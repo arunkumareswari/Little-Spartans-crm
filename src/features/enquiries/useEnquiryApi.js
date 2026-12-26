@@ -31,7 +31,7 @@ const GENDER_BODY = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
 const FIVE_MINUTES = 5 * 60 * 1000;
 
 /** Activities the server already records itself (stage changes, demo booking): never log them twice. */
-const SERVER_LOGGED = new Set(['Lead Created', 'Demo Scheduled', 'Status Changed', 'Enquiry Updated', 'Student Enrolled']);
+const SERVER_LOGGED = new Set(['Lead Created', 'Demo Scheduled', 'Status Changed', 'Enquiry Updated', 'Kid Enrolled']);
 
 export function useEnquiryApi() {
   const qc = useQueryClient();
@@ -150,7 +150,7 @@ export function useEnquiryApi() {
     async (enquiry, { dob, gender, batchId, startDate, email, specialNeeds = false, medicalNotes = '', whatsappConsent = false, whatsappMarketingConsent = false }) => {
       const errors = [];
       const birth = dob || enquiry.dob;
-      if (!birth) errors.push("Enter the child's date of birth.");
+      if (!birth) errors.push("Enter the kid's date of birth.");
       if (!batchId) errors.push('Choose a training batch.');
       if (!startDate) errors.push('Choose a start date.');
       if (errors.length > 0) return { success: false, errors };
@@ -241,7 +241,7 @@ export function useEnquiryApi() {
       const hints = {
         Stale: 'A lead turns Stale by itself after 14 days without a response.',
         'Demo Requested': 'Use Schedule Demo to book a demo for this lead.',
-        Converted: 'Use Enroll to convert this lead into a student.',
+        Converted: 'Use Enroll to convert this lead into a kid.',
       };
       addToast(hints[choice] || 'That status is set automatically.', 'info');
       return { success: false };

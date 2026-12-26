@@ -40,7 +40,8 @@ export function useAccessApi() {
       if (!placesOf.has(key)) placesOf.set(key, new Set());
       placesOf.get(key).add(name);
     }
-    return (usersQuery.data || []).map((u) => {
+    // Staff logins only: parents' accounts belong to the kid's record.
+    return (usersQuery.data || []).filter((u) => MAIN_ROLE.some((r) => r !== 'PARENT' && u.roles.includes(r))).map((u) => {
       const role = ROLE_KEY[MAIN_ROLE.find((r) => u.roles.includes(r))] || 'parent';
       // Admins and Super Coaches see every location; a coach sees where they are assigned.
       const locations = role === 'admin' || role === 'super_coach' ? centerNames : role === 'coach' ? [...(placesOf.get(u.fullName) || [])] : [];
@@ -108,7 +109,7 @@ export function useAccessApi() {
         return Promise.resolve(false);
       }
       if (!API_ROLE[role]) {
-        addToast('Parent accounts are created when a child is enrolled.', 'warning');
+        addToast('Parent accounts are created when a kid is enrolled.', 'warning');
         return Promise.resolve(false);
       }
       return run(async () => {
@@ -133,7 +134,7 @@ export function useAccessApi() {
     /** `changes` holds only what the Admin edited: name, email, phone. A new email signs the person out. */
     updateDetails: (user, changes) => {
       if (user.role === 'parent') {
-        addToast('Parent details are changed from the child record.', 'warning');
+        addToast('Parent details are changed from the kid record.', 'warning');
         return Promise.resolve(false);
       }
       if (changes.email !== undefined && !window.confirm(`Change ${user.name}'s email? They will sign in with the new one.`)) return Promise.resolve(false);

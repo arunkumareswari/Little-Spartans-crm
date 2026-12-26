@@ -41,7 +41,7 @@ export default function ReportsAnalytics() {
     const rows = [
       ['Metric', 'Value'],
       ['Children', totalStudents],
-      ['Children with an active enrolment', activeStudents],
+      ['Kids with an active enrolment', activeStudents],
       ['Coaches', coaches.length],
       ['Enquiries', enquiries.length],
       ['Enquiries converted', leadKpis.converted],
@@ -75,13 +75,13 @@ export default function ReportsAnalytics() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-[#172B501A] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-70 block mb-1">
-            Student Retention
+            Kid Retention
           </span>
           <h3 className="text-2xl font-extrabold text-[#172B50]">
             {retentionRate !== null ? `${retentionRate}%` : '--'}
           </h3>
           <p className="text-xs font-bold text-[#F4510B] mt-1">
-            {students.length > 0 ? `${activeStudents} of ${students.length} active` : 'No enrolled athletes recorded'}
+            {students.length > 0 ? `${activeStudents} of ${students.length} active` : 'No enrolled kids recorded'}
           </p>
         </div>
 
@@ -99,7 +99,7 @@ export default function ReportsAnalytics() {
 
         <div className="bg-white border border-[#172B501A] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#172B50] opacity-70 block mb-1">
-            Coach-to-Student Ratio
+            Coach-to-Kid Ratio
           </span>
           <h3 className="text-2xl font-extrabold text-[#172B50]">{coachRatio}</h3>
           <p className="text-xs font-semibold text-[#172B50] opacity-75 mt-1">

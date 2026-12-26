@@ -364,7 +364,7 @@ export default function CoachPortalView() {
       { label: 'Attendance', value: attPct, icon: <CalendarDays className="w-3.5 h-3.5 text-[#16A34A]" /> },
       { label: 'Session Completion', value: completionPct, icon: <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" /> },
       { label: 'Evaluation Submission', value: evalPct, icon: <ClipboardCheck className="w-3.5 h-3.5 text-[#16A34A]" /> },
-      { label: 'Athlete Progress', value: progressPct, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
+      { label: 'Kid Progress', value: progressPct, icon: <Award className="w-3.5 h-3.5 text-[#16A34A]" /> },
     ];
   }, [perfRegisterQuery.data, evalPerfQuery.data, perfSessionsQuery.data]);
 
@@ -442,9 +442,9 @@ export default function CoachPortalView() {
             <div className="flex items-center gap-2 sm:gap-2.5 self-start sm:self-center shrink-0">
               <button
                 type="button"
-                onClick={() => addToast('Search my assigned athletes')}
+                onClick={() => addToast('Search my assigned kids')}
                 className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
-                title="Search Athletes"
+                title="Search Kids"
               >
                 <Search className="w-3.5 h-3.5 text-[#172B50]" />
               </button>
@@ -529,7 +529,7 @@ export default function CoachPortalView() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
-                  Total Athletes
+                  Total Kids
                 </p>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
@@ -1159,10 +1159,10 @@ export default function CoachPortalView() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                My Student Roster &amp; Athlete Management
+                My Kid Roster &amp; Kid Management
               </h1>
               <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Athletes currently enrolled in your training batches across {coachProfile.center || 'academy centers'}
+                Kids currently enrolled in your training batches across {coachProfile.center || 'academy centers'}
               </p>
             </div>
           </div>
@@ -1174,7 +1174,7 @@ export default function CoachPortalView() {
                 <Users className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Assigned Athletes</div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Assigned Kids</div>
                 <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myStudents.length}
                 </div>
@@ -1186,7 +1186,7 @@ export default function CoachPortalView() {
                 <UserCheck className="w-4 h-4 text-[#16A34A]" />
               </div>
               <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Active Athletes</div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Active Kids</div>
                 <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myStudents.filter(s => s.status !== 'Inactive').length}
                 </div>
@@ -1224,13 +1224,13 @@ export default function CoachPortalView() {
               <Search className="w-4 h-4 text-[#172B50]/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search athlete by name, kid ID, or program..."
+                placeholder="Search kid by name, kid ID, or program..."
                 className="w-full pl-9 pr-4 py-2 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-full text-xs font-semibold text-[#172B50] placeholder:text-[#172B50]/40 outline-none focus:border-[#F4510B]"
                 onChange={(e) => setAthleteSearch(e.target.value)}
               />
             </div>
             <span className="text-xs font-bold text-[#172B50]/60">
-              Showing {myStudents.length} athletes assigned to Coach {coachProfile.name}
+              Showing {myStudents.length} kids assigned to Coach {coachProfile.name}
             </span>
           </div>
 
@@ -1241,7 +1241,7 @@ export default function CoachPortalView() {
                 <thead className="bg-[#FFF4E8] text-[#172B50] font-black uppercase text-[11px] tracking-wider border-b border-[#172B5015]">
                   <tr>
                     <th className="p-3.5"># KID ID</th>
-                    <th className="p-3.5">STUDENT &amp; PARENT</th>
+                    <th className="p-3.5">KID &amp; PARENT</th>
                     <th className="p-3.5">PROGRAM &amp; BATCH</th>
                     <th className="p-3.5">ATTENDANCE %</th>
                     <th className="p-3.5">MEDICAL &amp; NOTES</th>
@@ -1252,7 +1252,7 @@ export default function CoachPortalView() {
                   {myStudents.length === 0 ? (
                     <tr>
                       <td colSpan="6" className="py-12 text-center text-xs font-semibold text-[#172B50]/55">
-                        No athletes currently assigned to Coach {coachProfile.name}
+                        No kids currently assigned to Coach {coachProfile.name}
                       </td>
                     </tr>
                   ) : (
@@ -1293,7 +1293,7 @@ export default function CoachPortalView() {
                             }}
                             className="px-3 py-1.5 text-xs font-bold bg-[#172B50] text-white rounded-xl hover:bg-[#F4510B] transition-colors cursor-pointer shadow-2xs"
                           >
-                            Evaluate Athlete
+                            Evaluate Kid
                           </button>
                         </td>
                       </tr>
@@ -1463,7 +1463,7 @@ export default function CoachPortalView() {
           <div className="bg-white rounded-2xl border border-[#172B501A] shadow-card overflow-hidden">
             <div className="p-4 border-b border-[#172B5010] flex items-center justify-between bg-[#FFF4E8]/40">
               <h3 className="text-xs font-black uppercase tracking-wider text-[#172B50]">
-                Assigned Student Replacement Sessions
+                Assigned Kid Replacement Sessions
               </h3>
               <span className="text-xs font-bold text-[#F4510B]">
                 {assignedStudentReplacements.length} Assigned
@@ -1473,7 +1473,7 @@ export default function CoachPortalView() {
             <div className="divide-y divide-[#172B500C]">
               {assignedStudentReplacements.length === 0 ? (
                 <div className="p-8 text-center text-xs text-[#172B50] opacity-70">
-                  No student replacement sessions assigned to you yet. When Admin schedules a replacement slot under Student Compensation, it appears here automatically.
+                  No kid replacement sessions assigned to you yet. When Admin schedules a replacement slot under Kid Compensation, it appears here automatically.
                 </div>
               ) : (
                 assignedStudentReplacements.map(rep => (

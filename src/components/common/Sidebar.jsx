@@ -358,7 +358,7 @@ export default function Sidebar() {
         setActiveSubTab('payments');
       }
     } else if (itemId === 'access_management' && setActiveSubTab) {
-      const validAccessTabs = ['overview', 'accounts', 'locations', 'permissions', 'activity'];
+      const validAccessTabs = ['overview', 'accounts', 'permissions', 'activity'];
       if (!validAccessTabs.includes(activeSubTab)) {
         setActiveSubTab('overview');
       }
@@ -576,11 +576,11 @@ export default function Sidebar() {
                           : 'w-11 h-11 justify-center mx-auto rounded-xl shrink-0'
                       } ${
                         parentActive
-                          ? 'bg-white/12 text-white font-medium'
+                          ? (parent.single ? 'bg-[#F4510B] text-white font-medium' : 'bg-white/12 text-white font-medium')
                           : 'text-white/85 hover:text-white hover:bg-white/10'
                       }`}
                       title={!isFullView ? parent.label : undefined}
-                      aria-expanded={isExpanded}
+                      aria-expanded={parent.single ? undefined : isExpanded}
                     >
                       <div className={`flex items-center ${isFullView ? 'gap-3 min-w-0' : 'justify-center'}`}>
                         <div className="w-6 h-6 flex items-center justify-center shrink-0">
@@ -599,7 +599,7 @@ export default function Sidebar() {
                       </div>
 
                       {/* Expand/Collapse Chevron (Rotates 180° when expanded, hidden in collapsed rail) */}
-                      {isFullView && (
+                      {isFullView && !parent.single && (
                         <div 
                           className="shrink-0 ml-1.5 p-0.5 text-white/70 group-hover:text-white transition-colors"
                           onClick={(e) => handleChevronClick(e, parent)}
@@ -614,7 +614,7 @@ export default function Sidebar() {
                     </button>
 
                     {/* Submenu Accordion Container */}
-                    {isFullView && (
+                    {isFullView && !parent.single && (
                       <div
                         className={`overflow-hidden transition-all duration-200 ease-in-out ${
                           isExpanded

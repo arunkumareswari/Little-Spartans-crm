@@ -54,8 +54,8 @@ const PERMISSION_MODULES = [
   { id: 'dashboard', label: 'Dashboard', desc: 'Main command center, KPIs & live session metrics' },
   { id: 'enquiries', label: 'Enquiries', desc: 'Prospective lead capture & qualification funnel' },
   { id: 'demos', label: 'Demo Management', desc: 'Free trial booking, assessments & lead conversion' },
-  { id: 'students', label: 'Students', desc: 'Enrolled student directory, health & athlete cards' },
-  { id: 'parents', label: 'Parents', desc: 'Guardian records, emergency contacts & linked children' },
+  { id: 'students', label: 'Kids', desc: 'Enrolled kid directory, health & kid cards' },
+  { id: 'parents', label: 'Parents', desc: 'Guardian records, emergency contacts & linked kids' },
   { id: 'coaches', label: 'Coaches', desc: 'Faculty profiles, discipline specialties & payroll' },
   { id: 'programs', label: 'Programs & Classes', desc: 'Curriculum catalog, age groups, timetable & batches' },
   { id: 'locations', label: 'Locations', desc: 'Academy centers, courts, branches & arena settings' },
@@ -293,7 +293,8 @@ export default function AccessManagementModule() {
   const handleQuickGenerateTempPassword = (user) => user && api.sendLink(user);
 
   const handleToggleAccountStatus = (user) => {
-    const activate = user.status !== 'Active';
+    // Only a suspended account is activated; someone still invited can be suspended too.
+    const activate = user.status === 'Suspended';
     if (!activate && !window.confirm(`Suspend ${user.name}? They will be signed out.`)) return;
     api.setStatus(user, activate);
   };
@@ -682,16 +683,6 @@ export default function AccessManagementModule() {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between p-2 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 shrink-0" />
-                      <span className="text-xs font-black text-[#172B50]">Parents</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-black text-emerald-700">{roleStats.parentCount}</span>
-                      <span className="text-[10.5px] font-bold text-emerald-500">({roleStats.parentPct}%)</span>
-                    </div>
-                  </div>
                 </div>
               </div>
 
@@ -740,7 +731,7 @@ export default function AccessManagementModule() {
                     <tr key={u.id} className="hover:bg-[#FFF4E8]/30 transition-colors">
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2.5">
-                          <div className={`w-8 h-8 rounded-xl ${u.avatarBg} text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
+                          <div className={`w-8 h-8 shrink-0 rounded-full ${u.avatarBg} text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
                             {u.name.charAt(0)}
                           </div>
                           <div className="min-w-0">
@@ -785,7 +776,7 @@ export default function AccessManagementModule() {
               <Search className="w-4 h-4 text-[#172B50]/40 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search user by name, email or phone..."
+                placeholder="Search by name, email or phone..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] placeholder:text-[#172B50]/40 focus:outline-none focus:border-[#F4510B]"
@@ -801,24 +792,12 @@ export default function AccessManagementModule() {
                 className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
               >
                 <option value="ALL">All Roles</option>
-                <option value="super_admin">Super Admin</option>
                 <option value="admin">Admin</option>
                 <option value="super_coach">Super Coach</option>
                 <option value="coach">Coach</option>
-                <option value="parent">Parent</option>
               </AppSelect>
 
               {/* Location filter */}
-              <AppSelect
-                value={locationFilter}
-                onChange={(e) => setLocationFilter(e.target.value)}
-                className="px-3 py-2 bg-[#FFF4E8]/40 border border-[#172B5015] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B] cursor-pointer"
-              >
-                <option value="ALL">All Locations</option>
-                {ACADEMY_CENTERS.map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </AppSelect>
 
               {/* Status filter */}
               <AppSelect
@@ -879,7 +858,7 @@ export default function AccessManagementModule() {
                         {/* Name */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div className={`w-8.5 h-8.5 rounded-xl ${u.avatarBg} text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
+                            <div className={`w-9 h-9 rounded-full ${u.avatarBg} text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
                               {u.name.charAt(0)}
                             </div>
                             <div>
@@ -937,13 +916,13 @@ export default function AccessManagementModule() {
                               type="button"
                               onClick={() => handleToggleAccountStatus(u)}
                               className={`w-7 h-7 rounded-lg border ${
-                                u.status === 'Active'
+                                u.status !== 'Suspended'
                                   ? 'border-[#172B5018] bg-white hover:bg-slate-100 hover:text-slate-700 text-[#172B50]'
                                   : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                               } flex items-center justify-center transition-all cursor-pointer shadow-2xs`}
-                              title={u.status === 'Active' ? 'Suspend Account' : 'Activate Account'}
+                              title={u.status !== 'Suspended' ? 'Suspend Account' : 'Activate Account'}
                             >
-                              {u.status === 'Active' ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
+                              {u.status !== 'Suspended' ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
                             </button>
 
                           </div>
@@ -1595,7 +1574,7 @@ export default function AccessManagementModule() {
             {/* Role-Specific Content */}
             {selectedUser.role === 'parent' && selectedUser.linkedChildren && (
               <div className="pt-2 border-t border-[#172B5010]">
-                <p className="text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-2">Linked Children ({selectedUser.linkedChildren.length}):</p>
+                <p className="text-[11px] font-black uppercase tracking-wider text-[#172B50]/60 mb-2">Linked Kids ({selectedUser.linkedChildren.length}):</p>
                 <div className="space-y-2">
                   {selectedUser.linkedChildren.map((ch, idx) => (
                     <div key={idx} className="p-3 rounded-xl bg-white border border-[#172B5015] shadow-2xs">

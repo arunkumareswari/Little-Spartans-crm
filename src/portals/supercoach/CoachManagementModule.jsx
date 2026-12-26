@@ -1533,11 +1533,11 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                       <>
                         <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
                           <span>Foundational Movement • Training Court A</span>
-                          <span className="font-bold text-emerald-700">Completed (15/15 Athletes)</span>
+                          <span className="font-bold text-emerald-700">Completed (15/15 Kids)</span>
                         </div>
                         <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
                           <span>Agility Drills & Biomechanics • Main Turf</span>
-                          <span className="font-bold text-emerald-700">Completed (14/15 Athletes)</span>
+                          <span className="font-bold text-emerald-700">Completed (14/15 Kids)</span>
                         </div>
                       </>
                     )}
@@ -1553,7 +1553,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                   <div>
                     <span className="text-[11px] font-bold text-[#F4510B] uppercase">Faculty Quality Score</span>
                     <h4 className="text-2xl font-black text-[#172B50] mt-0.5">{viewDetailCoach.ratingDisplay} / 5.0</h4>
-                    <p className="text-[11px] text-[#172B50]/60 mt-0.5">Based on Super Coach observations and athlete feedback</p>
+                    <p className="text-[11px] text-[#172B50]/60 mt-0.5">Based on Super Coach observations and kid feedback</p>
                   </div>
                   <div className="w-12 h-12 rounded-2xl bg-white text-[#F4510B] border border-[#F4510B30] flex items-center justify-center">
                     <Star className="w-6 h-6 fill-[#F4510B] text-[#F4510B]" />

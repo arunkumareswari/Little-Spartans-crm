@@ -48,7 +48,7 @@ export default function AttendanceCompensationModule() {
       <div className="flex">
         <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs overflow-x-auto max-w-full">
           {[
-            { id: 'student_attendance', label: 'Student Register' },
+            { id: 'student_attendance', label: 'Kid Register' },
             { id: 'coach_attendance', label: 'Coach Attendance' },
             { 
               id: 'leave_requests', 

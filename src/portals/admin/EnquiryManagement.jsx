@@ -913,7 +913,7 @@ export default function EnquiryManagement() {
       addToast('No leads match the current filters to export.', 'info');
       return;
     }
-    const headers = ['Enquiry ID', 'Enquiry Date', 'Child Name', 'Age', 'Gender', 'Parent Name', 'Phone', 'Email', 'Location', 'Program', 'Status', 'Last Response', 'Days'];
+    const headers = ['Enquiry ID', 'Enquiry Date', 'Kid Name', 'Age', 'Gender', 'Parent Name', 'Phone', 'Email', 'Location', 'Program', 'Status', 'Last Response', 'Days'];
     const rows = filteredEnquiries.map((e) => [
       e.id,
       e.enquiryDate || e.createdAt,
@@ -1123,7 +1123,7 @@ export default function EnquiryManagement() {
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search by child, parent, phone, email, or Enquiry ID..."
+              placeholder="Search by kid, parent, phone, email, or Enquiry ID..."
               className="w-full pl-9 pr-8 py-2 text-xs font-medium bg-[#F8FAFC] text-[#172B50] placeholder-[#172B5060] border border-[#172B5018] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B]"
             />
             {searchTerm && (
@@ -1246,7 +1246,7 @@ export default function EnquiryManagement() {
 
                 {/* 3. Child Name (Sortable) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
-                  <span>Child Name</span>
+                  <span>Kid Name</span>
                 </th>
 
                 {/* 3b. Age */}
@@ -1853,7 +1853,7 @@ export default function EnquiryManagement() {
         <form onSubmit={handleFormSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Child Name *</label>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Kid Name *</label>
               <input
                 type="text"
                 required
@@ -2069,7 +2069,7 @@ export default function EnquiryManagement() {
             <div>
               <span className="font-bold text-[#172B50] block">Need the standard format template?</span>
               <span className="text-[11px] text-[#172B50]/70">
-                Headers: Child Name, Parent Name, Phone, Email ID, Program, Location, Age, Notes
+                Headers: Kid Name, Parent Name, Phone, Email ID, Program, Location, Age, Notes
               </span>
             </div>
             <button
@@ -2102,7 +2102,7 @@ export default function EnquiryManagement() {
               rows={5}
               value={csvText}
               onChange={(e) => handleCSVTextChange(e.target.value)}
-              placeholder="Child Name,Parent Name,Phone,Email ID,Program,Location,Age,Notes&#10;Aarav Krishna,Rohit Krishna,+91 98765 43210,rohit@gmail.com,Football,KK NAGAR,6,Interested in trials"
+              placeholder="Kid Name,Parent Name,Phone,Email ID,Program,Location,Age,Notes&#10;Aarav Krishna,Rohit Krishna,+91 98765 43210,rohit@gmail.com,Football,KK NAGAR,6,Interested in trials"
               className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
             />
           </div>
@@ -2128,7 +2128,7 @@ export default function EnquiryManagement() {
                   <table className="w-full text-left text-[11px]">
                     <thead className="bg-[#F8FAFC] text-[#172B50] border-b border-[#172B5010]">
                       <tr>
-                        <th className="p-2">Child</th>
+                        <th className="p-2">Kid</th>
                         <th className="p-2">Parent</th>
                         <th className="p-2">Phone</th>
                         <th className="p-2">Program</th>
@@ -2738,7 +2738,7 @@ export default function EnquiryManagement() {
       <Modal
         isOpen={Boolean(detailEnquiry)}
         onClose={() => setDetailEnquiryId(null)}
-        title={detailEnquiry ? `Child Journey Details: ${detailEnquiry.code}` : 'Enquiry Details'}
+        title={detailEnquiry ? `Kid Journey Details: ${detailEnquiry.code}` : 'Enquiry Details'}
         subtitle={
           detailEnquiry
             ? `${detailEnquiry.center} • ${detailEnquiry.interestedProgram} • Status: ${statusLabel(detailEnquiry.resolvedStatus)}`
@@ -2789,7 +2789,7 @@ export default function EnquiryManagement() {
                 <div className="bg-white p-3.5 rounded-2xl border border-[#172B5015] space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[#F4510B] font-bold text-[11px] uppercase tracking-wider">
                     <User className="w-3.5 h-3.5" />
-                    <span>Child Information</span>
+                    <span>Kid Information</span>
                   </div>
                   <p className="text-sm font-black text-[#172B50]">{detailEnquiry.childName}</p>
                   <div className="space-y-0.5 text-[#172B50]/80">
@@ -2989,7 +2989,7 @@ export default function EnquiryManagement() {
                       }}
                       className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-2xs"
                     >
-                      Enroll Student
+                      Enroll Kid
                     </button>
                   )}
                   <button
@@ -3015,12 +3015,12 @@ export default function EnquiryManagement() {
           setEnrollModalEnquiry(null);
           setEnrollmentResult(null);
         }}
-        title={enrollmentResult ? 'Student Enrolled Successfully' : 'Confirm Student Enrollment'}
+        title={enrollmentResult ? 'Kid Enrolled Successfully' : 'Confirm Kid Enrollment'}
         subtitle={
           enrollmentResult
-            ? `Student profile and parent credentials established`
+            ? `Kid profile and parent credentials established`
             : enrollModalEnquiry
-            ? `Converting lead ${enrollModalEnquiry.code} into active enrolled student`
+            ? `Converting lead ${enrollModalEnquiry.code} into active enrolled kid`
             : ''
         }
         maxWidth="max-w-2xl"
@@ -3038,7 +3038,7 @@ export default function EnquiryManagement() {
               </p>
               <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                 <div>
-                  Student ID: <strong>{enrollmentResult.student?.id}</strong>
+                  Kid ID: <strong>{enrollmentResult.student?.id}</strong>
                 </div>
                 <div>
                   Parent ID: <strong>{enrollmentResult.parent?.id}</strong>
@@ -3131,7 +3131,7 @@ export default function EnquiryManagement() {
                 </div>
                 {!enrollModalEnquiry.dob && (
                   <div>
-                    <label className="text-xs font-bold text-[#172B50] block mb-1">Child Date of Birth *</label>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Kid Date of Birth *</label>
                     <DateInput
                       value={enrollOverrides.dob || ''}
                       max={todayYmd}
@@ -3149,7 +3149,7 @@ export default function EnquiryManagement() {
                   onChange={(e) => setEnrollOverrides({ ...enrollOverrides, consent: e.target.checked })}
                   className="mt-0.5 w-3.5 h-3.5 accent-[#F4510B] cursor-pointer"
                 />
-                <span>The parent has signed the paper consent form for processing the child&apos;s data.</span>
+                <span>The parent has signed the paper consent form for processing the kid&apos;s data.</span>
               </label>
               <WhatsAppConsentFields
                 utility={enrollOverrides.whatsappConsent}

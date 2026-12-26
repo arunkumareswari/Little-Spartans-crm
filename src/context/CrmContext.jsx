@@ -1404,7 +1404,7 @@ export function CrmProvider({ children }) {
     if (!target) return { success: false, error: 'Demo not found' };
 
     const now = new Date().toISOString();
-    const prevStatus = target.conversionStatus || (target.convertedToStudent ? 'Converted to Student' : 'Pending Demo');
+    const prevStatus = target.conversionStatus || (target.convertedToStudent ? 'Converted to Kid' : 'Pending Demo');
     const historyEntry = {
       id: `HIST-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       timestamp: now,
@@ -1423,7 +1423,7 @@ export function CrmProvider({ children }) {
       demos: (prev.demos || []).map(d => d.id === id ? {
         ...d,
         conversionStatus: newConversionStatus,
-        convertedToStudent: newConversionStatus === 'Converted to Student' ? true : d.convertedToStudent,
+        convertedToStudent: newConversionStatus === 'Converted to Kid' ? true : d.convertedToStudent,
         updatedAt: now,
         history: [historyEntry, ...(d.history || [])],
       } : d),
@@ -1748,7 +1748,7 @@ export function CrmProvider({ children }) {
           existingDemo && d.id === existingDemo.id
             ? {
                 ...d,
-                conversionStatus: 'Converted to Student',
+                conversionStatus: 'Converted to Kid',
                 convertedToStudent: true,
                 updatedAt: now,
               }
@@ -1967,7 +1967,7 @@ export function CrmProvider({ children }) {
         ? {
             ...d,
             convertedToStudent: true,
-            conversionStatus: 'Converted to Student',
+            conversionStatus: 'Converted to Kid',
             studentId: newStudent.id,
             status: DEMO_STATUSES.COMPLETED,
             updatedAt: nowIso,
@@ -1975,11 +1975,11 @@ export function CrmProvider({ children }) {
               {
                 id: `HIST-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
                 timestamp: nowIso,
-                action: 'Converted to Student',
+                action: 'Converted to Kid',
                 fromStatus: d.status,
                 toStatus: DEMO_STATUSES.COMPLETED,
                 location: d.location,
-                note: `Converted to Student (${newStudent.id}) by Admin under Kids.`,
+                note: `Converted to Kid (${newStudent.id}) by Admin under Kids.`,
                 updatedBy: currentUser?.name || 'Admin Desk',
               },
               ...(d.history || []),
@@ -7643,7 +7643,7 @@ export function CrmProvider({ children }) {
       id: newConvId,
       parentId: `PAR-${Date.now().toString().slice(-4)}`,
       parentName: parentName.trim(),
-      childName: childName?.trim() || 'Student',
+      childName: childName?.trim() || 'Kid',
       kidId: kidId?.trim() || '',
       avatarColor,
       initial,
@@ -8168,7 +8168,7 @@ export function CrmProvider({ children }) {
     logSettingsAudit({
       category: 'Evaluation & Performance',
       action: 'Update Evaluation',
-      field: `${existing?.studentName || 'Student'} (${id})`,
+      field: `${existing?.studentName || 'Kid'} (${id})`,
       oldValue: existing?.status || 'Draft',
       newValue: updates.status || 'Updated'
     });
@@ -8253,7 +8253,7 @@ export function CrmProvider({ children }) {
     logSettingsAudit({
       category: 'Evaluation & Performance',
       action: 'Approve Evaluation',
-      field: `${existing?.studentName || 'Student'} (${id})`,
+      field: `${existing?.studentName || 'Kid'} (${id})`,
       oldValue: existing?.status || 'Pending Review',
       newValue: 'Approved & Published'
     });
@@ -8305,7 +8305,7 @@ export function CrmProvider({ children }) {
     logSettingsAudit({
       category: 'Evaluation & Performance',
       action: 'Return Evaluation',
-      field: `${existing?.studentName || 'Student'} (${id})`,
+      field: `${existing?.studentName || 'Kid'} (${id})`,
       oldValue: existing?.status || 'Pending Review',
       newValue: `Returned: ${returnReason}`
     });

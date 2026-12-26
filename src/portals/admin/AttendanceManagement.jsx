@@ -433,7 +433,7 @@ export default function AttendanceManagement({
         const student =
           (data.students || []).find(s => s.id === rec.studentId) || {
             id: rec.studentId,
-            name: rec.studentName || rec.childName || 'Student',
+            name: rec.studentName || rec.childName || 'Kid',
             center: rec.location,
             program: rec.program,
             parentId: rec.parentId,
@@ -621,7 +621,7 @@ export default function AttendanceManagement({
       .map(rec => {
         const student = (data.students || []).find(s => s.id === rec.studentId) || {
           id: rec.studentId,
-          name: rec.childName || rec.studentName || 'Athlete',
+          name: rec.childName || rec.studentName || 'Kid',
           center: rec.location,
           program: rec.program,
           parentId: rec.parentId,
@@ -748,7 +748,7 @@ export default function AttendanceManagement({
     }
 
     if (editNewStatus !== ATTENDANCE_STATUSES.PRESENT && editNewStatus !== ATTENDANCE_STATUSES.ABSENT) {
-      addToast('Only Present or Absent can be recorded for student attendance.', 'error');
+      addToast('Only Present or Absent can be recorded for kid attendance.', 'error');
       return;
     }
 
@@ -821,7 +821,7 @@ export default function AttendanceManagement({
       isBulk: true,
       recordIds: validSelected.map(item => item.record.id),
       count: validSelected.length,
-      studentName: `${validSelected.length} Reviewed Student Record${validSelected.length === 1 ? '' : 's'}`,
+      studentName: `${validSelected.length} Reviewed Kid Record${validSelected.length === 1 ? '' : 's'}`,
       batchName: 'Selected Review Queue Records',
       date: validSelected.length === 1 ? validSelected[0].date : 'Multiple Sessions'
     });
@@ -873,7 +873,7 @@ export default function AttendanceManagement({
   const handleExportData = () => {
     const sourceRows = adminViewMode === 'history' ? historyRows : studentRows;
     if (sourceRows.length === 0) {
-      addToast('No student records to export.', 'error');
+      addToast('No kid records to export.', 'error');
       return;
     }
     const headers = ['KID ID', 'KID NAME', 'PARENT NAME', 'PARENT PHONE', 'PROGRAM', 'LOCATION', 'BATCH', 'DATE', 'STATUS', 'APPROVAL STATUS'];
@@ -916,7 +916,7 @@ export default function AttendanceManagement({
             <div className="flex items-center gap-2.5">
               <Users className="w-5 h-5 text-[#F4510B]" />
               <h2 className="text-xl font-black text-[#172B50] tracking-tight whitespace-nowrap">
-                Daily Student Attendance Register
+                Daily Kid Attendance Register
               </h2>
             </div>
 
@@ -1108,7 +1108,7 @@ export default function AttendanceManagement({
             <div className="relative flex items-center bg-[#FFF4E8]/60 border border-[#172B5014] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <MapPin className="w-4 h-4 text-[#F4510B] shrink-0" />
               <AppSelect
-                aria-label="Filter student attendance by location"
+                aria-label="Filter kid attendance by location"
                 value={selectedLocation}
                 disabled={fixedLocation}
                 onChange={(e) => handleLocationChange(e.target.value)}
@@ -1311,7 +1311,7 @@ export default function AttendanceManagement({
           {/* Search Athlete */}
           <div>
             <label className="text-xs font-bold text-[#172B50] block mb-1.5">
-              Search Athlete
+              Search Kid
             </label>
             <div className="relative flex items-center bg-white border border-[#172B5018] rounded-full px-3.5 py-2 hover:border-[#F4510B]/40 transition-all">
               <Search className="w-4 h-4 text-[#172B50]/40 shrink-0" />
@@ -1420,7 +1420,7 @@ export default function AttendanceManagement({
                       <tr>
                         <th className="py-3 px-3 text-center">Select</th>
                         <th className="py-3 px-3">Kid ID</th>
-                        <th className="py-3 px-3">Student Name</th>
+                        <th className="py-3 px-3">Kid Name</th>
                         <th className="py-3 px-3">Parent Name</th>
                         <th className="py-3 px-3">Program &amp; Location</th>
                         <th className="py-3 px-3">Batch &amp; Date</th>
@@ -1763,8 +1763,8 @@ export default function AttendanceManagement({
                   {selectedBatchObj
                     ? selectedBatchObj.name
                     : selectedLocation === 'All'
-                    ? 'All Locations Student Register'
-                    : `${selectedLocation} Student Register`}
+                    ? 'All Locations Kid Register'
+                    : `${selectedLocation} Kid Register`}
                 </h3>
                 <p className="text-xs text-[#172B50]/65 font-medium mt-0.5">
                   Date: {selectedDate}
@@ -1888,10 +1888,10 @@ export default function AttendanceManagement({
                       <div className="py-16 sm:py-20 relative overflow-hidden text-center flex flex-col items-center justify-center">
                         <Users className="w-12 h-12 text-[#F4510B]/40 mb-3" />
                         <h3 className="text-lg sm:text-xl font-black text-[#172B50] tracking-tight mb-1">
-                          No students found
+                          No kids found
                         </h3>
                         <p className="text-xs sm:text-sm text-[#172B50]/70 max-w-md mx-auto leading-relaxed">
-                          No actively enrolled students match the selected location, program, batch, coach, or approval filters.
+                          No actively enrolled kids match the selected location, program, batch, coach, or approval filters.
                         </p>
                       </div>
                     </td>
@@ -1924,7 +1924,7 @@ export default function AttendanceManagement({
                                 {student.name}
                               </span>
                               <span className="text-[11px] text-[#172B50]/65 font-medium block mt-0.5">
-                                {student.age || '5'} yrs &bull; {student.gender || 'Athlete'}
+                                {student.age || '5'} yrs &bull; {student.gender || 'Kid'}
                               </span>
                             </div>
                           </div>
@@ -2041,7 +2041,7 @@ export default function AttendanceManagement({
           {/* Pagination Footer */}
           <div className="px-5 py-3.5 bg-[#FFF4E8]/40 border-t border-[#172B5012] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#172B50]">
             <span className="font-semibold opacity-75">
-              Page {safePage} of {totalPages} &bull; {displayedRows.length} athlete{displayedRows.length === 1 ? '' : 's'}
+              Page {safePage} of {totalPages} &bull; {displayedRows.length} kid{displayedRows.length === 1 ? '' : 's'}
               {selectedStatus !== 'All' ? ` (${selectedStatus})` : ''}
             </span>
             <div className="flex items-center gap-1.5">
@@ -2428,13 +2428,13 @@ export default function AttendanceManagement({
         <Modal
           isOpen={Boolean(editModalRow)}
           onClose={() => setEditModalRow(null)}
-          title="Edit Student Attendance"
+          title="Edit Kid Attendance"
           subtitle={`${editModalRow.student.name} (${editModalRow.student.id}) • ${editModalRow.date || editModalRow.savedRecord?.date || selectedDate}`}
         >
           <form onSubmit={handleConfirmRowEdit} className="space-y-4">
             <div className="p-3.5 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="text-[#172B50]/60 font-semibold block">Student &amp; Program</span>
+                <span className="text-[#172B50]/60 font-semibold block">Kid &amp; Program</span>
                 <span className="font-bold text-[#172B50]">
                   {editModalRow.student.name} ({editModalRow.student.id}) • {editModalRow.student.program || editModalRow.batch?.program || 'Program'}
                 </span>
@@ -2676,7 +2676,7 @@ export default function AttendanceManagement({
           <div className="space-y-4">
             {!historyModalRow.savedRecord ? (
               <div className="py-10 text-center text-xs text-[#172B50]/60">
-                No attendance has been submitted for this athlete on {historyModalRow.date || selectedDate} yet.
+                No attendance has been submitted for this kid on {historyModalRow.date || selectedDate} yet.
               </div>
             ) : (
               <>
@@ -2788,7 +2788,7 @@ export default function AttendanceManagement({
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-[#FFF4E8]/70 border border-[#F4510B20] text-xs">
               <div>
-                <span className="text-[#172B50]/60 font-semibold block">Athlete</span>
+                <span className="text-[#172B50]/60 font-semibold block">Kid</span>
                 <span className="font-black text-[#172B50] text-sm">{detailsModalRow.student.name}</span>
                 <span className="block text-[11px] text-[#F4510B] font-bold">{detailsModalRow.student.id}</span>
               </div>
@@ -2896,7 +2896,7 @@ export default function AttendanceManagement({
               </div>
             ) : (
               <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900">
-                <strong>Not Submitted:</strong> Coach has not marked attendance for this student yet. Use <strong>Edit Attendance</strong> below to record Present or Absent with a correction reason.
+                <strong>Not Submitted:</strong> Coach has not marked attendance for this kid yet. Use <strong>Edit Attendance</strong> below to record Present or Absent with a correction reason.
               </div>
             )}
 

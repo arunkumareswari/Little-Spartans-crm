@@ -246,7 +246,7 @@ export default function SuperCoachAttendanceOverview({
         {/* Total Students */}
         <div className="bg-white border border-[#172B5014] shadow-card rounded-2xl p-4 h-[98px] overflow-hidden">
           <div className="flex items-center justify-between text-[#172B50]/60 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Athletes</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider">Total Kids</span>
             <Users className="w-4 h-4 text-[#172B50]/40" />
           </div>
           <div className="text-2xl font-black text-[#172B50]">
@@ -450,7 +450,7 @@ export default function SuperCoachAttendanceOverview({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Filter by child name, ID, or coach name..."
+              placeholder="Filter by kid name, ID, or coach name..."
               className="w-full bg-transparent border-0 text-xs font-medium text-[#172B50] pl-2 outline-none"
             />
           </div>
@@ -548,7 +548,7 @@ export default function SuperCoachAttendanceOverview({
               <thead>
                 <tr className="border-b border-[#172B5012] text-[#172B50]/60 font-bold uppercase text-[10px]">
                   <th className="py-3 px-3">Academy Location</th>
-                  <th className="py-3 px-3 text-center">Enrolled Athletes</th>
+                  <th className="py-3 px-3 text-center">Enrolled Kids</th>
                   <th className="py-3 px-3 text-center">Marked Records</th>
                   <th className="py-3 px-3 text-center">Present</th>
                   <th className="py-3 px-3 text-center">Absent</th>
@@ -678,7 +678,7 @@ export default function SuperCoachAttendanceOverview({
               <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
               <h4 className="text-sm font-bold text-emerald-900">100% Submission Compliance</h4>
               <p className="text-xs text-emerald-700">
-                All scheduled batches for {selectedDate} have completed student attendance submissions!
+                All scheduled batches for {selectedDate} have completed kid attendance submissions!
               </p>
             </div>
           ) : (
@@ -708,13 +708,13 @@ export default function SuperCoachAttendanceOverview({
       {activeTab === 'child_wise' && (
         <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-card">
           <h3 className="text-base font-black text-[#172B50] mb-3">
-            Individual Child Attendance Records ({scopedAttendance.length})
+            Individual Kid Attendance Records ({scopedAttendance.length})
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#172B5012] text-[#172B50]/60 font-bold uppercase text-[10px]">
-                  <th className="py-3 px-3">Child Name &amp; ID</th>
+                  <th className="py-3 px-3">Kid Name &amp; ID</th>
                   <th className="py-3 px-3">Location &amp; Program</th>
                   <th className="py-3 px-3">Batch &amp; Coach</th>
                   <th className="py-3 px-3">Date</th>
@@ -773,7 +773,7 @@ export default function SuperCoachAttendanceOverview({
                 <tr className="border-b border-[#172B5012] text-[#172B50]/60 font-bold uppercase text-[10px]">
                   <th className="py-3 px-3">Timestamp</th>
                   <th className="py-3 px-3">Event Type</th>
-                  <th className="py-3 px-3">Athlete</th>
+                  <th className="py-3 px-3">Kid</th>
                   <th className="py-3 px-3">Location</th>
                   <th className="py-3 px-3">Target Date</th>
                   <th className="py-3 px-3">Details</th>

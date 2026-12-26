@@ -82,7 +82,7 @@ export default function PublicEnquiryPage() {
     setError('');
     if (!form.parentName.trim() || !form.phone.trim()) return setError('Please enter your name and mobile number.');
     if (!/^(\+?91)?[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) return setError('Please enter a valid 10-digit mobile number.');
-    if (form.childDob && (form.childDob >= todayIso() || childMonths >= 15 * 12)) return setError("Please check your child's date of birth (under 15 years old).");
+    if (form.childDob && (form.childDob >= todayIso() || childMonths >= 15 * 12)) return setError("Please check your kid's date of birth (under 15 years old).");
     if (!form.consent) return setError('Please tick the box so we may contact you about this enquiry.');
 
     const body = {
@@ -149,13 +149,13 @@ export default function PublicEnquiryPage() {
                   <CheckCircle2 className="w-12 h-12 text-[#10B981] mx-auto" />
                   <h2 className="text-lg font-extrabold mt-3">Thank you!</h2>
                   <p className="text-[13px] font-semibold opacity-80 mt-1.5 max-w-[300px] mx-auto">
-                    We have your details. Our team will call you soon to fix a demo class for your child.
+                    We have your details. Our team will call you soon to fix a demo class for your kid.
                   </p>
                 </div>
               ) : (
                 <>
                   <p className="text-[12.5px] font-semibold text-center mt-2 opacity-80 leading-snug">
-                    Tell us about your child and our team will call you to fix a demo class.
+                    Tell us about your kid and our team will call you to fix a demo class.
                   </p>
 
                   {error && (
@@ -182,7 +182,7 @@ export default function PublicEnquiryPage() {
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className={labelClass} htmlFor="pe-child">Child's name</label>
+                        <label className={labelClass} htmlFor="pe-child">Kid's name</label>
                         <input id="pe-child" className={inputClass} value={form.childName} onChange={set('childName')} maxLength={80} />
                       </div>
                       <div>
@@ -196,7 +196,7 @@ export default function PublicEnquiryPage() {
                       </div>
                     </div>
                     <div>
-                      <label className={labelClass} htmlFor="pe-dob">Child's date of birth</label>
+                      <label className={labelClass} htmlFor="pe-dob">Kid's date of birth</label>
                       <DateInput id="pe-dob" className={inputClass} value={form.childDob} onChange={set('childDob')} max={todayIso()} />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

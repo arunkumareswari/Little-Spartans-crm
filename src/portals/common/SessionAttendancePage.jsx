@@ -89,7 +89,7 @@ export default function SessionAttendancePage({ portalRole = 'admin' }) {
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       <div className="bg-white p-5 rounded-2xl border border-[#172B5012] shadow-card">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4510B]"><CalendarCheck className="w-3.5 h-3.5" /> Student Attendance</div>
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F4510B]"><CalendarCheck className="w-3.5 h-3.5" /> Kid Attendance</div>
         <h2 className="text-xl font-extrabold text-[#172B50] tracking-tight mt-0.5">Mark Attendance by Session</h2>
         <p className="text-xs text-[#172B50] opacity-70 mt-0.5">
           {isCoach ? 'Pick one of your sessions and mark who came. You can mark from the day before to the day after the session.' : 'Pick a session to see who is enrolled and who came.'}

@@ -46,7 +46,7 @@ async function openAndFill(childName = 'Asha Kumar') {
   fireEvent.change(field('Sport Program *'), { target: { value: PROGRAM.name } });
   fireEvent.change(field('Academy Center *'), { target: { value: CENTER.name.toUpperCase() } });
   await waitFor(() => expect(optionsOf('Training Batch *').length).toBeGreaterThan(1));
-  fireEvent.change(field('Athlete Full Name *'), { target: { value: childName } });
+  fireEvent.change(field('Kid Full Name *'), { target: { value: childName } });
   fireEvent.change(field('Date of Birth *'), { target: { value: '2019-05-10' } });
   fireEvent.change(field('Training Batch *'), { target: { value: BATCH.id } });
   fireEvent.change(field('Parent / Guardian Name *'), { target: { value: 'Meera Kumar' } });
@@ -205,7 +205,7 @@ describe('StudentManagement: status and KPI counts', () => {
     renderPage();
     await screen.findAllByText('Chitra');
     const row = screen.getAllByText('Chitra')[0].closest('tr');
-    await act(async () => { fireEvent.click(row.querySelector('[title="Edit Student Record"]')); });
+    await act(async () => { fireEvent.click(row.querySelector('[title="Edit Kid Record"]')); });
     expect(await screen.findByDisplayValue('Not enrolled')).toBeTruthy();
   });
 });
@@ -265,7 +265,7 @@ describe('StudentManagement: no mock attendance', () => {
     renderPage();
     await screen.findAllByText('Asha');
     const row = screen.getAllByText('Asha')[0].closest('tr');
-    await act(async () => { fireEvent.click(row.querySelector('[title="View Athlete Profile & Badges"]')); });
+    await act(async () => { fireEvent.click(row.querySelector('[title="View Kid Profile & Badges"]')); });
     expect(await screen.findByText('Overview')).toBeTruthy();
   });
 });

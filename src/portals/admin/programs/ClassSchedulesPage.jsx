@@ -2497,7 +2497,7 @@ export default function ClassSchedulesPage() {
               </div>
               <div>
                 <span className="text-[10px] text-[#172B50]/60 font-semibold block">Capacity</span>
-                <span className="font-extrabold text-[#172B50]">{viewingClassSchedule.capacity || 20} Students</span>
+                <span className="font-extrabold text-[#172B50]">{viewingClassSchedule.capacity || 20} Kids</span>
               </div>
             </div>
 
@@ -2566,13 +2566,13 @@ export default function ClassSchedulesPage() {
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-black text-[#172B50] flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-[#F4510B]" />
-                  Enrolled Students ({enrolledStudentsForViewingSchedule.length})
+                  Enrolled Kids ({enrolledStudentsForViewingSchedule.length})
                 </h4>
               </div>
 
               {enrolledStudentsForViewingSchedule.length === 0 ? (
                 <p className="text-xs text-[#172B50]/60 italic py-2">
-                  No active students currently enrolled in this specific batch &amp; center.
+                  No active kids currently enrolled in this specific batch &amp; center.
                 </p>
               ) : (
                 <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">

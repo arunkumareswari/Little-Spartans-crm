@@ -196,8 +196,8 @@ export default function ParentOnboardingModals({
         <Modal
           isOpen={true}
           onClose={() => setShowLinkModal(false)}
-          title="Link Your Child to Your Account"
-          subtitle="Enter your child's unique Kid ID (e.g. LS-KKN-2026-007)"
+          title="Link Your Kid to Your Account"
+          subtitle="Enter your kid's unique Kid ID (e.g. LS-KKN-2026-007)"
           maxWidth="max-w-lg"
         >
           <div className="space-y-4 text-xs text-[#172B50]">
@@ -247,7 +247,7 @@ export default function ParentOnboardingModals({
                     onClick={handleConfirmLink}
                     className="px-4 py-1.5 rounded-xl bg-[#F4510B] text-white font-extrabold hover:bg-[#d94406] cursor-pointer"
                   >
-                    Confirm &amp; Link Child
+                    Confirm &amp; Link Kid
                   </button>
                 </div>
               </div>
@@ -264,8 +264,8 @@ export default function ParentOnboardingModals({
             saveOnboarding({ childSelectedOnce: true });
             setShowSelectChildModal(false);
           }}
-          title="Select Your Child"
-          subtitle="Choose which child's dashboard you want to view"
+          title="Select Your Kid"
+          subtitle="Choose which kid's dashboard you want to view"
           maxWidth="max-w-lg"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

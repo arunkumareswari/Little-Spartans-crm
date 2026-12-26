@@ -67,10 +67,11 @@ export const ADMIN_NAV = [
     id: 'access_management',
     label: 'Access Management',
     icon: ShieldCheck,
+    // One menu line: the page has these as its own tabs. `children` still names them for the page header.
+    single: true,
     children: [
       { id: 'overview', label: 'Access Overview', view: 'access_management', subTab: 'overview' },
-      { id: 'accounts', label: 'Accounts Directory', view: 'access_management', subTab: 'accounts' },
-      { id: 'locations', label: 'Location Access', view: 'access_management', subTab: 'locations' },
+      { id: 'accounts', label: 'Staff Logins', view: 'access_management', subTab: 'accounts' },
       { id: 'permissions', label: 'Roles & Permissions', view: 'access_management', subTab: 'permissions' },
       { id: 'activity', label: 'Activity History', view: 'access_management', subTab: 'activity' },
     ],

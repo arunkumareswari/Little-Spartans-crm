@@ -675,7 +675,7 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                 required
                 value={programForm.description}
                 onChange={(e) => setProgramForm({ ...programForm, description: e.target.value })}
-                placeholder="Describe what children learn, coaching methodology, and session flow..."
+                placeholder="Describe what kids learn, coaching methodology, and session flow..."
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#F4510B]"
               />
             </div>

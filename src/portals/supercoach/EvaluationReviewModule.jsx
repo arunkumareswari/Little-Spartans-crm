@@ -486,7 +486,7 @@ export default function EvaluationReviewModule() {
             }`}
           >
             <Sparkles className="w-4 h-4 text-[#F4510B]" />
-            <span>Child Development & Badges</span>
+            <span>Kid Development & Badges</span>
             {devKpis.pending > 0 && (
               <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#F4510B] text-white font-black animate-pulse">
                 {devKpis.pending}
@@ -720,7 +720,7 @@ export default function EvaluationReviewModule() {
                           {selectedDevSubmission.badgeName || selectedDevSubmission.milestoneTitle}
                         </h2>
                         <div className="text-xs font-bold text-[#F4510B]">
-                          Child: {selectedDevSubmission.childName}  • {selectedDevSubmission.program} ({selectedDevSubmission.batch})
+                          Kid: {selectedDevSubmission.childName}  • {selectedDevSubmission.program} ({selectedDevSubmission.batch})
                         </div>
                       </div>
                     </div>
@@ -756,7 +756,7 @@ export default function EvaluationReviewModule() {
                       <div className="font-black text-[#172B50] mt-0.5">{selectedDevSubmission.sessionDate}</div>
                     </div>
                     <div>
-                      <div className="text-[10px] font-bold text-gray-400 uppercase">Child ID</div>
+                      <div className="text-[10px] font-bold text-gray-400 uppercase">Kid ID</div>
                       <div className="font-black text-[#172B50] mt-0.5">{selectedDevSubmission.childId}</div>
                     </div>
                   </div>
@@ -1187,7 +1187,7 @@ export default function EvaluationReviewModule() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by child, coach, or ID..."
+                    placeholder="Search by kid, coach, or ID..."
                     className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-[#F4510B]"
                     autoFocus
                   />
@@ -1235,7 +1235,7 @@ export default function EvaluationReviewModule() {
                     <p className="text-xs text-[#172B50]/60 mt-1 max-w-[240px] mx-auto">
                       {selectedLocation !== 'All' || selectedBatch !== 'All'
                         ? 'No coach submissions matching this filter.'
-                        : 'Coach assessments submitted for athletes will appear here.'}
+                        : 'Coach assessments submitted for kids will appear here.'}
                     </p>
                   </div>
                 </div>
@@ -1353,10 +1353,10 @@ export default function EvaluationReviewModule() {
                 <FileText className="w-7 h-7 text-[#F4510B]" />
               </div>
               <h3 className="text-base font-black text-[#172B50]">
-                Select a child to review their evaluation
+                Select a kid to review their evaluation
               </h3>
               <p className="text-xs text-[#172B50]/60 max-w-sm mx-auto">
-                Choose an athlete assessment from the left list to review coach ratings, adjust Super Coach evaluations, and publish to the Parent Portal.
+                Choose a kid assessment from the left list to review coach ratings, adjust Super Coach evaluations, and publish to the Parent Portal.
               </p>
             </div>
           ) : (
@@ -1718,7 +1718,7 @@ export default function EvaluationReviewModule() {
       >
         <div className="space-y-4 text-left">
           <div className="p-3 bg-[#FFF4E8] border border-[#F4510B]/20 rounded-xl text-xs space-y-1">
-            <span className="font-bold text-[#172B50]">Athlete:</span> {selectedEval?.studentName} ({selectedEval?.id})
+            <span className="font-bold text-[#172B50]">Kid:</span> {selectedEval?.studentName} ({selectedEval?.id})
             <br />
             <span className="font-bold text-[#172B50]">Submitting Coach:</span> {selectedEval?.coachName}
           </div>
@@ -1847,7 +1847,7 @@ export default function EvaluationReviewModule() {
       >
         <div className="space-y-4 text-left">
           <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800">
-            <strong>Caution:</strong> Rejecting will mark this submission as rejected and notify the coach. The badge will remain locked for the child until newly resubmitted.
+            <strong>Caution:</strong> Rejecting will mark this submission as rejected and notify the coach. The badge will remain locked for the kid until newly resubmitted.
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#172B50]">

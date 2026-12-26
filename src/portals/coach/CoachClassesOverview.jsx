@@ -136,7 +136,7 @@ export default function CoachClassesOverview({
                           </span>
                           <span className="inline-flex items-center gap-1">
                             <Users className="w-3 h-3 text-[#172B50]/50" />
-                            {athleteCount} Athletes
+                            {athleteCount} Kids
                           </span>
                         </div>
                       </div>

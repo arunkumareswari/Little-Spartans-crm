@@ -7,7 +7,7 @@ describe('receiptRows', () => {
   it('lists the receipt details, the amount in Rs, and leaves empty rows out', () => {
     const rows = Object.fromEntries(receiptRows({ ...payment, programName: null }));
     expect(rows['Receipt no']).toBe('LS-RCPT-2627-0001');
-    expect(rows.Student).toBe('Aarav (LS-KID-26001)');
+    expect(rows.Kid).toBe('Aarav (LS-KID-26001)');
     expect(rows['Amount paid']).toBe('Rs. 3,000');
     expect(rows.Plan).toBe('Monthly Plan');
     expect('Program' in rows).toBe(false);

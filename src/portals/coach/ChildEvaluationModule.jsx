@@ -544,7 +544,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
           {/* Header Row */}
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-black text-[#172B50] tracking-tight">
-              Children in Batch ({selectedBatch})
+              Kids in Batch ({selectedBatch})
             </h2>
             <div className="flex items-center gap-1.5">
               <button
@@ -553,7 +553,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                 className={`p-1.5 rounded-lg border transition-all cursor-pointer ${
                   isSearchOpen ? 'bg-[#FFF4E8] border-[#F4510B] text-[#F4510B]' : 'bg-white border-[#172B50]/15 text-[#172B50]/70 hover:bg-[#FFF4E8]'
                 }`}
-                title="Search Child"
+                title="Search Kid"
               >
                 <Search className="w-3.5 h-3.5" />
               </button>
@@ -592,7 +592,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
           <div className="space-y-2">
             {filteredStudents.length === 0 ? (
               <div className="py-8 text-center text-xs font-bold text-[#172B50]/50">
-                No children found in this batch.
+                No kids found in this batch.
               </div>
             ) : (
               filteredStudents.map(student => {
@@ -817,7 +817,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
 
                 {(currentStudentJourney?.pathwayBadges?.length ?? 0) === 0 && (
                   <div className="p-6 text-center text-xs font-bold text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200">
-                    No badges are set up for this child&apos;s program yet. The Super Coach adds them.
+                    No badges are set up for this kid&apos;s program yet. The Super Coach adds them.
                   </div>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1120,7 +1120,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               <div className="p-4 rounded-2xl bg-[#FFF9F3] border border-[#F4510B]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-xs font-black uppercase text-[#F4510B] tracking-wider">
-                    Child Development Profile &amp; Radar Dimensions
+                    Kid Development Profile &amp; Radar Dimensions
                   </h3>
                   <p className="text-xs font-medium text-slate-600 mt-0.5">
                     Record coach-observed habit ratings across {radarDimensions.length} developmental dimensions for {currentStudent?.name}.
@@ -1434,14 +1434,14 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
       <Modal
         isOpen={isSubmitModalOpen}
         onClose={() => setIsSubmitModalOpen(false)}
-        title="Submit Child Evaluation"
+        title="Submit Kid Evaluation"
         subtitle={`Submit evaluation for ${currentStudent?.name} to Super Coach review pipeline`}
         maxWidth="max-w-md"
       >
         <div className="space-y-4 text-left">
           <div className="p-3.5 rounded-xl bg-[#FFF4E8] border border-[#F4510B]/20 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#172B50]/70">Athlete:</span>
+              <span className="text-xs font-bold text-[#172B50]/70">Kid:</span>
               <span className="text-xs font-black text-[#172B50]">{currentStudent?.name} ({currentStudent?.rollNo || 'LS001'})</span>
             </div>
             <div className="flex items-center justify-between">
@@ -1501,7 +1501,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               <div>
                 <h4 className="text-sm font-black text-[#172B50]">{selectedBadgeToSubmit.name}</h4>
                 <p className="text-xs font-bold text-slate-500">{selectedBadgeToSubmit.category} &bull; {selectedProgram}</p>
-                <span className="text-[10px] font-black text-[#F4510B] uppercase">Athlete: {currentStudent?.name} ({currentStudent?.rollNo})</span>
+                <span className="text-[10px] font-black text-[#F4510B] uppercase">Kid: {currentStudent?.name} ({currentStudent?.rollNo})</span>
               </div>
             </div>
 
@@ -1515,7 +1515,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             </div>
 
             <div>
-              <label className="text-xs font-black text-[#172B50] block mb-1.5">What the Athlete Demonstrated *</label>
+              <label className="text-xs font-black text-[#172B50] block mb-1.5">What the Kid Demonstrated *</label>
               <div className="space-y-1.5">
                 {(selectedBadgeToSubmit.whatChildDid || []).map((item, idx) => (
                   <label key={idx} className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
@@ -1537,7 +1537,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
                 rows={3}
                 value={badgeEvidenceNotes}
                 onChange={(e) => setBadgeEvidenceNotes(e.target.value)}
-                placeholder="Describe how the child met all rubric requirements during today's training session..."
+                placeholder="Describe how the kid met all rubric requirements during today's training session..."
                 className="w-full p-3 text-xs bg-slate-50 text-[#172B50] font-medium rounded-xl border border-slate-200 focus:outline-none focus:border-[#F4510B] resize-none"
               />
             </div>
@@ -1600,7 +1600,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               <div>
                 <h4 className="text-sm font-black text-[#172B50]">{selectedMilestoneToSubmit.title}</h4>
                 <p className="text-xs font-bold text-slate-500">{selectedMilestoneToSubmit.category} &bull; {selectedProgram}</p>
-                <span className="text-[10px] font-black text-purple-700 uppercase">Athlete: {currentStudent?.name} ({currentStudent?.rollNo})</span>
+                <span className="text-[10px] font-black text-purple-700 uppercase">Kid: {currentStudent?.name} ({currentStudent?.rollNo})</span>
               </div>
             </div>
 
@@ -1678,7 +1678,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#172B50]/10 text-[11px] font-black uppercase text-[#172B50]/60">
-                    <th className="py-2.5 px-3">Child</th>
+                    <th className="py-2.5 px-3">Kid</th>
                     <th className="py-2.5 px-3">Location &amp; Batch</th>
                     <th className="py-2.5 px-3">Cycle</th>
                     <th className="py-2.5 px-3">Overall Rating</th>

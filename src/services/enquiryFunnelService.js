@@ -427,7 +427,7 @@ export function parseCSVLeads(csvText) {
   const rawHeaders = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
   const headerMap = {};
   rawHeaders.forEach((h, idx) => {
-    if (h.includes('child') && h.includes('name')) headerMap.childName = idx;
+    if ((h.includes('child') || h.includes('kid')) && h.includes('name')) headerMap.childName = idx;
     else if (h.includes('parent') && h.includes('name')) headerMap.parentName = idx;
     else if (h.includes('phone') || h.includes('mobile') || h.includes('contact')) headerMap.phone = idx;
     else if (h.includes('email')) headerMap.email = idx;
@@ -440,7 +440,7 @@ export function parseCSVLeads(csvText) {
   });
 
   if (headerMap.childName === undefined && headerMap.parentName === undefined) {
-    return { valid: [], errors: ['Header must contain at least "Child Name" or "Parent Name" and "Phone"'] };
+    return { valid: [], errors: ['Header must contain at least "Kid Name" or "Parent Name" and "Phone"'] };
   }
 
   const valid = [];
@@ -473,7 +473,7 @@ export function parseCSVLeads(csvText) {
     const notes = (headerMap.notes !== undefined ? row[headerMap.notes] : 'Imported via CSV lead file') || '';
 
     if (!childName.trim() && !parentName.trim()) {
-      errors.push(`Row ${i + 1}: Missing both Child Name and Parent Name`);
+      errors.push(`Row ${i + 1}: Missing both Kid Name and Parent Name`);
       continue;
     }
     if (!phone.trim()) {
@@ -506,6 +506,6 @@ export function parseCSVLeads(csvText) {
  * Returns a downloadable sample CSV template for lead import.
  */
 export function getSampleLeadsCSV() {
-  return `Child Name,Parent Name,Phone,Email ID,Program,Location,Age,Notes
-Athlete Name,Guardian Name,+91 98765 43210,guardian@example.com,Spartan Gymnastics & Agility,KK NAGAR,6,Interested in weekday batches`;
+  return `Kid Name,Parent Name,Phone,Email ID,Program,Location,Age,Notes
+Kid Name,Guardian Name,+91 98765 43210,guardian@example.com,Spartan Gymnastics & Agility,KK NAGAR,6,Interested in weekday batches`;
 }

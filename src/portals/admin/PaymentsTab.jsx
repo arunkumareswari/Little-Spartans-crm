@@ -32,7 +32,7 @@ function ActivatePackModal({ target, onClose }) {
     }
   };
   return (
-    <Modal isOpen={Boolean(target)} onClose={onClose} title="Activate the student's pack" subtitle={target ? `${target.name} has a pack waiting for payment. Activate it so the kid shows in the classes.` : ''}>
+    <Modal isOpen={Boolean(target)} onClose={onClose} title="Activate the kid's pack" subtitle={target ? `${target.name} has a pack waiting for payment. Activate it so the kid shows in the classes.` : ''}>
       <div className="space-y-2">
         {(target?.packs || []).map((pack) => (
           <div key={pack.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#172B5014] bg-[#F8FAFC]">

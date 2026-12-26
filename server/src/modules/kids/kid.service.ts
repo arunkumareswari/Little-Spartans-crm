@@ -70,7 +70,7 @@ export class KidService {
       const child = await this.requireChild(kids, childId);
       const today = todayIst(this.deps.clock.now());
       const { ageBandOverrideReason, ...patch } = input;
-      if (patch.dob !== undefined && !validDob(patch.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'dob', message: 'Enter a date of birth in the past, for a child under 15' }]); // K-02
+      if (patch.dob !== undefined && !validDob(patch.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'dob', message: 'Enter a date of birth in the past, for a kid under 15' }]); // K-02
 
       if (patch.dob !== undefined && patch.dob !== child.dob) {
         const live = (await enrolments.forChild(childId)).filter((e) => ['RUNNING', 'UPCOMING'].includes(phaseOf(e, today)));

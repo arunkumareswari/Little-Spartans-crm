@@ -447,7 +447,7 @@ export default function SuperCoachPortalView() {
                 <GraduationCap className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Enrolled Athletes</div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Enrolled Kids</div>
                 <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {scopedLocations.reduce((sum, l) => sum + (l.athletes || 0), 0)}
                 </div>
@@ -509,7 +509,7 @@ export default function SuperCoachPortalView() {
                       </strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-[#FFF4E8]/60 text-center">
-                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Athletes</span>
+                      <span className="text-[10px] font-bold text-[#172B50] opacity-70 block">Kids</span>
                       <strong className="text-lg font-black text-[#172B50]">
                         <AnimatedCounter value={locAthletes} />
                       </strong>
@@ -642,7 +642,7 @@ export default function SuperCoachPortalView() {
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
               }`}
             >
-              Student Attendance Register
+              Kid Attendance Register
             </button>
 
             <button
@@ -654,7 +654,7 @@ export default function SuperCoachPortalView() {
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
               }`}
             >
-              Student Progression Oversight
+              Kid Progression Oversight
             </button>
           </div>
 
@@ -686,7 +686,7 @@ export default function SuperCoachPortalView() {
                   </span>
                 </div>
                 <div className="bg-white rounded-2xl p-5 border border-[#172B5014] shadow-card">
-                  <span className="text-xs font-bold uppercase opacity-70 block">Active Student Athletes</span>
+                  <span className="text-xs font-bold uppercase opacity-70 block">Active Kids</span>
                   <p className="text-3xl font-black text-[#172B50] mt-1">{progression.students.length}</p>
                   <span className="text-xs text-[#172B50] opacity-60 font-semibold mt-1 block">
                     Across {progression.centerCount} assigned centers
@@ -696,17 +696,17 @@ export default function SuperCoachPortalView() {
 
               <div className="bg-white rounded-3xl p-6 border border-[#172B5014] shadow-card">
                 <h3 className="text-base font-black text-[#172B50] mb-3">
-                  Student Attendance &amp; Skill Progression Oversight
+                  Kid Attendance &amp; Skill Progression Oversight
                 </h3>
                 <p className="text-xs text-[#172B50] opacity-70 mb-5">
-                  Super Coach can monitor student participation and verify coach performance metrics without accessing financial records.
+                  Super Coach can monitor kid participation and verify coach performance metrics without accessing financial records.
                 </p>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-[#172B50]">
                     <thead className="bg-[#FFF4E8] border-b border-[#172B5015] text-[10.5px] font-extrabold uppercase">
                       <tr>
-                        <th className="py-3 px-4">Student Athlete</th>
+                        <th className="py-3 px-4">Kid</th>
                         <th className="py-3 px-3">Location</th>
                         <th className="py-3 px-3">Enrolled Program</th>
                         <th className="py-3 px-3">Lead Coach</th>
@@ -718,7 +718,7 @@ export default function SuperCoachPortalView() {
                       {progression.students.length === 0 ? (
                         <tr>
                           <td colSpan={6} className="py-8 text-center text-xs opacity-60">
-                            No students enrolled in your assigned locations yet.
+                            No kids enrolled in your assigned locations yet.
                           </td>
                         </tr>
                       ) : (

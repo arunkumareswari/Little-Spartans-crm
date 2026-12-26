@@ -123,7 +123,7 @@ export default function StudentProfileView({ student, onBack }) {
             type="button"
             onClick={onBack}
             className="w-9 h-9 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer shrink-0"
-            title="Back to Student Directory"
+            title="Back to Kid Directory"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -202,7 +202,7 @@ export default function StudentProfileView({ student, onBack }) {
               <div>
                 <h3 className="text-sm font-black text-[#172B50]">{student.name}</h3>
                 <p className="text-xs text-[#172B50]/65">
-                  {student.gender || 'Athlete'} • Age {student.age || '—'}
+                  {student.gender || 'Kid'} • Age {student.age || '—'}
                 </p>
               </div>
             </div>
@@ -273,7 +273,7 @@ export default function StudentProfileView({ student, onBack }) {
             </h3>
             <div className="space-y-2.5 text-xs">
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="font-bold text-[#172B50]">Student Enrolled</p>
+                <p className="font-bold text-[#172B50]">Kid Enrolled</p>
                 <p className="text-[11px] text-[#172B50]/60">{student.program || 'Program'} • {student.enrollmentDate || student.createdAt || 'Active'}</p>
               </div>
               {paymentsApi.payments.slice(0, 3).map((p) => (

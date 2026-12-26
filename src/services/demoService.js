@@ -109,7 +109,7 @@ export const CONVERSION_STAGES = [
   'Demo Attended',
   'Demo Absent',
   'Re-demo Requested',
-  'Converted to Student',
+  'Converted to Kid',
   'Not Converted',
 ];
 
@@ -134,8 +134,8 @@ export const CONVERSION_STAGE_CONFIG = {
     badgeClass: 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100',
     dotClass: 'bg-purple-500',
   },
-  'Converted to Student': {
-    label: 'Converted to Student',
+  'Converted to Kid': {
+    label: 'Converted to Kid',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100',
     dotClass: 'bg-emerald-500',
   },
@@ -281,7 +281,7 @@ export function buildDemoRecord(payload, existingDemos = [], createdBy = 'Admin'
     notes: payload.notes || '',
     status: payload.status || DEMO_STATUSES.SCHEDULED,
     conversionStatus: payload.conversionStatus || 'Pending Demo',
-    convertedToStudent: payload.conversionStatus === 'Converted to Student' || false,
+    convertedToStudent: payload.conversionStatus === 'Converted to Kid' || false,
     studentId: payload.studentId || null,
     createdAt: now,
     updatedAt: now,

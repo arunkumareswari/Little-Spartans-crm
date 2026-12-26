@@ -494,7 +494,7 @@ export default function BrandIdentityPaletteSection({
                   }}
                   className="px-2.5 py-1 rounded-full text-[10px] font-bold border"
                 >
-                  24 Athletes
+                  24 Kids
                 </span>
               </div>
             </div>

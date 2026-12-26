@@ -228,7 +228,7 @@ export default function AdminDashboard() {
 
   const kpiCards = [
     {
-      title: 'Active Students',
+      title: 'Active Kids',
       value: activeStudentsCount,
       pctLabel: `+${demoMetrics.conversionRate || 0}%`,
       icon: Users,
@@ -410,7 +410,7 @@ export default function AdminDashboard() {
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold text-[#172B50] truncate">
-                      {enq.childName || enq.studentName || enq.name || 'Prospective Student'}
+                      {enq.childName || enq.studentName || enq.name || 'Prospective Kid'}
                     </p>
                     <p className="text-[11px] font-medium text-[#172B50]/65 truncate mt-0.5">
                       {enq.program || 'General'} &bull; {enq.location || enq.center || 'Academy'}
@@ -532,7 +532,7 @@ export default function AdminDashboard() {
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <GraduationCap className="w-5 h-5 text-[#F4510B]" />
-              <span className="text-[11px] font-extrabold text-center leading-tight">Enroll Student</span>
+              <span className="text-[11px] font-extrabold text-center leading-tight">Enroll Kid</span>
             </button>
 
             <button

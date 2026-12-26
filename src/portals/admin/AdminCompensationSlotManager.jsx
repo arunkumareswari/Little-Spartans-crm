@@ -221,7 +221,7 @@ export default function AdminCompensationSlotManager() {
               : 'text-[#172B50] hover:bg-[#FFF4E8]'
           }`}
         >
-          <span>Pending Student Allocations</span>
+          <span>Pending Kid Allocations</span>
           {pendingAllocations.length > 0 && (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-200 text-amber-900">
               {pendingAllocations.length}
@@ -320,7 +320,7 @@ export default function AdminCompensationSlotManager() {
                   <th className="py-3 px-3">Assigned Coach</th>
                   <th className="py-3 px-3 text-center">Seats / Capacity</th>
                   <th className="py-3 px-3 text-center">Status</th>
-                  <th className="py-3 px-3">Enrolled Athletes</th>
+                  <th className="py-3 px-3">Enrolled Kids</th>
                   <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -403,7 +403,7 @@ export default function AdminCompensationSlotManager() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#172B5012] text-[#172B50]/60 font-bold uppercase text-[10px]">
-                  <th className="py-3 px-3">Child Name &amp; ID</th>
+                  <th className="py-3 px-3">Kid Name &amp; ID</th>
                   <th className="py-3 px-3">Parent Info</th>
                   <th className="py-3 px-3">Location &amp; Program</th>
                   <th className="py-3 px-3">Missed Date &amp; Reason</th>
@@ -473,7 +473,7 @@ export default function AdminCompensationSlotManager() {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#172B5012] text-[#172B50]/60 font-bold uppercase text-[10px]">
-                  <th className="py-3 px-3">Athlete</th>
+                  <th className="py-3 px-3">Kid</th>
                   <th className="py-3 px-3">Original Missed Date</th>
                   <th className="py-3 px-3">Confirmed Makeup Date</th>
                   <th className="py-3 px-3">Time Slot</th>
@@ -521,7 +521,7 @@ export default function AdminCompensationSlotManager() {
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}
           title="Create New Compensation Slot"
-          subtitle="Configure date, location, program, coach assignment and student capacity"
+          subtitle="Configure date, location, program, coach assignment and kid capacity"
         >
           <form onSubmit={handleCreateSlot} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">

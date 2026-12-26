@@ -292,7 +292,7 @@ export class DemoService {
     if (!center || center.status !== 'ACTIVE') throw new ValidationError('Choose an active centre.');
     if (!program || program.status !== 'ACTIVE') throw new ValidationError('Choose an active program.');
     if (!inAgeBand(childAgeMonths, program)) {
-      throw new BusinessRuleError('AGE_OUT_OF_BAND', `${program.name} is for ages ${yearsLabel(program.minAgeMonths)}-${yearsLabel(program.maxAgeMonths)} years. Pick a program that fits the child.`);
+      throw new BusinessRuleError('AGE_OUT_OF_BAND', `${program.name} is for ages ${yearsLabel(program.minAgeMonths)}-${yearsLabel(program.maxAgeMonths)} years. Pick a program that fits the kid.`);
     }
     return { center, program };
   }
@@ -300,8 +300,8 @@ export class DemoService {
   private async createBooking(repos: DemoRepos, actor: ActorContext, lead: Lead, input: BookDemoInput) {
     const childName = input.childName?.trim() || lead.childName;
     const childAgeMonths = input.childAgeMonths ?? lead.childAgeMonths;
-    if (!childName) throw new ValidationError("Enter the child's name.");
-    if (childAgeMonths === null || childAgeMonths === undefined) throw new ValidationError("Enter the child's age.");
+    if (!childName) throw new ValidationError("Enter the kid's name.");
+    if (childAgeMonths === null || childAgeMonths === undefined) throw new ValidationError("Enter the kid's age.");
     const { center, program } = await this.checkSlot(repos, childAgeMonths, input);
     return repos.demos.create({
       code: formatDemoCode(await repos.demos.nextSequence(DEMO_SEQUENCE)),

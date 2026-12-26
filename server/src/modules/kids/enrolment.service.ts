@@ -94,9 +94,9 @@ export class EnrolmentService implements EnrolmentCalendarListener {
   enrolNewKid(actor: ActorContext, input: EnrolNewKidInput, idempotency?: IdempotencyRequest): Promise<{ childId: string; enrolmentId: string }> {
     const now = this.deps.clock.now();
     const today = todayIst(now);
-    if (!validDob(input.child.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'child/dob', message: 'Enter a date of birth in the past, for a child under 15' }]);
+    if (!validDob(input.child.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'child/dob', message: 'Enter a date of birth in the past, for a kid under 15' }]);
     const guardians = normaliseGuardians(input.guardians); // K-03, K-07
-    if (!input.consent.dataProcessing) throw new BusinessRuleError('CONSENT_REQUIRED', 'The parent must give consent to process the child’s data before enrolling.'); // K-10
+    if (!input.consent.dataProcessing) throw new BusinessRuleError('CONSENT_REQUIRED', 'The parent must give consent to process the kid’s data before enrolling.'); // K-10
 
     return this.deps.uow.run(async (repos) => {
       const lead = input.leadId ? await this.requireConvertibleLead(repos, input.leadId) : null; // L-12
@@ -324,7 +324,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     const ageMonths = ageInMonths(input.dob, firstSessionDate ?? input.startDate);
     const outsideAgeBand = !inAgeBand(ageMonths, program);
     if (outsideAgeBand) {
-      problems.push({ code: 'OUTSIDE_AGE_BAND', message: `The child is ${ageText(ageMonths)} old, but ${program.name} is for ${ageText(program.minAgeMonths)} to ${ageText(program.maxAgeMonths)}. Check the date of birth or pick a batch of another program.`, details: { ageMonths, minAgeMonths: program.minAgeMonths, maxAgeMonths: program.maxAgeMonths } }); // K-23
+      problems.push({ code: 'OUTSIDE_AGE_BAND', message: `The kid is ${ageText(ageMonths)} old, but ${program.name} is for ${ageText(program.minAgeMonths)} to ${ageText(program.maxAgeMonths)}. Check the date of birth or pick a batch of another program.`, details: { ageMonths, minAgeMonths: program.minAgeMonths, maxAgeMonths: program.maxAgeMonths } }); // K-23
     }
 
     let seats: number | null = null;

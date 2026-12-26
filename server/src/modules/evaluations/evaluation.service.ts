@@ -147,7 +147,7 @@ export class EvaluationService {
       const range = quarterRange(input.period);
       if (range.start > todayIst(this.deps.clock.now())) throw new BusinessRuleError('PERIOD_NOT_STARTED', 'That quarter has not started yet.'); // EV-04
       if (!(await evaluations.isEnrolled(input.childId, input.batchId)) || !(await evaluations.teachesBatch(coach.id, input.batchId, range.start, range.end))) {
-        throw new BusinessRuleError('NOT_YOUR_CHILD', 'You can evaluate only children in the batches you coach.'); // EV-01
+        throw new BusinessRuleError('NOT_YOUR_CHILD', 'You can evaluate only kids in the batches you coach.'); // EV-01
       }
       const existing = await evaluations.findOne(input.childId, input.period);
       if (existing) {

@@ -124,7 +124,7 @@ export function RevenueTrendChart(props) {
           Total Realized Revenue: ₹{totalPayments.toLocaleString('en-IN')}
         </span>
         <span className="font-bold text-[#F4510B]">
-          {hasData ? `${students.length} Total Athletes` : '0 Recorded Records'}
+          {hasData ? `${students.length} Total Kids` : '0 Recorded Records'}
         </span>
       </div>
     </div>
@@ -240,11 +240,11 @@ export function ProgramDistributionChart({ counts, total } = {}) {
   return (
     <div className="bg-white rounded-2xl p-5 border border-[#172B501A] shadow-card">
       <div className="pb-3 border-b border-[#172B5012] mb-4">
-        <h4 className="text-sm font-extrabold text-[#172B50]">Batch Capacity & Student Distribution</h4>
+        <h4 className="text-sm font-extrabold text-[#172B50]">Batch Capacity & Kid Distribution</h4>
         <p className="text-xs text-[#172B50] opacity-70">
           {students.length > 0 
-            ? `Enrollments across ${students.length} active athletes` 
-            : 'Real-time athlete enrollments per sports curriculum'}
+            ? `Enrollments across ${students.length} active kids` 
+            : 'Real-time kid enrollments per sports curriculum'}
         </p>
       </div>
 
@@ -254,7 +254,7 @@ export function ProgramDistributionChart({ counts, total } = {}) {
             <div className="flex justify-between text-xs font-bold mb-1">
               <span className="text-[#172B50]">{item.name}</span>
               <span className="text-[#F4510B]">
-                {item.students} Student{item.students === 1 ? '' : 's'} ({item.pct}%)
+                {item.students} Kid{item.students === 1 ? '' : 's'} ({item.pct}%)
               </span>
             </div>
             <div className="w-full h-2.5 bg-[#FFF4E8] rounded-full overflow-hidden border border-[#172B5015]">

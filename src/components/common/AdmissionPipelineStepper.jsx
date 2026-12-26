@@ -6,8 +6,8 @@ const PIPELINE_STEPS = [
   { id: 'new', label: 'New Enquiry', short: 'Enquiry', desc: 'Inbound leads & walk-ins' },
   { id: 'followup', label: 'Follow-up', short: 'Follow-up', desc: 'Call / WhatsApp outreach' },
   { id: 'interested', label: 'Interested', short: 'Interested', desc: 'Parent expressed interest' },
-  { id: 'enroll', label: 'Enroll Student', short: 'Book Demo', desc: 'Trial class scheduling' },
-  { id: 'created', label: 'Student Created', short: 'Profile Created', desc: 'Athlete profile generated' },
+  { id: 'enroll', label: 'Enroll Kid', short: 'Book Demo', desc: 'Trial class scheduling' },
+  { id: 'created', label: 'Kid Created', short: 'Profile Created', desc: 'Kid profile generated' },
   { id: 'parent_linked', label: 'Parent Linked/Created', short: 'Parent Linked', desc: 'Guardian account sync' },
   { id: 'enrolled', label: 'Enrolled', short: 'Enrolled', desc: 'Verified admission' },
 ];

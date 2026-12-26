@@ -86,7 +86,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
   const getChildInfo = (record) => {
     const s = students.find((item) => item.id === record.childId);
     return {
-      name: record.childName || s?.name || 'Child',
+      name: record.childName || s?.name || 'Kid',
       age: record.childAge ?? s?.age ?? '—',
       kidId: s?.id || record.childId || '—',
     };
@@ -236,7 +236,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
         setModalError(res?.error || 'Could not approve enrollment request.');
         return;
       }
-      showToast('success', `Enrollment approved for ${actionModal.record.childName}. Child has been added to ${selectedBatchId}.`);
+      showToast('success', `Enrollment approved for ${actionModal.record.childName}. Kid has been added to ${selectedBatchId}.`);
       setActionModal(null);
       setInspectRequest(null);
     } else if (actionModal.type === 'reject') {
@@ -379,7 +379,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by Request ID, parent name, child name, or batch..."
+            placeholder="Search by Request ID, parent name, kid name, or batch..."
             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-[#F4510B]"
           />
         </div>
@@ -454,7 +454,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                   <tr className="bg-[#FFF4E8] border-b border-[#F5D5B8] text-[11px] font-extrabold uppercase tracking-wider text-[#172B50]">
                     <th className="py-3.5 px-4">Request ID</th>
                     <th className="py-3.5 px-4">Parent & Contact</th>
-                    <th className="py-3.5 px-4">Child</th>
+                    <th className="py-3.5 px-4">Kid</th>
                     <th className="py-3.5 px-4">Program & Location</th>
                     <th className="py-3.5 px-4">Preferred Batch</th>
                     <th className="py-3.5 px-4">Request Date</th>
@@ -575,7 +575,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
               <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
               <p className="text-base font-bold text-[#172B50]">No confirmed program enrollments found</p>
               <p className="text-xs text-slate-500 mt-1">
-                Confirmed enrollments are created automatically when Admin approves a parent request or assigns a child to a batch.
+                Confirmed enrollments are created automatically when Admin approves a parent request or assigns a kid to a batch.
               </p>
             </div>
           ) : (
@@ -584,7 +584,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                 <thead>
                   <tr className="bg-[#FFF4E8] border-b border-[#F5D5B8] text-[11px] font-extrabold uppercase tracking-wider text-[#172B50]">
                     <th className="py-3.5 px-4">Enrollment ID</th>
-                    <th className="py-3.5 px-4">Child</th>
+                    <th className="py-3.5 px-4">Kid</th>
                     <th className="py-3.5 px-4">Parent</th>
                     <th className="py-3.5 px-4">Program & Location</th>
                     <th className="py-3.5 px-4">Assigned Batch</th>
@@ -687,7 +687,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
                         </p>
                       </div>
                       <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
-                        <p className="text-[11px] font-bold uppercase text-slate-500 mb-1">Child Details</p>
+                        <p className="text-[11px] font-bold uppercase text-slate-500 mb-1">Kid Details</p>
                         <p className="font-bold text-[#172B50]">{childInfo.name}</p>
                         <p className="text-xs text-slate-600 mt-1">Kid ID: {childInfo.kidId}</p>
                         <p className="text-xs text-slate-600 mt-1">Age: {childInfo.age} yrs</p>

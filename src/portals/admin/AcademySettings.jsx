@@ -951,7 +951,7 @@ export default function AcademySettings() {
                         {center.operatingDays || '—'}, {center.operatingHours || '—'}
                       </td>
                       <td className="py-3 px-3 font-semibold text-[#172B50]">
-                        {center.capacity || '—'} Athletes
+                        {center.capacity || '—'} Kids
                       </td>
                       <td className="py-3 px-3">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
