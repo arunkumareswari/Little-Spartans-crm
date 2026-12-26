@@ -9,7 +9,7 @@ import type { KidQueryService } from './kid-query.service.js';
 import type { KidService } from './kid.service.js';
 import {
   addEnrolmentBody, addGuardianBody, consentParams, enrolNewKidBody, guardianParams, kidDetailSchema, kidListQuery, kidPageSchema, kidParams,
-  kidSummaryQuery, kidSummarySchema, lookupQuery, lookupSchema, previewBody, previewSchema, recordConsentBody, sensitiveBody, sensitiveSchema,
+  kidSummaryQuery, kidSummarySchema, lookupQuery, lookupSchema, previewBody, classDaySchema, previewSchema, recordConsentBody, sensitiveBody, sensitiveSchema,
   updateGuardianBody, updateKidBody, whatsappConsentBody, withdrawBody,
 } from './kid.schemas.js';
 
@@ -100,6 +100,8 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
     await enrolmentService.addEnrolment(getAuth(request), request.params.id, request.body);
     return reply.status(201).send(await detail(request.params.id));
   });
+
+  app.get('/enrolments/:id/classes', { preHandler: list, schema: { params: idParams, response: { 200: z.object({ items: z.array(classDaySchema) }) } } }, async (request) => ({ items: await kidQueryService.classes(request.params.id) }));
 
   app.post('/enrolments/:id/withdraw', { preHandler: enrol, schema: { params: idParams, body: withdrawBody, response: { 200: kidDetailSchema } } }, async (request) => {
     const { childId } = await enrolmentService.withdraw(getAuth(request), request.params.id, request.body);

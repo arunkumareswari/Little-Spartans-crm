@@ -1,3 +1,4 @@
+import type { Mark } from './class-days.js';
 import type { Prisma } from '@prisma/client';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import type { DbClient } from '../../lib/prisma.js';
@@ -94,6 +95,10 @@ export interface EnrolmentRepository {
   withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean>;
   /** A PAID payment of the kid recorded since the enrolment was made, or covering its start month. */
   hasPaymentFor(id: string): Promise<boolean>;
+  /** The kid's attendance marks in this term, and the compensation classes booked with its credits. */
+  classRecords(id: string): Promise<{ marks: Mark[]; compensations: { sessionId: string; startAt: Date; endAt: Date; date: string; batchName: string; centerName: string }[] }>;
+  /** Names of the coaches on these sessions, first coach first. */
+  coachesOn(sessionIds: string[]): Promise<Map<string, string[]>>;
   /** PENDING -> ACTIVE with the dates counted from the activation. Returns false when it is no longer pending. */
   activate(id: string, details: { firstSessionDate: string; endDate: string; activatedBy: string }): Promise<boolean>;
 }
@@ -355,6 +360,29 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
     const pending = await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'PENDING' }, data: { ...data, renewalOfId: null } });
     if (pending.count === 1) return true;
     return (await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'ACTIVE' }, data })).count === 1;
+  }
+
+  async classRecords(id: string) {
+    const [marks, bookings] = await Promise.all([
+      this.db.attendance.findMany({ where: { enrolmentId: id }, select: { sessionId: true, status: true, approvalStatus: true } }),
+      this.db.compensationBooking.findMany({
+        where: { credit: { enrolmentId: id }, status: { not: 'CANCELLED' } },
+        select: { targetSession: { select: { id: true, sessionDate: true, startAt: true, endAt: true, batch: { select: { name: true, center: { select: { name: true } } } } } } },
+      }),
+    ]);
+    return {
+      marks,
+      compensations: bookings.map(({ targetSession: s }) => ({ sessionId: s.id, startAt: s.startAt, endAt: s.endAt, date: dateToIso(s.sessionDate), batchName: s.batch.name, centerName: s.batch.center.name })),
+    };
+  }
+
+  async coachesOn(sessionIds: string[]): Promise<Map<string, string[]>> {
+    const rows = await this.db.coachAssignment.findMany({
+      where: { sessionId: { in: sessionIds }, status: 'ACTIVE' }, orderBy: { role: 'asc' }, select: { sessionId: true, coach: { select: { user: { select: { fullName: true } } } } },
+    });
+    const names = new Map<string, string[]>();
+    for (const r of rows) names.set(r.sessionId, [...(names.get(r.sessionId) ?? []), r.coach.user.fullName]);
+    return names;
   }
 
   async hasPaymentFor(id: string): Promise<boolean> {

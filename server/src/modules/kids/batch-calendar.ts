@@ -1,5 +1,6 @@
 import type { Repositories } from '../../db/unit-of-work.js';
 import { addDays } from '../../lib/time-ist.js';
+import type { ClassSession } from './class-days.js';
 import type { HolidayView } from '../scheduling/calendar.js';
 import { MAX_LOOKAHEAD_DAYS, projectCountedDates, type BatchRuleView, type CalendarSession } from './enrolment-calendar.js';
 
@@ -23,7 +24,7 @@ export interface BatchForCalendar {
 }
 
 /** Everything the end-date maths needs for one batch, loaded once (K-32). */
-export async function loadBatchCalendar(repos: CalendarRepos, batch: BatchForCalendar): Promise<BatchCalendar> {
+export async function loadBatchCalendar(repos: CalendarRepos, batch: BatchForCalendar): Promise<BatchCalendar & { sessions: ClassSession[] }> {
   const sessions = batch.generatedThrough
     ? await repos.classSessions.list({ from: batch.validFrom, to: batch.generatedThrough, batchId: batch.id })
     : [];

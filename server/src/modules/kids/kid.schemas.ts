@@ -169,6 +169,18 @@ export const kidDetailSchema = z.object({
   lead: z.object({ id: uuid, code: z.string() }).nullable(),
 });
 
+export const classDaySchema = z.object({
+  date: isoDate,
+  startTime: z.string(),
+  endTime: z.string(),
+  status: z.enum(['SCHEDULED', 'PRESENT', 'ABSENT', 'WAITING_APPROVAL', 'NOT_MARKED', 'HOLIDAY', 'CANCELLED', 'COMPENSATION']),
+  number: z.number().int().nullable(),
+  sessionId: uuid.nullable(),
+  coaches: z.array(z.string()),
+  /** The batch and centre of a compensation class. */
+  place: z.string().nullable(),
+});
+
 export const previewSchema = z.object({
   firstSessionDate: isoDate.nullable(),
   endDate: isoDate.nullable(),
