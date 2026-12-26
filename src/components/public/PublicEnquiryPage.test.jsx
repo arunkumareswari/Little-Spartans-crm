@@ -34,7 +34,8 @@ it('narrows the programs by date of birth and centre, and clears one that no lon
   fireEvent.change(screen.getByLabelText('Program'), { target: { value: 'g' } });
   fireEvent.change(screen.getByLabelText('Preferred centre'), { target: { value: 'kp' } });
   expect(options()).toEqual(['Not sure yet', 'Flippers']);
-  expect(await screen.findByText(/Gamers is not for this age or centre/)).toBeTruthy();
+  expect(screen.getByLabelText('Program').value).toBe('');
+  expect(screen.queryByText(/not for this age/)).toBeNull(); // cleared quietly: the list already shows only what fits
 });
 
 it('has no tick boxes: it sends without WhatsApp consent, and says what sending means', async () => {
