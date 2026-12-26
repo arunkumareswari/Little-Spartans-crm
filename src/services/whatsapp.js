@@ -17,6 +17,9 @@ export const listMessages = (query = {}) => {
 export const listTemplates = async () => (await request('GET', '/whatsapp/templates')).items;
 export const syncTemplates = async () => (await request('POST', '/whatsapp/templates/sync')).items;
 
+/** Body: { name, language, params: [{ source, text? }] } → the templates */
+export const saveTemplateMapping = async (body) => (await request('PUT', '/whatsapp/templates/mapping', body)).items;
+
 export const listCampaigns = async () => (await request('GET', '/whatsapp/campaigns')).items;
 /** Body: { audience: { centerId?, programId?, batchId?, kidStatus, fee? }, params? } → { recipients, skippedNoConsent, sample } */
 export const previewCampaign = (body) => request('POST', '/whatsapp/campaigns/preview', body);

@@ -9,6 +9,7 @@ import PageHeader from '../../components/common/PageHeader';
 import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
 import WhatsAppCampaigns from './WhatsAppCampaigns';
 import WhatsAppAutomations from './WhatsAppAutomations';
+import WhatsAppTemplateMapping from './WhatsAppTemplateMapping';
 
 const TABS = [
   { id: 'inbox', label: 'Inbox', icon: Inbox, badge: 2 },
@@ -48,6 +49,7 @@ function Templates() {
   const qc = useQueryClient();
   const query = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: listTemplates });
   const [syncing, setSyncing] = useState(false);
+  const [mapping, setMapping] = useState(null);
   const sync = async () => {
     setSyncing(true);
     try {
@@ -82,9 +84,16 @@ function Templates() {
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#172B50]/55">{word(t.category)} · {t.language}</p>
             <div className="rounded-xl bg-[#E9FBF0] border border-[#25D366]/25 px-3 py-2.5 text-xs text-[#172B50] leading-relaxed whitespace-pre-wrap">{t.body || '(no text)'}</div>
             {t.rejectedReason && <p className="text-[11px] font-bold text-rose-700">Meta: {t.rejectedReason}</p>}
+            {t.unsupportedReason && <p className="text-[11px] font-bold text-rose-700">Cannot be sent: {t.unsupportedReason}</p>}
+            {!t.unsupportedReason && t.paramCount > 0 && (
+              <button type="button" onClick={() => setMapping(t)} className="px-3 py-1.5 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8]">
+                {t.params?.length ? 'Edit values' : 'Set values'}
+              </button>
+            )}
           </Card>
         ))}
       </div>
+      {mapping && <WhatsAppTemplateMapping template={mapping} onClose={() => setMapping(null)} onSaved={(list) => qc.setQueryData(['whatsapp', 'templates'], list)} />}
     </div>
   );
 }
