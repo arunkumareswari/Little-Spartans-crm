@@ -236,7 +236,7 @@ export default function SupportPortalView() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FFF4E8] text-[#172B50] font-bold uppercase text-[11px]">
                 <tr>
-                  <th className="p-3.5">Child & Age</th>
+                  <th className="p-3.5">Kid & Age</th>
                   <th className="p-3.5">Parent Contact</th>
                   <th className="p-3.5">Program</th>
                   <th className="p-3.5">Pipeline Stage</th>

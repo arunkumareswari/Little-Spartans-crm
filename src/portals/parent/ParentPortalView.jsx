@@ -178,7 +178,7 @@ export default function ParentPortalView() {
       case 'payments':
         return 'Fees & Payments';
       case 'children':
-        return "My Child's Profile";
+        return "My Kid's Profile";
       default:
         return 'Dashboard';
     }
@@ -311,7 +311,7 @@ export default function ParentPortalView() {
     e.preventDefault();
     const child = myChildren.find(c => c.name === selectedChildForPay) || myChildren[0];
     if (!child) {
-      addToast('No registered child linked to make payment.', 'error');
+      addToast('No registered kid linked to make payment.', 'error');
       return;
     }
     const billingPeriod = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -332,7 +332,7 @@ export default function ParentPortalView() {
     if (!fbComment.trim()) return;
     addFeedback({
       parentName: parentProfile.name,
-      studentName: myChildren[0]?.name || 'Student',
+      studentName: myChildren[0]?.name || 'Kid',
       coachName: myChildren[0]?.coachName || 'Academy Coach',
       rating: parseInt(fbRating) || 5,
       category: 'Parent Review',
@@ -347,7 +347,7 @@ export default function ParentPortalView() {
     e.preventDefault();
     const child = myChildren.find(c => c.id === compChildId) || myChildren[0];
     if (!child) {
-      addToast('No student profile is linked yet.', 'error');
+      addToast('No kid profile is linked yet.', 'error');
       return;
     }
     const batchObj = (data.classes || []).find(c => c.id === compBatchId);
@@ -531,7 +531,7 @@ export default function ParentPortalView() {
   const parentDashboardModules = [
     {
       id: 'children',
-      label: 'My Children',
+      label: 'My Kids',
       desc: 'Profiles, academy centres, assigned coaches & ranks',
       stat: `${myChildren.length} Registered`,
       icon: GraduationCap,
@@ -624,7 +624,7 @@ export default function ParentPortalView() {
                 )}
               </div>
               <span className="text-xs font-bold text-[#172B50] max-w-[120px] truncate">
-                {activeChild ? activeChild.name : 'Select Child'}
+                {activeChild ? activeChild.name : 'Select Kid'}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/60 shrink-0" />
             </button>
@@ -632,7 +632,7 @@ export default function ParentPortalView() {
             {isChildDropdownOpen && (
               <div className="absolute right-0 top-full mt-1.5 w-60 bg-white rounded-2xl shadow-xl border border-gray-100 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="px-3.5 py-1.5 text-[10px] font-black uppercase text-[#172B50]/50 tracking-wider">
-                  Select Athlete
+                  Select Kid
                 </div>
                 {myChildren.map(child => (
                   <button
@@ -672,7 +672,7 @@ export default function ParentPortalView() {
           <button
             type="button"
             onClick={() => addToast('Search classes, coaches & records', 'info')}
-            className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 transition-all cursor-pointer"
+            className="w-9 h-9 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 transition-all cursor-pointer"
             title="Search"
           >
             <Search className="w-4 h-4 text-[#172B50]" />
@@ -682,7 +682,7 @@ export default function ParentPortalView() {
           <button
             type="button"
             onClick={() => setCurrentView('communication')}
-            className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 transition-all cursor-pointer relative"
+            className="w-9 h-9 sm:w-9 sm:h-9 rounded-full bg-white border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 transition-all cursor-pointer relative"
             title="Academy Notifications"
           >
             <Bell className="w-4 h-4 text-[#172B50]" />
@@ -696,7 +696,7 @@ export default function ParentPortalView() {
             <button
               type="button"
               onClick={() => setIsProfileDropdownOpen(!isProfileDropdownOpen)}
-              className="w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-[#E2E8F0] border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#64748B] hover:ring-2 hover:ring-[#F4510B]/40 transition-all cursor-pointer overflow-hidden"
+              className="w-9 h-9 sm:w-9 sm:h-9 rounded-full bg-[#E2E8F0] border border-[#172B50]/15 shadow-2xs flex items-center justify-center text-[#64748B] hover:ring-2 hover:ring-[#F4510B]/40 transition-all cursor-pointer overflow-hidden"
               title="Parent Profile"
             >
               {parentProfile?.avatar ? (
@@ -721,7 +721,7 @@ export default function ParentPortalView() {
                   className="w-full px-3 py-2 text-left text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors flex items-center gap-2 cursor-pointer"
                 >
                   <User className="w-3.5 h-3.5" />
-                  <span>Athlete Profiles</span>
+                  <span>Kid Profiles</span>
                 </button>
                 <button
                   type="button"
@@ -758,7 +758,7 @@ export default function ParentPortalView() {
                   THIS QUARTER'S ADVENTURE
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight leading-tight">
-                  {activeChild?.program ? `${activeChild.name}'s Adventure!` : "Start Your Child's Journey!"}
+                  {activeChild?.program ? `${activeChild.name}'s Adventure!` : "Start Your Kid's Journey!"}
                 </h2>
                 <p className="text-xs sm:text-sm text-[#172B50]/75 leading-relaxed">
                   {activeChild?.program 
@@ -849,7 +849,7 @@ export default function ParentPortalView() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-base sm:text-lg font-black text-[#172B50] tracking-tight">
-                  My Child's Learning Journey
+                  My Kid's Learning Journey
                 </h2>
                 <button
                   type="button"
@@ -1021,7 +1021,7 @@ export default function ParentPortalView() {
                           No session highlights yet.
                         </p>
                         <p className="text-[11px] sm:text-xs text-[#172B50]/60 mt-0.5">
-                          Once your child attends a completed class, you&apos;ll see the key takeaways here.
+                          Once your kid attends a completed class, you&apos;ll see the key takeaways here.
                         </p>
                       </>
                     )}
@@ -1136,7 +1136,7 @@ export default function ParentPortalView() {
                   <div className="text-left">
                     <p className="text-xs sm:text-sm font-bold text-[#172B50]">No moments yet.</p>
                     <p className="text-[11px] text-[#172B50]/60 mt-0.5">
-                      Exciting moments from your child's journey will appear here.
+                      Exciting moments from your kid's journey will appear here.
                     </p>
                   </div>
                 </div>
@@ -1149,7 +1149,7 @@ export default function ParentPortalView() {
                 <div className="flex items-center gap-2">
                   <Package className="w-4 h-4 text-[#F4510B]" />
                   <h3 className="text-sm sm:text-base font-black text-[#172B50]">
-                    My Child's Program & Package
+                    My Kid's Program & Package
                   </h3>
                 </div>
                 <button
@@ -1294,7 +1294,7 @@ export default function ParentPortalView() {
                     No Upcoming Session
                   </h4>
                   <p className="text-xs text-[#172B50]/60 mt-1 max-w-[220px]">
-                    Your child doesn&apos;t have any scheduled class yet.
+                    Your kid doesn&apos;t have any scheduled class yet.
                   </p>
                 </div>
               )}
@@ -1470,7 +1470,7 @@ export default function ParentPortalView() {
                 My Class Schedule
               </h1>
               <p className="text-xs sm:text-sm text-[#172B50]/70 mt-0.5">
-                Weekly timetables, batch assignments and training venues for {activeChild?.name || 'your child'}
+                Weekly timetables, batch assignments and training venues for {activeChild?.name || 'your kid'}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1542,10 +1542,10 @@ export default function ParentPortalView() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">
-                My Registered Spartan Athletes
+                My Registered Spartan Kids
               </h1>
               <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-                Official athlete profiles, program enrollments, assigned coaches, and emergency records
+                Official kid profiles, program enrollments, assigned coaches, and emergency records
               </p>
             </div>
           </div>
@@ -1557,7 +1557,7 @@ export default function ParentPortalView() {
                 <GraduationCap className="w-4 h-4 text-[#F4510B]" />
               </div>
               <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Registered Children</div>
+                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Registered Kids</div>
                 <div className="text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {myChildren.length}
                 </div>
@@ -1606,9 +1606,9 @@ export default function ParentPortalView() {
               <div className="w-14 h-14 rounded-2xl bg-[#FFF0E6] text-[#F4510B] flex items-center justify-center mx-auto shadow-2xs">
                 <Award className="w-7 h-7 text-[#F4510B]" />
               </div>
-              <h3 className="text-base sm:text-lg font-black text-[#172B50]">No Student Evaluations Yet</h3>
+              <h3 className="text-base sm:text-lg font-black text-[#172B50]">No Kid Evaluations Yet</h3>
               <p className="text-xs text-[#172B50]/60 max-w-md mx-auto">
-                Once your child is enrolled and attends skill assessment sessions, official coach evaluations and belt milestones will appear here.
+                Once your kid is enrolled and attends skill assessment sessions, official coach evaluations and belt milestones will appear here.
               </p>
               <button 
                 type="button"
@@ -1792,11 +1792,11 @@ export default function ParentPortalView() {
 
               <form onSubmit={handleSendFeedback} className="space-y-3.5">
                 <div>
-                  <label className="text-xs font-bold text-[#172B50] block mb-1">Athlete</label>
+                  <label className="text-xs font-bold text-[#172B50] block mb-1">Kid</label>
                   <input
                     type="text"
                     disabled
-                    value={`${activeChild?.name || 'Selected Child'} (${activeChild?.program || 'Active Program'})`}
+                    value={`${activeChild?.name || 'Selected Kid'} (${activeChild?.program || 'Active Program'})`}
                     className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 text-slate-600 outline-none"
                   />
                 </div>
@@ -1833,7 +1833,7 @@ export default function ParentPortalView() {
                     rows="4"
                     value={fbComment}
                     onChange={(e) => setFbComment(e.target.value)}
-                    placeholder="Tell us what you loved or how we can improve your child's training experience..."
+                    placeholder="Tell us what you loved or how we can improve your kid's training experience..."
                     className="w-full px-3 py-2 text-xs font-medium rounded-xl border border-slate-200 outline-none focus:border-[#F4510B] resize-none"
                   />
                 </div>
@@ -1901,7 +1901,7 @@ export default function ParentPortalView() {
                 <span>Fees &amp; Payments</span>
               </h1>
               <p className="text-xs sm:text-sm text-[#172B50]/70 mt-0.5">
-                Official tuition status, invoices, and digital receipts for your registered children.
+                Official tuition status, invoices, and digital receipts for your registered kids.
               </p>
             </div>
             <button
@@ -1921,7 +1921,7 @@ export default function ParentPortalView() {
               </div>
               <h3 className="text-base sm:text-lg font-black text-[#172B50]">No Payments Available</h3>
               <p className="text-xs text-[#172B50]/60 max-w-md mx-auto">
-                No payment receipts or pending tuition invoices found for your registered children.
+                No payment receipts or pending tuition invoices found for your registered kids.
               </p>
             </div>
           ) : (
@@ -1932,7 +1932,7 @@ export default function ParentPortalView() {
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-[#172B50]/70 font-bold uppercase text-[10px]">
                         <th className="py-3 px-4">Invoice #</th>
-                        <th className="py-3 px-4">Student</th>
+                        <th className="py-3 px-4">Kid</th>
                         <th className="py-3 px-4">Program</th>
                         <th className="py-3 px-4">Billing Month</th>
                         <th className="py-3 px-4">Date</th>
@@ -1986,12 +1986,12 @@ export default function ParentPortalView() {
       <Modal
         isOpen={isLeaveModalOpen}
         onClose={() => setIsLeaveModalOpen(false)}
-        title="Apply Planned Leave for Child"
-        subtitle="Notify coaches and excuse student from training roster"
+        title="Apply Planned Leave for Kid"
+        subtitle="Notify coaches and excuse kid from training roster"
       >
         <form onSubmit={handleApplyChildLeave} className="space-y-3.5">
           <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Child</label>
+            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Kid</label>
             <AppSelect
               value={leaveChild}
               onChange={(e) => setLeaveChild(e.target.value)}
@@ -2064,7 +2064,7 @@ export default function ParentPortalView() {
         <form onSubmit={handleSubmitCompensation} className="space-y-3.5 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Select Child *</label>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Select Kid *</label>
               <AppSelect
                 required
                 value={compChildId}
@@ -2072,7 +2072,7 @@ export default function ParentPortalView() {
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl font-semibold focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 {myChildren.length === 0 ? (
-                  <option value="">No registered child linked</option>
+                  <option value="">No registered kid linked</option>
                 ) : (
                   myChildren.map(c => (
                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -2205,7 +2205,7 @@ export default function ParentPortalView() {
       >
         <form onSubmit={handlePayTuition} className="space-y-3.5">
           <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Child</label>
+            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Kid</label>
             <AppSelect
               value={selectedChildForPay}
               onChange={(e) => setSelectedChildForPay(e.target.value)}
@@ -2250,7 +2250,7 @@ export default function ParentPortalView() {
         isOpen={isFeedbackModalOpen}
         onClose={() => setIsFeedbackModalOpen(false)}
         title={myChildren[0]?.coachName ? `Review ${myChildren[0].coachName}` : "Submit Coach Feedback"}
-        subtitle="Rate session quality and child progress"
+        subtitle="Rate session quality and kid progress"
       >
         <form onSubmit={handleSendFeedback} className="space-y-3.5">
           <div>
@@ -2393,7 +2393,7 @@ export default function ParentPortalView() {
                     {pkgInfo.attendanceBreakdown.length === 0 ? (
                       <tr>
                         <td colSpan="5" className="py-6 text-center text-xs text-[#172B50]/50">
-                          No attendance records entered for this student yet.
+                          No attendance records entered for this kid yet.
                         </td>
                       </tr>
                     ) : (
@@ -2528,7 +2528,7 @@ export default function ParentPortalView() {
                 <div className="bg-[#FFFBF7] border border-orange-100 rounded-xl p-3">
                   <div className="flex items-center gap-1.5 text-xs text-[#172B50]/60 font-semibold">
                     <ClipboardCheck className="w-3.5 h-3.5 text-[#F4510B]" />
-                    <span>Child Attendance</span>
+                    <span>Kid Attendance</span>
                   </div>
                   <div className="mt-1">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${

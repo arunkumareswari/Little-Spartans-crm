@@ -228,7 +228,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
 
   // An enrolment change by the Admin is always confirmed first.
   const confirmEnrol = (studentId) => {
-    if (window.confirm(`Enrol this student in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId);
+    if (window.confirm(`Enrol this kid in "${managingBatch.name}" from today?`)) enrol(managingBatch.id, studentId);
   };
 
   const handleEnrollOrWaitlist = (studentId) => {
@@ -242,7 +242,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
   const handleRemoveStudent = (studentId, fromWaitlist = false) => {
     if (!managingBatch) return;
     if (fromWaitlist) unwait(managingBatch.id, studentId);
-    else if (window.confirm('Withdraw this student from the batch? Their enrolment ends today.')) withdraw(managingBatch.id, studentId);
+    else if (window.confirm('Withdraw this kid from the batch? Their enrolment ends today.')) withdraw(managingBatch.id, studentId);
   };
 
   const handlePromoteFromWaitlist = (studentId) => {
@@ -318,7 +318,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
             </div>
             <div>
               <span className="text-[11px] sm:text-xs font-bold text-[#172B50]/65 block">
-                Enrolled Students
+                Enrolled Kids
               </span>
               <span className="text-2xl font-black text-[#172B50] leading-tight block mt-0.5">
                 {enrolledStudentsCount}
@@ -484,7 +484,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
 
           {/* Description */}
           <p className="text-xs sm:text-sm text-[#172B50]/70 max-w-xl mx-auto mb-6 leading-relaxed">
-            Click &ldquo;Create Training Batch&rdquo; to establish a batch under a Location &amp; Sports Program (Capacity: 20 students per batch).
+            Click &ldquo;Create Training Batch&rdquo; to establish a batch under a Location &amp; Sports Program (Capacity: 20 kids per batch).
           </p>
 
           {/* Orange CTA Button */}
@@ -633,7 +633,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                       }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-extrabold bg-[#172B50] text-white hover:bg-[#F4510B] transition-colors cursor-pointer"
                     >
-                      <Users className="w-3.5 h-3.5" /> Students
+                      <Users className="w-3.5 h-3.5" /> Kids
                     </button>
                     <button
                       type="button"
@@ -919,10 +919,10 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
       <Modal
         isOpen={Boolean(managingBatch)}
         onClose={() => setManagingBatchId(null)}
-        title={managingBatch ? `Students: ${managingBatch.name}` : 'Students'}
+        title={managingBatch ? `Kids: ${managingBatch.name}` : 'Kids'}
         subtitle={
           managingBatch
-            ? `Showing athletes registered exclusively at ${managingBatch.center} • Capacity: ${managingBatch.capacity}`
+            ? `Showing kids registered exclusively at ${managingBatch.center} • Capacity: ${managingBatch.capacity}`
             : ''
         }
         maxWidth="max-w-3xl"
@@ -944,12 +944,12 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-extrabold text-[#172B50] flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      Enrolled Athletes ({roster.enrolledStudents.length} / {managingBatch.capacity})
+                      Enrolled Kids ({roster.enrolledStudents.length} / {managingBatch.capacity})
                     </h4>
                   </div>
                   {roster.enrolledStudents.length === 0 ? (
                     <p className="text-xs text-[#172B50] opacity-60 py-4 text-center">
-                      No students enrolled in this batch yet.
+                      No kids enrolled in this batch yet.
                     </p>
                   ) : (
                     <div className="space-y-1.5 max-h-48 overflow-y-auto">
@@ -1024,19 +1024,19 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
               <div className="space-y-2.5 pt-2 border-t border-[#172B5014]">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <h4 className="text-xs font-extrabold text-[#172B50]">
-                    Eligible Students at {managingBatch.center}
+                    Eligible Kids at {managingBatch.center}
                   </h4>
                   <input
                     type="text"
                     value={studentSearch}
                     onChange={(e) => setStudentSearch(e.target.value)}
-                    placeholder="Filter students..."
+                    placeholder="Filter kids..."
                     className="px-3 py-1.5 text-xs rounded-xl border border-[#172B5020] text-[#172B50]"
                   />
                 </div>
                 {availableStudents.length === 0 ? (
                   <p className="text-xs text-[#172B50] opacity-65 py-3 bg-slate-50 rounded-xl text-center">
-                    No unassigned students found at {managingBatch.center}. Add students under Student Directory for {managingBatch.center} first.
+                    No unassigned kids found at {managingBatch.center}. Add kids under Kid Directory for {managingBatch.center} first.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">

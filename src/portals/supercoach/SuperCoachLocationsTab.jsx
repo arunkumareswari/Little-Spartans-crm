@@ -62,7 +62,7 @@ export default function SuperCoachLocationsTab({ setActiveTab }) {
       <div className="pb-2">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#172B50] tracking-tight">Multi-Location Operations Hub</h1>
         <p className="text-xs sm:text-sm text-[#172B50] opacity-75 mt-0.5">
-          Centre overview: venue, open batches, coaches on duty and athletes across every active academy location
+          Centre overview: venue, open batches, coaches on duty and kids across every active academy location
         </p>
       </div>
 
@@ -77,7 +77,7 @@ export default function SuperCoachLocationsTab({ setActiveTab }) {
         {kpi('bg-[#FFF4E8]', 'border-[#F4510B25]', 'bg-[#F4510B18] text-[#F4510B]', MapPin, 'Active Centers', totals.centers)}
         {kpi('bg-[#F0FDF4]', 'border-[#16A34A20]', 'bg-[#16A34A18] text-[#16A34A]', Layers, 'Open Batches', totals.batches)}
         {kpi('bg-[#F0F7FF]', 'border-[#0284C720]', 'bg-[#0284C718] text-[#0284C7]', Users, 'Coaches on Duty', totals.coaches)}
-        {kpi('bg-[#FFF9F5]', 'border-[#F4510B20]', 'bg-[#F4510B15] text-[#F4510B]', GraduationCap, 'Enrolled Athletes', totals.athletes)}
+        {kpi('bg-[#FFF9F5]', 'border-[#F4510B20]', 'bg-[#F4510B15] text-[#F4510B]', GraduationCap, 'Enrolled Kids', totals.athletes)}
       </div>
 
       {centersQuery.isLoading ? (

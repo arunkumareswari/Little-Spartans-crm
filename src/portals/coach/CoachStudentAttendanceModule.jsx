@@ -365,7 +365,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       return;
     }
     if (batchStudents.length === 0) {
-      addToast('No students in this batch to mark attendance.', 'warning');
+      addToast('No kids in this batch to mark attendance.', 'warning');
       return;
     }
 
@@ -403,7 +403,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
     const markedEntries = entries.filter(e => e.status === 'Present' || e.status === 'Absent');
     if (markedEntries.length === 0) {
-      addToast('Please mark at least one student Present or Absent before submitting.', 'error');
+      addToast('Please mark at least one kid Present or Absent before submitting.', 'error');
       return;
     }
     if (!activeScheduledSession) {
@@ -744,7 +744,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                                     </div>
                                     <div className="flex items-center gap-3 text-[11px] text-[#172B50]/65 mt-1 flex-wrap">
                                       <span className="flex items-center gap-1"><MapPin className="w-3 h-3" /> {demo.location || 'Academy'}</span>
-                                      <span className="flex items-center gap-1"><Users className="w-3 h-3" /> 1 Kid ({demo.childName || 'Student'})</span>
+                                      <span className="flex items-center gap-1"><Users className="w-3 h-3" /> 1 Kid ({demo.childName || 'Kid'})</span>
                                       <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {demo.time || 'Scheduled'}</span>
                                     </div>
                                   </div>
@@ -804,7 +804,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                               {(selectedDemo.childName || 'K').charAt(0).toUpperCase()}
                             </div>
                             <span className="text-xs font-bold text-[#172B50] truncate">
-                              {selectedDemo.childName || 'Assigned Child'}
+                              {selectedDemo.childName || 'Assigned Kid'}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
@@ -938,7 +938,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
               })}
             {batchStudents.filter((s) => draftAttendance[s.id] === detailTab).length === 0 && (
               <div className="p-6 text-center text-xs text-[#172B50]/60">
-                No students marked {detailTab} for {sessionDate}.
+                No kids marked {detailTab} for {sessionDate}.
               </div>
             )}
           </div>
@@ -1174,7 +1174,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
               </h4>
               <p className="text-xs text-rose-700 mt-0.5 leading-relaxed">
                 <span className="font-bold">Admin Feedback: </span>
-                {rejectionReason || 'Please review and adjust student markings, then click Resubmit Attendance for approval.'}
+                {rejectionReason || 'Please review and adjust kid markings, then click Resubmit Attendance for approval.'}
               </p>
             </div>
           </div>
@@ -1218,7 +1218,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
               {selectedBatch ? selectedBatch.name : 'Batch'} Roll Call
             </span>
             <span className="text-xs font-bold text-slate-500">
-              ({batchStudents.length} Students)
+              ({batchStudents.length} Kids)
             </span>
           </div>
 
@@ -1227,7 +1227,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
             <div className="relative w-full sm:w-64">
               <input
                 type="text"
-                placeholder="Search athlete or parent..."
+                placeholder="Search kid or parent..."
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 text-xs bg-white text-[#172B50] rounded-xl border border-[#172B5018] focus:outline-none focus:border-[#F4510B] placeholder:text-slate-400"
@@ -1252,7 +1252,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
             <thead>
               <tr className="border-b border-[#172B5012] bg-white text-[11px] font-black uppercase text-[#172B50]/60 tracking-wider">
                 <th className="py-3.5 px-4 text-center w-14">S.No</th>
-                <th className="py-3.5 px-4">Student</th>
+                <th className="py-3.5 px-4">Kid</th>
                 <th className="py-3.5 px-4">Age</th>
                 <th className="py-3.5 px-4">Batch</th>
                 <th className="py-3.5 px-4">Parent Name</th>
@@ -1265,11 +1265,11 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                   <td colSpan={6} className="py-12 text-center text-slate-400">
                     <div className="max-w-xs mx-auto space-y-2">
                       <Users className="w-8 h-8 text-slate-300 mx-auto" />
-                      <p className="font-bold text-slate-600 text-sm">No students found</p>
+                      <p className="font-bold text-slate-600 text-sm">No kids found</p>
                       <p className="text-xs text-slate-400">
                         {searchFilter
-                          ? 'No student matches your search.'
-                          : 'There are no athletes enrolled in this batch yet.'}
+                          ? 'No kid matches your search.'
+                          : 'There are no kids enrolled in this batch yet.'}
                       </p>
                     </div>
                   </td>
@@ -1400,11 +1400,11 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
         {/* Left: Student Count */}
         <div className="flex items-center gap-2 text-xs font-bold text-[#172B50]">
           <span className="font-black text-[#F4510B]">
-            {summaryMetrics.markedTotal} of {summaryMetrics.total} students
+            {summaryMetrics.markedTotal} of {summaryMetrics.total} kids
           </span>
           <span className="text-slate-400 font-normal">&bull;</span>
           <span className="text-slate-500 font-semibold">
-            {coachTotalAthletesCount} Total Assigned Athletes
+            {coachTotalAthletesCount} Total Assigned Kids
           </span>
         </div>
 

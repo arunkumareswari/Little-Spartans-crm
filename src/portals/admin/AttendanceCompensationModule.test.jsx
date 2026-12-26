@@ -28,7 +28,7 @@ afterEach(() => { cleanup(); activeSubTab = 'student_attendance'; });
 describe('AttendanceCompensationModule', () => {
   it('shows the five tabs with counts from the API hooks', () => {
     render(<AttendanceCompensationModule />);
-    for (const label of ['Student Register', 'Coach Attendance', 'Leave Requests (1)', 'Compensation Management (1)', 'Faculty Issues (3)']) {
+    for (const label of ['Kid Register', 'Coach Attendance', 'Leave Requests (1)', 'Compensation Management (1)', 'Faculty Issues (3)']) {
       expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
     expect(screen.getByText('register-stub')).toBeTruthy();

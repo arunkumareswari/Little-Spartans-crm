@@ -324,7 +324,7 @@ export default function StudentManagement() {
             className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-[#F4510B] hover:bg-[#d94103] active:scale-95 text-white text-xs sm:text-sm font-bold rounded-full shadow-[0_4px_14px_rgba(244,81,11,0.35)] transition-all cursor-pointer shrink-0 self-stretch sm:self-auto"
           >
             <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>Enroll New Athlete</span>
+            <span>Enroll New Kid</span>
           </button>
         </div>
 
@@ -337,7 +337,7 @@ export default function StudentManagement() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search by Kid ID (e.g. LS-KID-26001), athlete name, or parent..."
+              placeholder="Search by Kid ID (e.g. LS-KID-26001), kid name, or parent..."
               className="w-full pl-10 pr-8 py-2.5 text-xs font-medium bg-[#FFF4E8]/30 text-[#172B50] placeholder-[#172B5060] border border-[#172B5018] rounded-2xl shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] transition-all"
             />
             {searchTerm && (
@@ -361,7 +361,7 @@ export default function StudentManagement() {
               </span>
               <div className="relative inline-flex items-center">
                 <AppSelect
-                  aria-label="Filter students by location"
+                  aria-label="Filter kids by location"
                   value={selectedLocation}
                   onChange={(e) => setSelectedLocation(e.target.value)}
                   className="pl-3.5 pr-8 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5018] rounded-2xl shadow-2xs hover:border-[#F4510B50] focus:outline-none focus:border-[#F4510B] cursor-pointer appearance-none transition-all"
@@ -385,7 +385,7 @@ export default function StudentManagement() {
               </span>
               <div className="relative inline-flex items-center">
                 <AppSelect
-                  aria-label="Filter students by program"
+                  aria-label="Filter kids by program"
                   value={selectedProgram}
                   onChange={(e) => setSelectedProgram(e.target.value)}
                   className="pl-3.5 pr-8 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5018] rounded-2xl shadow-2xs hover:border-[#F4510B50] focus:outline-none focus:border-[#F4510B] cursor-pointer appearance-none transition-all"
@@ -545,12 +545,12 @@ export default function StudentManagement() {
 
                       {/* Heading */}
                       <h3 className="text-xl font-black text-[#172B50] tracking-tight mb-1.5">
-                        No students found
+                        No kids found
                       </h3>
 
                       {/* Supporting text */}
                       <p className="text-xs sm:text-sm text-[#172B50]/70 max-w-md mx-auto mb-6 leading-relaxed">
-                        No students found matching your criteria.
+                        No kids found matching your criteria.
                       </p>
 
                       {/* CTA Button */}
@@ -560,7 +560,7 @@ export default function StudentManagement() {
                         className="inline-flex items-center gap-1.5 px-6 py-2.5 bg-[#F4510B] hover:bg-[#d94103] active:scale-95 text-white text-xs sm:text-sm font-bold rounded-full shadow-[0_4px_14px_rgba(244,81,11,0.35)] transition-all cursor-pointer"
                       >
                         <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-                        <span>Enroll New Athlete</span>
+                        <span>Enroll New Kid</span>
                       </button>
                     </div>
                   </td>
@@ -595,7 +595,7 @@ export default function StudentManagement() {
                             {student.name}
                           </button>
                           <span className="text-[11px] text-[#172B50]/70 font-semibold block mt-0.5">
-                            {student.age} yrs • {student.gender || 'Athlete'}
+                            {student.age} yrs • {student.gender || 'Kid'}
                           </span>
                         </div>
                       </div>
@@ -646,7 +646,7 @@ export default function StudentManagement() {
                           type="button"
                           onClick={() => openProfile(student)}
                           className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
-                          title="View Athlete Profile & Badges"
+                          title="View Kid Profile & Badges"
                         >
                           <Eye className="w-4 h-4 text-[#172B50]" />
                         </button>
@@ -654,7 +654,7 @@ export default function StudentManagement() {
                           type="button"
                           onClick={() => openEdit(student)}
                           className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
-                          title="Edit Student Record"
+                          title="Edit Kid Record"
                         >
                           <Edit3 className="w-4 h-4 text-[#172B50]" />
                         </button>
@@ -685,12 +685,12 @@ export default function StudentManagement() {
       <Modal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        title="Enroll New Spartan Athlete"
-        subtitle="Fill in complete athlete and parent profile details"
+        title="Enroll New Spartan Kid"
+        subtitle="Fill in complete kid and parent profile details"
       >
         <form onSubmit={handleAddStudent} className="space-y-3.5">
           <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Athlete Full Name *</label>
+            <label className="text-xs font-bold text-[#172B50] block mb-1">Kid Full Name *</label>
             <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Samarth Reddy" className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
           </div>
 
@@ -811,14 +811,14 @@ export default function StudentManagement() {
       <Modal
         isOpen={Boolean(editingStudent)}
         onClose={() => setEditingStudent(null)}
-        title={editingStudent ? `Edit Student: ${editingStudent.unifiedJourneyId || editingStudent.id}` : 'Edit Student'}
-        subtitle="Update the athlete and guardian details. Program, centre and batch change through enrolment."
+        title={editingStudent ? `Edit Student: ${editingStudent.unifiedJourneyId || editingStudent.id}` : 'Edit Kid'}
+        subtitle="Update the kid and guardian details. Program, centre and batch change through enrolment."
       >
         {editingStudent && (
           <form onSubmit={handleSaveEdit} className="space-y-3.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Student Name *</label>
+                <label className="text-xs font-bold text-[#172B50] block mb-1">Kid Name *</label>
                 <input type="text" required value={editingStudent.name || ''} onChange={(e) => setEditingStudent({ ...editingStudent, name: e.target.value })} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
               </div>
               <div>
@@ -895,7 +895,7 @@ export default function StudentManagement() {
                 Cancel
               </button>
               <button type="submit" disabled={busy} className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl cursor-pointer disabled:opacity-60">
-                {busy ? 'Saving...' : 'Save Student'}
+                {busy ? 'Saving...' : 'Save Kid'}
               </button>
             </div>
           </form>

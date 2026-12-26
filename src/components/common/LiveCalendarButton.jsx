@@ -118,7 +118,7 @@ export default function LiveCalendarButton({ classes = [], onViewSchedule }) {
       <button
         type="button"
         onClick={() => setCalendarOpen(prev => !prev)}
-        className={`w-8.5 h-8.5 sm:w-9 sm:h-9 rounded-full bg-white border ${
+        className={`w-9 h-9 sm:w-9 sm:h-9 rounded-full bg-white border ${
           calendarOpen 
             ? 'border-[#F4510B] ring-2 ring-[#F4510B]/25 bg-[#FFF5ED]' 
             : 'border-[#172B5015] hover:bg-[#FFF4E8] hover:border-[#F4510B40]'

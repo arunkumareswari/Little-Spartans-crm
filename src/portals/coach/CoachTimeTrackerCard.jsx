@@ -278,7 +278,7 @@ export default function CoachTimeTrackerCard({
                 title={
                   hasSavedStudentAttendance
                     ? 'Click to capture checkout photo and complete shift'
-                    : "Save today's student attendance to enable Check Out."
+                    : "Save today's kid attendance to enable Check Out."
                 }
               >
                 {hasSavedStudentAttendance ? <Unlock size={15} /> : <Lock size={15} />}
@@ -288,12 +288,12 @@ export default function CoachTimeTrackerCard({
               {!hasSavedStudentAttendance ? (
                 <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50/80 px-2.5 py-1 rounded-xl border border-amber-200/80">
                   <AlertTriangle size={12} className="shrink-0 text-amber-600" />
-                  <span>Save today's student attendance to enable Check Out.</span>
+                  <span>Save today's kid attendance to enable Check Out.</span>
                 </div>
               ) : (
                 <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
                   <CheckCircle2 size={12} className="text-emerald-600" />
-                  <span>Student Attendance Verified</span>
+                  <span>Kid Attendance Verified</span>
                 </div>
               )}
             </div>

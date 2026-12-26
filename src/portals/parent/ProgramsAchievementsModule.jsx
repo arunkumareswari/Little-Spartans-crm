@@ -108,7 +108,7 @@ export default function ProgramsAchievementsModule({
       }
       return myChildren[0];
     }
-    return { id: '', rollNo: '', name: 'Athlete', age: 0, center: '', program: '', batch: '' };
+    return { id: '', rollNo: '', name: 'Kid', age: 0, center: '', program: '', batch: '' };
   }, [propActiveChild, myChildren, selectedChildId]);
 
   // Declared alias to ensure safe access throughout the component
@@ -200,7 +200,7 @@ export default function ProgramsAchievementsModule({
       // Landscape A4 is 297mm x 210mm.
       // Aspect ratio is 16:10 -> 277mm x 173.1mm, centered vertically.
       pdf.addImage(imgData, 'PNG', 10, 18.5, 277, 173.1);
-      const studentClean = (activeChild?.name || 'Athlete').replace(/\s+/g, '_');
+      const studentClean = (activeChild?.name || 'Kid').replace(/\s+/g, '_');
       const certNumClean = cert?.certNumber || cert?.id || '2026';
       pdf.save(`Little_Spartans_Certificate_${certNumClean}_${studentClean}.pdf`);
       addToast(`Certificate #${certNumClean} downloaded successfully as PDF!`, 'success');
@@ -1021,12 +1021,12 @@ export default function ProgramsAchievementsModule({
           <div className="pt-6 border-t border-slate-100">
             <h4 className="text-base font-black text-[#172B50] mb-4 flex items-center gap-2">
               <User className="w-4 h-4 text-[#F4510B]" />
-              <span>Athlete Information &amp; Official Academy Standing</span>
+              <span>Kid Information &amp; Official Academy Standing</span>
             </h4>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block">Student Identity</span>
+                <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block">Kid Identity</span>
                 <p className="text-sm font-black text-[#172B50]">{activeChild.name}</p>
                 <p className="text-xs font-semibold text-slate-500">Kid ID: <span className="text-[#F4510B] font-bold">{activeChild.unifiedJourneyId || activeChild.id || activeChild.childId || '—'}</span></p>
                 <p className="text-xs font-medium text-slate-500">Age: {activeChild.age ? `${activeChild.age} Years` : '—'} &bull; Batch: {activeChild.batch || activeChild.batchName || 'General'}</p>
@@ -1121,7 +1121,7 @@ export default function ProgramsAchievementsModule({
                   </div>
                   <h4 className="text-base font-black text-[#172B50] mt-3">{cert.title}</h4>
                   <p className="text-xs font-medium text-slate-600 mt-1">
-                    Awarded to <span className="font-bold text-[#172B50]">{activeChild?.name || 'Athlete'}</span> for demonstrated excellence in {cert.program}.
+                    Awarded to <span className="font-bold text-[#172B50]">{activeChild?.name || 'Kid'}</span> for demonstrated excellence in {cert.program}.
                   </p>
                   <div className="flex items-center gap-3 mt-4 text-[11px] font-bold text-slate-500">
                     <span>Issued: {cert.issueDate}</span>
@@ -1421,8 +1421,8 @@ export default function ProgramsAchievementsModule({
                     )}
                     <span>
                       {selectedBadgeModal.status === BADGE_STATUSES.COMPLETED
-                        ? 'What your child did'
-                        : 'What your child is practicing'}
+                        ? 'What your kid did'
+                        : 'What your kid is practicing'}
                     </span>
                   </h4>
                   <div className="bg-[#F8FAFC] rounded-2xl p-3.5 border border-slate-100 space-y-2">
@@ -1457,9 +1457,9 @@ export default function ProgramsAchievementsModule({
                     </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 col-span-2 sm:col-span-1">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">Child</span>
+                    <span className="text-[10px] text-slate-400 font-bold block uppercase">Kid</span>
                     <span className="font-black text-[#172B50] truncate block mt-0.5">
-                      {selectedBadgeModal.childName || selectedChild?.name || activeChild?.name || 'Athlete'} (Age {selectedBadgeModal.childAge || selectedChild?.age || activeChild?.age || 6})
+                      {selectedBadgeModal.childName || selectedChild?.name || activeChild?.name || 'Kid'} (Age {selectedBadgeModal.childAge || selectedChild?.age || activeChild?.age || 6})
                     </span>
                   </div>
                 </div>

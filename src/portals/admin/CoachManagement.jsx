@@ -514,7 +514,7 @@ export default function CoachManagement() {
             </div>
           </div>
           <div className="text-2xl font-black text-[#F4510B] mt-2">{averageRating} <span className="text-xs font-bold text-[#172B50]/60">/ 5.0</span></div>
-          <p className="text-[11px] font-semibold text-[#172B50]/60 mt-0.5">Parent & Student Feedback</p>
+          <p className="text-[11px] font-semibold text-[#172B50]/60 mt-0.5">Parent & Kid Feedback</p>
         </div>
       </div>
 

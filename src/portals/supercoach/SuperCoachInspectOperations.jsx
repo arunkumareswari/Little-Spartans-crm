@@ -28,7 +28,7 @@ import AppSelect from '../../components/common/AppSelect';
 
 const INSPECT_TABS = [
   { id: 'overview', label: 'Overview', icon: Layers },
-  { id: 'students', label: 'Students', icon: Users },
+  { id: 'students', label: 'Kids', icon: Users },
   { id: 'classes', label: 'Classes', icon: Calendar },
   { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
   { id: 'courts', label: 'Courts & Arenas', icon: Building2 },
@@ -277,7 +277,7 @@ export default function SuperCoachInspectOperations({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
               { label: 'Coaches', value: locCoaches.length, sub: 'Assigned to location', icon: Users, bg: 'bg-[#FFF4E8]', iconColor: 'text-[#F4510B]' },
-              { label: 'Students', value: onApi ? (data.classes || []).filter((b) => normLoc(b.center) === targetLoc).reduce((n, b) => n + (b.enrolled || 0), 0) : locStudents.length, sub: 'Active enrolled', icon: Users, bg: 'bg-emerald-50', iconColor: 'text-emerald-600' },
+              { label: 'Kids', value: onApi ? (data.classes || []).filter((b) => normLoc(b.center) === targetLoc).reduce((n, b) => n + (b.enrolled || 0), 0) : locStudents.length, sub: 'Active enrolled', icon: Users, bg: 'bg-emerald-50', iconColor: 'text-emerald-600' },
               { label: 'Active Classes', value: locClasses.length || locSchedules.length, sub: 'Scheduled & active', icon: Calendar, bg: 'bg-sky-50', iconColor: 'text-sky-600' },
               { label: 'Courts & Arenas', value: locCourts.length, sub: 'Training areas', icon: Building2, bg: 'bg-purple-50', iconColor: 'text-purple-600' },
             ].map((k) => {
@@ -419,7 +419,7 @@ export default function SuperCoachInspectOperations({
       {activeSubTab === 'students' && (
         <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-black text-[#172B50]">{locationName} Students ({filteredStudents.length})</h3>
+            <h3 className="text-sm font-black text-[#172B50]">{locationName} Kids ({filteredStudents.length})</h3>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#172B50]/45 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -427,7 +427,7 @@ export default function SuperCoachInspectOperations({
                   type="text"
                   value={studentSearch}
                   onChange={(e) => setStudentSearch(e.target.value)}
-                  placeholder="Search student or ID..."
+                  placeholder="Search kid or ID..."
                   className="pl-8 pr-3 py-1.5 rounded-xl border border-[#172B5018] text-xs font-semibold text-[#172B50] outline-none focus:border-[#F4510B]"
                 />
               </div>
@@ -447,8 +447,8 @@ export default function SuperCoachInspectOperations({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#172B5012] text-[10.5px] uppercase text-[#172B50]/60">
-                  <th className="py-2 pr-3">Student Name</th>
-                  <th className="py-2 pr-3">Student ID</th>
+                  <th className="py-2 pr-3">Kid Name</th>
+                  <th className="py-2 pr-3">Kid ID</th>
                   <th className="py-2 pr-3">Parent Name</th>
                   <th className="py-2 pr-3">Program</th>
                   <th className="py-2 pr-3">Batch</th>
@@ -458,7 +458,7 @@ export default function SuperCoachInspectOperations({
               <tbody className="divide-y divide-[#172B500C]">
                 {filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-[#172B50]/60">No students found at {locationName}.</td>
+                    <td colSpan={6} className="py-8 text-center text-[#172B50]/60">No kids found at {locationName}.</td>
                   </tr>
                 ) : (
                   filteredStudents.map((s) => (
@@ -562,7 +562,7 @@ export default function SuperCoachInspectOperations({
               )}
             </div>
             <div className="p-3 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15">
-              <p className="font-black text-[#172B50] mb-1">Student Attendance ({locAttendanceRecords.length})</p>
+              <p className="font-black text-[#172B50] mb-1">Kid Attendance ({locAttendanceRecords.length})</p>
               <p className="text-[#172B50]/75">
                 Present: <strong>{attendanceSummary.present}</strong> • Absent: <strong>{attendanceSummary.absent}</strong> • Approved Turnout: <strong>{attendanceSummary.turnoutPct}%</strong>
               </p>
@@ -634,7 +634,7 @@ export default function SuperCoachInspectOperations({
       {activeSubTab === 'compensation' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           {[
-            { label: 'Pending Student Allocations', value: onApi ? (compSummary ? compSummary.pendingAllocations : '—') : locCompRequests.filter((r) => ['Pending Allocation', 'Pending', 'Approved'].includes(r.status)).length },
+            { label: 'Pending Kid Allocations', value: onApi ? (compSummary ? compSummary.pendingAllocations : '—') : locCompRequests.filter((r) => ['Pending Allocation', 'Pending', 'Approved'].includes(r.status)).length },
             { label: 'Available Compensation Slots', value: onApi ? (compSummary ? compSummary.availableSlots : '—') : locCompSlots.length },
             { label: 'Scheduled Compensation', value: onApi ? (compSummary ? compSummary.scheduled : '—') : locCompRequests.filter((r) => r.status === 'Scheduled').length },
             { label: 'Completed Compensation', value: onApi ? (compSummary ? compSummary.completed : '—') : locCompRequests.filter((r) => r.status === 'Completed').length },

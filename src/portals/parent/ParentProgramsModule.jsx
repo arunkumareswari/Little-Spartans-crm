@@ -350,7 +350,7 @@ const ParentProgramsModule = ({
 
     if (enrollStep === 1) {
       if (!enrollSelectedChild) {
-        setEnrollError('Please select a child to continue.');
+        setEnrollError('Please select a kid to continue.');
         return;
       }
       const ageCheck = doesChildSatisfyAge(enrollSelectedChild, enrollModalProgram);
@@ -456,7 +456,7 @@ const ParentProgramsModule = ({
               Academy Programs &amp; Enrollments
             </h1>
             <p className="text-sm text-slate-300 mt-1.5 max-w-2xl">
-              View confirmed programs for each of your children, inspect live batch schedules and Admin-approved progress, or request enrollment into open academy programs.
+              View confirmed programs for each of your kids, inspect live batch schedules and Admin-approved progress, or request enrollment into open academy programs.
             </p>
           </div>
 
@@ -464,7 +464,7 @@ const ParentProgramsModule = ({
           {myChildren.length > 0 && (
             <div className="bg-white text-[#172B50] rounded-2xl p-3.5 border border-[#F5D5B8] min-w-[260px]">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                Viewing Programs For Child
+                Viewing Programs For Kid
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {myChildren.map((child) => {
@@ -542,8 +542,8 @@ const ParentProgramsModule = ({
           {!effectiveChild ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
               <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-lg font-extrabold text-[#172B50]">No child profile linked</h3>
-              <p className="text-xs text-slate-500 mt-1">Please contact academy administration to link your child profile.</p>
+              <h3 className="text-lg font-extrabold text-[#172B50]">No kid profile linked</h3>
+              <p className="text-xs text-slate-500 mt-1">Please contact academy administration to link your kid profile.</p>
             </div>
           ) : (
             <>
@@ -637,7 +637,7 @@ const ParentProgramsModule = ({
                             {selectedEnrollment.programName}
                           </h2>
                           <p className="text-xs text-slate-600 mt-0.5">
-                            Enrolled Child: <strong className="text-[#172B50]">{effectiveChild.name}</strong> • {selectedEnrollment.batchName}
+                            Enrolled Kid: <strong className="text-[#172B50]">{effectiveChild.name}</strong> • {selectedEnrollment.batchName}
                           </p>
                         </div>
                         <span
@@ -835,7 +835,7 @@ const ParentProgramsModule = ({
                                 onClick={() => onNavigateView('attendance')}
                                 className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#F4510B] hover:underline cursor-pointer"
                               >
-                                Open full child Attendance &amp; Progress logs <ChevronRight className="w-3.5 h-3.5" />
+                                Open full kid Attendance &amp; Progress logs <ChevronRight className="w-3.5 h-3.5" />
                               </button>
                             )}
                           </div>
@@ -1303,12 +1303,12 @@ const ParentProgramsModule = ({
               {/* STEP 1: SELECT CHILD */}
               {enrollStep === 1 && (
                 <div className="space-y-3">
-                  <h4 className="font-extrabold text-[#172B50]">Step 1: Select Child</h4>
+                  <h4 className="font-extrabold text-[#172B50]">Step 1: Select Kid</h4>
                   <p className="text-xs text-slate-500">
-                    Choose which child you are requesting enrollment for. Program eligibility: {enrollModalProgram.minAge}–{enrollModalProgram.maxAge} yrs.
+                    Choose which kid you are requesting enrollment for. Program eligibility: {enrollModalProgram.minAge}–{enrollModalProgram.maxAge} yrs.
                   </p>
                   {myChildren.length === 0 ? (
-                    <p className="text-xs text-rose-600">No children linked to your parent profile.</p>
+                    <p className="text-xs text-rose-600">No kids linked to your parent profile.</p>
                   ) : (
                     <div className="space-y-2">
                       {myChildren.map((child) => {
@@ -1486,7 +1486,7 @@ const ParentProgramsModule = ({
                   <h4 className="font-extrabold text-[#172B50]">Step 5: Review &amp; Submit Request</h4>
                   <div className="rounded-xl border border-[#F5D5B8] bg-[#FFF4E8] p-4 space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Child</span>
+                      <span className="text-slate-500">Kid</span>
                       <span className="font-bold text-[#172B50]">
                         {enrollSelectedChild?.name} ({enrollSelectedChild?.id})
                       </span>

@@ -471,7 +471,7 @@ export function executeEnquiryEnrollmentTransaction(
   const targetDemoId = merged.demoId || enquiry.demoId || null;
 
   recordUnifiedJourneyActivity(studentId, {
-    action: 'Student Enrolled',
+    action: 'Kid Enrolled',
     author: 'Admin Desk',
     note: `Enrolled in ${finalProgram} at ${finalLocation} (Batch: ${selectedBatch?.name || 'Assigned'}). Retained Unified Journey ID: ${studentId}.`,
     program: finalProgram,
@@ -525,7 +525,7 @@ export function executeEnquiryEnrollmentTransaction(
           {
             id: `HIST-${Date.now()}-conv`,
             timestamp: nowIso,
-            action: `Converted to Student (${studentId})`,
+            action: `Converted to Kid (${studentId})`,
             fromStatus: d.status,
             toStatus: 'Completed',
             date: d.demoDate,

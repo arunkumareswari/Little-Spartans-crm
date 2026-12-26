@@ -108,7 +108,7 @@ export default function CoachMyProfile({
           </div>
           <div className="bg-emerald-50/80 border border-emerald-200 text-center min-w-[84px] rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-2xl font-black text-emerald-900 leading-none">{myStudents.length}</p>
-            <p className="text-[10px] font-bold text-emerald-700 mt-1">Athletes</p>
+            <p className="text-[10px] font-bold text-emerald-700 mt-1">Kids</p>
           </div>
           <div className="bg-purple-50/80 border border-purple-200 text-center min-w-[84px] rounded-2xl p-4 h-[98px] overflow-hidden">
             <p className="text-2xl font-black text-purple-900 leading-none">{thisWeekCount}</p>

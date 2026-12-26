@@ -167,7 +167,7 @@ export default function ReportsSettingsModule() {
                   onChange={(e) => setExportEntity(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#172B5025] bg-[#FFF4E8]/30 text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
                 >
-                  <option value="students">Students Roster ({counts?.children.total ?? '…'})</option>
+                  <option value="students">Kids Roster ({counts?.children.total ?? '…'})</option>
                   <option value="parents">Parents Directory</option>
                   <option value="coaches">Coaching Staff ({counts?.coaches ?? '…'})</option>
                   <option value="enquiries">Lead Enquiries ({counts?.leads.total ?? '…'})</option>
@@ -262,14 +262,14 @@ export default function ReportsSettingsModule() {
                 </div>
                 <div>
                   <h4 className="text-xs font-black text-[#172B50]">Active Academy Roster</h4>
-                  <p className="text-[11px] text-[#172B50] opacity-70">Students, emergency contacts & medicals</p>
+                  <p className="text-[11px] text-[#172B50] opacity-70">Kids, emergency contacts & medicals</p>
                 </div>
               </div>
               <button
                 onClick={() => { setExportEntity('students'); setExportFormat('csv'); handleExportData('students', 'csv'); }}
                 className="w-full mt-4 py-2 px-3 rounded-lg border border-[#172B5020] text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] flex items-center justify-between transition-colors"
               >
-                <span>Export Student Roster</span>
+                <span>Export Kid Roster</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -465,7 +465,7 @@ export default function ReportsSettingsModule() {
                 <tbody className="divide-y divide-[#172B500C]">
                   {[
                     { module: 'Enquiry Management & Leads', sa: 'Full Access', ba: 'Full Access', hc: 'View Assigned', ac: 'No Access', pa: 'No Access' },
-                    { module: 'Student & Parent Profiles', sa: 'Full Access', ba: 'Full Access', hc: 'View Roster', ac: 'View Roster', pa: 'Own Children Only' },
+                    { module: 'Kid & Parent Profiles', sa: 'Full Access', ba: 'Full Access', hc: 'View Roster', ac: 'View Roster', pa: 'Own Kids Only' },
                     { module: 'User Account Creation & Password Reset', sa: 'Exclusive Control', ba: 'Create Only', hc: 'No Access', ac: 'No Access', pa: 'No Access' },
                     { module: 'Programs, Batches & Timetables', sa: 'Full Access', ba: 'Full Access', hc: 'View Schedule', ac: 'View Schedule', pa: 'View Enrolled' },
                     { module: 'Attendance & Compensation Approvals', sa: 'Full Access', ba: 'Full Access', hc: 'Mark & Conduct', ac: 'Mark Only', pa: 'Request Only' },

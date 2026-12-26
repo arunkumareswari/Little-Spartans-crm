@@ -264,7 +264,7 @@ export default function ParentAttendanceModule({
   const handleSubmitLeave = (e) => {
     e.preventDefault();
     if (!activeChild?.id) {
-      addToast('Please select an athlete.', 'error');
+      addToast('Please select a kid.', 'error');
       return;
     }
     if (!leaveDate || !leaveReason) {
@@ -327,7 +327,7 @@ export default function ParentAttendanceModule({
               Attendance
             </h2>
             <p className="text-xs sm:text-sm text-[#172B50]/70 font-medium">
-              View your child&apos;s attendance, session details and request compensation class for approved leaves.
+              View your kid&apos;s attendance, session details and request compensation class for approved leaves.
             </p>
           </div>
         </div>
@@ -393,12 +393,12 @@ export default function ParentAttendanceModule({
           <div className="lg:col-span-5 flex items-center gap-4">
             <img
               src={activeChild?.avatar || 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=120&auto=format&fit=crop&q=80'}
-              alt={activeChild?.name || 'Athlete'}
+              alt={activeChild?.name || 'Kid'}
               className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl object-cover ring-2 ring-[#F4510B]/20 shadow-sm shrink-0"
             />
             <div className="space-y-1">
               <h3 className="text-xl font-black text-[#172B50] tracking-tight leading-tight">
-                {activeChild?.name || 'Athlete'}
+                {activeChild?.name || 'Kid'}
               </h3>
               <p className="text-xs font-semibold text-[#172B50]/70">
                 {activeChild?.childId || activeChild?.id || '—'}
@@ -649,7 +649,7 @@ export default function ParentAttendanceModule({
                         Approved Session Attendance
                       </span>
                       <h5 className="text-sm font-black text-[#172B50] mt-0.5">
-                        {activeChild?.name || selectedDateInfo.record.childName || 'Athlete'}
+                        {activeChild?.name || selectedDateInfo.record.childName || 'Kid'}
                       </h5>
                     </div>
                     <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
@@ -996,7 +996,7 @@ export default function ParentAttendanceModule({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-[#172B5010] text-[#172B50]/60 font-bold uppercase text-[10px]">
-                <th className="py-3 px-3">Child Name</th>
+                <th className="py-3 px-3">Kid Name</th>
                 <th className="py-3 px-3">Date</th>
                 <th className="py-3 px-3">Program / Class</th>
                 <th className="py-3 px-3">Batch</th>
@@ -1009,7 +1009,7 @@ export default function ParentAttendanceModule({
               {recentLogs.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="text-center py-10 text-xs text-[#172B50]/50 font-medium">
-                    No approved attendance records published for {activeChild?.name || 'this athlete'} yet.
+                    No approved attendance records published for {activeChild?.name || 'this kid'} yet.
                   </td>
                 </tr>
               ) : (
@@ -1050,7 +1050,7 @@ export default function ParentAttendanceModule({
                 return (
                   <tr key={log.id || index} className="hover:bg-[#FFF4E8]/25 transition-colors">
                     <td className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
-                      {log.childName || log.studentName || activeChild?.name || 'Athlete'}
+                      {log.childName || log.studentName || activeChild?.name || 'Kid'}
                     </td>
                     <td className="py-3.5 px-3 font-bold text-[#172B50] whitespace-nowrap">
                       <span>{dateDisplay}</span>
@@ -1127,7 +1127,7 @@ export default function ParentAttendanceModule({
                 </div>
                 <div>
                   <h4 className="text-base font-black text-[#172B50]">Apply Planned Leave</h4>
-                  <p className="text-[11px] text-slate-500">Notify the coach in advance to excuse athlete</p>
+                  <p className="text-[11px] text-slate-500">Notify the coach in advance to excuse kid</p>
                 </div>
               </div>
 
@@ -1257,7 +1257,7 @@ export default function ParentAttendanceModule({
               <div className="space-y-3">
                 {childLeaves.length === 0 ? (
                   <div className="py-12 text-center text-xs text-slate-400 font-medium">
-                    No leave requests found for {activeChild?.name || 'this student'}.
+                    No leave requests found for {activeChild?.name || 'this kid'}.
                   </div>
                 ) : (
                   childLeaves.map((l) => (

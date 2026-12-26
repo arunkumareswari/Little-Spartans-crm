@@ -191,16 +191,16 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     if (!target) return;
     const lead = enquiries.find((l) => l.id === target.enquiryId);
     if (target.convertedToStudent) {
-      addToast('This lead is already enrolled as a student.', 'info');
+      addToast('This lead is already enrolled as a kid.', 'info');
       return;
     }
     const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const isBooked = target.status === 'Scheduled';
     switch (stage) {
-      case 'Converted to Student':
+      case 'Converted to Kid':
         if (target.status === 'Attended') handleOpenConvertModal(target);
         else if (!isBooked) addToast('This demo was missed or cancelled. Reschedule it, then mark it attended before enrolling.', 'info');
-        else if (target.demoDate > todayIst) addToast(`This demo is on ${target.demoDate}. It can be marked attended on the demo day, then the student can be enrolled.`, 'info');
+        else if (target.demoDate > todayIst) addToast(`This demo is on ${target.demoDate}. It can be marked attended on the demo day, then the kid can be enrolled.`, 'info');
         else setAttendConfirm(target);
         break;
       case 'Demo Attended':
@@ -575,7 +575,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       setConvertResult({ ...res, student: { ...res.student, program: convertOverrides.program || convertTarget.program } });
       setConvertStep('pay');
       setPackActive(false);
-    } else setConversionError((res.errors || ['Student enrollment failed.']).join(' '));
+    } else setConversionError((res.errors || ['Kid enrollment failed.']).join(' '));
   };
 
   const savePayment = async (body) => {
@@ -691,7 +691,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           compact
           title="Conversion Rate"
           value={`${metrics.conversionRate || 0}%`}
-          subtitle={`${metrics.studentConversions || 0} enrolled athletes`}
+          subtitle={`${metrics.studentConversions || 0} enrolled kids`}
           icon={TrendingUp}
           color="purple"
         />
@@ -774,7 +774,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 setSearchTerm(e.target.value);
                 setCurrentPage(1);
               }}
-              placeholder="Search by Child Name, Parent Name, Phone, Enquiry ID..."
+              placeholder="Search by Kid Name, Parent Name, Phone, Enquiry ID..."
               className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-[#172B5020] text-[#172B50] focus:ring-2 focus:ring-[#F4510B] outline-none"
             />
           </div>
@@ -1029,7 +1029,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <table className="w-full text-left text-xs border-collapse text-[#172B50]">
               <thead>
                 <tr className="bg-[#FFF9F5] text-[#172B50] border-b border-[#172B5010]">
-                  {['Enquiry ID', 'Demo Date', 'Time', 'Child Name', 'Age', 'Parent Name', 'Program', 'Location', 'Status', 'Conversion'].map((h) => (
+                  {['Enquiry ID', 'Demo Date', 'Time', 'Kid Name', 'Age', 'Parent Name', 'Program', 'Location', 'Status', 'Conversion'].map((h) => (
                     <th key={h} className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">{h}</th>
                   ))}
                   <th className="py-3.5 px-3 font-extrabold text-[#172B50] text-right whitespace-nowrap">Actions</th>
@@ -1038,7 +1038,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <tbody className="divide-y divide-[#172B500C]">
                 {paginatedDemos.map((demo) => {
                   const cfg = DEMO_STATUS_CONFIG[demo.status] || DEMO_STATUS_CONFIG[DEMO_STATUSES.SCHEDULED];
-                  const currentConversion = demo.conversionStatus || (demo.convertedToStudent ? 'Converted to Student' : 'Pending Demo');
+                  const currentConversion = demo.conversionStatus || (demo.convertedToStudent ? 'Converted to Kid' : 'Pending Demo');
                   const convCfg = CONVERSION_STAGE_CONFIG[currentConversion] || CONVERSION_STAGE_CONFIG['Pending Demo'];
 
                   return (
@@ -1251,20 +1251,20 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                                   }
                                 }}
                                 className="w-full px-3 py-1.5 text-[#172B50] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors border-t border-[#172B5010] mt-1 pt-2"
-                                title="View Student Record under Kids"
+                                title="View Kid Record under Kids"
                               >
                                 <GraduationCap className="w-3.5 h-3.5 text-[#F4510B]" />
-                                <span>View Athlete</span>
+                                <span>View Kid</span>
                               </button>
                             ) : demo.status === 'Attended' ? (
                               <button
                                 type="button"
                                 onClick={() => { setActionMenu(null); handleOpenConvertModal(demo); }}
                                 className="w-full px-3 py-1.5 text-[#F4510B] hover:bg-[#FFF5ED] flex items-center gap-2.5 font-bold cursor-pointer transition-colors border-t border-[#172B5010] mt-1 pt-2"
-                                title="Convert into registered Student under Kids"
+                                title="Convert into registered Kid under Kids"
                               >
                                 <UserPlus className="w-3.5 h-3.5" />
-                                <span>Convert to Student</span>
+                                <span>Convert to Kid</span>
                               </button>
                             ) : null}
                           </div>,
@@ -1325,7 +1325,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         title={addForm.enquiryId ? `Book Demo for Lead: ${(enquiries.find((l) => l.id === addForm.enquiryId) || {}).code || addForm.enquiryId}` : 'Book New Demo Class'}
-        subtitle="Schedule a trial sports session for a prospective athlete"
+        subtitle="Schedule a trial sports session for a prospective kid"
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSaveAddDemo} className="space-y-4">
@@ -1364,7 +1364,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-[#172B50] mb-1">Child / Athlete Name *</label>
+            <label className="block text-xs font-bold text-[#172B50] mb-1">Kid Name *</label>
             <input
               type="text"
               required
@@ -1377,7 +1377,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth (DOB) *</label>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">Kid Date of Birth (DOB) *</label>
               <DateInput
                 required
                 max={todayYmd}
@@ -1676,7 +1676,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-3.5 rounded-xl border border-[#172B5012] bg-white space-y-1.5">
                 <span className="text-[10px] font-extrabold text-[#172B50] uppercase tracking-wider block">
-                  Athlete Details
+                  Kid Details
                 </span>
                 <p className="text-sm font-extrabold text-[#172B50]">{detailDemo.childName}</p>
                 <p className="text-xs text-[#172B50] opacity-75">
@@ -1747,7 +1747,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#F4510B] text-white hover:brightness-110 cursor-pointer shadow-sm"
                   >
                     <UserPlus className="w-4 h-4" />
-                    <span>Convert to Student</span>
+                    <span>Convert to Kid</span>
                   </button>
                 )}
               </div>
@@ -1773,7 +1773,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <div>
                 <h4 className="text-base font-extrabold text-[#172B50] leading-snug">Did {attendConfirm.childName} attend the demo?</h4>
                 <p className="text-xs text-[#172B50] opacity-60 mt-1 leading-relaxed">
-                  A student can be enrolled only after the demo. Confirm attendance and we will take you straight to enrolment.
+                  A kid can be enrolled only after the demo. Confirm attendance and we will take you straight to enrolment.
                 </p>
               </div>
             </div>
@@ -1799,7 +1799,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               </span>
               <span className="h-px w-5 bg-[#172B5030]" />
               <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#172B500F] text-[#172B50] opacity-70">
-                <span className="w-4 h-4 rounded-full bg-[#172B5018] flex items-center justify-center text-[10px]">2</span> Enrol student
+                <span className="w-4 h-4 rounded-full bg-[#172B5018] flex items-center justify-center text-[10px]">2</span> Enrol kid
               </span>
             </div>
 
@@ -1836,10 +1836,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
           setConvertResult(null);
           setPayOpen(false);
         }}
-        title={!convertResult ? 'Convert Demo to Student' : convertStep === 'pay' ? 'Student Enrolled · Payment' : convertStep === 'activate' ? 'Activate the Pack' : 'Enrollment Confirmed!'}
+        title={!convertResult ? 'Convert Demo to Kid' : convertStep === 'pay' ? 'Kid Enrolled · Payment' : convertStep === 'activate' ? 'Activate the Pack' : 'Enrollment Confirmed!'}
         subtitle={
           convertTarget
-            ? `Demo ${demoRef(convertTarget)} → Student Record (${convertTarget.childName})`
+            ? `Demo ${demoRef(convertTarget)} → Kid Record (${convertTarget.childName})`
             : ''
         }
         maxWidth="max-w-xl"
@@ -1883,7 +1883,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <span>Payment recorded for {convertResult.student.name}.</span>
             </div>
             <div className="text-center space-y-1">
-              <p className="text-sm font-extrabold text-[#172B50]">Activate the student&apos;s pack</p>
+              <p className="text-sm font-extrabold text-[#172B50]">Activate the kid&apos;s pack</p>
               <p className="text-xs text-[#172B50]/65">Once active, {convertResult.student.name} shows in the batch&apos;s classes and attendance.</p>
             </div>
             <div className="flex justify-center gap-2">
@@ -1911,10 +1911,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2">
               <div className="flex items-center gap-2 text-sm font-extrabold">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <span>Student Successfully Enrolled!</span>
+                <span>Kid Successfully Enrolled!</span>
               </div>
               <p className="text-xs opacity-90">
-                Created athlete record for <strong>{convertResult.student.name}</strong> (
+                Created kid record for <strong>{convertResult.student.name}</strong> (
                 {convertResult.student.id}) at <strong>{convertResult.student.center}</strong>.
               </p>
               <p className="text-xs opacity-90">
@@ -1926,7 +1926,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             <div className="grid grid-cols-2 gap-3 text-xs p-3 rounded-xl bg-[#FFF4E8]/60 border border-[#172B5014]">
               <div>
                 <span className="font-bold text-[#172B50] opacity-60 block text-[10px] uppercase">
-                  Student ID
+                  Kid ID
                 </span>
                 <span className="font-extrabold text-[#172B50] text-sm">
                   {convertResult.student.id}
@@ -1998,7 +1998,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
               <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs">
                 <span className="font-bold block mb-0.5">Automated Pre-population:</span>
-                Child and parent information, selected academy location (
+                Kid and parent information, selected academy location (
                 <strong>{convertTarget.location}</strong>), and sport program (
                 <strong>{convertTarget.program}</strong>) will be transferred automatically into
                 Kids.
@@ -2008,7 +2008,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-[#FFF4E8]/50 border border-[#172B5014] text-xs">
                 <div>
                   <span className="text-[10px] font-bold uppercase text-[#172B50] opacity-60 block">
-                    Athlete Name
+                    Kid Name
                   </span>
                   <span className="font-extrabold text-[#172B50]">{convertTarget.childName}</span>
                 </div>
@@ -2081,7 +2081,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 )}
               </div>
               <div>
-                <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth{convertTarget.dob ? '' : ' *'}</label>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Kid Date of Birth{convertTarget.dob ? '' : ' *'}</label>
                 <DateInput
                   value={convertOverrides.dob}
                   max={todayYmd}
@@ -2120,7 +2120,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     <span className="flex items-center gap-1 text-xs font-extrabold text-[#172B50]">
                       UNIQ <Info className="w-3 h-3 text-[#172B50]/50" />
                     </span>
-                    <span className="block text-[11px] text-[#172B50]/65 leading-snug">Mark if the child is a special needs child (UNIQ program).</span>
+                    <span className="block text-[11px] text-[#172B50]/65 leading-snug">Mark if the kid is a special needs kid (UNIQ program).</span>
                   </span>
                 </label>
               </div>
@@ -2161,7 +2161,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-extrabold bg-[#F4510B] text-white hover:brightness-110 active:scale-95 disabled:opacity-50 cursor-pointer shadow-sm"
                 >
                   <UserPlus className="w-4 h-4" />
-                  <span>{isConverting ? 'Enrolling...' : 'Confirm Student Enrollment'}</span>
+                  <span>{isConverting ? 'Enrolling...' : 'Confirm Kid Enrollment'}</span>
                 </button>
               </div>
             </div>
@@ -2185,7 +2185,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         isOpen={Boolean(editingDemo)}
         onClose={() => setEditingDemo(null)}
         title={editingDemo ? `Edit Demo: ${editingDemo.unifiedJourneyId || editingDemo.id}` : 'Edit Demo'}
-        subtitle="Modify athlete details, demo date, location and contact info"
+        subtitle="Modify kid details, demo date, location and contact info"
         maxWidth="max-w-xl"
       >
         {editingDemo && (
@@ -2225,7 +2225,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Child / Athlete Name *</label>
+              <label className="block text-xs font-bold text-[#172B50] mb-1">Kid Name *</label>
               <input
                 type="text"
                 required
@@ -2237,7 +2237,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-bold text-[#172B50] mb-1">Child Date of Birth (DOB)</label>
+                <label className="block text-xs font-bold text-[#172B50] mb-1">Kid Date of Birth (DOB)</label>
                 <DateInput
                   max={todayYmd}
                   value={editDemoForm.dob}

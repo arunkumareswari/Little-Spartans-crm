@@ -20,7 +20,7 @@ export default function CertificatesModule() {
     e.preventDefault();
     const stu = data.students.find(s => s.id === studentId) || data.students[0];
     if (!stu) {
-      addToast('Enroll a student first before issuing a certificate.', 'error');
+      addToast('Enroll a kid first before issuing a certificate.', 'error');
       return;
     }
 
@@ -74,7 +74,7 @@ export default function CertificatesModule() {
           </div>
           <h3 className="text-base font-extrabold text-[#172B50]">No Certificates Issued Yet</h3>
           <p className="text-xs text-[#172B50] opacity-70 mt-1 max-w-md mx-auto">
-            Issue verified milestone awards, tournament medals, and course graduation certificates to enrolled Spartan athletes.
+            Issue verified milestone awards, tournament medals, and course graduation certificates to enrolled Spartan kids.
           </p>
           <button
             onClick={() => setIsIssueOpen(true)}
@@ -131,11 +131,11 @@ export default function CertificatesModule() {
         isOpen={isIssueOpen}
         onClose={() => setIsIssueOpen(false)}
         title="Issue Spartan Academy Certificate"
-        subtitle="Generate milestone achievement award for student"
+        subtitle="Generate milestone achievement award for kid"
       >
         <form onSubmit={handleIssue} className="space-y-3.5">
           <div>
-            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Athlete *</label>
+            <label className="text-xs font-bold text-[#172B50] block mb-1">Select Kid *</label>
             <AppSelect
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}

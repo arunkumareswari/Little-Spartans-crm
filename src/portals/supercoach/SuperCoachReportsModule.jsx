@@ -185,7 +185,7 @@ export default function SuperCoachReportsModule({
       icon: MapPin,
       accent: 'from-[#FFF4E8] to-white border-[#F4510B]/20',
       iconBg: 'bg-[#FFF4E8] text-[#F4510B]',
-      headers: ['Location', 'Active Classes', 'Enrolled Students', 'Approved Attendance %'],
+      headers: ['Location', 'Active Classes', 'Enrolled Kids', 'Approved Attendance %'],
       rows: chartRows.map((r) => [
         r.location,
         r.classes,
@@ -235,12 +235,12 @@ export default function SuperCoachReportsModule({
     },
     {
       id: 'student_progress',
-      title: 'Student Progress Ledger',
+      title: 'Kid Progress Ledger',
       desc: 'Program evaluations, age-group assessments, and skill badges.',
       icon: GraduationCap,
       accent: 'from-[#F3EAFE] to-white border-purple-200',
       iconBg: 'bg-purple-50 text-purple-600',
-      headers: ['Student ID', 'Student Name', 'Location', 'Program', 'Batch', 'Status'],
+      headers: ['Kid ID', 'Kid Name', 'Location', 'Program', 'Batch', 'Status'],
       rows: scopedStudents.map((s) => [
         s.id,
         s.name,
@@ -410,7 +410,7 @@ export default function SuperCoachReportsModule({
             </div>
             <div className="p-3 rounded-xl bg-purple-50 border border-purple-200">
               <p className="text-xl font-black text-purple-900">{scopedStudents.length}</p>
-              <p className="text-[11px] font-bold text-purple-700 mt-0.5">Total Students</p>
+              <p className="text-[11px] font-bold text-purple-700 mt-0.5">Total Kids</p>
             </div>
           </div>
         </div>

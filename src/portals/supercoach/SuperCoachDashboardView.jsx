@@ -843,7 +843,7 @@ export default function SuperCoachDashboardView({
                       disabled={!attendanceSaved}
                       onClick={() => {
                         if (!attendanceSaved) {
-                          addToast('Please complete and save student attendance before checking out.', 'warning');
+                          addToast('Please complete and save kid attendance before checking out.', 'warning');
                           return;
                         }
                         checkOutCoach({
@@ -865,7 +865,7 @@ export default function SuperCoachDashboardView({
                   )}
                   {!attendanceSaved && isCheckedIn && !isCompleted && (
                     <p className="w-full text-[11px] font-semibold text-amber-700">
-                      Please complete and save student attendance before checking out.
+                      Please complete and save kid attendance before checking out.
                     </p>
                   )}
                 </div>

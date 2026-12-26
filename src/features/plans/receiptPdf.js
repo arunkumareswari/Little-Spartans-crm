@@ -7,7 +7,7 @@ export function receiptRows(p) {
   return [
     ['Receipt no', p.receiptNo],
     ['Paid on', formatDisplayDate(p.paidOn)],
-    ['Student', `${p.childName} (${p.childCode})`],
+    ['Kid', `${p.childName} (${p.childCode})`],
     ['Program', p.programName],
     ['Plan', [p.planName, p.offerName].filter(Boolean).join(' · ')],
     ['For', periodLabel(p)],

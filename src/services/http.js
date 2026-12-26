@@ -11,7 +11,7 @@ const BASE = '/api/v1';
 const BY_CODE = {
   STAGE_NOT_ALLOWED: 'This enquiry is already in that status. Refresh the page to see the latest.',
   LEAD_NOT_OPEN: 'This enquiry is closed. Reopen it first, then try again.',
-  LEAD_ALREADY_CONVERTED: 'This child is already enrolled as a student.',
+  LEAD_ALREADY_CONVERTED: 'This kid is already enrolled as a kid.',
   LEAD_HAS_LIVE_DEMO: 'This enquiry still has a demo booked. Mark the demo as attended or cancel it first.',
   DEMO_ALREADY_BOOKED: 'This enquiry already has a demo booked. Reschedule or cancel that demo instead.',
   DEMO_ALREADY_EXISTS: 'This enquiry already had a demo. Use Reschedule to pick another day.',

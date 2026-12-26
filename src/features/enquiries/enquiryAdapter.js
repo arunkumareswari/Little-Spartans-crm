@@ -125,7 +125,7 @@ export function toUiBatch(batch) {
 
 /** The conversion stage shown on the Demo page. It is derived, never stored: the lead and the demo already say it. */
 function conversionStageOf(demo, lead) {
-  if (lead?.stage === 'CONVERTED') return 'Converted to Student';
+  if (lead?.stage === 'CONVERTED') return 'Converted to Kid';
   if (demo.status === 'ATTENDED') return lead && (lead.stage === 'LOST' || lead.stage === 'CLOSED') ? 'Not Converted' : 'Demo Attended';
   if (demo.status === 'NO_SHOW') return 'Demo Absent';
   if (demo.status === 'CANCELLED') return 'Not Converted';
@@ -292,5 +292,5 @@ const yearsLabel = (months) => String(Math.round((months / 12) * 10) / 10);
 export function ageBandProblem(program, ageMonths) {
   if (!program || ageMonths == null || program.minAgeMonths == null || program.maxAgeMonths == null) return null;
   if (ageMonths >= program.minAgeMonths && ageMonths < program.maxAgeMonths) return null;
-  return `${program.name} is for ages ${yearsLabel(program.minAgeMonths)}-${yearsLabel(program.maxAgeMonths)} years; this child is ${yearsLabel(ageMonths)}. Pick a program that fits to book a demo.`;
+  return `${program.name} is for ages ${yearsLabel(program.minAgeMonths)}-${yearsLabel(program.maxAgeMonths)} years; this kid is ${yearsLabel(ageMonths)}. Pick a program that fits to book a demo.`;
 }
