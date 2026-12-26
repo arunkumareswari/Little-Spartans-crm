@@ -206,6 +206,7 @@ export const demoSchema = z.object({
   phoneE164: z.string(),
   coachId: z.string().uuid().nullable(),
   coachName: z.string().nullable(),
+  classCoaches: z.array(z.object({ id: z.string().uuid(), fullName: z.string() })),
   rescheduleCount: z.number(),
   centerId: z.string().uuid(),
   centerName: z.string(),
