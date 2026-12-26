@@ -21,7 +21,7 @@ const api = (method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown, coo
 const T = (name: string, body: string) => ({ metaId: name, name, language: 'en', category: 'UTILITY', status: 'APPROVED', body, rejectedReason: null });
 const RECEIPT = T('payment_receipt', 'Hi {{1}}, we received Rs {{2}} for {{3}} ({{4}}). Receipt {{5}}.');
 const WELCOME = T('pack_active', "{{1}}'s pack is active: {{2}}, {{3}}. First class {{4}}.");
-const DUE = T('fee_due', "Hi {{1}}, {{2}}'s fee of Rs {{3}} is due on {{4}}.");
+const DUE = T('fee_due', "Hi {{1}}, {{2}}'s {{3}} fee is due on {{4}}.");
 const OVERDUE = T('fee_overdue', "Hi {{1}}, {{2}}'s fee is {{3}} days overdue.");
 
 const enable = (key: string, templateName: string, sources: string[], offsetDays?: number) =>
@@ -115,7 +115,7 @@ describe('WhatsApp automations', () => {
 
   it('fee due reminder: N days before the due date, once, from 9 AM', async () => {
     await pay(arjun, '2026-10', '2026-12'); // paid until 31 Dec: due 1 Jan
-    await enable('FEE_DUE_REMINDER', 'fee_due', ['parent_name', 'kid_name', 'due_amount', 'due_date'], 3);
+    await enable('FEE_DUE_REMINDER', 'fee_due', ['parent_name', 'kid_name', 'program', 'due_date'], 3);
     clock.current = at('2026-12-28');
     expect(await runDaily()).toBe(0); // 4 days before
     clock.current = at('2026-12-29', '08:30');
@@ -124,7 +124,7 @@ describe('WhatsApp automations', () => {
     expect(await runDaily()).toBe(1);
     expect(await runDaily()).toBe(0); // same due date: never twice
     const [m] = await queued('FEE_DUE_REMINDER');
-    expect(m).toMatchObject({ phoneE164: '+919840000001', params: ['Priya S', 'Arjun', expect.any(String), '1 Jan'] });
+    expect(m).toMatchObject({ phoneE164: '+919840000001', params: ['Priya S', 'Arjun', 'Football', '1 Jan'] });
   });
 
   it('overdue alert: N days after the due date; kids already late when it was turned on are not flooded', async () => {
@@ -135,6 +135,44 @@ describe('WhatsApp automations', () => {
     const [m] = await queued('FEE_OVERDUE');
     expect(m).toMatchObject({ phoneE164: '+919840000002', params: ['Ravi K', 'Kavin', '9'] });
     expect(await runDaily()).toBe(0); // not repeated
+  });
+
+  it('a template Meta paused holds the messages back until it can be used again', async () => {
+    await enable('PACK_ACTIVATED', 'pack_active', ['kid_name', 'program', 'class_days', 'first_class']);
+    clock.advanceMinutes(1);
+    const e = await ctx.prisma.enrolment.findFirstOrThrow({ where: { childId: kavin } });
+    await ctx.prisma.domainEvent.create({ data: { type: 'ENROLMENT_ACTIVATED', payload: { enrolmentId: e.id, childId: e.childId }, createdAt: clock.now() } });
+    const setStatus = (status: 'PAUSED' | 'APPROVED') => ctx.prisma.whatsappTemplate.updateMany({ where: { name: 'pack_active' }, data: { status } });
+    await setStatus('PAUSED');
+    expect(await runEvents()).toBe(0);
+    await setStatus('APPROVED');
+    expect(await runEvents()).toBe(1);
+  });
+
+  it('a value we have no data for: not sent, kept as failed with the reason, and sent later once the data is there', async () => {
+    await pay(arjun, '2026-10', '2026-12'); // due 1 Jan
+    await enable('FEE_DUE_REMINDER', 'fee_due', ['parent_name', 'kid_name', 'academy_phone', 'due_date'], 3);
+    clock.current = at('2026-12-29');
+    expect(await runDaily()).toBe(0);
+    expect(await runDaily()).toBe(0); // recorded once
+    expect(await queued('FEE_DUE_REMINDER')).toEqual([expect.objectContaining({ status: 'FAILED', errorCode: 'MISSING_DATA', errorText: 'Not sent: no academy phone for this parent.' })]);
+    await ctx.prisma.appSetting.create({ data: { key: 'academy_profile', value: JSON.stringify({ name: 'Little Spartans', phone: '+91 44 1234 5678' }), updatedBy: (await ctx.prisma.user.findFirstOrThrow()).id } });
+    clock.current = at('2026-12-30');
+    expect(await runDaily()).toBe(1);
+    const sent = (await queued('FEE_DUE_REMINDER')).find((m) => m.status === 'QUEUED');
+    expect(sent!.params).toEqual(['Priya S', 'Arjun', '+91 44 1234 5678', '1 Jan']);
+  });
+
+  it('due amount is not offered, is refused, and an automation saved with it earlier stays quiet', async () => {
+    const list = (await api('GET', '/whatsapp/automations')).json().items as { sources: string[] }[];
+    expect(list.flatMap((a) => a.sources)).not.toContain('due_amount');
+    expect((await enable('FEE_DUE_REMINDER', 'fee_due', ['parent_name', 'kid_name', 'due_amount', 'due_date'])).json().code).toBe('TEMPLATE_PARAMS');
+    await pay(arjun, '2026-10', '2026-12');
+    await enable('FEE_DUE_REMINDER', 'fee_due', ['parent_name', 'kid_name', 'program', 'due_date'], 3);
+    await ctx.prisma.whatsappAutomation.update({ where: { key: 'FEE_DUE_REMINDER' }, data: { params: [{ source: 'parent_name' }, { source: 'kid_name' }, { source: 'due_amount' }, { source: 'due_date' }] } });
+    clock.current = at('2026-12-29');
+    expect(await runDaily()).toBe(0);
+    expect(await queued('FEE_DUE_REMINDER')).toEqual([]);
   });
 
   it('checks: template, values, days and who may change them', async () => {

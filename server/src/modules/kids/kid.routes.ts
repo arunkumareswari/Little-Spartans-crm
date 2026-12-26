@@ -10,7 +10,7 @@ import type { KidService } from './kid.service.js';
 import {
   addEnrolmentBody, addGuardianBody, consentParams, enrolNewKidBody, guardianParams, kidDetailSchema, kidListQuery, kidPageSchema, kidParams,
   kidSummaryQuery, kidSummarySchema, lookupQuery, lookupSchema, previewBody, previewSchema, recordConsentBody, sensitiveBody, sensitiveSchema,
-  updateGuardianBody, updateKidBody, withdrawBody,
+  updateGuardianBody, updateKidBody, whatsappConsentBody, withdrawBody,
 } from './kid.schemas.js';
 
 interface Deps {
@@ -78,6 +78,11 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
 
   app.delete('/kids/:id/guardians/:parentId', { preHandler: edit, schema: { params: guardianParams, body: confirmedChangeSchema, response: { 200: kidDetailSchema } } }, async (request) => {
     await kidService.removeGuardian(getAuth(request), request.params.id, request.params.parentId, request.body);
+    return detail(request.params.id);
+  });
+
+  app.put('/kids/:id/guardians/:parentId/whatsapp-consent', { preHandler: edit, schema: { params: guardianParams, body: whatsappConsentBody, response: { 200: kidDetailSchema } } }, async (request) => {
+    await kidService.setWhatsappConsent(getAuth(request), request.params.id, request.params.parentId, request.body);
     return detail(request.params.id);
   });
 

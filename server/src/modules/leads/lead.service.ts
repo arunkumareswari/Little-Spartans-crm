@@ -44,13 +44,16 @@ export interface WebEnquiryInput {
   centerId?: string | null | undefined;
   message?: string | null | undefined;
   sourceRef?: string | null | undefined;
+  /** WhatsApp service messages / offers: only when the box was ticked. */
+  whatsappConsent?: boolean | undefined;
+  whatsappMarketingConsent?: boolean | undefined;
 }
 
 export interface ManualLeadInput extends WebEnquiryInput {
   source: Exclude<LeadSource, 'WEBSITE'>;
 }
 
-export type LeadEditInput = LeadEdit;
+export type LeadEditInput = LeadEdit & { whatsappConsent?: boolean | undefined; whatsappMarketingConsent?: boolean | undefined };
 
 export interface StageInput {
   stage: ManualStage;
@@ -108,6 +111,8 @@ export class LeadService {
         const open = await repos.leads.findOpenByPhone(phone, input.childName);
         if (open) {
           await repos.leads.fillMissing(open.id, this.refs(input));
+          // A box left empty this time does not take back consent given before.
+          await repos.leads.grantWhatsappConsent(open.id, { utility: !!input.whatsappConsent, marketing: !!input.whatsappMarketingConsent }, now);
           await repos.leads.addActivity({
             leadId: open.id,
             type: 'NOTE',
@@ -116,7 +121,7 @@ export class LeadService {
             actorUserId: null,
           });
           await repos.leads.touchResponse(open.id, now);
-          await repos.audit.append({ ...SYSTEM_ACTOR, action: 'lead.merge', entityType: 'lead', entityId: open.id, after: { source: 'WEBSITE' } });
+          await repos.audit.append({ ...SYSTEM_ACTOR, action: 'lead.merge', entityType: 'lead', entityId: open.id, after: { source: 'WEBSITE', ...this.consentAudit(input, 'WEB_FORM') } });
           return;
         }
         const lead = await repos.leads.create({
@@ -129,6 +134,7 @@ export class LeadService {
           priorityFlag: true, // LEAD-06: call back on priority
           lastResponseAt: now,
           consentAt: now, // the form only submits with the consent box ticked (DPDP)
+          ...this.consentDates(input, now),
           notes: input.message,
         });
         await repos.leads.addActivity({ leadId: lead.id, type: 'SYSTEM', body: 'Web enquiry form submitted.', countsAsResponse: true, actorUserId: null });
@@ -137,7 +143,7 @@ export class LeadService {
           action: 'lead.capture',
           entityType: 'lead',
           entityId: lead.id,
-          after: { source: 'WEBSITE', phone: maskPhone(phone), stage: lead.stage },
+          after: { source: 'WEBSITE', phone: maskPhone(phone), stage: lead.stage, ...this.consentAudit(input, 'WEB_FORM') },
         });
         await repos.events.append('LEAD_CAPTURED', { leadId: lead.id, source: 'WEBSITE' });
       });
@@ -171,12 +177,13 @@ export class LeadService {
         ...this.refs(input),
         priorityFlag: false,
         lastResponseAt: now,
+        ...this.consentDates(input, now),
         notes: input.message,
         createdBy: actor.userId,
       });
       await repos.leads.addActivity({ leadId: lead.id, type: 'SYSTEM', body: `Lead added (${input.source}).`, countsAsResponse: true, actorUserId: actor.userId });
       await repos.audit.append(
-        auditFrom(actor, { action: 'lead.create', entityType: 'lead', entityId: lead.id, after: { source: lead.source, phone: maskPhone(phone), stage: lead.stage } }),
+        auditFrom(actor, { action: 'lead.create', entityType: 'lead', entityId: lead.id, after: { source: lead.source, phone: maskPhone(phone), stage: lead.stage, ...this.consentAudit(input, 'STAFF') } }),
       );
       await repos.events.append('LEAD_CAPTURED', { leadId: lead.id, source: lead.source });
       return { id: lead.id };
@@ -187,7 +194,8 @@ export class LeadService {
   }
 
   /** L-10: optimistic edit of contact and interest fields. */
-  update(actor: ActorContext, id: string, version: number, changes: LeadEditInput): Promise<Lead> {
+  update(actor: ActorContext, id: string, version: number, input: LeadEditInput): Promise<Lead> {
+    const { whatsappConsent, whatsappMarketingConsent, ...changes } = input;
     return this.uow.run(async (repos) => {
       const before = await repos.leads.findById(id);
       if (!before) throw new NotFoundError('Lead', id);
@@ -196,7 +204,14 @@ export class LeadService {
         centerId: changes.preferredCenterId,
       });
       this.checkDob(changes.childDob);
-      const edits = changes.childDob ? { ...changes, childAgeMonths: ageInMonths(changes.childDob, todayIst(this.clock.now())) } : changes;
+      const now = this.clock.now();
+      const edits = {
+        ...changes,
+        ...(changes.childDob ? { childAgeMonths: ageInMonths(changes.childDob, todayIst(now)) } : {}),
+        // Still ticked keeps the date it was first given.
+        ...(whatsappConsent !== undefined ? { whatsappConsentAt: whatsappConsent ? (before.whatsappConsentAt ?? now) : null } : {}),
+        ...(whatsappMarketingConsent !== undefined ? { whatsappMarketingConsentAt: whatsappMarketingConsent ? (before.whatsappMarketingConsentAt ?? now) : null } : {}),
+      };
       let after: Lead | null;
       try {
         after = await repos.leads.edit(id, version, edits);
@@ -206,7 +221,7 @@ export class LeadService {
       }
       if (!after) throw new ConflictError('This lead was changed by someone else. Reload it and try again.'); // 409
       await repos.audit.append(
-        auditFrom(actor, { action: 'lead.update', entityType: 'lead', entityId: id, after: { fields: Object.keys(changes) } }),
+        auditFrom(actor, { action: 'lead.update', entityType: 'lead', entityId: id, after: { fields: Object.keys(input), ...(whatsappConsent !== undefined || whatsappMarketingConsent !== undefined ? this.consentAudit(input, 'STAFF') : {}) } }),
       );
       return after;
     });
@@ -286,6 +301,15 @@ export class LeadService {
     const phone = normaliseIndianMobile(input);
     if (!phone) throw new ValidationError('Enter a valid 10-digit mobile number.'); // L-01
     return phone;
+  }
+
+  private consentDates(input: WebEnquiryInput, now: Date) {
+    return { whatsappConsentAt: input.whatsappConsent ? now : null, whatsappMarketingConsentAt: input.whatsappMarketingConsent ? now : null };
+  }
+
+  /** What was ticked and where, for the audit log. */
+  private consentAudit(input: Pick<WebEnquiryInput, 'whatsappConsent' | 'whatsappMarketingConsent'>, consentSource: 'WEB_FORM' | 'STAFF') {
+    return { whatsappConsent: input.whatsappConsent ?? null, whatsappMarketingConsent: input.whatsappMarketingConsent ?? null, consentSource };
   }
 
   private refs(input: WebEnquiryInput) {

@@ -11,6 +11,7 @@ export interface ParentRecord {
   email: string | null;
   relationship: Relationship;
   whatsappOptIn: boolean;
+  whatsappMarketingOptIn: boolean;
 }
 
 export interface ChildRecord {
@@ -107,6 +108,7 @@ export interface NewParent {
   email: string | null;
   relationship: Relationship;
   whatsappOptIn: boolean;
+  whatsappMarketingOptIn: boolean;
 }
 
 export interface NewConsent {

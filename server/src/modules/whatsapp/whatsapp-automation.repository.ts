@@ -1,5 +1,6 @@
 import { Prisma, type WhatsappAutomation, type WhatsappAutomationKey, type WhatsappMessageStatus } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
+import { MISSING_DATA, missingText } from './whatsapp-variables.js';
 
 export type { WhatsappAutomation, WhatsappAutomationKey };
 
@@ -19,6 +20,7 @@ export interface Guardian {
   fullName: string;
   phoneE164: string;
   whatsappOptIn: boolean;
+  whatsappMarketingOptIn: boolean;
 }
 
 export interface PaymentContext {
@@ -63,6 +65,8 @@ export interface AutomationMessage {
   templateName: string;
   templateLanguage: string;
   params: string[];
+  /** Values we have no data for: the message is stored as failed with this reason, not sent. */
+  missing?: string[] | undefined;
 }
 
 export interface ClaimedEvent {
@@ -84,7 +88,10 @@ export interface WhatsappAutomationRepository {
   payment(id: string): Promise<PaymentContext | null>;
   enrolment(id: string): Promise<EnrolmentContext | null>;
   kids(childIds: string[]): Promise<Map<string, KidContext>>;
-  /** Queues the messages; one already queued under the same dedupe key is skipped. Returns how many were new. */
+  /**
+   * Queues the messages; one already queued under the same dedupe key is skipped. Returns how many new ones will be sent.
+   * One with missing values is stored as failed under its own key, so it can still go once the data is there.
+   */
   enqueue(messages: AutomationMessage[], at: Date): Promise<number>;
   /** Messages per automation and status since a time. */
   stats(since: Date): Promise<{ automation: WhatsappAutomationKey; status: WhatsappMessageStatus; count: number }[]>;
@@ -92,7 +99,7 @@ export interface WhatsappAutomationRepository {
 
 const guardianSelect = {
   where: { isPrimary: true },
-  select: { parent: { select: { id: true, fullName: true, phoneE164: true, whatsappOptIn: true } } },
+  select: { parent: { select: { id: true, fullName: true, phoneE164: true, whatsappOptIn: true, whatsappMarketingOptIn: true } } },
 } as const;
 
 const kidName = (c: { firstName: string; lastName: string | null }) => c.firstName;
@@ -170,11 +177,10 @@ export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRep
   }
 
   async enqueue(messages: AutomationMessage[], at: Date): Promise<number> {
-    if (messages.length === 0) return 0;
-    const r = await this.db.whatsappMessage.createMany({
-      data: messages.map((m) => ({
+    const rows = (list: AutomationMessage[]) =>
+      list.map((m) => ({
         direction: 'OUTBOUND' as const,
-        status: 'QUEUED' as const,
+        ...(m.missing ? { status: 'FAILED' as const, failedAt: at, errorCode: MISSING_DATA, errorText: missingText(m.missing) } : { status: 'QUEUED' as const }),
         kind: 'TEMPLATE' as const,
         automation: m.automation,
         phoneE164: m.phoneE164,
@@ -182,13 +188,15 @@ export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRep
         templateName: m.templateName,
         templateLanguage: m.templateLanguage,
         params: m.params,
-        dedupeKey: m.dedupeKey,
+        dedupeKey: m.missing ? `${m.dedupeKey}:blocked` : m.dedupeKey,
         createdAt: at,
         nextAttemptAt: at,
-      })),
-      skipDuplicates: true,
-    });
-    return r.count;
+      }));
+    const blocked = messages.filter((m) => m.missing);
+    const sendable = messages.filter((m) => !m.missing);
+    if (blocked.length > 0) await this.db.whatsappMessage.createMany({ data: rows(blocked), skipDuplicates: true });
+    if (sendable.length === 0) return 0;
+    return (await this.db.whatsappMessage.createMany({ data: rows(sendable), skipDuplicates: true })).count;
   }
 
   async stats(since: Date): Promise<{ automation: WhatsappAutomationKey; status: WhatsappMessageStatus; count: number }[]> {

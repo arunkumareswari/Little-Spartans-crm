@@ -4,20 +4,15 @@ import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { WhatsappApiError } from '../../integrations/whatsapp-cloud.js';
 import { isoToDate, todayIst } from '../../lib/time-ist.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
-import type { FollowUpKid, PaymentRepository } from '../payments/payment.repository.js';
+import type { PaymentRepository } from '../payments/payment.repository.js';
+import type { SettingsRepository } from '../settings/settings.repository.js';
 import type { AudienceFilter, AudienceKid, CampaignRecipient, MessageCounts, RetargetTarget, WhatsappCampaign, WhatsappCampaignRepository, WhatsappTemplate } from './whatsapp-campaign.repository.js';
+import { hasConsent, isMarketing } from './whatsapp-consent.js';
+import { academyFrom, buildValues, CAMPAIGN_SOURCES, cleanValue, mappingProblem, resolveParams, type ParamSpec, type Resolved, type VariableContext } from './whatsapp-variables.js';
 import type { WhatsappRepository } from './whatsapp.repository.js';
 import type { WhatsappService } from './whatsapp.service.js';
 
-type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; audit: AuditRepository };
-
-export const PARAM_SOURCES = ['parent_name', 'kid_name', 'batch', 'location', 'due_amount', 'due_date', 'custom'] as const;
-export type ParamSource = (typeof PARAM_SOURCES)[number];
-export interface ParamSpec {
-  source: ParamSource;
-  /** For `custom`: the same text for everyone. */
-  text?: string | undefined;
-}
+type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; settings: SettingsRepository; audit: AuditRepository };
 
 /** How far ahead a campaign can be scheduled. */
 const MAX_SCHEDULE_DAYS = 90;
@@ -41,7 +36,7 @@ const TEMPLATE_STATUS: Record<string, WhatsappTemplate['status']> = {
 
 const FEE_LABEL = { not_paid: 'Fee not paid this month', overdue: 'Fee overdue', renewal: 'Pack ends in 30 days' } as const;
 const KID_LABEL = { ACTIVE: 'Active kids', PENDING: 'Pending payment', ALL: 'Active and pending' } as const;
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const usesDues = (params: ParamSpec[]) => params.some((p) => p.source === 'due_date');
 
 /** The highest {{n}} in a template body: how many values it needs. */
 export function paramCount(body: string): number {
@@ -50,21 +45,6 @@ export function paramCount(body: string): number {
   return max;
 }
 
-/** "Arjun", "Arjun and Meera", "Arjun, Meera and Kavin". */
-export function joinNames(names: string[]): string {
-  const u = [...new Set(names)];
-  return u.length <= 1 ? (u[0] ?? '') : `${u.slice(0, -1).join(', ')} and ${u[u.length - 1]}`;
-}
-
-/** Meta refuses empty values and values with new lines, tabs or long runs of spaces. */
-export function cleanParam(v: string): string {
-  const s = v.replace(/\s+/g, ' ').trim();
-  return s ? s.slice(0, 1000) : '-';
-}
-
-export const shortDate = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
-export const addDay = (iso: string) => new Date(isoToDate(iso).getTime() + 86_400_000).toISOString().slice(0, 10);
-
 interface Recipient {
   parentId: string;
   phoneE164: string;
@@ -72,9 +52,15 @@ interface Recipient {
   kids: AudienceKid[];
 }
 
-interface Due {
-  amountInr: number;
-  dueDate: string;
+/** Who a campaign would reach. `recipients` are those it can really be sent to. */
+export interface CampaignPreview {
+  recipients: number;
+  skippedNoConsent: number;
+  skippedPaused: number;
+  /** Parents with consent we have no data for, and which values those are. */
+  skippedMissing: number;
+  missing: string[];
+  sample: { parentName: string; values: string[] } | null;
 }
 
 export interface CampaignView {
@@ -179,31 +165,26 @@ export class WhatsappCampaignService {
     return this.templates();
   }
 
-  /** The parents a filter reaches, with what each would need for the template values. */
-  private async resolve(repos: Repos, f: AudienceFilter, needDues: boolean): Promise<{ recipients: Recipient[]; skipped: number; paused: number; dues: Map<string, Due> }> {
+  /** The parents a filter reaches for a template of this category, with what each would need for the template values. */
+  private async resolve(repos: Repos, f: AudienceFilter, category: string | null | undefined, needDues: boolean): Promise<{ recipients: Recipient[]; skipped: number; paused: number; dues: Map<string, string>; academy: VariableContext['academy'] }> {
     const now = this.clock.now();
     const today = todayIst(now);
     let kids = await repos.whatsappCampaigns.audienceKids(f, isoToDate(today));
-    const dues = new Map<string, Due>();
+    /** Kid → the day their fee is due. A kid paid up for more than 30 days has none. */
+    const dues = new Map<string, string>();
     if (f.fee || needDues) {
       // The same numbers as the Payments page: kids not paid this month, overdue (7+ days), packs ending in 30 days.
       const s = await repos.payments.summary(today.slice(0, 7), today);
-      const add = (list: FollowUpKid[]) => {
-        for (const k of list) if (!dues.has(k.childId)) dues.set(k.childId, { amountInr: k.estMonthlyInr, dueDate: k.paidUntil ? addDay(k.paidUntil) : today });
-      };
       const chosen = f.fee === 'not_paid' ? s.notPaid : f.fee === 'overdue' ? s.overdue : f.fee === 'renewal' ? s.renewals : null;
       if (chosen) {
         const ids = new Set(chosen.map((k) => k.childId));
         kids = kids.filter((k) => ids.has(k.childId));
-        add(chosen);
       }
-      add(s.overdue);
-      add(s.notPaid);
-      add(s.renewals);
+      for (const k of [...(chosen ?? []), ...s.overdue, ...s.notPaid, ...s.renewals]) if (!dues.has(k.childId)) dues.set(k.childId, k.dueFrom);
     }
     const byParent = new Map<string, Recipient & { optIn: boolean; paused: boolean }>();
     for (const k of kids) {
-      const r = byParent.get(k.parent.id) ?? { parentId: k.parent.id, phoneE164: k.parent.phoneE164, parentName: k.parent.fullName, kids: [], optIn: k.parent.whatsappOptIn, paused: !!k.parent.whatsappCampaignsPausedAt };
+      const r = byParent.get(k.parent.id) ?? { parentId: k.parent.id, phoneE164: k.parent.phoneE164, parentName: k.parent.fullName, kids: [], optIn: hasConsent(k.parent, category), paused: !!k.parent.whatsappCampaignsPausedAt };
       if (!r.kids.some((x) => x.childId === k.childId && x.batchName === k.batchName)) r.kids.push(k);
       byParent.set(k.parent.id, r);
     }
@@ -213,30 +194,42 @@ export class WhatsappCampaignService {
       skipped: all.filter((r) => !r.optIn).length,
       paused: all.filter((r) => r.optIn && r.paused).length,
       dues,
+      academy: academyFrom(await repos.settings.get('academy_profile')),
     };
   }
 
-  private values(r: Recipient, params: ParamSpec[], dues: Map<string, Due>): string[] {
-    const kidDues = [...new Set(r.kids.map((k) => k.childId))].map((id) => dues.get(id)).filter((d): d is Due => !!d);
-    return params.map((p) => {
-      switch (p.source) {
-        case 'parent_name': return cleanParam(r.parentName);
-        case 'kid_name': return cleanParam(joinNames(r.kids.map((k) => k.firstName)));
-        case 'batch': return cleanParam([...new Set(r.kids.map((k) => k.batchName))].join(', '));
-        case 'location': return cleanParam([...new Set(r.kids.map((k) => k.centerName))].join(', '));
-        case 'due_amount': return cleanParam(kidDues.reduce((s, d) => s + d.amountInr, 0).toLocaleString('en-IN'));
-        case 'due_date': return cleanParam(kidDues.length ? shortDate(kidDues.map((d) => d.dueDate).sort()[0]!) : '-');
-        case 'custom': return cleanParam(p.text ?? '');
-      }
-    });
+  private resolveFor(r: Recipient, params: ParamSpec[], dues: Map<string, string>, academy: VariableContext['academy']): Resolved {
+    return resolveParams(params, buildValues({
+      parentName: r.parentName,
+      kidNames: r.kids.map((k) => k.firstName),
+      programs: r.kids.map((k) => k.programName),
+      batches: r.kids.map((k) => k.batchName),
+      locations: r.kids.map((k) => k.centerName),
+      dueDates: [...new Set(r.kids.map((k) => k.childId))].map((id) => dues.get(id) ?? null),
+      academy,
+    }));
   }
 
-  /** How many parents a filter reaches now, and the values the first one would get. */
-  async preview(f: AudienceFilter, params: ParamSpec[] = []): Promise<{ recipients: number; skippedNoConsent: number; skippedPaused: number; sample: { parentName: string; values: string[] } | null }> {
-    const needDues = params.some((p) => p.source === 'due_amount' || p.source === 'due_date');
-    const { recipients, skipped, paused, dues } = await this.resolve(this.uow.repos, f, needDues);
-    const first = recipients[0];
-    return { recipients: recipients.length, skippedNoConsent: skipped, skippedPaused: paused, sample: first ? { parentName: first.parentName, values: this.values(first, params, dues) } : null };
+  /** How many parents a filter reaches now, how many cannot get it and why, and the values the first one would get. */
+  async preview(f: AudienceFilter, params: ParamSpec[] = [], template?: { name: string; language: string }): Promise<CampaignPreview> {
+    const problem = mappingProblem(params.filter((p) => p.source !== 'custom'), CAMPAIGN_SOURCES);
+    if (problem) throw new BusinessRuleError('TEMPLATE_PARAMS', problem);
+    // Custom text the Admin is still typing does not count as missing.
+    const specs = params.map((p) => (p.source === 'custom' && !cleanValue(p.text) ? { ...p, text: '…' } : p));
+    // Before a template is picked, count the parents who agreed to service messages.
+    const category = template ? (await this.uow.repos.whatsappCampaigns.findTemplate(template.name, template.language))?.category : 'UTILITY';
+    const { recipients, skipped, paused, dues, academy } = await this.resolve(this.uow.repos, f, category, usesDues(params));
+    const resolved = recipients.map((r) => ({ parentName: r.parentName, result: this.resolveFor(r, specs, dues, academy) }));
+    const missing = resolved.flatMap((r) => (r.result.ok ? [] : [r.result.missing]));
+    const first = resolved.find((r) => r.result.ok);
+    return {
+      recipients: resolved.length - missing.length,
+      skippedNoConsent: skipped,
+      skippedPaused: paused,
+      skippedMissing: missing.length,
+      missing: [...new Set(missing.flat())],
+      sample: first?.result.ok ? { parentName: first.parentName, values: first.result.params } : null,
+    };
   }
 
   private async label(f: AudienceFilter): Promise<string> {
@@ -256,12 +249,13 @@ export class WhatsappCampaignService {
     if (input.params.length !== template.paramCount) {
       throw new BusinessRuleError('TEMPLATE_PARAMS', `This template needs ${template.paramCount} value${template.paramCount === 1 ? '' : 's'}.`);
     }
-    if (input.params.some((p) => p.source === 'custom' && !p.text?.trim())) throw new BusinessRuleError('TEMPLATE_PARAMS', 'Fill in the custom text.');
+    const problem = mappingProblem(input.params, CAMPAIGN_SOURCES);
+    if (problem) throw new BusinessRuleError('TEMPLATE_PARAMS', problem);
     const now = this.clock.now();
     const at = input.scheduledAt ?? now;
     if (at.getTime() < now.getTime() - PAST_GRACE_MS) throw new BusinessRuleError('SCHEDULE_IN_PAST', 'That time has passed. Pick a later time.');
     if (at.getTime() > now.getTime() + MAX_SCHEDULE_DAYS * 86_400_000) throw new BusinessRuleError('SCHEDULE_TOO_FAR', `Schedule within ${MAX_SCHEDULE_DAYS} days.`);
-    const { recipients } = await this.resolve(this.uow.repos, input.audience, false);
+    const { recipients } = await this.resolve(this.uow.repos, input.audience, template.category, false);
     if (recipients.length === 0) throw new BusinessRuleError('AUDIENCE_EMPTY', 'No parent in this group can get it: no WhatsApp consent, or campaigns are paused for them.');
 
     const campaign = await this.uow.run(async (repos) => {
@@ -297,21 +291,23 @@ export class WhatsappCampaignService {
       if (!(await repos.whatsappCampaigns.markStarted(id, now))) return false;
       const c = (await repos.whatsappCampaigns.findById(id))!;
       const params = c.params as unknown as ParamSpec[];
-      const needDues = params.some((p) => p.source === 'due_amount' || p.source === 'due_date');
-      const resolved = await this.resolve(repos, c.audience as unknown as AudienceFilter, needDues);
-      const { dues } = resolved;
+      const template = await repos.whatsappCampaigns.findTemplate(c.templateName, c.templateLanguage);
+      const resolved = await this.resolve(repos, c.audience as unknown as AudienceFilter, template?.category, usesDues(params));
+      const { dues, academy } = resolved;
       let { recipients } = resolved;
       let skipped = resolved.skipped + resolved.paused;
       // A marketing template is not sent to parents who told WhatsApp to stop our marketing messages.
-      const template = await repos.whatsappCampaigns.findTemplate(c.templateName, c.templateLanguage);
-      if ((template?.category ?? 'MARKETING').toUpperCase() === 'MARKETING') {
+      if (isMarketing(template?.category)) {
         const stopped = await repos.whatsappCampaigns.marketingStopped(recipients.map((r) => r.phoneE164));
         skipped += recipients.filter((r) => stopped.has(r.phoneE164)).length;
         recipients = recipients.filter((r) => !stopped.has(r.phoneE164));
       }
       await repos.whatsappCampaigns.queueMessages(
         c,
-        recipients.map((r) => ({ parentId: r.parentId, phoneE164: r.phoneE164, params: this.values(r, params, dues) })),
+        recipients.map((r) => {
+          const v = this.resolveFor(r, params, dues, academy);
+          return { parentId: r.parentId, phoneE164: r.phoneE164, params: v.ok ? v.params : [], missing: v.ok ? undefined : v.missing };
+        }),
         skipped,
         c.createdBy,
         now,

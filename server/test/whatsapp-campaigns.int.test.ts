@@ -13,15 +13,17 @@ let batchKK: string;
 const api = (method: 'GET' | 'PUT' | 'POST', url: string, payload?: unknown, cookie = admin) =>
   ctx.app.inject({ method, url: `/api/v1${url}`, headers: { cookie, origin: WEB_ORIGIN }, ...(payload !== undefined ? { payload: payload as object } : {}) });
 
-const FEE_DUE = { metaId: '11', name: 'fee_due_reminder', language: 'en', category: 'UTILITY', status: 'APPROVED', body: "Hi {{1}}, {{2}}'s fee of Rs {{3}} is due on {{4}}.", rejectedReason: null };
+const FEE_DUE = { metaId: '11', name: 'fee_due_reminder', language: 'en', category: 'UTILITY', status: 'APPROVED', body: "Hi {{1}}, {{2}}'s {{3}} fee is due on {{4}}.", rejectedReason: null };
 const PROMO = { metaId: '12', name: 'summer_camp', language: 'en', category: 'MARKETING', status: 'PENDING', body: 'Camp for {{1}}!', rejectedReason: null };
-const FEE_PARAMS = [{ source: 'parent_name' }, { source: 'kid_name' }, { source: 'due_amount' }, { source: 'due_date' }];
+const FEE_PARAMS = [{ source: 'parent_name' }, { source: 'kid_name' }, { source: 'program' }, { source: 'due_date' }];
 
 const month = () => todayIst(new Date()).slice(0, 7);
+/** The day the kids below started: what a kid who never paid is due from. */
+const firstOfMonth = () => `1 ${new Date(`${month()}-01T00:00:00Z`).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}`;
 
-async function family(name: string, phone: string, optIn: boolean, kids: Array<{ name: string; batchId: string }>) {
+async function family(name: string, phone: string, optIn: boolean, kids: Array<{ name: string; batchId: string }>, marketing = optIn) {
   const user = await ctx.prisma.user.create({ data: { email: `${name.toLowerCase().replace(/\W/g, '')}@test.local`, fullName: name, passwordHash: 'x', status: 'ACTIVE' } });
-  const parent = await ctx.prisma.parent.create({ data: { userId: user.id, fullName: name, phoneE164: phone, relationship: 'MOTHER', whatsappOptIn: optIn } });
+  const parent = await ctx.prisma.parent.create({ data: { userId: user.id, fullName: name, phoneE164: phone, relationship: 'MOTHER', whatsappOptIn: optIn, whatsappMarketingOptIn: marketing } });
   const ids: string[] = [];
   for (const k of kids) {
     const child = await ctx.prisma.child.create({ data: { code: `LS-KID-${Math.floor(Math.random() * 1e8)}`, firstName: k.name, dob: new Date('2018-01-01') } });
@@ -96,7 +98,7 @@ describe('WhatsApp campaigns', () => {
     const anna = (await api('POST', '/whatsapp/campaigns/preview', { audience: { centerId: annaNagar, kidStatus: 'ACTIVE' } })).json();
     expect(anna).toMatchObject({ recipients: 0, skippedNoConsent: 1 });
     const notPaid = (await api('POST', '/whatsapp/campaigns/preview', { audience: { kidStatus: 'ACTIVE', fee: 'not_paid' }, params: FEE_PARAMS })).json();
-    expect(notPaid).toMatchObject({ recipients: 1, sample: { parentName: 'Priya S', values: ['Priya S', 'Arjun and Meera', expect.any(String), expect.any(String)] } });
+    expect(notPaid).toMatchObject({ recipients: 1, sample: { parentName: 'Priya S', values: ['Priya S', 'Arjun and Meera', 'Football', firstOfMonth()] } });
   });
 
   it('send now: queues one message per parent with their own values, and the sender sends it', async () => {
@@ -104,7 +106,7 @@ describe('WhatsApp campaigns', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ status: 'SENDING', recipientCount: 1, skippedCount: 0, audienceLabel: 'KK Nagar · Active kids · Fee not paid this month', counts: { queued: 1 } });
     await ctx.container.whatsappService.processQueue();
-    expect(cloud.sent).toEqual([expect.objectContaining({ to: '+919840000001', name: 'fee_due_reminder', bodyParams: ['Priya S', 'Arjun and Meera', expect.any(String), expect.any(String)] })]);
+    expect(cloud.sent).toEqual([expect.objectContaining({ to: '+919840000001', name: 'fee_due_reminder', bodyParams: ['Priya S', 'Arjun and Meera', 'Football', firstOfMonth()] })]);
     const list = (await api('GET', '/whatsapp/campaigns')).json().items;
     expect(list[0]).toMatchObject({ status: 'COMPLETED', counts: { sent: 1, queued: 0 } });
   });
@@ -162,6 +164,70 @@ describe('WhatsApp campaigns', () => {
     expect(fee).toMatchObject({ recipientCount: 2 });
   });
 
+  it('a marketing template needs marketing consent; a service message needs the other one', async () => {
+    cloud.templates = [FEE_DUE, { ...PROMO, status: 'APPROVED' }];
+    await api('POST', '/whatsapp/templates/sync');
+    await ctx.prisma.parent.update({ where: { phoneE164: '+919840000001' }, data: { whatsappMarketingOptIn: false } });
+    await ctx.prisma.parent.update({ where: { phoneE164: '+919840000002' }, data: { whatsappOptIn: false } });
+    const audience = { kidStatus: 'ACTIVE' };
+    const preview = async (templateName: string) => (await api('POST', '/whatsapp/campaigns/preview', { audience, params: [{ source: 'parent_name' }], templateName, language: 'en' })).json();
+    expect(await preview('summer_camp')).toMatchObject({ recipients: 1, skippedNoConsent: 2, sample: { parentName: 'Ravi K' } });
+    expect(await preview('fee_due_reminder')).toMatchObject({ recipients: 1, skippedNoConsent: 2, sample: { parentName: 'Priya S' } });
+    await api('POST', '/whatsapp/campaigns', { name: 'Camp', audience, templateName: 'summer_camp', language: 'en', params: [{ source: 'parent_name' }] });
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent.map((m) => m.to)).toEqual(['+919840000002']);
+  });
+
+  it('consent is checked again just before sending: taken back after queueing means not sent', async () => {
+    const c = (await api('POST', '/whatsapp/campaigns', { name: 'Fees', audience: { kidStatus: 'ACTIVE' }, templateName: 'fee_due_reminder', language: 'en', params: FEE_PARAMS })).json();
+    expect(c.counts.queued).toBe(2);
+    await ctx.prisma.parent.update({ where: { phoneE164: '+919840000001' }, data: { whatsappOptIn: false } });
+    await ctx.prisma.parent.update({ where: { phoneE164: '+919840000002' }, data: { whatsappCampaignsPausedAt: new Date() } });
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent).toHaveLength(0);
+    const rows = await ctx.prisma.whatsappMessage.findMany({ where: { campaignId: c.id }, orderBy: { phoneE164: 'asc' } });
+    expect(rows.map((r) => [r.status, r.errorCode])).toEqual([['FAILED', 'NO_CONSENT'], ['FAILED', 'CAMPAIGNS_PAUSED']]);
+  });
+
+  it('a parent we have no due date for is not messaged: shown in the preview and as failed with the reason', async () => {
+    // Ravi is paid up for the next year, so there is no fee coming up to remind about.
+    await ctx.prisma.payment.updateMany({ data: { periodTo: new Date('2029-12-01') } });
+    const audience = { kidStatus: 'ACTIVE' };
+    const template = { templateName: 'fee_due_reminder', language: 'en', params: FEE_PARAMS };
+    const preview = (await api('POST', '/whatsapp/campaigns/preview', { audience, ...template })).json();
+    expect(preview).toMatchObject({ recipients: 1, skippedMissing: 1, missing: ['Due date'], sample: { parentName: 'Priya S' } });
+    const c = (await api('POST', '/whatsapp/campaigns', { name: 'Fees', audience, ...template })).json();
+    expect(c).toMatchObject({ recipientCount: 2, counts: { queued: 1, failed: 1 } });
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent.map((m) => m.to)).toEqual(['+919840000001']);
+    const { items } = (await api('GET', `/whatsapp/campaigns/${c.id}/recipients`)).json();
+    expect(items.find((i: { phoneE164: string }) => i.phoneE164 === '+919840000002')).toMatchObject({ status: 'FAILED', errorText: 'Not sent: no due date for this parent.' });
+  });
+
+  it('due amount cannot be used, and a campaign saved with it earlier sends nothing', async () => {
+    const params = [{ source: 'parent_name' }, { source: 'kid_name' }, { source: 'due_amount' }, { source: 'due_date' }];
+    const audience = { kidStatus: 'ACTIVE' };
+    for (const res of [
+      await api('POST', '/whatsapp/campaigns/preview', { audience, params }),
+      await api('POST', '/whatsapp/campaigns', { name: 'Fees', audience, templateName: 'fee_due_reminder', language: 'en', params }),
+    ]) expect(res.json()).toMatchObject({ code: 'TEMPLATE_PARAMS', detail: expect.stringContaining('due amount cannot be sent yet') });
+
+    const at = new Date(Date.now() + 3_600_000);
+    const c = (await api('POST', '/whatsapp/campaigns', { name: 'Old', audience, templateName: 'fee_due_reminder', language: 'en', params: FEE_PARAMS, scheduledAt: at.toISOString() })).json();
+    await ctx.prisma.whatsappCampaign.update({ where: { id: c.id }, data: { params, scheduledAt: new Date() } });
+    expect(await ctx.container.whatsappCampaignService.startDue()).toBe(1);
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent).toHaveLength(0);
+  });
+
+  it('a queued message with a blank value is stopped before it reaches Meta', async () => {
+    await api('POST', '/whatsapp/campaigns', { name: 'Fees', audience: { kidStatus: 'ACTIVE', fee: 'not_paid' }, templateName: 'fee_due_reminder', language: 'en', params: FEE_PARAMS });
+    await ctx.prisma.whatsappMessage.updateMany({ data: { params: ['Priya S', '-', 'Football', '1 Jan'] } });
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent).toHaveLength(0);
+    expect(await ctx.prisma.whatsappMessage.findFirstOrThrow()).toMatchObject({ status: 'FAILED', errorCode: 'MISSING_DATA' });
+  });
+
   it('a scheduled campaign more than an hour late is paused, not sent; resume sends it', async () => {
     const at = new Date(Date.now() + 3_600_000).toISOString();
     const c = (await api('POST', '/whatsapp/campaigns', { name: 'Holiday', audience: { kidStatus: 'ACTIVE' }, templateName: 'fee_due_reminder', language: 'en', params: FEE_PARAMS, scheduledAt: at })).json();
@@ -178,7 +244,8 @@ describe('WhatsApp campaigns', () => {
   it('send again: only to those it failed for, or who did not read', async () => {
     const c = (await api('POST', '/whatsapp/campaigns', { name: 'Fees', audience: { kidStatus: 'ACTIVE' }, templateName: 'fee_due_reminder', language: 'en', params: FEE_PARAMS })).json();
     await ctx.container.whatsappService.processQueue();
-    const [priya, ravi] = cloud.sent.map((m) => m.waMessageId);
+    const idOf = (to: string) => cloud.sent.find((m) => m.to === to)?.waMessageId; // the queue has no fixed order
+    const [priya, ravi] = [idOf('+919840000001'), idOf('+919840000002')];
     await ctx.prisma.whatsappMessage.update({ where: { waMessageId: priya! }, data: { status: 'FAILED', errorCode: '131026' } });
     await ctx.prisma.whatsappMessage.update({ where: { waMessageId: ravi! }, data: { status: 'READ' } });
 

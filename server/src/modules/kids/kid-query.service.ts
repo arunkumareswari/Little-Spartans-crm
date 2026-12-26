@@ -38,7 +38,7 @@ export interface KidDetail {
   ageMonths: number;
   specialNeeds: boolean;
   flags: KidFlag[];
-  guardians: { id: string; fullName: string; phoneE164: string; email: string | null; relationship: string; isPrimary: boolean; whatsappOptIn: boolean }[];
+  guardians: { id: string; fullName: string; phoneE164: string; email: string | null; relationship: string; isPrimary: boolean; whatsappOptIn: boolean; whatsappMarketingOptIn: boolean }[];
   consents: Pick<ConsentRecord, 'id' | 'purpose' | 'method' | 'policyVersion' | 'evidenceNote' | 'grantedAt' | 'withdrawnAt' | 'parentId'>[];
   enrolments: EnrolmentView[];
   /** The enquiry this kid was converted from, if any. */
@@ -85,7 +85,7 @@ export class KidQueryService {
     return {
       id: child.id, code: child.code, firstName: child.firstName, lastName: child.lastName, dob: child.dob, gender: child.gender,
       ageMonths: ageInMonths(child.dob, now.today), specialNeeds: child.specialNeeds, flags: row.flags,
-      guardians: guardians.map((g) => ({ id: g.parent.id, fullName: g.parent.fullName, phoneE164: g.parent.phoneE164, email: g.parent.email, relationship: g.parent.relationship, isPrimary: g.isPrimary, whatsappOptIn: g.parent.whatsappOptIn })),
+      guardians: guardians.map((g) => ({ id: g.parent.id, fullName: g.parent.fullName, phoneE164: g.parent.phoneE164, email: g.parent.email, relationship: g.parent.relationship, isPrimary: g.isPrimary, whatsappOptIn: g.parent.whatsappOptIn, whatsappMarketingOptIn: g.parent.whatsappMarketingOptIn })),
       consents: consents.map(({ id: cid, purpose, method, policyVersion, evidenceNote, grantedAt, withdrawnAt, parentId }) => ({ id: cid, purpose, method, policyVersion, evidenceNote, grantedAt, withdrawnAt, parentId })),
       enrolments: enrolments.map((e) => toEnrolmentView(e, now, calendars.get(e.batchId))),
       lead,

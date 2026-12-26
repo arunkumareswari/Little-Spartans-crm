@@ -258,6 +258,31 @@ describe('guardians, consents and care notes', () => {
     expect(res.json().consents.find((c: { id: string }) => c.id === wa.id).withdrawnAt).not.toBeNull();
   });
 
+  it('WhatsApp updates and offers are separate consents; the profile switch keeps history and covers all kids of the parent', async () => {
+    const kid = await enrolKid({ consent: { whatsapp: true } });
+    expect(kid.guardians[0]).toMatchObject({ whatsappOptIn: true, whatsappMarketingOptIn: false });
+    const parentId = kid.guardians[0].id;
+
+    // A sibling enrolled with offers ticked and updates not: nothing given earlier is taken back.
+    const sibling = await enrolKid({ child: { firstName: 'Meera' }, consent: { whatsapp: false, whatsappMarketing: true } });
+    expect(sibling.guardians[0]).toMatchObject({ id: parentId, whatsappOptIn: true, whatsappMarketingOptIn: true });
+    expect(sibling.consents.map((c: { purpose: string }) => c.purpose).sort()).toEqual(['DATA_PROCESSING', 'WHATSAPP_MARKETING']);
+
+    const url = (id: string) => `/kids/${id}/guardians/${parentId}/whatsapp-consent`;
+    const off = await admin('PUT', url(sibling.id), { utility: false, marketing: true });
+    expect(off.statusCode, off.body).toBe(200);
+    expect(off.json().guardians[0]).toMatchObject({ whatsappOptIn: false, whatsappMarketingOptIn: true });
+    const rows = await ctx.prisma.consent.findMany({ where: { parentId, purpose: 'WHATSAPP_UTILITY' } });
+    expect(rows).toHaveLength(1); // the first kid's row, withdrawn and kept
+    expect(rows[0]!.withdrawnAt).not.toBeNull();
+
+    await admin('PUT', url(kid.id), { utility: true, marketing: true });
+    await admin('PUT', url(kid.id), { utility: true, marketing: true }); // no change: no extra row
+    expect(await ctx.prisma.consent.count({ where: { parentId, purpose: 'WHATSAPP_UTILITY' } })).toBe(2);
+    expect((await admin('PUT', `/kids/${kid.id}/guardians/${crypto.randomUUID()}/whatsapp-consent`, { utility: true, marketing: true })).json().code).toBe('NOT_A_GUARDIAN');
+    expect((await call('PUT', url(kid.id), 'COACH', { utility: true, marketing: true })).statusCode).toBe(403);
+  });
+
   it('K-61 care notes are encrypted at rest, never in the kid record, and every read is logged', async () => {
     const kid = await enrolKid({ child: { specialNeeds: true, specialNeedsNotes: 'Needs a quiet start', medicalNotes: 'Asthma' } });
     expect(JSON.stringify(kid)).not.toContain('Asthma');

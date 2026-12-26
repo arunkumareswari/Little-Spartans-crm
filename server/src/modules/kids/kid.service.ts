@@ -38,6 +38,12 @@ export interface UpdateGuardianInput {
   phone?: { value: string; change: ConfirmedChange };
 }
 
+/** The parent flag each WhatsApp consent purpose sets. Other purposes have none. */
+const WHATSAPP_FLAG: Partial<Record<ConsentPurpose, 'whatsappOptIn' | 'whatsappMarketingOptIn'>> = {
+  WHATSAPP_UTILITY: 'whatsappOptIn',
+  WHATSAPP_MARKETING: 'whatsappMarketingOptIn',
+};
+
 /** Everything about a kid that is not enrolling: edits, parents, consents and the encrypted care notes (K-02 … K-12, K-60, K-61). */
 export class KidService {
   constructor(private readonly deps: { uow: UnitOfWork<KidRepos>; cipher: FieldCipher; clock: Clock; accounts: Pick<AccountService, 'issueInvite'> }) {}
@@ -91,7 +97,7 @@ export class KidService {
       if (existing.length >= 2) throw new BusinessRuleError('TOO_MANY_GUARDIANS', 'A kid can have at most two parents or guardians.'); // K-07
       const [g] = normaliseGuardians([{ ...input, isPrimary: true }]);
       if (existing.some((x) => x.parent.phoneE164 === g!.phoneE164)) throw new CodedConflictError('ALREADY_LINKED', 'This parent is already linked to the kid.');
-      const { parent } = await resolveParent(repos, actor, g!, false);
+      const { parent } = await resolveParent(repos, actor, g!, { utility: false, marketing: false });
       await kids.link(parent.id, childId, false);
       await audit.append(auditFrom(actor, { action: 'guardian.add', entityType: 'child', entityId: childId, after: { parentId: parent.id, phone: maskPhone(parent.phoneE164) } }));
     });
@@ -176,7 +182,8 @@ export class KidService {
       const link = input.parentId ? links.find((l) => l.parent.id === input.parentId) : links.find((l) => l.isPrimary);
       if (!link || !link.canConsent) throw new BusinessRuleError('NOT_A_GUARDIAN', 'Only a parent or guardian of this kid can give consent.');
       const consent = await kids.addConsent({ childId, parentId: link.parent.id, purpose: input.purpose, policyVersion: PAPER_POLICY_VERSION, method: 'PAPER', evidenceNote: input.evidenceNote?.trim() || null }, actor.userId);
-      if (input.purpose === 'WHATSAPP_UTILITY' && !link.parent.whatsappOptIn) await kids.updateParent(link.parent.id, { whatsappOptIn: true });
+      const flag = WHATSAPP_FLAG[input.purpose];
+      if (flag && !link.parent[flag]) await kids.updateParent(link.parent.id, { [flag]: true });
       await audit.append(auditFrom(actor, { action: 'consent.record', entityType: 'child', entityId: childId, after: { consentId: consent.id, purpose: input.purpose } }));
       return consent;
     });
@@ -193,8 +200,33 @@ export class KidService {
         throw new BusinessRuleError('CONSENT_IN_USE', 'The kid still has a running enrolment. Withdraw the enrolment first.');
       }
       await kids.withdrawConsent(consentId, this.deps.clock.now());
-      if (consent.purpose === 'WHATSAPP_UTILITY') await kids.updateParent(consent.parentId, { whatsappOptIn: false });
+      const flag = WHATSAPP_FLAG[consent.purpose];
+      if (flag) await kids.updateParent(consent.parentId, { [flag]: false });
       await audit.append(auditFrom(actor, { action: 'consent.withdraw', entityType: 'child', entityId: childId, after: { consentId, purpose: consent.purpose }, reason: change.reason }));
+    });
+  }
+
+  /**
+   * Sets what a parent agreed to receive on WhatsApp. The answer is the parent's, not the kid's: turning it off
+   * withdraws it for all their kids. Only what changed is written, and earlier consent rows stay as history (K-12).
+   */
+  setWhatsappConsent(actor: ActorContext, childId: string, parentId: string, input: { utility: boolean; marketing: boolean }): Promise<void> {
+    return this.deps.uow.run(async ({ kids, audit }) => {
+      await this.requireChild(kids, childId);
+      const link = (await kids.guardiansOf(childId)).find((l) => l.parent.id === parentId);
+      if (!link || !link.canConsent) throw new BusinessRuleError('NOT_A_GUARDIAN', 'Only a parent or guardian of this kid can give consent.');
+      const answers = [['WHATSAPP_UTILITY', input.utility], ['WHATSAPP_MARKETING', input.marketing]] as const;
+      for (const [purpose, granted] of answers) {
+        const flag = WHATSAPP_FLAG[purpose]!;
+        if (link.parent[flag] === granted) continue;
+        if (granted) {
+          await kids.addConsent({ childId, parentId, purpose, policyVersion: PAPER_POLICY_VERSION, method: 'PAPER', evidenceNote: 'Recorded by staff on the kid profile' }, actor.userId);
+        } else {
+          await kids.withdrawConsentsOfParent(parentId, purpose, this.deps.clock.now());
+        }
+        await kids.updateParent(parentId, { [flag]: granted });
+        await audit.append(auditFrom(actor, { action: granted ? 'consent.record' : 'consent.withdraw', entityType: 'child', entityId: childId, after: { parentId, purpose } }));
+      }
     });
   }
 

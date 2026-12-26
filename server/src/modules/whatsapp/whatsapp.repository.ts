@@ -44,6 +44,17 @@ export interface MessageFilter {
   limit: number;
 }
 
+export interface ConsentNow {
+  id: string;
+  isCampaign: boolean;
+  /** Null when the template is no longer in our list. */
+  category: string | null;
+  /** All false when the parent no longer exists. */
+  whatsappOptIn: boolean;
+  whatsappMarketingOptIn: boolean;
+  campaignsPaused: boolean;
+}
+
 export interface WhatsappRepository {
   connection(): Promise<WhatsappConnection | null>;
   saveConnection(change: ConnectionChange & { verifyToken: string }): Promise<WhatsappConnection>;
@@ -51,6 +62,11 @@ export interface WhatsappRepository {
   enqueue(message: NewOutbound): Promise<{ message: WhatsappMessage; created: boolean }>;
   /** Takes up to `limit` due messages for sending (QUEUED → SENDING), skipping rows another worker holds. */
   claimDue(now: Date, limit: number): Promise<WhatsappMessage[]>;
+  /**
+   * For the campaign and automation messages among `ids`: the template's category and the parent as they are now.
+   * Test messages an Admin typed a number for are left out.
+   */
+  consentNow(ids: string[]): Promise<Map<string, ConsentNow>>;
   markSent(id: string, waMessageId: string, at: Date): Promise<void>;
   markRetry(id: string, nextAttemptAt: Date, code: string, text: string): Promise<void>;
   markFailed(id: string, code: string, text: string, at: Date): Promise<void>;
@@ -120,6 +136,20 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
                 FOR UPDATE SKIP LOCKED)
       RETURNING m.id, m.phone_e164 AS "phoneE164", m.parent_id AS "parentId", m.kind, m.template_name AS "templateName",
                 m.template_language AS "templateLanguage", m.params, m.body, m.attempts`;
+  }
+
+  async consentNow(ids: string[]): Promise<Map<string, ConsentNow>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db.$queryRaw<ConsentNow[]>`
+      SELECT m.id, (m.campaign_id IS NOT NULL) AS "isCampaign", t.category,
+             COALESCE(p.whatsapp_opt_in, false) AS "whatsappOptIn",
+             COALESCE(p.whatsapp_marketing_opt_in, false) AS "whatsappMarketingOptIn",
+             (p.whatsapp_campaigns_paused_at IS NOT NULL) AS "campaignsPaused"
+        FROM whatsapp_messages m
+        LEFT JOIN parents p ON p.id = m.parent_id
+        LEFT JOIN whatsapp_templates t ON t.name = m.template_name AND t.language = m.template_language
+       WHERE m.id = ANY(${ids}::uuid[]) AND (m.campaign_id IS NOT NULL OR m.automation IS NOT NULL)`;
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   async markSent(id: string, waMessageId: string, at: Date): Promise<void> {

@@ -27,6 +27,9 @@ export const webEnquiryInput = z.object({
   message: optionalText(1000),
   sourceRef: optionalText(120),
   consent: z.literal(true, { errorMap: () => ({ message: 'Please tick the consent box to continue' }) }),
+  /** Optional and separate from `consent` (which is about answering this enquiry). */
+  whatsappConsent: z.boolean().default(false),
+  whatsappMarketingConsent: z.boolean().default(false),
   website: z.string().max(200).optional(),
 });
 
@@ -43,6 +46,8 @@ export const manualLeadInput = z.object({
   centerId: z.string().uuid().nullable().optional(),
   message: optionalText(1000),
   sourceRef: optionalText(120),
+  whatsappConsent: z.boolean().default(false),
+  whatsappMarketingConsent: z.boolean().default(false),
 });
 
 export const leadEditInput = z
@@ -57,6 +62,8 @@ export const leadEditInput = z
     programInterestId: z.string().uuid().nullable().optional(),
     preferredCenterId: z.string().uuid().nullable().optional(),
     notes: optionalText(2000),
+    whatsappConsent: z.boolean().optional(),
+    whatsappMarketingConsent: z.boolean().optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'version'), 'Nothing to update');
 
@@ -165,6 +172,8 @@ export const leadSchema = z.object({
   lostReason: z.string().nullable(),
   closedReason: z.string().nullable(),
   consentAt: z.date().nullable(),
+  whatsappConsentAt: z.date().nullable(),
+  whatsappMarketingConsentAt: z.date().nullable(),
   notes: z.string().nullable(),
   version: z.number(),
   createdAt: z.date(),

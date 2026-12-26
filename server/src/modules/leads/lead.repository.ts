@@ -28,6 +28,8 @@ export interface Lead {
   lostReason: string | null;
   closedReason: string | null;
   consentAt: Date | null;
+  whatsappConsentAt: Date | null;
+  whatsappMarketingConsentAt: Date | null;
   notes: string | null;
   version: number;
   createdAt: Date;
@@ -60,6 +62,8 @@ export interface NewLead {
   priorityFlag: boolean;
   lastResponseAt: Date;
   consentAt?: Date | null | undefined;
+  whatsappConsentAt?: Date | null | undefined;
+  whatsappMarketingConsentAt?: Date | null | undefined;
   notes?: string | null | undefined;
   createdBy?: string | null | undefined;
 }
@@ -67,6 +71,9 @@ export interface NewLead {
 export type LeadEdit = Partial<
   Pick<NewLead, 'parentName' | 'email' | 'childName' | 'childAgeMonths' | 'childDob' | 'childGender' | 'programInterestId' | 'preferredCenterId' | 'notes'>
 >;
+
+/** When the parent agreed to each kind of WhatsApp message; null = not (or no longer). */
+export type LeadWhatsappConsent = Pick<NewLead, 'whatsappConsentAt' | 'whatsappMarketingConsentAt'>;
 
 /** Fields a stage change may set in one write. */
 export interface StageChange {
@@ -107,7 +114,9 @@ export interface LeadRepository {
   /** Next number of a named counter, taken inside the creating transaction (never reused). */
   nextSequence(name: string): Promise<number>;
   /** Optimistic edit (L-10): returns null when `version` no longer matches. */
-  edit(id: string, version: number, changes: LeadEdit): Promise<Lead | null>;
+  edit(id: string, version: number, changes: LeadEdit & LeadWhatsappConsent): Promise<Lead | null>;
+  /** Records WhatsApp consent given now. Never takes it away, and an earlier date stays. */
+  grantWhatsappConsent(id: string, granted: { utility: boolean; marketing: boolean }, at: Date): Promise<void>;
   /** Fills fields that are still empty (merge of a repeated web enquiry, L-03). */
   fillMissing(id: string, changes: LeadEdit): Promise<void>;
   applyStage(id: string, change: StageChange): Promise<Lead>;
@@ -226,6 +235,8 @@ export class PrismaLeadRepository implements LeadRepository {
         priorityFlag: input.priorityFlag,
         lastResponseAt: input.lastResponseAt,
         consentAt: input.consentAt ?? null,
+        whatsappConsentAt: input.whatsappConsentAt ?? null,
+        whatsappMarketingConsentAt: input.whatsappMarketingConsentAt ?? null,
         notes: input.notes ?? null,
         createdBy: input.createdBy ?? null,
       },
@@ -234,7 +245,12 @@ export class PrismaLeadRepository implements LeadRepository {
     return toLead(row);
   }
 
-  async edit(id: string, version: number, changes: LeadEdit): Promise<Lead | null> {
+  async grantWhatsappConsent(id: string, granted: { utility: boolean; marketing: boolean }, at: Date): Promise<void> {
+    if (granted.utility) await this.db.lead.updateMany({ where: { id, whatsappConsentAt: null }, data: { whatsappConsentAt: at } });
+    if (granted.marketing) await this.db.lead.updateMany({ where: { id, whatsappMarketingConsentAt: null }, data: { whatsappMarketingConsentAt: at } });
+  }
+
+  async edit(id: string, version: number, changes: LeadEdit & LeadWhatsappConsent): Promise<Lead | null> {
     const { count } = await this.db.lead.updateMany({
       where: { id, version },
       data: { ...changes, ...(changes.childDob !== undefined ? { childDob: changes.childDob ? isoToDate(changes.childDob) : null } : {}), version: { increment: 1 } },

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requirePermission } from '../../plugins/auth.js';
 import type { WhatsappService } from './whatsapp.service.js';
-import { PARAM_SOURCES, type WhatsappCampaignService } from './whatsapp-campaign.service.js';
+import type { WhatsappCampaignService } from './whatsapp-campaign.service.js';
 import { AUTOMATION_KEYS, type WhatsappAutomationService } from './whatsapp-automation.service.js';
 
 const connectionSchema = z.object({
@@ -62,7 +62,7 @@ const audienceSchema = z.object({
   fee: z.enum(['not_paid', 'overdue', 'renewal']).optional(),
 });
 
-const paramSchema = z.object({ source: z.enum(PARAM_SOURCES), text: z.string().trim().max(500).optional() });
+const paramSchema = z.object({ source: z.string().trim().min(1).max(40), text: z.string().trim().max(500).optional() });
 
 const campaignSchema = z.object({
   id: z.string().uuid(),
@@ -192,11 +192,20 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     {
       preHandler: requirePermission('whatsapp:read'),
       schema: {
-        body: z.object({ audience: audienceSchema, params: z.array(paramSchema).max(20).default([]) }),
-        response: { 200: z.object({ recipients: z.number().int(), skippedNoConsent: z.number().int(), skippedPaused: z.number().int(), sample: z.object({ parentName: z.string(), values: z.array(z.string()) }).nullable() }) },
+        body: z.object({
+          audience: audienceSchema,
+          params: z.array(paramSchema).max(20).default([]),
+          /** The picked template: its category decides which consent counts. */
+          templateName: z.string().trim().min(1).max(512).optional(),
+          language: z.string().trim().min(2).max(10).optional(),
+        }),
+        response: { 200: z.object({ recipients: z.number().int(), skippedNoConsent: z.number().int(), skippedPaused: z.number().int(), skippedMissing: z.number().int(), missing: z.array(z.string()), sample: z.object({ parentName: z.string(), values: z.array(z.string()) }).nullable() }) },
       },
     },
-    async (request) => campaigns.preview(request.body.audience, request.body.params),
+    async (request) => {
+      const { audience, params, templateName, language } = request.body;
+      return campaigns.preview(audience, params, templateName && language ? { name: templateName, language } : undefined);
+    },
   );
   app.get('/campaigns', { preHandler: requirePermission('whatsapp:read'), schema: { response: { 200: z.object({ items: z.array(campaignSchema) }) } } }, async () => ({ items: await campaigns.list() }));
   app.post(

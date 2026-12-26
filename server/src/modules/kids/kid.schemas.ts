@@ -8,7 +8,7 @@ export const RELATIONSHIPS = ['MOTHER', 'FATHER', 'GUARDIAN', 'OTHER'] as const;
 export const GENDERS = ['FEMALE', 'MALE', 'OTHER'] as const;
 export const PHASES = ['PENDING', 'UPCOMING', 'RUNNING', 'ENDED', 'WITHDRAWN'] as const;
 export const FLAGS = ['specialNeeds', 'outsideAgeBand', 'reEnrolled', 'endingSoon'] as const;
-export const CONSENT_PURPOSES = ['DATA_PROCESSING', 'PHOTO_VIDEO_CAPTURE', 'WHATSAPP_UTILITY'] as const;
+export const CONSENT_PURPOSES = ['DATA_PROCESSING', 'PHOTO_VIDEO_CAPTURE', 'WHATSAPP_UTILITY', 'WHATSAPP_MARKETING'] as const;
 
 const name = z.string().trim().min(1, 'Enter a name').max(80);
 const phone = z.string().trim().min(5, 'Enter a mobile number').max(20);
@@ -35,7 +35,7 @@ export const enrolNewKidBody = z.object({
   guardians: z.array(guardianInput).min(1).max(2),
   /** Enrolling a lead (L-12): the lead is marked Converted in the same transaction. */
   leadId: uuid.optional(),
-  consent: z.object({ dataProcessing: z.boolean(), photoVideo: z.boolean().default(false), whatsapp: z.boolean().default(false), evidenceNote: optionalText(200) }),
+  consent: z.object({ dataProcessing: z.boolean(), photoVideo: z.boolean().default(false), whatsapp: z.boolean().default(false), whatsappMarketing: z.boolean().default(false), evidenceNote: optionalText(200) }),
   enrolment: z.object({
     batchId: uuid,
     startDate: isoDate,
@@ -88,6 +88,8 @@ export const updateGuardianBody = z.object({
 });
 
 export const recordConsentBody = z.object({ purpose: z.enum(CONSENT_PURPOSES), parentId: uuid.optional(), evidenceNote: optionalText(200) });
+/** The parent's answer now, for each kind of WhatsApp message. */
+export const whatsappConsentBody = z.object({ utility: z.boolean(), marketing: z.boolean() });
 export const sensitiveBody = z.object({ specialNeedsNotes: z.string().max(2000).optional(), medicalNotes: z.string().max(2000).optional() });
 
 export const kidListQuery = z.object({
@@ -155,7 +157,7 @@ export const kidDetailSchema = z.object({
   ageMonths: z.number().int(),
   specialNeeds: z.boolean(),
   flags: z.array(z.enum(FLAGS)),
-  guardians: z.array(z.object({ id: uuid, fullName: z.string(), phoneE164: z.string(), email: z.string().nullable(), relationship: z.string(), isPrimary: z.boolean(), whatsappOptIn: z.boolean() })),
+  guardians: z.array(z.object({ id: uuid, fullName: z.string(), phoneE164: z.string(), email: z.string().nullable(), relationship: z.string(), isPrimary: z.boolean(), whatsappOptIn: z.boolean(), whatsappMarketingOptIn: z.boolean() })),
   consents: z.array(z.object({ id: uuid, parentId: uuid, purpose: z.enum(CONSENT_PURPOSES), method: z.string(), policyVersion: z.string(), evidenceNote: z.string().nullable(), grantedAt: z.date(), withdrawnAt: z.date().nullable() })),
   enrolments: z.array(enrolmentViewSchema),
   lead: z.object({ id: uuid, code: z.string() }).nullable(),

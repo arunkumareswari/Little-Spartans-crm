@@ -64,7 +64,7 @@ export interface EnrolNewKidInput {
   guardians: GuardianInput[];
   /** Enrolling a lead: it is marked Converted in the same transaction (L-12). */
   leadId?: string | undefined;
-  consent: { dataProcessing: boolean; photoVideo: boolean; whatsapp: boolean; evidenceNote?: string | null };
+  consent: { dataProcessing: boolean; photoVideo: boolean; whatsapp: boolean; whatsappMarketing?: boolean | undefined; evidenceNote?: string | null };
   enrolment: { batchId: string; startDate: string; sessionsTotal?: number | undefined; ageBandOverrideReason?: string | null; paymentNote?: string | null; pending?: boolean | undefined };
 }
 
@@ -105,7 +105,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       this.assertAllowed(plan, input.enrolment.ageBandOverrideReason);
 
       const parents: { parent: ParentRecord; isNew: boolean; isPrimary: boolean }[] = [];
-      for (const g of guardians) parents.push({ ...(await resolveParent(repos, actor, g, input.consent.whatsapp && g.isPrimary)), isPrimary: g.isPrimary });
+      for (const g of guardians) parents.push({ ...(await resolveParent(repos, actor, g, { utility: input.consent.whatsapp && g.isPrimary, marketing: !!input.consent.whatsappMarketing && g.isPrimary })), isPrimary: g.isPrimary });
       const primary = parents.find((p) => p.isPrimary)!.parent;
 
       const year = kidYear(now);
@@ -122,7 +122,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       for (const p of parents) await repos.kids.link(p.parent.id, child.id, p.isPrimary);
 
       const purposes = [
-        ['DATA_PROCESSING', true], ['PHOTO_VIDEO_CAPTURE', input.consent.photoVideo], ['WHATSAPP_UTILITY', input.consent.whatsapp],
+        ['DATA_PROCESSING', true], ['PHOTO_VIDEO_CAPTURE', input.consent.photoVideo], ['WHATSAPP_UTILITY', input.consent.whatsapp], ['WHATSAPP_MARKETING', !!input.consent.whatsappMarketing],
       ] as const;
       for (const [purpose, granted] of purposes) {
         if (granted) await repos.kids.addConsent({ childId: child.id, parentId: primary.id, purpose, policyVersion: PAPER_POLICY_VERSION, method: 'PAPER', evidenceNote: input.consent.evidenceNote?.trim() || null }, actor.userId); // K-10, K-11
