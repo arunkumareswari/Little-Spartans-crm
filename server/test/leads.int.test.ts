@@ -251,6 +251,28 @@ describe('demo openings (the classes of a batch)', () => {
     expect(after.some((o) => o.date === first)).toBe(false);
   });
 
+  it('L-12 the web form shows the class times (nothing else) and books the picked class', async () => {
+    await api('POST', '/batches', await as('ADMIN'), { programId, centerId, name: 'Gamers Tue/Thu', daysOfWeek: [2, 4], startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: '2026-12-01' });
+    const times = await ctx.app.inject({ method: 'GET', url: `/api/v1/public/class-times?centerId=${centerId}&programId=${programId}` });
+    expect(times.statusCode, times.body).toBe(200);
+    expect(times.json()[0]).toEqual({ date: '2026-12-01', startTime: '17:00', endTime: '18:00' });
+
+    const pick = { childAgeMonths: undefined, childDob: '2022-11-01', demoDate: '2026-12-03', demoTime: '17:00' };
+    expect((await submitForm({ ...pick, demoDate: '2026-12-04' })).json().code).toBe('CLASS_NOT_AVAILABLE'); // no class on Friday
+    expect((await submitForm({ ...pick, childDob: '2018-11-01' })).json().code).toBe('AGE_OUT_OF_BAND');
+    expect((await submitForm({ ...pick, demoTime: undefined })).statusCode).toBe(400);
+    expect(await leadCount()).toBe(0);
+
+    expect((await submitForm(pick)).statusCode).toBe(202);
+    expect(await ctx.prisma.demoBooking.findFirstOrThrow()).toMatchObject({ bookedVia: 'WEBSITE', createdBy: null, startTime: '17:00', childName: 'Aarav', status: 'BOOKED' });
+    expect(await firstLead()).toMatchObject({ stage: 'DEMO_REQUESTED', priorityFlag: true });
+    expect(await events('DEMO_BOOKED')).toBe(1);
+    // Sent again with another class: the booking stays, the wish is noted.
+    expect((await submitForm({ ...pick, demoDate: '2026-12-08' })).statusCode).toBe(202);
+    expect(await ctx.prisma.demoBooking.count()).toBe(1);
+    expect(await ctx.prisma.leadActivity.count({ where: { body: { contains: 'Asked on the web form for a demo on 2026-12-08' } } })).toBe(1);
+  });
+
   it('a coach can read openings; an anonymous caller cannot', async () => {
     const q = `/demos/openings?centerId=${centerId}&programId=${programId}`;
     expect((await api('GET', q, await as('COACH'))).statusCode).toBe(200);

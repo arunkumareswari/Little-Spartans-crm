@@ -2,13 +2,13 @@
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import PublicEnquiryPage from './PublicEnquiryPage';
-import { fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
+import { fetchClassTimes, fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
 
 configure({ asyncUtilTimeout: 10_000 });
 vi.mock('../../services/publicEnquiry');
 // Plain controls: the test is about which options are offered.
 vi.mock('../common/AppSelect', () => ({ default: ({ children, ...props }) => <select {...props}>{children}</select> }));
-vi.mock('../common/DateTimeInputs', () => ({ DateInput: (props) => <input {...props} /> }));
+vi.mock('../common/DateTimeInputs', async (original) => ({ ...(await original()), DateInput: (props) => <input {...props} /> }));
 
 const year = new Date().getFullYear();
 const options = () => [...screen.getByLabelText('Program').options].map((o) => o.text);
@@ -20,6 +20,7 @@ beforeEach(() => {
     { id: 'l', name: 'Graspers', minAgeMonths: 12, maxAgeMonths: 36, centerIds: ['kp'] },
     { id: 'f', name: 'Flippers', minAgeMonths: 48, maxAgeMonths: 180, centerIds: [] },
   ]);
+  fetchClassTimes.mockResolvedValue([{ date: '2099-01-05', startTime: '17:00', endTime: '17:50' }]);
   submitEnquiry.mockResolvedValue({});
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -46,4 +47,25 @@ it('has no tick boxes: it sends without WhatsApp consent, and says what sending 
   fireEvent.click(screen.getByRole('button', { name: /Request a demo/ }));
   await waitFor(() => expect(submitEnquiry).toHaveBeenCalled());
   expect(submitEnquiry.mock.calls[0][0]).not.toHaveProperty('whatsappConsent');
+});
+
+it('offers only the class days and times, and sends the picked one', async () => {
+  render(<PublicEnquiryPage />);
+  await screen.findByText('Gamers');
+  const day = () => screen.getByRole('button', { name: 'Select date' });
+  expect(day().disabled).toBe(true);
+  for (const [label, value] of [['Your name *', 'Priya'], ['Mobile number *', '9840011199'], ["Kid's name", 'Asha'], ["Kid's date of birth", `${year - 5}-01-01`], ['Preferred centre', 'kk'], ['Program', 'g']]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  expect(screen.getByLabelText('Age').value).toMatch(/^5 yrs/);
+  await waitFor(() => expect(day().disabled).toBe(false));
+  fireEvent.click(day());
+  const calendar = screen.getByRole('dialog', { name: 'Pick a demo date' });
+  const cell = (n) => [...calendar.querySelectorAll('button')].find((b) => b.textContent === String(n));
+  expect(cell(6).disabled).toBe(true);
+  fireEvent.click(cell(5));
+  expect(screen.getByRole('button', { name: '5:00 PM' })).toBeTruthy(); // the only class that day: its time is filled in
+  fireEvent.click(screen.getByRole('button', { name: /Request a demo/ }));
+  await waitFor(() => expect(submitEnquiry.mock.calls[0][0]).toMatchObject({ demoDate: '2099-01-05', demoTime: '17:00', centerId: 'kk', programId: 'g' }));
+  expect(await screen.findByText(/requested for .*5:00 PM/)).toBeTruthy();
 });

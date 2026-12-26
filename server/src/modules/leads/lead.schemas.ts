@@ -30,6 +30,9 @@ export const webEnquiryInput = z.object({
   /** Optional and separate from `consent` (which is about answering this enquiry). */
   whatsappConsent: z.boolean().default(false),
   whatsappMarketingConsent: z.boolean().default(false),
+  /** The class picked for the free demo (needs centre, program, kid's name and date of birth). */
+  demoDate: isoDate.optional(),
+  demoTime: hhmm.optional(),
   website: z.string().max(200).optional(),
 });
 
@@ -134,6 +137,9 @@ export const demoOpeningSchema = z.object({
   batchName: z.string(),
   seatsLeft: z.number().int(),
 });
+
+/** What the public form may know of a class: no batch, no seats. */
+export const publicClassTimeSchema = z.object({ date: z.string(), startTime: z.string(), endTime: z.string() });
 
 export const demoListQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),

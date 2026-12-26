@@ -155,6 +155,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(publicRoutes, {
         prefix: '/public',
         leadService: container.leadService,
+        demoService: container.demoService,
         centerService: container.centerService,
         programService: container.programService,
         enquiryRateLimitPerMinute: config.loginRateLimitPerMinute, // same per-IP limit as sign-in (LOGIN_RATE_LIMIT_PER_MINUTE)

@@ -62,8 +62,8 @@ export function Popup({ anchorRef, label, width, height, onClose, children, padd
   );
 }
 
-/** A month calendar; days from `firstDay` to `lastDay` (either may be empty) can be picked. */
-export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onPick, onClose, label = 'Pick a date' }) {
+/** A month calendar; days from `firstDay` to `lastDay` (either may be empty) can be picked. `openDays`: only these days, marked. */
+export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', openDays = null, onPick, onClose, label = 'Pick a date' }) {
   const start = value || (firstDay && firstDay > todayYmd() ? firstDay : lastDay && lastDay < todayYmd() ? lastDay : todayYmd());
   const [view, setView] = useState(() => ({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 }));
   const key = `${view.y}-${pad(view.m + 1)}`;
@@ -146,7 +146,7 @@ export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onP
         {Array.from({ length: lead }, (_, i) => <span key={`x${i}`} />)}
         {Array.from({ length: days }, (_, i) => {
           const ymd = ymdOf(view.y, view.m, i + 1);
-          const open = (!firstDay || ymd >= firstDay) && (!lastDay || ymd <= lastDay);
+          const open = (!firstDay || ymd >= firstDay) && (!lastDay || ymd <= lastDay) && (!openDays || openDays.includes(ymd));
           const picked = ymd === value;
           return (
             <button
@@ -159,6 +159,8 @@ export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onP
               className={`h-6 rounded-md text-[11px] font-bold transition-colors ${
                 picked
                   ? 'bg-[#F4510B] text-white'
+                  : open && openDays
+                  ? 'bg-[#FFE2CC] text-[#B93A05] hover:bg-[#F4510B] hover:text-white cursor-pointer'
                   : open
                   ? 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer'
                   : 'text-[#172B50]/55 cursor-not-allowed'
@@ -176,7 +178,7 @@ export function DayCalendar({ anchorRef, value, firstDay = '', lastDay = '', onP
         </button>
         <button
           type="button"
-          disabled={(Boolean(firstDay) && todayYmd() < firstDay) || (Boolean(lastDay) && todayYmd() > lastDay)}
+          disabled={(Boolean(firstDay) && todayYmd() < firstDay) || (Boolean(lastDay) && todayYmd() > lastDay) || Boolean(openDays && !openDays.includes(todayYmd()))}
           onClick={() => onPick(todayYmd())}
           className="text-[10px] font-bold text-[#F4510B] hover:underline disabled:opacity-30 cursor-pointer"
         >

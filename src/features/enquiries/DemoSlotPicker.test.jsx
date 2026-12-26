@@ -54,6 +54,24 @@ describe('DemoSlotPicker', () => {
     expect(screen.queryByRole('dialog', { name: 'Pick a demo time' })).toBeNull();
   });
 
+  it('with classes, only their days open and only their times are listed', () => {
+    const cls = (date, startTime, batchName) => ({ date, startTime, endTime: '18:40', batchName });
+    const classes = [cls('2026-12-21', '17:00', 'A'), cls('2026-12-21', '17:50', 'B'), cls('2026-12-25', '17:00', 'A')];
+    const { onChange, rerender } = setup({ classes });
+    expect(screen.getByRole('button', { name: /Select time/ }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Select date/ }));
+    const day = (n) => Array.from(screen.getByRole('dialog').querySelectorAll('button')).find((b) => b.textContent === String(n));
+    expect(day(22).disabled).toBe(true);
+    fireEvent.click(day(21));
+    expect(onChange).toHaveBeenLastCalledWith({ demoDate: '2026-12-21', demoTime: '' }); // two classes: staff pick
+    rerender({ classes, date: '2026-12-21' });
+    fireEvent.click(screen.getByRole('button', { name: /Select time/ }));
+    const times = within(screen.getByRole('dialog', { name: 'Pick a demo time' })).getAllByRole('button');
+    expect(times).toHaveLength(2);
+    fireEvent.click(times[1]);
+    expect(onChange).toHaveBeenLastCalledWith({ demoDate: '2026-12-21', demoTime: '17:50' });
+  });
+
   it('warns when the time chosen today has already passed', () => {
     setup({ date: '2026-12-18', time: '09:00' });
     expect(screen.getByText(/This time has passed today/)).toBeTruthy();

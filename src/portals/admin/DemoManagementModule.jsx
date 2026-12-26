@@ -37,7 +37,8 @@ import { useEnquiryApi } from '../../features/enquiries/useEnquiryApi';
 import Modal from '../../components/common/Modal';
 import KpiCard from '../../components/common/KpiCard';
 import { ageBandProblem, childAgeMonths, demoRef, programFits, programsFor, resolveRefs } from '../../features/enquiries/enquiryAdapter';
-import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
+import DemoClassPicker from '../../features/enquiries/DemoClassPicker';
+import { clockLabel } from '../../features/enquiries/DemoSlotPicker';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import { getCommonLocations } from '../../services/locationService';
 import {
@@ -263,8 +264,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     email: '',
     location: '',
     program: '',
-    demoDate: todayYmd,
-    demoTime: '17:00',
+    demoDate: '',
+    demoTime: '',
     notes: '',
   });
 
@@ -396,8 +397,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         email: fromEnquiry.email || '',
         location: fromEnquiry.center || '',
         program: fromEnquiry.interestedProgram || '',
-        demoDate: todayYmd,
-        demoTime: '17:00',
+        demoDate: '',
+        demoTime: '',
         notes: fromEnquiry.notes ? `Enquiry note: ${fromEnquiry.notes}` : '',
       });
     } else {
@@ -412,8 +413,8 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
         email: '',
         location: '',
         program: '',
-        demoDate: todayYmd,
-        demoTime: '17:00',
+        demoDate: '',
+        demoTime: '',
         notes: '',
       });
     }
@@ -1358,7 +1359,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <AppSelect
                 required
                 value={addForm.location}
-                onChange={(e) => setAddForm(withFittingProgram({ ...addForm, location: e.target.value }))}
+                onChange={(e) => setAddForm(withFittingProgram({ ...addForm, location: e.target.value, demoDate: '', demoTime: '' }))}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
                 <option value="">Select location</option>
@@ -1375,7 +1376,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               <AppSelect
                 required
                 value={addForm.program}
-                onChange={(e) => setAddForm({ ...addForm, program: e.target.value })}
+                onChange={(e) => setAddForm({ ...addForm, program: e.target.value, demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
                 <option value="">Select program</option>
@@ -1470,26 +1471,15 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Date *</label>
-              <DateInput
-                required
-                value={addForm.demoDate}
-                onChange={(e) => setAddForm({ ...addForm, demoDate: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Time *</label>
-              <TimeInput
-                required
-                value={addForm.demoTime}
-                onChange={(e) => setAddForm({ ...addForm, demoTime: e.target.value })}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
-              />
-            </div>
-          </div>
+          <DemoClassPicker
+            centerId={centerIdOf(addForm.location)}
+            programId={apiPrograms.find((p) => p.name === addForm.program)?.id}
+            date={addForm.demoDate}
+            time={addForm.demoTime}
+            onChange={({ demoDate, demoTime }) => setAddForm((prev) => ({ ...prev, demoDate, demoTime }))}
+            required
+          />
+          {!(addForm.location && addForm.program) && <p className="text-[11px] text-[#172B50]/60">Select a location and a program to see its class times.</p>}
 
           <div>
             <label className="block text-xs font-bold text-[#172B50] mb-1">Special Notes / Goals</label>
@@ -1538,7 +1528,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 required
                 value={rescheduleForm.location}
                 onChange={(e) =>
-                  setRescheduleForm({ ...rescheduleForm, location: e.target.value })
+                  setRescheduleForm({ ...rescheduleForm, location: e.target.value, demoDate: '', demoTime: '' })
                 }
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
               >
@@ -1552,8 +1542,10 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
 
           </div>
 
-          {/* The new day and time: any day ahead, any half-hour slot. */}
-          <DemoSlotPicker
+          {/* The new day and time: a class of the demo's program at the chosen centre. */}
+          <DemoClassPicker
+            centerId={centerIdOf(rescheduleForm.location)}
+            programId={rescheduleTarget?.programId}
             date={rescheduleForm.demoDate}
             time={rescheduleForm.demoTime}
             onChange={({ demoDate, demoTime }) => setRescheduleForm((prev) => ({ ...prev, demoDate, demoTime }))}
@@ -2233,7 +2225,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 <AppSelect
                   required
                   value={editDemoForm.location}
-                  onChange={(e) => setEditDemoForm(withFittingProgram({ ...editDemoForm, location: e.target.value }))}
+                  onChange={(e) => setEditDemoForm(withFittingProgram({ ...editDemoForm, location: e.target.value, demoDate: '', demoTime: '' }))}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 >
                   {activeLocations.map((loc) => (
@@ -2249,7 +2241,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                 <AppSelect
                   required
                   value={editDemoForm.program}
-                  onChange={(e) => setEditDemoForm({ ...editDemoForm, program: e.target.value })}
+                  onChange={(e) => setEditDemoForm({ ...editDemoForm, program: e.target.value, demoDate: '', demoTime: '' })}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] font-semibold bg-white"
                 >
                   <option value="">Select program</option>
@@ -2349,26 +2341,15 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Date *</label>
-                <DateInput
-                  required
-                  value={editDemoForm.demoDate}
-                  onChange={(e) => setEditDemoForm({ ...editDemoForm, demoDate: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-[#172B50] mb-1">Demo Time *</label>
-                <TimeInput
-                  required
-                  value={editDemoForm.demoTime}
-                  onChange={(e) => setEditDemoForm({ ...editDemoForm, demoTime: e.target.value })}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]"
-                />
-              </div>
-            </div>
+            <DemoClassPicker
+              centerId={centerIdOf(editDemoForm.location)}
+              programId={apiPrograms.find((p) => p.name === editDemoForm.program)?.id}
+              date={editDemoForm.demoDate}
+              time={editDemoForm.demoTime}
+              onChange={({ demoDate, demoTime }) => setEditDemoForm((prev) => ({ ...prev, demoDate, demoTime }))}
+              required
+            />
+            {!(editDemoForm.location && editDemoForm.program) && <p className="text-[11px] text-[#172B50]/60">Select a location and a program to see its class times.</p>}
 
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">Special Notes / Goals</label>
