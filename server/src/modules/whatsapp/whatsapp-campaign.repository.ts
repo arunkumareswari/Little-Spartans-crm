@@ -38,6 +38,7 @@ export interface NewTemplate {
   body: string;
   paramCount: number;
   rejectedReason: string | null;
+  unsupportedReason: string | null;
 }
 
 export interface NewCampaign {
@@ -89,6 +90,7 @@ export interface WhatsappCampaignRepository {
   findTemplate(name: string, language: string): Promise<WhatsappTemplate | null>;
   /** Makes the stored list exactly `rows` (Meta's list is the truth). */
   replaceTemplates(rows: NewTemplate[], at: Date): Promise<void>;
+  saveTemplateParams(id: string, params: object[]): Promise<void>;
 
   audienceKids(filter: AudienceFilter, today: Date): Promise<AudienceKid[]>;
   /** The names behind the filter ids, for the audience label. */
@@ -132,13 +134,17 @@ export class PrismaWhatsappCampaignRepository implements WhatsappCampaignReposit
 
   async replaceTemplates(rows: NewTemplate[], at: Date): Promise<void> {
     for (const t of rows) {
-      await this.db.whatsappTemplate.upsert({
-        where: { name_language: { name: t.name, language: t.language } },
-        create: { ...t, syncedAt: at },
-        update: { ...t, syncedAt: at },
-      });
+      const where = { name_language: { name: t.name, language: t.language } };
+      const old = await this.db.whatsappTemplate.findUnique({ where, select: { body: true } });
+      // Saved values belong to the text they were chosen for.
+      const reset = old && old.body !== t.body ? { params: Prisma.DbNull } : {};
+      await this.db.whatsappTemplate.upsert({ where, create: { ...t, syncedAt: at }, update: { ...t, ...reset, syncedAt: at } });
     }
     await this.db.whatsappTemplate.deleteMany({ where: { syncedAt: { lt: at } } });
+  }
+
+  async saveTemplateParams(id: string, params: object[]): Promise<void> {
+    await this.db.whatsappTemplate.update({ where: { id }, data: { params: params as Prisma.InputJsonValue } });
   }
 
   async audienceKids(f: AudienceFilter, today: Date): Promise<AudienceKid[]> {

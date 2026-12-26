@@ -96,6 +96,7 @@ export class WhatsappAutomationService {
       const t = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
       if (!t) throw new BusinessRuleError('TEMPLATE_NOT_FOUND', 'This template is not in the list. Sync templates from Meta and try again.');
       if (t.status !== 'APPROVED') throw new BusinessRuleError('TEMPLATE_NOT_APPROVED', 'Only a template Meta has approved can be used.');
+      if (t.unsupportedReason) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', t.unsupportedReason);
       if (input.params.length !== paramCount(t.body)) throw new BusinessRuleError('TEMPLATE_PARAMS', `This template needs ${paramCount(t.body)} value${paramCount(t.body) === 1 ? '' : 's'}.`);
     }
     const now = this.clock.now();
@@ -148,7 +149,7 @@ export class WhatsappAutomationService {
       if (!a.enabled || !a.enabledAt || !a.templateName || !a.templateLanguage) continue;
       const t = await this.uow.repos.whatsappCampaigns.findTemplate(a.templateName, a.templateLanguage);
       const specs = a.params as unknown as ParamSpec[];
-      if (!t || t.status !== 'APPROVED' || paramCount(t.body) !== specs.length || mappingProblem(specs, AUTOMATION_SOURCES[a.key])) continue;
+      if (!t || t.status !== 'APPROVED' || t.unsupportedReason || paramCount(t.body) !== specs.length || mappingProblem(specs, AUTOMATION_SOURCES[a.key])) continue;
       out.set(a.key, { ...a, enabledAt: a.enabledAt, category: t.category });
     }
     return out;
