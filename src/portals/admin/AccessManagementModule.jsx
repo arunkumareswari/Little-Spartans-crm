@@ -71,17 +71,17 @@ export default function AccessManagementModule() {
   const api = useAccessApi();
   const ACADEMY_CENTERS = api.centerNames;
 
-  // Active module tab: 'overview' | 'accounts' | 'locations' | 'permissions' | 'activity'
+  // Active module tab: 'overview' | 'accounts' | 'permissions' | 'activity'
   const [activeTab, setActiveTab] = useState(() => {
     if (activeSubTab === 'accounts' || activeSubTab === 'users') return 'accounts';
-    if (activeSubTab && ['overview', 'locations', 'permissions', 'activity'].includes(activeSubTab)) return activeSubTab;
+    if (activeSubTab && ['overview', 'permissions', 'activity'].includes(activeSubTab)) return activeSubTab;
     return 'overview';
   });
 
   useEffect(() => {
     if (activeSubTab === 'accounts' || activeSubTab === 'users') {
       setActiveTab('accounts');
-    } else if (activeSubTab && ['overview', 'locations', 'permissions', 'activity'].includes(activeSubTab)) {
+    } else if (activeSubTab && ['overview', 'permissions', 'activity'].includes(activeSubTab)) {
       setActiveTab(activeSubTab);
     }
   }, [activeSubTab]);
@@ -455,7 +455,7 @@ export default function AccessManagementModule() {
       )}
       {api.inviteLink && (
         <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-emerald-50 border-emerald-200 text-emerald-800 flex flex-wrap items-center gap-2">
-          <span>Invite link for {api.inviteLink.name}:</span>
+          <span>{api.inviteLink.label || 'Invite link'} for {api.inviteLink.name}:</span>
           <code className="break-all">{api.inviteLink.url}</code>
           <button type="button" className="px-2 py-1 rounded-lg bg-emerald-600 text-white cursor-pointer" onClick={() => { navigator.clipboard.writeText(api.inviteLink.url); addToast('Link copied.', 'success'); }}>Copy</button>
           <button type="button" className="px-2 py-1 rounded-lg border border-emerald-300 cursor-pointer" onClick={api.dismissInviteLink}>Close</button>
@@ -481,7 +481,7 @@ export default function AccessManagementModule() {
               className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
             >
               <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-              <span>Add Account</span>
+              <span>Add Admin / Super Coach</span>
             </button>
 
           </>
@@ -494,8 +494,7 @@ export default function AccessManagementModule() {
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none border-b border-[#172B500C]">
         {[
           { id: 'overview', label: 'Access Overview', icon: ShieldCheck, badge: null },
-          { id: 'accounts', label: 'Accounts', icon: ShieldCheck, badge: users.length },
-          { id: 'locations', label: 'Location Access', icon: MapPin, badge: ACADEMY_CENTERS.length },
+          { id: 'accounts', label: 'Staff Logins', icon: ShieldCheck, badge: users.length },
           { id: 'permissions', label: 'Roles & Permissions', icon: CheckSquare, badge: '13 Modules' },
           { id: 'activity', label: 'Activity History', icon: History, badge: allActivityLogs.length }
         ].map((tab) => {
@@ -705,61 +704,6 @@ export default function AccessManagementModule() {
               </div>
             </div>
 
-            {/* Quick Center Governance Summary */}
-            <div className="lg:col-span-2 bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-[#172B500C]">
-                  <div>
-                    <h3 className="text-base font-black text-[#172B50] tracking-tight">Multi-Center Access Overview</h3>
-                    <p className="text-xs font-medium text-[#172B50]/60">Center coverage and security boundary status</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('locations')}
-                    className="text-xs font-black text-[#F4510B] hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Manage Locations</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5 pt-4">
-                  {ACADEMY_CENTERS.map((loc) => {
-                    const locUsers = users.filter(u => u.locations?.includes(loc));
-                    return (
-                      <button
-                        key={loc}
-                        type="button"
-                        onClick={() => setActiveTab('locations')}
-                        className="text-left p-3 rounded-2xl bg-[#FFF4E8]/40 border border-[#F4510B]/15 hover:bg-[#FFF4E8] hover:border-[#F4510B]/40 transition-all cursor-pointer flex flex-col justify-between group"
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <div className="w-7 h-7 rounded-lg bg-[#FFF4E8] border border-[#F4510B]/20 flex items-center justify-center shrink-0">
-                            <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-                          </div>
-                          <ChevronRight className="w-3.5 h-3.5 text-[#172B50]/40 group-hover:text-[#F4510B] transition-colors" />
-                        </div>
-                        <div className="mt-2.5">
-                          <p className="text-[11px] font-black text-[#172B50] truncate">{loc}</p>
-                          <p className="text-xl font-black text-[#172B50] mt-0.5 leading-none">{locUsers.length}</p>
-                          <div className="flex items-center gap-1 mt-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            <span className="text-[10px] font-bold text-emerald-700">Active</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="pt-3 mt-4 border-t border-[#172B500C] flex items-center justify-between text-xs text-[#172B50]/70 font-semibold">
-                <span className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Admin and Super Coach accounts cover all centers ({ACADEMY_CENTERS.length})
-                </span>
-              </div>
-            </div>
           </div>
 
           {/* Quick User Management Table Preview */}
@@ -812,40 +756,11 @@ export default function AccessManagementModule() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleOpenViewProfile(u)}
-                            className="p-1.5 rounded-lg border border-[#172B5015] hover:bg-[#FFF4E8] hover:text-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
-                            title="View Profile"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => handleOpenEditUser(u)}
                             className="p-1.5 rounded-lg border border-[#172B5015] hover:bg-[#FFF4E8] hover:text-[#F4510B] text-[#172B50] transition-colors cursor-pointer"
                             title="Edit User"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenAssignLocations(u)}
-                            className="p-1.5 rounded-lg border border-[#172B5015] hover:bg-sky-50 hover:text-sky-600 text-[#172B50] transition-colors cursor-pointer"
-                            title="Assign Locations"
-                          >
-                            <MapPin className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleInitiateDeleteUser(u)}
-                            disabled={u.role === 'super_admin'}
-                            className={`p-1.5 rounded-lg border transition-all ${
-                              u.role === 'super_admin'
-                                ? 'border-[#172B5010] text-[#172B50]/30 cursor-not-allowed bg-slate-50'
-                                : 'border-rose-200 bg-white hover:bg-rose-50 text-rose-600 cursor-pointer shadow-2xs hover:border-rose-300'
-                            }`}
-                            title={u.role === 'super_admin' ? 'Root Super Admin cannot be deleted' : 'Delete Account'}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </td>
@@ -943,11 +858,8 @@ export default function AccessManagementModule() {
                   <tr className="border-b border-[#172B5010] bg-[#FFF4E8]/30 text-[#172B50]/65 font-black uppercase tracking-wider text-[10px]">
                     <th className="py-3 px-4">User Name</th>
                     <th className="py-3 px-4">Email Address</th>
-                    <th className="py-3 px-4">Mobile Number</th>
                     <th className="py-3 px-4">Role</th>
-                    <th className="py-3 px-4">Assigned Locations</th>
                     <th className="py-3 px-4">Account Status</th>
-                    <th className="py-3 px-4">Password Status</th>
                     <th className="py-3 px-4">Last Login</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -955,7 +867,7 @@ export default function AccessManagementModule() {
                 <tbody className="divide-y divide-[#172B500C]">
                   {filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-[#172B50]/60">
+                      <td colSpan={6} className="py-12 text-center text-[#172B50]/60">
                         <Users className="w-8 h-8 text-[#172B50]/30 mx-auto mb-2" />
                         <p className="font-bold text-sm">No user accounts found matching your filter</p>
                         <p className="text-xs mt-1">Try resetting search keywords or role filters</p>
@@ -982,51 +894,14 @@ export default function AccessManagementModule() {
                           {u.email}
                         </td>
 
-                        {/* Mobile */}
-                        <td className="py-3.5 px-4 font-bold text-[#172B50]/80">
-                          {u.phone}
-                        </td>
-
                         {/* Role */}
                         <td className="py-3.5 px-4">
                           {renderRoleBadge(u.role)}
                         </td>
 
-                        {/* Locations */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-1 flex-wrap max-w-xs">
-                            {u.locations.length === ACADEMY_CENTERS.length ? (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#FFF4E8] text-[#F4510B] border border-[#FED7AA]">
-                                All Centers ({ACADEMY_CENTERS.length})
-                              </span>
-                            ) : (
-                              u.locations.map(loc => (
-                                <span key={loc} className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172B500C] text-[#172B50]">
-                                  {loc}
-                                </span>
-                              ))
-                            )}
-                          </div>
-                        </td>
-
                         {/* Account Status */}
                         <td className="py-3.5 px-4">
                           {renderStatusBadge(u.status)}
-                        </td>
-
-                        {/* Password Status */}
-                        <td className="py-3.5 px-4">
-                          {u.passwordStatus === 'Reset Required' || u.isTemporaryPassword || u.mustChangePassword ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#FEF3C7] text-[#D97706] border border-[#FDE68A]">
-                              <Clock className="w-3 h-3 text-[#D97706]" />
-                              Reset Required
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-[#DCFCE7] text-[#16A34A] border border-[#BBF7D0]">
-                              <Check className="w-3 h-3 text-[#16A34A]" />
-                              Set
-                            </span>
-                          )}
                         </td>
 
                         {/* Last Login */}
@@ -1037,16 +912,6 @@ export default function AccessManagementModule() {
                         {/* Actions */}
                         <td className="py-3.5 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {/* View Account Details */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenViewProfile(u)}
-                              className="w-7 h-7 rounded-lg border border-[#172B5018] bg-white hover:bg-[#FFF4E8] hover:text-[#F4510B] text-[#172B50] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
-                              title="View Account Details"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-
                             {/* Edit User Details */}
                             <button
                               type="button"
@@ -1057,24 +922,14 @@ export default function AccessManagementModule() {
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
 
-                            {/* Reset Password */}
+                            {/* A link to copy: invite or password reset */}
                             <button
                               type="button"
-                              onClick={() => handleOpenResetPassword(u)}
-                              className="w-7 h-7 rounded-lg border border-[#172B5018] bg-white hover:bg-amber-50 hover:text-amber-600 text-[#172B50] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
-                              title="Reset Password"
+                              onClick={() => handleSendInvite(u)}
+                              className="w-7 h-7 rounded-lg border border-[#172B5018] bg-white hover:bg-[#FFF4E8] hover:text-[#F4510B] text-[#172B50] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
+                              title="Get login link"
                             >
                               <Key className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* Generate Temporary Password */}
-                            <button
-                              type="button"
-                              onClick={() => handleQuickGenerateTempPassword(u)}
-                              className="w-7 h-7 rounded-lg border border-[#172B5018] bg-white hover:bg-indigo-50 hover:text-indigo-600 text-[#172B50] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
-                              title="Generate Temporary Password"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
                             </button>
 
                             {/* Activate / Deactivate Account */}
@@ -1086,45 +941,11 @@ export default function AccessManagementModule() {
                                   ? 'border-[#172B5018] bg-white hover:bg-slate-100 hover:text-slate-700 text-[#172B50]'
                                   : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                               } flex items-center justify-center transition-all cursor-pointer shadow-2xs`}
-                              title={u.status === 'Active' ? 'Deactivate Account' : 'Activate Account'}
+                              title={u.status === 'Active' ? 'Suspend Account' : 'Activate Account'}
                             >
                               {u.status === 'Active' ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
                             </button>
 
-                            {/* Assign Locations */}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenAssignLocations(u)}
-                              className="w-7 h-7 rounded-lg border border-[#172B5018] bg-white hover:bg-sky-50 hover:text-sky-600 text-[#172B50] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
-                              title="Assign Locations"
-                            >
-                              <MapPin className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* Resend Invitation */}
-                            <button
-                              type="button"
-                              onClick={() => handleSendInvite(u)}
-                              className="w-7 h-7 rounded-lg border border-[#172B5018] bg-white hover:bg-[#FFF4E8] hover:text-[#F4510B] text-[#172B50] flex items-center justify-center transition-all cursor-pointer shadow-2xs"
-                              title="Resend Invitation"
-                            >
-                              <Send className="w-3.5 h-3.5" />
-                            </button>
-
-                            {/* Permanently Delete Account */}
-                            <button
-                              type="button"
-                              onClick={() => handleInitiateDeleteUser(u)}
-                              disabled={u.role === 'super_admin'}
-                              className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-all shadow-2xs ${
-                                u.role === 'super_admin'
-                                  ? 'border-[#172B5010] text-[#172B50]/30 cursor-not-allowed bg-slate-50'
-                                  : 'border-rose-200 bg-white hover:bg-rose-50 text-rose-600 cursor-pointer hover:border-rose-300'
-                              }`}
-                              title={u.role === 'super_admin' ? 'Root Super Admin cannot be deleted' : 'Suspend Account'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
                           </div>
                         </td>
                       </tr>
@@ -1138,202 +959,6 @@ export default function AccessManagementModule() {
             <div className="p-3 bg-[#FFF4E8]/20 border-t border-[#172B500C] flex items-center justify-between text-xs text-[#172B50]/65 font-bold">
               <span>Showing {filteredUsers.length} of {users.length} accounts</span>
               <span>Accounts from the academy database</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================ */}
-      {/* 5. TAB 3: LOCATION ACCESS INTERFACE                          */}
-      {/* ============================================================ */}
-      {activeTab === 'locations' && (
-        <div className="space-y-6">
-          {/* Header Card */}
-          <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-black text-[#172B50] tracking-tight">Location Access &amp; Center Clearances</h3>
-                <p className="text-xs font-medium text-[#172B50]/65">
-                  Visual multi-location assignment interface for Coaches, Parents and Administrators
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#FFF4E8] text-[#F4510B] border border-[#FED7AA]">
-                  {ACADEMY_CENTERS.length} Active Center{ACADEMY_CENTERS.length === 1 ? '' : 's'}
-                </span>
-              </div>
-            </div>
-
-            {/* Visual Center Pills */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-4 pt-4 border-t border-[#172B500C]">
-              {ACADEMY_CENTERS.map((center) => {
-                const centerUserCount = users.filter(u => u.locations.includes(center)).length;
-                const coachCount = users.filter(u => u.role === 'coach' && u.locations.includes(center)).length;
-                const parentCount = users.filter(u => u.role === 'parent' && u.locations.includes(center)).length;
-
-                return (
-                  <div key={center} className="bg-[#FFF4E8]/30 rounded-2xl p-3.5 border border-[#172B5010] flex flex-col justify-between">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-[#172B50]">{center}</span>
-                      <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-                    </div>
-                    <div className="mt-2.5">
-                      <p className="text-lg font-black text-[#172B50]">{centerUserCount} Users</p>
-                      <p className="text-[10px] font-bold text-[#172B50]/60 mt-0.5">
-                        {coachCount} Coaches • {parentCount} Parents
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Group 1: Coach Profiles with Assigned Programs, Batches & Locations */}
-          <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#172B500C]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center">
-                  <Award className="w-4 h-4 text-[#F4510B]" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-black text-[#172B50]">Coaching Faculty – Programs &amp; Batches Clearances</h4>
-                  <p className="text-[11px] font-medium text-[#172B50]/60">Assigned arena courts, curriculum disciplines and class batches</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {users.filter(u => u.role === 'coach').map((coach) => (
-                <div key={coach.id} className="bg-[#FFF9F5] rounded-2xl p-4 border border-[#F4510B20] flex flex-col justify-between space-y-3 shadow-2xs">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-[#F4510B] text-white font-black text-xs flex items-center justify-center">
-                          {coach.name.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-[#172B50]">{coach.name}</p>
-                          <p className="text-[10px] font-bold text-[#172B50]/55">{coach.email}</p>
-                        </div>
-                      </div>
-                      {renderStatusBadge(coach.status)}
-                    </div>
-
-                    {/* Assigned Programs */}
-                    <div className="mt-3 space-y-1">
-                      <p className="text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/50">Assigned Programs:</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(coach.assignedPrograms || ['—']).map((prog, idx) => (
-                          <span key={idx} className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white text-[#172B50] border border-[#172B5010]">
-                            {prog}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Assigned Batches */}
-                    <div className="mt-2.5 space-y-1">
-                      <p className="text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/50">Assigned Batches:</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(coach.assignedBatches || ['—']).map((b, idx) => (
-                          <span key={idx} className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#172B500C] text-[#172B50]">
-                            {b}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Centers & Quick Action */}
-                  <div className="pt-2.5 border-t border-[#F4510B15] flex items-center justify-between">
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {coach.locations.map(loc => (
-                        <span key={loc} className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-[#F4510B] text-white">
-                          {loc}
-                        </span>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenAssignLocations(coach)}
-                      className="text-[11px] font-black text-[#F4510B] hover:underline cursor-pointer"
-                    >
-                      Reassign
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Group 2: Parent Profiles with Linked Children & Respective Locations */}
-          <div className="bg-white rounded-[24px] p-5 sm:p-6 border border-[#172B5012] shadow-2xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#172B500C]">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <GraduationCap className="w-4 h-4 text-emerald-600" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-black text-[#172B50]">Parent Profiles – Linked Children &amp; Training Locations</h4>
-                  <p className="text-[11px] font-medium text-[#172B50]/60">Guardians restricted strictly to the arenas where their athletes train</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {users.filter(u => u.role === 'parent').map((parent) => (
-                <div key={parent.id} className="bg-[#F4FDF7] rounded-2xl p-4 border border-[#16A34A20] flex flex-col justify-between space-y-3 shadow-2xs">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center">
-                          {parent.name.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-[#172B50]">{parent.name}</p>
-                          <p className="text-[10px] font-bold text-[#172B50]/55">{parent.email}</p>
-                        </div>
-                      </div>
-                      {renderStatusBadge(parent.status)}
-                    </div>
-
-                    {/* Linked Children List */}
-                    <div className="mt-3 space-y-2">
-                      <p className="text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/50">Linked Children &amp; Programs:</p>
-                      {(parent.linkedChildren || []).map((ch, idx) => (
-                        <div key={idx} className="bg-white rounded-xl p-2.5 border border-[#172B500C] text-xs">
-                          <div className="flex items-center justify-between">
-                            <span className="font-black text-[#172B50]">{ch.name} ({ch.age} yrs)</span>
-                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-[#DCFCE7] text-[#16A34A]">
-                              {ch.center}
-                            </span>
-                          </div>
-                          <p className="text-[10px] font-medium text-[#172B50]/65 mt-0.5">{ch.program} • {ch.batch}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Centers & Quick Action */}
-                  <div className="pt-2.5 border-t border-[#16A34A15] flex items-center justify-between">
-                    <div className="flex items-center gap-1 flex-wrap">
-                      {parent.locations.map(loc => (
-                        <span key={loc} className="px-2 py-0.5 rounded-full text-[9.5px] font-black bg-emerald-700 text-white">
-                          {loc}
-                        </span>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenAssignLocations(parent)}
-                      className="text-[11px] font-black text-emerald-700 hover:underline cursor-pointer"
-                    >
-                      Reassign
-                    </button>
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
         </div>
@@ -1639,7 +1264,7 @@ export default function AccessManagementModule() {
       <Modal
         isOpen={modalType === 'add_user'}
         onClose={() => setModalType(null)}
-        title="Add New User Account"
+        title="Add Admin / Super Coach"
       >
         <form onSubmit={handleSaveAddUser} className="space-y-4">
           <div>
@@ -1814,35 +1439,9 @@ export default function AccessManagementModule() {
               onChange={(e) => setFormRole(e.target.value)}
               className="w-full px-3.5 py-2.5 bg-[#FFF4E8]/40 border border-[#172B5018] rounded-xl text-xs font-bold text-[#172B50] focus:outline-none focus:border-[#F4510B]"
             >
-              <option value="super_admin">Super Admin</option>
               <option value="admin">Admin</option>
               <option value="super_coach">Super Coach</option>
-              <option value="coach">Coach</option>
-              <option value="parent">Parent</option>
             </AppSelect>
-          </div>
-
-          <div>
-            <label className="block text-xs font-black text-[#172B50] mb-1">Assigned Locations</label>
-            <div className="flex flex-wrap gap-2">
-              {ACADEMY_CENTERS.map(c => {
-                const isSelected = formLocations.includes(c);
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => handleToggleLocationInForm(c)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#F4510B] text-white border-[#F4510B]'
-                        : 'bg-white text-[#172B50] border-[#172B5018] hover:bg-[#FFF4E8]'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           <div>
