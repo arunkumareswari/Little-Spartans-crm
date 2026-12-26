@@ -50,7 +50,8 @@ import {
 import PageHeader from '../../components/common/PageHeader';
 import { useCrm } from '../../context/CrmContext';
 import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEnquiryApi';
-import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
+import DemoClassPicker from '../../features/enquiries/DemoClassPicker';
+import { clockLabel } from '../../features/enquiries/DemoSlotPicker';
 import FilterSelect from '../../components/common/FilterSelect';
 import CompactKpiCard from '../../components/common/CompactKpiCard';
 import { ageBandProblem, childAgeMonths, programFits, programsFor, resolveRefs } from '../../features/enquiries/enquiryAdapter';
@@ -178,7 +179,6 @@ export default function EnquiryManagement() {
     email: '',
     interestedProgram: '',
     center: '',
-    preferredBatchId: '',
     demoDate: '',
     demoTime: '',
     source: ENQUIRY_SOURCES.MANUAL,
@@ -508,16 +508,6 @@ export default function EnquiryManagement() {
     [enrichedEnquiries, detailEnquiryId]
   );
 
-  // Available batches for modals
-  const availableFormBatches = useMemo(() => {
-    return api.batches.filter(
-      (c) =>
-        c.status !== 'Inactive' &&
-        (!formState.center || c.center === formState.center) &&
-        (!formState.interestedProgram || c.program === formState.interestedProgram)
-    );
-  }, [api.batches, formState.center, formState.interestedProgram]);
-
   const availableEnrollBatches = useMemo(() => {
     const loc = enrollOverrides.center || enrollModalEnquiry?.center;
     const prog = enrollOverrides.interestedProgram || enrollModalEnquiry?.interestedProgram;
@@ -550,7 +540,6 @@ export default function EnquiryManagement() {
       email: '',
       interestedProgram: '',
       center: selectedLocation !== 'All' ? selectedLocation : '',
-      preferredBatchId: '',
       demoDate: '',
       demoTime: '',
       source: ENQUIRY_SOURCES.MANUAL,
@@ -580,7 +569,6 @@ export default function EnquiryManagement() {
       email: enq.email || '',
       interestedProgram: enq.interestedProgram || '',
       center: enq.center || '',
-      preferredBatchId: enq.preferredBatchId || '',
       source: enq.source || ENQUIRY_SOURCES.MANUAL,
       enquiryDate: enq.enquiryDate || enq.createdAt || todayYmd,
       lastParentResponse: enq.lastParentResponse || enq.enquiryDate || todayYmd,
@@ -591,14 +579,14 @@ export default function EnquiryManagement() {
     setActiveMenuId(null);
   };
 
-  // Age or location changed: a program that no longer fits both is cleared, with the batch and demo picked for it.
+  // Age or location changed: a program that no longer fits both is cleared, with the demo picked for it.
   const changeAgeOrPlace = (patch) =>
     setFormState((prev) => {
       const next = { ...prev, ...patch };
       const program = apiPrograms.find((p) => p.name === next.interestedProgram);
       const { centerId } = resolveRefs(next, { centers: api.centers, programs: apiPrograms });
       if (!program || programFits(program, childAgeMonths(next, todayYmd), centerId)) return next;
-      return { ...next, interestedProgram: '', preferredBatchId: '', demoDate: '', demoTime: '' };
+      return { ...next, interestedProgram: '', demoDate: '', demoTime: '' };
     });
 
   const handleDobChange = (dob) => {
@@ -1941,7 +1929,7 @@ export default function EnquiryManagement() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
               <AppSelect
                 value={formState.center}
-                onChange={(e) => changeAgeOrPlace({ center: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
+                onChange={(e) => changeAgeOrPlace({ center: e.target.value, demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 <option value="">Select location</option>
@@ -1956,7 +1944,7 @@ export default function EnquiryManagement() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program</label>
               <AppSelect
                 value={formState.interestedProgram}
-                onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
+                onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 <option value="">Select program</option>
@@ -1971,22 +1959,6 @@ export default function EnquiryManagement() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Preferred Batch</label>
-              <AppSelect
-                value={formState.preferredBatchId}
-                onChange={(e) => setFormState({ ...formState, preferredBatchId: e.target.value })}
-                className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-              >
-                <option value="">Open / Unscheduled Batch</option>
-                {availableFormBatches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.timeSlot || 'Batch'})
-                  </option>
-                ))}
-              </AppSelect>
-            </div>
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Lead Source</label>
               <AppSelect
@@ -2001,12 +1973,11 @@ export default function EnquiryManagement() {
                 ))}
               </AppSelect>
             </div>
-          </div>
 
           {!editingEnquiry && (
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Book a demo class (optional)</label>
-              <DemoSlotPicker
+              <DemoClassPicker
                 centerId={formRefs.centerId}
                 programId={formRefs.programId}
                 date={noDemoYet ? '' : formState.demoDate}
@@ -2312,14 +2283,13 @@ export default function EnquiryManagement() {
                   />
                 </div>
 
-                <DemoSlotPicker
+                <DemoClassPicker
                   centerId={draftRefs.centerId}
                   programId={draftRefs.programId}
                   date={draftAgeProblem ? '' : demoEditDraft?.demoDate}
                   time={draftAgeProblem ? '' : demoEditDraft?.demoTime}
                   disabled={Boolean(draftAgeProblem)}
                   onChange={({ demoDate, demoTime }) => setDemoEditDraft((prev) => ({ ...prev, demoDate, demoTime }))}
-                  allowManual
                   required
                 />
 

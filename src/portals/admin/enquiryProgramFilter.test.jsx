@@ -18,6 +18,7 @@ vi.mock('../../context/CrmContext', () => ({ useCrm: () => crm }));
 vi.mock('../../components/common/PageHeader', () => ({ default: ({ actions }) => <div>{actions}</div> }));
 vi.mock('../../components/common/AppSelect', () => ({ default: ({ children, ...props }) => <select {...props}>{children}</select> }));
 vi.mock('../../components/common/DateTimeInputs', async (original) => ({ ...(await original()), DateInput: ({ value, onChange }) => <input data-testid="dob" value={value} onChange={onChange} /> }));
+vi.mock('../../features/enquiries/DemoClassPicker', () => ({ default: () => null })); // its own query; tested apart
 afterEach(cleanup);
 
 const field = (label) => screen.getByText(label, { selector: 'label' }).parentElement.querySelector('select, input');

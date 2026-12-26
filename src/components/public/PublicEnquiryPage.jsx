@@ -3,8 +3,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import SportsBallsCorner from '../auth/SportsBallsCorner';
-import { fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
-import { DateInput } from '../common/DateTimeInputs';
+import DemoSlotPicker from '../../features/enquiries/DemoSlotPicker';
+import { clockLabel, DateInput, dateLabel } from '../common/DateTimeInputs';
+import { fetchClassTimes, fetchPublicCenters, fetchPublicPrograms, submitEnquiry } from '../../services/publicEnquiry';
 import AppSelect from '../common/AppSelect';
 
 const EMPTY = {
@@ -16,6 +17,8 @@ const EMPTY = {
   childGender: '',
   centerId: '',
   programId: '',
+  demoDate: '',
+  demoTime: '',
   message: '',
   website: '', // honeypot: people never see or fill this
 };
@@ -28,6 +31,12 @@ function ageInMonths(dob) {
   const [ty, tm, td] = todayIso().split('-').map(Number);
   return (ty - dy) * 12 + (tm - dm) - (td < dd ? 1 : 0);
 }
+
+const ageText = (months) => {
+  if (months === null || months < 0) return '';
+  const [years, rest] = [Math.floor(months / 12), months % 12];
+  return [years > 0 && `${years} yr${years === 1 ? '' : 's'}`, rest > 0 && `${rest} month${rest === 1 ? '' : 's'}`].filter(Boolean).join(' ') || 'Under 1 month';
+};
 
 const inputClass =
   'w-full bg-white border border-[#CBD5E1] rounded-xl px-3.5 py-2.5 text-[13px] text-[#172B50] placeholder-[#8A99AD] outline-none focus:border-[#F4510B] focus:ring-1 focus:ring-[#F4510B]';
@@ -73,12 +82,26 @@ export default function PublicEnquiryPage() {
     }
   }, [fittingPrograms, form.programId, programs]);
 
+  // The classes of that program at that centre: the demo is one of them. A new centre or program starts the choice again.
+  const [classes, setClasses] = useState(null); // null: not known (nothing chosen yet, loading, or could not be read)
+  useEffect(() => {
+    setClasses(null);
+    setForm((prev) => (prev.demoDate || prev.demoTime ? { ...prev, demoDate: '', demoTime: '' } : prev));
+    if (!form.centerId || !form.programId) return undefined;
+    let current = true;
+    fetchClassTimes(form.centerId, form.programId).then((list) => current && setClasses(list)).catch(() => current && setClasses([]));
+    return () => { current = false; };
+  }, [form.centerId, form.programId]);
+
   const submit = async (e) => {
     e.preventDefault();
     setError('');
     if (!form.parentName.trim() || !form.phone.trim()) return setError('Please enter your name and mobile number.');
     if (!/^(\+?91)?[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) return setError('Please enter a valid 10-digit mobile number.');
     if (form.childDob && (form.childDob >= todayIso() || childMonths >= 15 * 12)) return setError("Please check your kid's date of birth (under 15 years old).");
+
+    if (form.demoDate && !form.demoTime) return setError('Please pick a time for the demo class.');
+    if (form.demoDate && (!form.childName.trim() || !form.childDob)) return setError("To book the demo class, please enter your kid's name and date of birth.");
 
     const body = {
       parentName: form.parentName.trim(),
@@ -91,6 +114,7 @@ export default function PublicEnquiryPage() {
       ...(form.childGender && { childGender: form.childGender }),
       ...(form.centerId && { centerId: form.centerId }),
       ...(form.programId && { programId: form.programId }),
+      ...(form.demoDate && { demoDate: form.demoDate, demoTime: form.demoTime }),
       ...(form.message.trim() && { message: form.message.trim() }),
     };
 
@@ -142,13 +166,13 @@ export default function PublicEnquiryPage() {
                   <CheckCircle2 className="w-12 h-12 text-[#10B981] mx-auto" />
                   <h2 className="text-lg font-extrabold mt-3">Thank you!</h2>
                   <p className="text-[13px] font-semibold opacity-80 mt-1.5 max-w-[300px] mx-auto">
-                    We have your details. Our team will call you soon to fix a demo class for your kid.
+                    {form.demoDate ? `Your demo class is requested for ${dateLabel(form.demoDate)}, ${clockLabel(form.demoTime)}. Our team will call you to confirm.` : 'We have your details. Our team will call you soon to fix a demo class for your kid.'}
                   </p>
                 </div>
               ) : (
                 <>
                   <p className="text-[12.5px] font-semibold text-center mt-2 opacity-80 leading-snug">
-                    Tell us about your kid and our team will call you to fix a demo class.
+                    Tell us about your kid and pick a demo class. Our team will call you to confirm.
                   </p>
 
                   {error && (
@@ -188,9 +212,15 @@ export default function PublicEnquiryPage() {
                         </AppSelect>
                       </div>
                     </div>
-                    <div>
-                      <label className={labelClass} htmlFor="pe-dob">Kid's date of birth</label>
-                      <DateInput id="pe-dob" className={inputClass} value={form.childDob} onChange={set('childDob')} max={todayIso()} />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className={labelClass} htmlFor="pe-dob">Kid's date of birth</label>
+                        <DateInput id="pe-dob" className={inputClass} value={form.childDob} onChange={set('childDob')} max={todayIso()} />
+                      </div>
+                      <div>
+                        <label className={labelClass} htmlFor="pe-age">Age</label>
+                        <input id="pe-age" readOnly className={`${inputClass} bg-slate-50`} value={ageText(childMonths)} placeholder="From date of birth" />
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -227,6 +257,22 @@ export default function PublicEnquiryPage() {
                           </p>
                         )}
                       </div>
+                    </div>
+                    <div>
+                      <DemoSlotPicker
+                        date={form.demoDate}
+                        time={form.demoTime}
+                        classes={classes?.length ? classes : null}
+                        disabled={!classes?.length}
+                        fieldClass={inputClass}
+                        labelClass={labelClass}
+                        onChange={({ demoDate, demoTime }) => setForm((prev) => ({ ...prev, demoDate, demoTime }))}
+                      />
+                      {!classes?.length && (
+                        <p className="text-[11px] font-semibold text-[#172B50]/65 mt-1">
+                          {!form.centerId || !form.programId ? 'Select a centre and a program to see the class times.' : classes ? 'No class times to show here yet. Our team will call you to fix one.' : 'Loading class times...'}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className={labelClass} htmlFor="pe-message">Anything we should know?</label>
