@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryWhatsappCloudApi } from '../src/integrations/whatsapp-cloud.js';
+import { PrismaWhatsappRepository } from '../src/modules/whatsapp/whatsapp.repository.js';
 import { FakeClock } from './fakes.js';
 import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
 
@@ -70,11 +71,48 @@ beforeEach(async () => {
   diya = await kid('Diya', 'Sunita R', '+919840000003', false, '2026-10-01');
 });
 
+describe('WhatsApp demo messages', () => {
+  const DEMO = T('demo_booked', "Hi {{1}}, {{2}}'s demo is on {{3}} at {{4}}, {{5}}.");
+  const SOURCES = ['parent_name', 'kid_name', 'demo_date', 'demo_time', 'location'];
+  const book = async (phone: string, consent: boolean, date: string) => {
+    const lead = await ctx.prisma.lead.create({
+      data: { code: `ENQ-${phone.slice(-4)}`, source: 'WALK_IN', parentName: 'Meena', phoneE164: phone, childName: 'Isha', childAgeMonths: 96, lastResponseAt: clock.current, whatsappConsentAt: consent ? clock.current : null },
+    });
+    const center = await ctx.prisma.center.findFirstOrThrow();
+    const res = await api('POST', '/demos', { leadId: lead.id, centerId: center.id, programId, demoDate: date, startTime: '17:00' });
+    expect(res.statusCode, res.body).toBe(201);
+    return { lead: lead.id, demo: res.json().id as string, centerId: center.id };
+  };
+
+  it('a booked demo and each new date send once, only to an enquiry that agreed', async () => {
+    clock.current = new Date();
+    admin = await loginAs(ctx, 'ADMIN');
+    cloud.templates = [DEMO];
+    await api('POST', '/whatsapp/templates/sync');
+    for (const key of ['DEMO_BOOKED', 'DEMO_RESCHEDULED']) expect((await enable(key, 'demo_booked', SOURCES)).statusCode).toBe(200);
+
+    const yes = await book('+919840000011', true, '2030-01-01');
+    await book('+919840000012', false, '2030-01-01');
+    expect(await runEvents()).toBe(1);
+    const [first] = await queued('DEMO_BOOKED');
+    expect(first).toMatchObject({ phoneE164: '+919840000011', leadId: yes.lead, parentId: null, params: ['Meena', 'Isha', 'Tue 1 Jan', '5:00 PM', 'KK Nagar'] });
+    expect(await runEvents()).toBe(0);
+
+    const moved = await api('POST', `/demos/${yes.demo}/reschedule`, { centerId: yes.centerId, programId, demoDate: '2030-01-03', startTime: '18:00' });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect(await runEvents()).toBe(1);
+    expect((await queued('DEMO_RESCHEDULED'))[0]?.params).toEqual(['Meena', 'Isha', 'Thu 3 Jan', '6:00 PM', 'KK Nagar']);
+    // Checked again just before sending: the enquiry's consent counts.
+    const consent = await new PrismaWhatsappRepository(ctx.prisma).consentNow([first!.id]);
+    expect(consent.get(first!.id)?.whatsappOptIn).toBe(true);
+  });
+});
+
 describe('WhatsApp automations', () => {
   it('all start off: nothing is sent for a payment', async () => {
     const list = (await api('GET', '/whatsapp/automations')).json().items;
     expect(list.map((a: { key: string; enabled: boolean }) => [a.key, a.enabled])).toEqual([
-      ['PAYMENT_RECEIPT', false], ['PACK_ACTIVATED', false], ['FEE_DUE_REMINDER', false], ['FEE_OVERDUE', false],
+      ['PAYMENT_RECEIPT', false], ['PACK_ACTIVATED', false], ['FEE_DUE_REMINDER', false], ['FEE_OVERDUE', false], ['DEMO_BOOKED', false], ['DEMO_RESCHEDULED', false],
     ]);
     expect((await pay(arjun, '2026-12', '2026-12')).statusCode).toBe(201);
     expect(await runEvents()).toBe(0);

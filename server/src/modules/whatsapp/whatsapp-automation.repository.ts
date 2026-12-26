@@ -57,10 +57,24 @@ export interface KidContext {
   parents: Guardian[];
 }
 
+export interface DemoContext {
+  id: string;
+  booked: boolean;
+  leadId: string;
+  kidName: string;
+  programName: string;
+  centerName: string;
+  demoDate: Date;
+  startTime: string;
+  /** The enquiry's own consent: they need not be a parent yet. */
+  contact: Guardian;
+}
+
 export interface AutomationMessage {
   automation: WhatsappAutomationKey;
   dedupeKey: string;
-  parentId: string;
+  parentId: string | null;
+  leadId?: string | undefined;
   phoneE164: string;
   templateName: string;
   templateLanguage: string;
@@ -88,6 +102,7 @@ export interface WhatsappAutomationRepository {
   payment(id: string): Promise<PaymentContext | null>;
   enrolment(id: string): Promise<EnrolmentContext | null>;
   kids(childIds: string[]): Promise<Map<string, KidContext>>;
+  demo(id: string): Promise<DemoContext | null>;
   /**
    * Queues the messages; one already queued under the same dedupe key is skipped. Returns how many new ones will be sent.
    * One with missing values is stored as failed under its own key, so it can still go once the data is there.
@@ -176,6 +191,24 @@ export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRep
     return new Map(rows.map((c) => [c.id, { childId: c.id, kidName: kidName(c), parents: c.guardianships.map((g) => g.parent) }]));
   }
 
+  async demo(id: string): Promise<DemoContext | null> {
+    const d = await this.db.demoBooking.findUnique({
+      where: { id },
+      select: {
+        id: true, status: true, childName: true, demoDate: true, startTime: true,
+        program: { select: { name: true } },
+        center: { select: { name: true } },
+        lead: { select: { id: true, parentName: true, phoneE164: true, whatsappConsentAt: true, whatsappMarketingConsentAt: true } },
+      },
+    });
+    if (!d) return null;
+    const l = d.lead;
+    return {
+      id: d.id, booked: d.status === 'BOOKED', leadId: l.id, kidName: d.childName, programName: d.program.name, centerName: d.center.name, demoDate: d.demoDate, startTime: d.startTime,
+      contact: { id: l.id, fullName: l.parentName, phoneE164: l.phoneE164, whatsappOptIn: !!l.whatsappConsentAt, whatsappMarketingOptIn: !!l.whatsappMarketingConsentAt },
+    };
+  }
+
   async enqueue(messages: AutomationMessage[], at: Date): Promise<number> {
     const rows = (list: AutomationMessage[]) =>
       list.map((m) => ({
@@ -185,6 +218,7 @@ export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRep
         automation: m.automation,
         phoneE164: m.phoneE164,
         parentId: m.parentId,
+        leadId: m.leadId,
         templateName: m.templateName,
         templateLanguage: m.templateLanguage,
         params: m.params,

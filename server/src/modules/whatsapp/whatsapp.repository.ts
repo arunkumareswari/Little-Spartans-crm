@@ -142,11 +142,12 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
     if (ids.length === 0) return new Map();
     const rows = await this.db.$queryRaw<ConsentNow[]>`
       SELECT m.id, (m.campaign_id IS NOT NULL) AS "isCampaign", t.category,
-             COALESCE(p.whatsapp_opt_in, false) AS "whatsappOptIn",
-             COALESCE(p.whatsapp_marketing_opt_in, false) AS "whatsappMarketingOptIn",
+             COALESCE(p.whatsapp_opt_in, l.whatsapp_consent_at IS NOT NULL, false) AS "whatsappOptIn",
+             COALESCE(p.whatsapp_marketing_opt_in, l.whatsapp_marketing_consent_at IS NOT NULL, false) AS "whatsappMarketingOptIn",
              (p.whatsapp_campaigns_paused_at IS NOT NULL) AS "campaignsPaused"
         FROM whatsapp_messages m
         LEFT JOIN parents p ON p.id = m.parent_id
+        LEFT JOIN leads l ON l.id = m.lead_id
         LEFT JOIN whatsapp_templates t ON t.name = m.template_name AND t.language = m.template_language
        WHERE m.id = ANY(${ids}::uuid[]) AND (m.campaign_id IS NOT NULL OR m.automation IS NOT NULL)`;
     return new Map(rows.map((r) => [r.id, r]));

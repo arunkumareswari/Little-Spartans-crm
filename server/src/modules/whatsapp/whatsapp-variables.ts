@@ -21,13 +21,15 @@ export const VARIABLES = {
   due_amount: { label: 'Due amount', off: 'The due amount cannot be sent yet: the exact balance is not worked out.' },
   due_date: { label: 'Due date' },
   days_overdue: { label: 'Days overdue' },
+  demo_date: { label: 'Demo date' },
+  demo_time: { label: 'Demo time' },
   academy_name: { label: 'Academy name' },
   academy_phone: { label: 'Academy phone' },
   custom: { label: 'Custom text' },
 } as const satisfies Record<string, { label: string; off?: string }>;
 
 export type VariableKey = keyof typeof VARIABLES;
-export type AutomationEvent = 'PAYMENT_RECEIPT' | 'PACK_ACTIVATED' | 'FEE_DUE_REMINDER' | 'FEE_OVERDUE';
+export type AutomationEvent = 'PAYMENT_RECEIPT' | 'PACK_ACTIVATED' | 'FEE_DUE_REMINDER' | 'FEE_OVERDUE' | 'DEMO_BOOKED' | 'DEMO_RESCHEDULED';
 
 /** One template value: a variable, or (for `custom`) the same text for everyone. */
 export interface ParamSpec {
@@ -37,12 +39,16 @@ export interface ParamSpec {
 
 export const CAMPAIGN_SOURCES: readonly VariableKey[] = ['parent_name', 'kid_name', 'program', 'batch', 'location', 'due_date', 'academy_name', 'academy_phone', 'custom'];
 
+const DEMO_SOURCES: readonly VariableKey[] = ['parent_name', 'kid_name', 'program', 'location', 'demo_date', 'demo_time', 'academy_name', 'academy_phone', 'custom'];
+
 /** What each automation knows about, so what its template can use. */
 export const AUTOMATION_SOURCES: Record<AutomationEvent, readonly VariableKey[]> = {
   PAYMENT_RECEIPT: ['parent_name', 'kid_name', 'amount_paid', 'receipt_no', 'paid_for', 'period', 'paid_on', 'academy_name', 'academy_phone', 'custom'],
   PACK_ACTIVATED: ['parent_name', 'kid_name', 'program', 'batch', 'location', 'class_days', 'first_class', 'academy_name', 'academy_phone', 'custom'],
   FEE_DUE_REMINDER: ['parent_name', 'kid_name', 'program', 'due_date', 'academy_name', 'academy_phone', 'custom'],
   FEE_OVERDUE: ['parent_name', 'kid_name', 'program', 'due_date', 'days_overdue', 'academy_name', 'academy_phone', 'custom'],
+  DEMO_BOOKED: DEMO_SOURCES,
+  DEMO_RESCHEDULED: DEMO_SOURCES,
 };
 
 /** What is known for one message. Leave out what is not known: it counts as missing, never as empty text or 0. */
@@ -60,6 +66,7 @@ export interface VariableContext {
   /** One per kid; null = this kid has no known due date, so no date is right for the whole message. */
   dueDates?: (string | null)[] | undefined;
   daysOverdue?: number | undefined;
+  demo?: { date: string; startTime: string } | undefined;
   academy?: { name?: string | undefined; phone?: string | undefined } | undefined;
 }
 
@@ -112,6 +119,8 @@ export function buildValues(c: VariableContext): VariableValues {
     paid_on: p && shortDate(p.paidOn),
     due_date: due && joinNames(due.map(shortDate)),
     days_overdue: c.daysOverdue?.toString(),
+    demo_date: c.demo && `${weekdayLabel(new Date(`${c.demo.date}T00:00:00Z`).getUTCDay())} ${shortDate(c.demo.date)}`,
+    demo_time: c.demo && clock12(c.demo.startTime),
     academy_name: c.academy?.name,
     academy_phone: c.academy?.phone,
   };

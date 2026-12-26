@@ -13,7 +13,7 @@ import type { AutomationMessage, Guardian, WhatsappAutomation, WhatsappAutomatio
 
 type Repos = { whatsappAutomations: WhatsappAutomationRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; settings: SettingsRepository; audit: AuditRepository };
 
-export const AUTOMATION_KEYS = ['PAYMENT_RECEIPT', 'PACK_ACTIVATED', 'FEE_DUE_REMINDER', 'FEE_OVERDUE'] as const;
+export const AUTOMATION_KEYS = ['PAYMENT_RECEIPT', 'PACK_ACTIVATED', 'FEE_DUE_REMINDER', 'FEE_OVERDUE', 'DEMO_BOOKED', 'DEMO_RESCHEDULED'] as const;
 
 /** Allowed offsets. The overdue list starts at 8 days (the Payments page's "overdue" is more than 7 days). */
 const OFFSET_RANGE: Record<WhatsappAutomationKey, [number, number]> = {
@@ -21,6 +21,8 @@ const OFFSET_RANGE: Record<WhatsappAutomationKey, [number, number]> = {
   PACK_ACTIVATED: [0, 0],
   FEE_DUE_REMINDER: [0, 30],
   FEE_OVERDUE: [8, 60],
+  DEMO_BOOKED: [0, 0],
+  DEMO_RESCHEDULED: [0, 0],
 };
 
 /** Daily checks run once a day from this IST hour, so reminders do not arrive at night. */
@@ -47,7 +49,7 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.p
 
 /**
  * WhatsApp automations: a receipt when a payment is recorded, a welcome when a pack is activated (events), and a
- * fee-due reminder and an overdue alert (a daily check). Each is off until the Admin picks an approved template.
+ * fee-due reminder and an overdue alert (a daily check), and demo booked / demo date changed messages (events). Each is off until the Admin picks an approved template.
  * Only parents with WhatsApp consent get them; each message has a dedupe key, so nothing is sent twice.
  */
 export class WhatsappAutomationService {
@@ -125,12 +127,13 @@ export class WhatsappAutomationService {
     return (await this.list()).find((v) => v.key === after.key)!;
   }
 
-  private message(a: WhatsappAutomation, dedupeKey: string, parent: Guardian, context: VariableContext): AutomationMessage {
+  private message(a: WhatsappAutomation, dedupeKey: string, parent: Guardian, context: VariableContext, leadId?: string): AutomationMessage {
     const v = resolveParams(a.params as unknown as ParamSpec[], buildValues({ ...context, parentName: parent.fullName }));
     return {
       automation: a.key,
       dedupeKey,
-      parentId: parent.id,
+      parentId: leadId ? null : parent.id,
+      leadId,
       phoneE164: parent.phoneE164,
       templateName: a.templateName!,
       templateLanguage: a.templateLanguage!,
@@ -159,14 +162,19 @@ export class WhatsappAutomationService {
     return academyFrom(await repos.settings.get('academy_profile'));
   }
 
-  /** Receipts and welcome messages for payments and activations recorded since the automation was turned on. */
+  /** Receipts, welcome and demo messages for what happened since the automation was turned on. */
   async runEvents(limit = 50): Promise<number> {
     const ready = await this.ready();
     const receipt = ready.get('PAYMENT_RECEIPT');
     const pack = ready.get('PACK_ACTIVATED');
-    const types = [...(receipt ? ['PAYMENT_RECORDED'] : []), ...(pack ? ['ENROLMENT_ACTIVATED', 'ENROLMENT_RENEWED'] : [])];
+    const demos = { DEMO_BOOKED: ready.get('DEMO_BOOKED'), DEMO_RESCHEDULED: ready.get('DEMO_RESCHEDULED') };
+    const types = [
+      ...(receipt ? ['PAYMENT_RECORDED'] : []),
+      ...(pack ? ['ENROLMENT_ACTIVATED', 'ENROLMENT_RENEWED'] : []),
+      ...(Object.keys(demos) as (keyof typeof demos)[]).filter((k) => demos[k]),
+    ];
     if (types.length === 0) return 0;
-    const since = new Date(Math.min(...[receipt, pack].flatMap((a) => (a ? [a.enabledAt.getTime()] : []))));
+    const since = new Date(Math.min(...[receipt, pack, demos.DEMO_BOOKED, demos.DEMO_RESCHEDULED].flatMap((a) => (a ? [a.enabledAt.getTime()] : []))));
     return this.uow.run(async (repos) => {
       const events = await repos.whatsappAutomations.claimEvents(types, since, limit);
       if (events.length === 0) return 0;
@@ -183,7 +191,19 @@ export class WhatsappAutomationService {
             }));
           }
         }
-        if (e.type !== 'PAYMENT_RECORDED' && pack && e.createdAt >= pack.enabledAt) {
+        if (e.type === 'DEMO_BOOKED' || e.type === 'DEMO_RESCHEDULED') {
+          const a = demos[e.type];
+          if (!a || e.createdAt < a.enabledAt) continue;
+          const d = await repos.whatsappAutomations.demo(String(e.payload.demoId));
+          // Cancelled or already held by now: nothing to confirm.
+          if (!d || !d.booked || !hasConsent(d.contact, a.category)) continue;
+          // One confirmation per demo; one message for every date change.
+          const key = e.type === 'DEMO_BOOKED' ? `auto:DEMO_BOOKED:${d.id}` : `auto:DEMO_RESCHEDULED:${d.id}:${e.id}`;
+          out.push(this.message(a, key, d.contact, {
+            academy, kidNames: [d.kidName], programs: [d.programName], locations: [d.centerName], demo: { date: dateToIso(d.demoDate), startTime: d.startTime },
+          }, d.leadId));
+        }
+        if ((e.type === 'ENROLMENT_ACTIVATED' || e.type === 'ENROLMENT_RENEWED') && pack && e.createdAt >= pack.enabledAt) {
           const en = await repos.whatsappAutomations.enrolment(String(e.payload.enrolmentId));
           // A pack enrolled as pending sends only when it is activated (that is its own event).
           if (!en || en.status !== 'ACTIVE') continue;
