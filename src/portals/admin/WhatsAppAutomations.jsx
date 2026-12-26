@@ -1,8 +1,8 @@
 // WhatsApp automations: messages that go on their own. Payment receipt and pack activated (when it happens),
-// fee due reminder and overdue alert (a daily check after 9 AM). Contract: server whatsapp.routes.ts
+// demo booked and demo date changed (when it happens), fee due reminder and overdue alert (a daily check after 9 AM). Contract: server whatsapp.routes.ts
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, AlertTriangle, ArrowLeft, BadgeCheck, CheckCheck, Eye, Receipt, Save, Send, Settings2, XCircle } from 'lucide-react';
+import { AlarmClock, AlertTriangle, ArrowLeft, BadgeCheck, CalendarCheck, CalendarClock, CheckCheck, Eye, Receipt, Save, Send, Settings2, XCircle } from 'lucide-react';
 import AppSelect from '../../components/common/AppSelect';
 import { listAutomations, listTemplates, updateAutomation } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
@@ -14,6 +14,8 @@ const META = {
   PACK_ACTIVATED: { title: 'Pack activated', when: 'When a kid’s pack becomes active (new or renewed).', icon: BadgeCheck, tone: 'bg-sky-50 text-sky-600' },
   FEE_DUE_REMINDER: { title: 'Fee due reminder', when: 'Days before the fee is due, once, after 9 AM.', icon: AlarmClock, tone: 'bg-amber-50 text-amber-600' },
   FEE_OVERDUE: { title: 'Fee overdue alert', when: 'Days after the due date if still unpaid, once, after 9 AM.', icon: AlertTriangle, tone: 'bg-rose-50 text-rose-600' },
+  DEMO_BOOKED: { title: 'Demo confirmation', when: 'Right after a demo is booked.', icon: CalendarCheck, tone: 'bg-violet-50 text-violet-600' },
+  DEMO_RESCHEDULED: { title: 'Demo date changed', when: 'Right after a demo is moved to another date or time.', icon: CalendarClock, tone: 'bg-indigo-50 text-indigo-600' },
 };
 export const SOURCE_LABEL = {
   parent_name: 'Parent name',
@@ -30,6 +32,8 @@ export const SOURCE_LABEL = {
   first_class: 'First class date',
   due_date: 'Due date',
   days_overdue: 'Days overdue',
+  demo_date: 'Demo date',
+  demo_time: 'Demo time',
   academy_name: 'Academy name',
   academy_phone: 'Academy phone',
   custom: 'Custom text',
@@ -37,9 +41,10 @@ export const SOURCE_LABEL = {
 const SAMPLE = {
   parent_name: 'Priya', kid_name: 'Arjun', amount_paid: '3,000', receipt_no: 'LS-RCPT-2627-0042', paid_for: 'Monthly Plan', period: 'Jan–Mar 2027',
   paid_on: '5 Jan', program: 'Football', batch: 'Football U10', location: 'KK Nagar', class_days: 'Tue, Thu 5:00 PM', first_class: '7 Jan',
-  due_date: '1 Feb', days_overdue: '9', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
+  due_date: '1 Feb', days_overdue: '9', demo_date: 'Tue 7 Jan', demo_time: '5:00 PM', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
 };
 const DAYS = { FEE_DUE_REMINDER: { min: 0, max: 30, label: 'Days before the due date' }, FEE_OVERDUE: { min: 8, max: 60, label: 'Days after the due date' } };
+const ONCE_PER = { PAYMENT_RECEIPT: 'payment', PACK_ACTIVATED: 'pack', DEMO_BOOKED: 'demo', DEMO_RESCHEDULED: 'date change' };
 const keyOf = (t) => `${t.name}|${t.language}`;
 const inputCls = 'w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
@@ -126,7 +131,8 @@ function Editor({ automation: a, templates, onDone }) {
               </label>
             )}
             <p className="text-[11px] text-[#172B50]/60">
-              Goes to each kid’s primary parent with WhatsApp consent, once per {a.key === 'PAYMENT_RECEIPT' ? 'payment' : a.key === 'PACK_ACTIVATED' ? 'pack' : 'due date'}.
+              {a.key.startsWith('DEMO_') ? 'Goes to the enquiry’s parent with WhatsApp consent, once per ' : 'Goes to each kid’s primary parent with WhatsApp consent, once per '}
+              {ONCE_PER[a.key] || 'due date'}.
               Only what happens after you turn it on is sent: nothing goes out for older payments or kids already late.
             </p>
           </div>

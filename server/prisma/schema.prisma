@@ -1800,6 +1800,8 @@ model WhatsappMessage {
   direction        WhatsappDirection
   phoneE164        String                @map("phone_e164")
   parentId         String?               @map("parent_id") @db.Uuid
+  /// A demo message goes to an enquiry that is not a parent yet: its consent is checked on the lead.
+  leadId           String?               @map("lead_id") @db.Uuid
   kind             WhatsappMessageKind
   templateName     String?               @map("template_name")
   templateLanguage String?               @map("template_language")
@@ -1920,6 +1922,8 @@ enum WhatsappAutomationKey {
   PACK_ACTIVATED
   FEE_DUE_REMINDER
   FEE_OVERDUE
+  DEMO_BOOKED
+  DEMO_RESCHEDULED
 }
 
 /// One row per automation: off until the Admin picks an approved template and turns it on.
