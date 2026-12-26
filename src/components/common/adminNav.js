@@ -1,5 +1,5 @@
 // The Admin portal menu: the sidebar draws it, and every page header takes its breadcrumb, icon and title from it.
-import { BarChart2, Calendar, CalendarCheck, CreditCard, Package, Settings, ShieldCheck, Sparkles, Users } from 'lucide-react';
+import { BarChart2, Calendar, CalendarCheck, CreditCard, Package, Settings, Sparkles, Users } from 'lucide-react';
 
 export const ADMIN_NAV = [
   {
@@ -64,19 +64,6 @@ export const ADMIN_NAV = [
     ],
   },
   {
-    id: 'access_management',
-    label: 'Access Management',
-    icon: ShieldCheck,
-    // One menu line: the page has these as its own tabs. `children` still names them for the page header.
-    single: true,
-    children: [
-      { id: 'overview', label: 'Access Overview', view: 'access_management', subTab: 'overview' },
-      { id: 'accounts', label: 'Staff Logins', view: 'access_management', subTab: 'accounts' },
-      { id: 'permissions', label: 'Roles & Permissions', view: 'access_management', subTab: 'permissions' },
-      { id: 'activity', label: 'Activity History', view: 'access_management', subTab: 'activity' },
-    ],
-  },
-  {
     id: 'reports_settings',
     label: 'Reports',
     icon: BarChart2,
@@ -96,7 +83,8 @@ export const ADMIN_NAV = [
       { id: 'center_management', label: 'Center Management', view: 'settings', subTab: 'centers' },
       { id: 'academic_calendar', label: 'Academic Calendar', view: 'settings', subTab: 'calendar' },
       { id: 'terms_conditions', label: 'Terms & Conditions', view: 'settings', subTab: 'terms' },
-      { id: 'settings_audit', label: 'Settings Audit Log', view: 'settings', subTab: 'audit' },
+      { id: 'staff_logins', label: 'Staff Logins', view: 'settings', subTab: 'staff' },
+      { id: 'settings_audit', label: 'Activity History', view: 'settings', subTab: 'audit' },
     ],
   },
 ];
@@ -150,7 +138,6 @@ export function isNavChildActive(child, currentView, subTab) {
     if (child.view === 'attendance_compensation' && !activeSubTab) return child.subTab === 'student_attendance';
     if (child.view === 'fees_payments' && !activeSubTab) return child.subTab === 'payments';
     if (child.view === 'equipment' && !activeSubTab) return child.subTab === 'inventory';
-    if (child.view === 'access_management' && !activeSubTab) return child.subTab === 'overview';
     if (child.view === 'communication' && !activeSubTab) return child.subTab === 'inbox';
     if (child.view === 'reports_settings' && !activeSubTab) return child.subTab === 'analytics';
     return activeSubTab === child.subTab;

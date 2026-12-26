@@ -2,13 +2,13 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
-import { inviteUser, listAllUsers, loginLink, listAuditTrail, listRolePermissions, updateUser } from '../../services/access';
+import { inviteUser, listAllUsers, loginLink, updateUser } from '../../services/access';
 import { listAllCenters } from '../../services/masterData';
 import { listAssignments } from '../../services/sessions';
 import { todayLocalIso } from '../scheduling/batchAdapter';
 import { addDaysIso } from '../scheduling/sessionAdapter';
-import { ROLE_LABEL, auditSentence, when } from './auditText';
-import { toPermissionMatrix } from './permissionModules';
+import { when } from './auditText';
+import { listAllCoaches } from '../../services/coaches';
 
 const ROLE_KEY = { ADMIN: 'admin', SUPER_COACH: 'super_coach', COACH: 'coach', PARENT: 'parent' };
 const API_ROLE = { super_admin: 'ADMIN', admin: 'ADMIN', super_coach: 'SUPER_COACH', coach: 'COACH' };
@@ -22,8 +22,7 @@ export function useAccessApi() {
   const today = todayLocalIso();
   const until = addDaysIso(today, 30);
   const usersQuery = useQuery({ queryKey: ['access', 'users'], queryFn: listAllUsers });
-  const grantsQuery = useQuery({ queryKey: ['access', 'permissions'], queryFn: listRolePermissions });
-  const trailQuery = useQuery({ queryKey: ['access', 'trail'], queryFn: () => listAuditTrail(true) });
+  const coachesQuery = useQuery({ queryKey: ['coaches'], queryFn: listAllCoaches });
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
   const assignmentsQuery = useQuery({ queryKey: ['sessions', 'assignments', today, until], queryFn: () => listAssignments(today, until) });
   /** The link to hand to a person who was just invited. */
@@ -40,8 +39,10 @@ export function useAccessApi() {
       if (!placesOf.has(key)) placesOf.set(key, new Set());
       placesOf.get(key).add(name);
     }
-    // Staff logins only: parents' accounts belong to the kid's record.
-    return (usersQuery.data || []).filter((u) => MAIN_ROLE.some((r) => r !== 'PARENT' && u.roles.includes(r))).map((u) => {
+    // Admins, plus any coach login with no coach profile (those are not on the Coaches page, so they stay reachable here).
+    const onCoachesPage = new Set((coachesQuery.data || []).map((c) => c.userId));
+    const listed = (u) => u.roles.includes('ADMIN') || (!onCoachesPage.has(u.id) && u.roles.some((r) => r === 'COACH' || r === 'SUPER_COACH'));
+    return (usersQuery.data || []).filter(listed).map((u) => {
       const role = ROLE_KEY[MAIN_ROLE.find((r) => u.roles.includes(r))] || 'parent';
       // Admins and Super Coaches see every location; a coach sees where they are assigned.
       const locations = role === 'admin' || role === 'super_coach' ? centerNames : role === 'coach' ? [...(placesOf.get(u.fullName) || [])] : [];
@@ -63,23 +64,7 @@ export function useAccessApi() {
         passwordStatus: u.status === 'INVITED' ? 'Reset Required' : 'Set',
       };
     });
-  }, [usersQuery.data, assignmentsQuery.data, centerNames]);
-
-  const activityLogs = useMemo(
-    () =>
-      (trailQuery.data || []).map((entry) => ({
-        id: entry.id,
-        user: entry.actorName || 'System',
-        role: ROLE_KEY[entry.actorRole] || 'admin',
-        action: `${auditSentence(entry.action)}${entry.reason ? ` (${entry.reason})` : ''}`,
-        location: ROLE_LABEL[entry.actorRole] || 'System',
-        timestamp: when(entry.createdAt),
-        status: entry.action.includes('fail') || entry.action.includes('lock') ? 'Failed' : 'Success',
-      })),
-    [trailQuery.data],
-  );
-
-  const permissionMatrix = useMemo(() => toPermissionMatrix(grantsQuery.data || []), [grantsQuery.data]);
+  }, [usersQuery.data, assignmentsQuery.data, coachesQuery.data, centerNames]);
 
   const run = async (call, message) => {
     try {
@@ -97,9 +82,7 @@ export function useAccessApi() {
   return {
     users,
     centerNames,
-    activityLogs,
-    permissionMatrix,
-    loadError: usersQuery.error || grantsQuery.error || trailQuery.error || centersQuery.error || null,
+    loadError: usersQuery.error || coachesQuery.error || centersQuery.error || null,
     inviteLink,
     dismissInviteLink: () => setInviteLink(null),
     invite: ({ name, email, phone, role }) => {
@@ -129,7 +112,7 @@ export function useAccessApi() {
         return Promise.resolve(false);
       }
       if (!window.confirm(`Change ${user.name}'s role? They will be signed out.`)) return Promise.resolve(false);
-      return run(() => updateUser(user.id, { roles: [API_ROLE[role]], confirm: true, reason: 'Role changed in Access Management' }), `Role of ${user.name} updated.`);
+      return run(() => updateUser(user.id, { roles: [API_ROLE[role]], confirm: true, reason: 'Role changed in Staff Logins' }), `Role of ${user.name} updated.`);
     },
     /** `changes` holds only what the Admin edited: name, email, phone. A new email signs the person out. */
     updateDetails: (user, changes) => {
@@ -143,7 +126,7 @@ export function useAccessApi() {
         ...(changes.email !== undefined ? { email: changes.email } : {}),
         ...(changes.phone !== undefined ? { phone: changes.phone || null } : {}),
       };
-      return run(() => updateUser(user.id, { ...body, confirm: true, reason: 'Details changed in Access Management' }), `Details of ${user.name} updated.`);
+      return run(() => updateUser(user.id, { ...body, confirm: true, reason: 'Details changed in Staff Logins' }), `Details of ${user.name} updated.`);
     },
     setStatus: (user, active, reason) =>
       run(

@@ -24,16 +24,14 @@ describe('Admin navigation: out-of-scope areas hidden', () => {
     }
   });
 
-  it('Access Management is one line: its sections are tabs on the page, not repeated in the menu', () => {
+  it('has no Access Management section: staff logins and activity are under Settings', () => {
     render(<Sidebar />);
-    for (const label of ['Access Overview', 'Staff Logins', 'Accounts Directory', 'Location Access', 'Activity History']) {
-      expect(screen.queryAllByText(label)).toHaveLength(0);
-    }
+    expect(screen.queryAllByText('Access Management')).toHaveLength(0);
   });
 
   it('keeps the in-scope areas', () => {
     render(<Sidebar />);
-    for (const label of ['Kids', 'Coach Management', 'Programs & Classes', 'Equipment Management', 'Access Management', 'Reports', 'Settings']) {
+    for (const label of ['Kids', 'Coach Management', 'Programs & Classes', 'Equipment Management', 'Reports', 'Settings']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
   });

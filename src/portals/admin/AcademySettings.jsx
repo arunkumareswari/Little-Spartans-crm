@@ -7,6 +7,7 @@ import {
   MapPin,
   Calendar,
   History,
+  Key,
   Building,
   Phone,
   Mail,
@@ -40,6 +41,7 @@ import { useSettingsAuditApi } from '../../features/access/useSettingsAuditApi';
 import { csvLine } from '../../features/reports/exportOptions';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import AccessManagementModule from './AccessManagementModule';
 
 const SETTINGS_TABS = [
   { id: 'academy', label: 'Academy Settings', icon: Home },
@@ -47,7 +49,8 @@ const SETTINGS_TABS = [
   { id: 'centers', label: 'Center Management', icon: MapPin },
   { id: 'calendar', label: 'Academic Calendar', icon: Calendar },
   { id: 'terms', label: 'Terms & Conditions', icon: FileText },
-  { id: 'audit', label: 'Settings Audit Log', icon: History },
+  { id: 'staff', label: 'Staff Logins', icon: Key },
+  { id: 'audit', label: 'Activity History', icon: History },
 ];
 
 export default function AcademySettings() {
@@ -61,11 +64,11 @@ export default function AcademySettings() {
   } = useCrm();
 
   // Active Navigation Tab:
-  // 'academy' | 'brand' | 'centers' | 'calendar' | 'terms' | 'audit'
+  // 'academy' | 'brand' | 'centers' | 'calendar' | 'terms' | 'staff' | 'audit'
   const [activeTab, setActiveTab] = useState(() => {
     if (activeSubTab) {
       if (['terms', 'dos_donts', 'acceptances'].includes(activeSubTab)) return 'terms';
-      if (['academy', 'brand', 'centers', 'calendar', 'audit'].includes(activeSubTab)) return activeSubTab;
+      if (['academy', 'brand', 'centers', 'calendar', 'staff', 'audit'].includes(activeSubTab)) return activeSubTab;
     }
     if (currentView === 'centers' || currentView === 'locations') return 'centers';
     return 'academy';
@@ -75,7 +78,7 @@ export default function AcademySettings() {
     if (activeSubTab) {
       if (['terms', 'dos_donts', 'acceptances'].includes(activeSubTab)) {
         setActiveTab('terms');
-      } else if (['academy', 'brand', 'centers', 'calendar', 'audit'].includes(activeSubTab)) {
+      } else if (['academy', 'brand', 'centers', 'calendar', 'staff', 'audit'].includes(activeSubTab)) {
         setActiveTab(activeSubTab);
       }
     } else if (currentView === 'centers' || currentView === 'locations') {
@@ -418,7 +421,7 @@ export default function AcademySettings() {
           Could not load: {profileApi.loadError.message}
         </div>
       )}
-      {/* 2. SIX HORIZONTAL NAVIGATION TABS (Settings & Configuration) */}
+      {/* 2. HORIZONTAL NAVIGATION TABS (Settings & Configuration) */}
       {/* ============================================================ */}
       <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-1 no-scrollbar">
         {SETTINGS_TABS.map((tab) => {
@@ -811,7 +814,7 @@ export default function AcademySettings() {
                     <RotateCcw className="w-4 h-4 text-[#172B50]" />
                   </div>
                   <span className="text-[11px] font-extrabold text-[#172B50] mt-2.5 leading-tight">
-                    Configuration Audit Log
+                    Activity History
                   </span>
                 </button>
               </div>
@@ -927,7 +930,6 @@ export default function AcademySettings() {
                     <th className="py-3 px-3">Contact Person &amp; Phone</th>
                     <th className="py-3 px-3">Operating Hours</th>
                     <th className="py-3 px-3">Capacity</th>
-                    <th className="py-3 px-3">Status</th>
                     <th className="py-3 px-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1102,8 +1104,10 @@ export default function AcademySettings() {
         <TermsManagementModule embedded={true} />
       )}
 
+      {activeTab === 'staff' && <AccessManagementModule />}
+
       {/* ============================================================ */}
-      {/* 8. TAB 6: SETTINGS AUDIT LOG VIEW                            */}
+      {/* 8. TAB 6: ACTIVITY HISTORY                            */}
       {/* ============================================================ */}
       {activeTab === 'audit' && auditApi.loadError && (
         <div className="px-4 py-3 rounded-xl border text-xs font-bold bg-rose-50 border-rose-200 text-rose-800">
@@ -1116,10 +1120,10 @@ export default function AcademySettings() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
-                  Configuration Audit Trail
+                  Activity History
                 </h2>
                 <p className="text-xs sm:text-sm text-[#172B50]/70 font-medium mt-1">
-                  Immutable historical log of changes across academy profile, centers, calendar and governance.
+                  Who signed in and who changed what.
                 </p>
               </div>
 
@@ -1148,12 +1152,10 @@ export default function AcademySettings() {
                 <thead>
                   <tr className="border-b border-[#172B5014] bg-[#F8FAFC] text-[#172B50]/70 font-bold">
                     <th className="py-3 px-3">Date &amp; Time</th>
-                    <th className="py-3 px-3">Administrator</th>
+                    <th className="py-3 px-3">Who</th>
                     <th className="py-3 px-3">Category</th>
                     <th className="py-3 px-3">Action</th>
-                    <th className="py-3 px-3">Field</th>
-                    <th className="py-3 px-3">Old Value</th>
-                    <th className="py-3 px-3">New Value</th>
+                    <th className="py-3 px-3">Reason</th>
                     <th className="py-3 px-3">Status</th>
                   </tr>
                 </thead>
@@ -1195,18 +1197,6 @@ export default function AcademySettings() {
                         </td>
                         <td className="py-3 px-3 text-[#172B50]/80">
                           {log.field}
-                        </td>
-                        <td className="py-3 px-3 text-[#172B50]/60 max-w-[140px] truncate" title={log.oldValue}>
-                          {log.oldValue}
-                        </td>
-                        <td className="py-3 px-3 font-bold text-[#F4510B] max-w-[160px] truncate" title={log.newValue}>
-                          {log.newValue}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 w-fit">
-                            <Check className="w-2.5 h-2.5" />
-                            <span>{log.status || 'Verified'}</span>
-                          </span>
                         </td>
                       </tr>
                     ))}

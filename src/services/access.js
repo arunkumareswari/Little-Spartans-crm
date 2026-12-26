@@ -12,7 +12,6 @@ export async function listAllUsers() {
 export const inviteUser = (body) => request('POST', '/users', body);
 export const updateUser = (id, body) => request('PATCH', `/users/${id}`, body);
 export const resendInvite = (id) => request('POST', `/users/${id}/resend-invite`);
-export const listRolePermissions = async () => (await request('GET', '/settings/role-permissions')).items;
 export const listAuditTrail = async (includeSignIns) => (await request('GET', `/settings/audit-log?includeSignIns=${Boolean(includeSignIns)}`)).items;
 
 export const inspectInvite = (token) => request('POST', '/auth/invite/inspect', { token });

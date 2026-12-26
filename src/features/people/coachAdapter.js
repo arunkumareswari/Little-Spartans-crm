@@ -30,6 +30,7 @@ export function toUiCoach(c) {
   return {
     id: c.code,
     uuid: c.id,
+    userId: c.userId,
     version: c.version,
     name: c.fullName,
     phone: c.phoneE164 ? formatPhone(c.phoneE164) : '',
@@ -86,6 +87,7 @@ export function toCreateBody(form) {
   return {
     fullName: form.name.trim(),
     email: form.email.trim().toLowerCase(),
+    roles: [form.superCoach ? 'SUPER_COACH' : 'COACH'],
     phone: form.phone.trim(),
     dob: blankToNull(form.dob),
     gender: GENDER_TO_API[form.gender] || null,
