@@ -1676,7 +1676,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                     onChange={(e) => assignCoach(detailDemo, e.target.value)}
                     className="mt-0.5 w-full px-2 py-1 text-xs font-extrabold rounded-lg border border-[#172B5022] text-[#172B50] bg-white cursor-pointer"
                   >
-                    <option value="">Unassigned</option>
+                    <option value="">{detailDemo.coachId ? "Class coach" : detailDemo.coachName || 'Unassigned'}</option>
                     {api.coaches.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.fullName}
