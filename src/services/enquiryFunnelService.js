@@ -467,9 +467,11 @@ export function parseCSVLeads(csvText) {
     const parentName = (headerMap.parentName !== undefined ? row[headerMap.parentName] : row[1]) || '';
     const phone = (headerMap.phone !== undefined ? row[headerMap.phone] : row[2]) || '';
     const email = (headerMap.email !== undefined ? row[headerMap.email] : row[3]) || '';
-    const program = (headerMap.program !== undefined ? row[headerMap.program] : row[4]) || 'Football';
-    const center = (headerMap.center !== undefined ? row[headerMap.center] : row[5]) || 'KK NAGAR';
-    const childAge = (headerMap.childAge !== undefined ? row[headerMap.childAge] : '6') || '6';
+    const program = (headerMap.program !== undefined ? row[headerMap.program] : row[4]) || '';
+    const center = (headerMap.center !== undefined ? row[headerMap.center] : row[5]) || '';
+    const childAge = (headerMap.childAge !== undefined ? row[headerMap.childAge] : '') || '';
+    const genderText = ((headerMap.gender !== undefined ? row[headerMap.gender] : '') || '').trim().toLowerCase();
+    const gender = ['male', 'm', 'boy'].includes(genderText) ? 'Male' : ['female', 'f', 'girl'].includes(genderText) ? 'Female' : '';
     const notes = (headerMap.notes !== undefined ? row[headerMap.notes] : 'Imported via CSV lead file') || '';
 
     if (!childName.trim() && !parentName.trim()) {
@@ -481,15 +483,21 @@ export function parseCSVLeads(csvText) {
       continue;
     }
 
+    if (!center.trim()) {
+      errors.push(`Row ${i + 1}: Missing location for "${childName || parentName}"`);
+      continue;
+    }
+
+    // What the file does not say stays empty: nothing is made up.
     valid.push({
       childName: childName.trim() || `Child of ${parentName.trim()}`,
       parentName: parentName.trim() || 'Parent',
       phone: phone.trim(),
       email: email.trim(),
-      interestedProgram: program.trim() || 'Football',
-      center: center.trim() || 'KK NAGAR',
-      childAge: String(childAge).trim() || '6',
-      gender: 'Male',
+      interestedProgram: program.trim(),
+      center: center.trim(),
+      childAge: String(childAge).trim(),
+      gender,
       dob: '',
       notes: notes.trim(),
       source: 'CSV Import',

@@ -800,7 +800,7 @@ export default function EnquiryManagement() {
     setEnrollOverrides({
       dob: enq.dob || '',
       childAge: String(enq.childAge || ''),
-      gender: enq.gender || 'Male',
+      gender: enq.gender || '',
       preferredBatchId: enq.preferredBatchId || '',
       center: enq.center || '',
       interestedProgram: enq.interestedProgram || '',
@@ -1364,7 +1364,7 @@ export default function EnquiryManagement() {
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-[#172B5012] text-xs">
                           <MapPin className="w-3 h-3 text-[#F4510B]" />
                           <span>
-                            {(enq.center || enq.location || 'KK NAGAR')
+                            {(enq.center || enq.location || '-')
                               .split(' ')
                               .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
                               .join(' ')}
@@ -2110,7 +2110,7 @@ export default function EnquiryManagement() {
                           <td className="p-2 font-bold text-[#172B50]">{row.childName}</td>
                           <td className="p-2">{row.parentName}</td>
                           <td className="p-2">{row.phone}</td>
-                          <td className="p-2">{row.interestedProgram}</td>
+                          <td className="p-2">{row.interestedProgram || '-'}</td>
                           <td className="p-2">{row.center}</td>
                         </tr>
                       ))}
@@ -2714,7 +2714,7 @@ export default function EnquiryManagement() {
         title={detailEnquiry ? `Kid Journey Details: ${detailEnquiry.code}` : 'Enquiry Details'}
         subtitle={
           detailEnquiry
-            ? `${detailEnquiry.center} • ${detailEnquiry.interestedProgram} • Status: ${statusLabel(detailEnquiry.resolvedStatus)}`
+            ? [detailEnquiry.center, detailEnquiry.interestedProgram, `Status: ${statusLabel(detailEnquiry.resolvedStatus)}`].filter(Boolean).join(' • ')
             : ''
         }
         maxWidth="max-w-2xl"
@@ -2766,7 +2766,7 @@ export default function EnquiryManagement() {
                   </div>
                   <p className="text-sm font-black text-[#172B50]">{detailEnquiry.childName}</p>
                   <div className="space-y-0.5 text-[#172B50]/80">
-                    <p><strong className="text-[#172B50]">Age:</strong> {detailEnquiry.childAge || 6} Years</p>
+                    <p><strong className="text-[#172B50]">Age:</strong> {detailEnquiry.childAge === '' || detailEnquiry.childAge == null ? 'Not given' : `${detailEnquiry.childAge} Years`}</p>
                     <p><strong className="text-[#172B50]">Gender:</strong> {detailEnquiry.gender || 'Not specified'}</p>
                     {detailEnquiry.dob && <p><strong className="text-[#172B50]">DOB:</strong> {detailEnquiry.dob}</p>}
                   </div>
@@ -2807,13 +2807,13 @@ export default function EnquiryManagement() {
                 <div className="p-3 rounded-xl border border-[#172B5015] bg-[#F8FAFC]">
                   <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Selected Program</span>
                   <span className="font-bold text-[#172B50] block mt-0.5">
-                    {detailEnquiry.interestedProgram || detailEnquiry.program || 'Junior Football Champions'}
+                    {detailEnquiry.interestedProgram || detailEnquiry.program || 'Not selected yet'}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl border border-[#172B5015] bg-[#F8FAFC]">
                   <span className="text-[10px] font-bold uppercase text-[#172B50]/60 block">Location</span>
                   <span className="font-black text-[#F4510B] block mt-0.5">
-                    {(detailEnquiry.center || detailEnquiry.location || 'KK NAGAR')
+                    {(detailEnquiry.center || detailEnquiry.location || 'Not selected')
                       .split(' ')
                       .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
                       .join(' ')}
