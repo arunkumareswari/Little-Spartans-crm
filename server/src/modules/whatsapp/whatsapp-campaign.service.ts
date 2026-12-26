@@ -8,11 +8,12 @@ import type { PaymentRepository } from '../payments/payment.repository.js';
 import type { SettingsRepository } from '../settings/settings.repository.js';
 import type { AudienceFilter, AudienceKid, CampaignRecipient, MessageCounts, RetargetTarget, WhatsappCampaign, WhatsappCampaignRepository, WhatsappTemplate } from './whatsapp-campaign.repository.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
+import type { OfferRepository } from '../offers/offer.repository.js';
 import { academyFrom, buildValues, CAMPAIGN_SOURCES, cleanValue, mappingProblem, resolveParams, TEMPLATE_SOURCES, type ParamSpec, type Resolved, type VariableContext } from './whatsapp-variables.js';
 import type { WhatsappRepository } from './whatsapp.repository.js';
 import type { WhatsappService } from './whatsapp.service.js';
 
-type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; settings: SettingsRepository; audit: AuditRepository };
+type Repos = { offers: OfferRepository; whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; settings: SettingsRepository; audit: AuditRepository };
 
 /** How far ahead a campaign can be scheduled. */
 const MAX_SCHEDULE_DAYS = 90;
@@ -36,6 +37,7 @@ const TEMPLATE_STATUS: Record<string, WhatsappTemplate['status']> = {
 
 const FEE_LABEL = { not_paid: 'Fee not paid this month', overdue: 'Fee overdue', renewal: 'Pack ends in 30 days' } as const;
 const KID_LABEL = { ACTIVE: 'Active kids', PENDING: 'Pending payment', ALL: 'Active and pending' } as const;
+const usesOffer = (params: ParamSpec[]) => params.some((p) => p.source.startsWith('offer_'));
 const usesDues = (params: ParamSpec[]) => params.some((p) => p.source === 'due_date');
 
 /** The highest {{n}} in a template body: how many values it needs. */
@@ -47,6 +49,8 @@ export function paramCount(body: string): number {
 
 interface Recipient {
   parentId: string;
+  /** Set when this message is about one kid only. */
+  childId?: string | undefined;
   phoneE164: string;
   parentName: string;
   kids: AudienceKid[];
@@ -208,8 +212,14 @@ export class WhatsappCampaignService {
       byParent.set(k.parent.id, r);
     }
     const all = [...byParent.values()];
+    const reachable = all.filter((r) => r.optIn && !r.paused);
+    // One per kid: the same parent, once for each kid, with only that kid's details.
+    const messages = f.perKid
+      ? reachable.flatMap((r) => [...new Set(r.kids.map((k) => k.childId))].map((childId) => ({ ...r, childId, kids: r.kids.filter((k) => k.childId === childId) })))
+      : reachable;
+    const only = f.childIds ? new Set(f.childIds) : null;
     return {
-      recipients: all.filter((r) => r.optIn && !r.paused),
+      recipients: only ? messages.filter((r) => r.childId && only.has(r.childId)) : messages,
       skipped: all.filter((r) => !r.optIn).length,
       paused: all.filter((r) => r.optIn && r.paused).length,
       dues,
@@ -217,7 +227,14 @@ export class WhatsappCampaignService {
     };
   }
 
-  private resolveFor(r: Recipient, params: ParamSpec[], dues: Map<string, string>, academy: VariableContext['academy']): Resolved {
+  /** The offer's values while it can still be announced on the sending day, else nothing. */
+  private async offer(repos: Repos, id: string | undefined, at: Date): Promise<VariableContext['offer']> {
+    const o = id ? await repos.offers.findById(id) : null;
+    if (!o || o.status !== 'ACTIVE' || (o.endsOn && o.endsOn < todayIst(at))) return undefined;
+    return { name: o.name, percent: o.discountType === 'PERCENT', value: o.discountValue, endsOn: o.endsOn, code: o.promoCode };
+  }
+
+  private resolveFor(r: Recipient, params: ParamSpec[], dues: Map<string, string>, academy: VariableContext['academy'], offer?: VariableContext['offer']): Resolved {
     return resolveParams(params, buildValues({
       parentName: r.parentName,
       kidNames: r.kids.map((k) => k.firstName),
@@ -226,6 +243,7 @@ export class WhatsappCampaignService {
       locations: r.kids.map((k) => k.centerName),
       dueDates: [...new Set(r.kids.map((k) => k.childId))].map((id) => dues.get(id) ?? null),
       academy,
+      offer,
     }));
   }
 
@@ -238,7 +256,8 @@ export class WhatsappCampaignService {
     // Before a template is picked, count the parents who agreed to service messages.
     const category = template ? (await this.uow.repos.whatsappCampaigns.findTemplate(template.name, template.language))?.category : 'UTILITY';
     const { recipients, skipped, paused, dues, academy } = await this.resolve(this.uow.repos, f, category, usesDues(params));
-    const resolved = recipients.map((r) => ({ parentName: r.parentName, result: this.resolveFor(r, specs, dues, academy) }));
+    const offer = await this.offer(this.uow.repos, f.offerId, this.clock.now());
+    const resolved = recipients.map((r) => ({ parentName: r.parentName, result: this.resolveFor(r, specs, dues, academy, offer) }));
     const missing = resolved.flatMap((r) => (r.result.ok ? [] : [r.result.missing]));
     const first = resolved.find((r) => r.result.ok);
     return {
@@ -253,7 +272,7 @@ export class WhatsappCampaignService {
 
   private async label(f: AudienceFilter): Promise<string> {
     const n = await this.uow.repos.whatsappCampaigns.filterNames(f);
-    return [n.center ?? 'All locations', n.program, n.batch, KID_LABEL[f.kidStatus], f.fee ? FEE_LABEL[f.fee] : null].filter(Boolean).join(' · ');
+    return [n.center ?? 'All locations', n.program, n.batch, KID_LABEL[f.kidStatus], f.fee ? FEE_LABEL[f.fee] : null, f.perKid ? 'One per kid' : null].filter(Boolean).join(' · ');
   }
 
   async create(
@@ -275,6 +294,10 @@ export class WhatsappCampaignService {
     const at = input.scheduledAt ?? now;
     if (at.getTime() < now.getTime() - PAST_GRACE_MS) throw new BusinessRuleError('SCHEDULE_IN_PAST', 'That time has passed. Pick a later time.');
     if (at.getTime() > now.getTime() + MAX_SCHEDULE_DAYS * 86_400_000) throw new BusinessRuleError('SCHEDULE_TOO_FAR', `Schedule within ${MAX_SCHEDULE_DAYS} days.`);
+    if (usesOffer(input.params)) {
+      if (!isMarketing(template.category)) throw new BusinessRuleError('OFFER_NEEDS_MARKETING', 'An offer is marketing: pick a Marketing template.');
+      if (!(await this.offer(this.uow.repos, input.audience.offerId, at))) throw new BusinessRuleError('OFFER_NOT_AVAILABLE', 'Pick an offer that is active and has not ended on the sending day.');
+    }
     const { recipients } = await this.resolve(this.uow.repos, input.audience, template.category, false);
     if (recipients.length === 0) throw new BusinessRuleError('AUDIENCE_EMPTY', 'No parent in this group can get it: no WhatsApp consent, or campaigns are paused for them.');
 
@@ -314,6 +337,7 @@ export class WhatsappCampaignService {
       const template = await repos.whatsappCampaigns.findTemplate(c.templateName, c.templateLanguage);
       const resolved = await this.resolve(repos, c.audience as unknown as AudienceFilter, template?.category, usesDues(params));
       const { dues, academy } = resolved;
+      const offer = await this.offer(repos, (c.audience as unknown as AudienceFilter).offerId, now);
       let { recipients } = resolved;
       let skipped = resolved.skipped + resolved.paused;
       // A marketing template is not sent to parents who told WhatsApp to stop our marketing messages.
@@ -325,8 +349,8 @@ export class WhatsappCampaignService {
       await repos.whatsappCampaigns.queueMessages(
         c,
         recipients.map((r) => {
-          const v = this.resolveFor(r, params, dues, academy);
-          return { parentId: r.parentId, phoneE164: r.phoneE164, params: v.ok ? v.params : [], missing: v.ok ? undefined : v.missing };
+          const v = this.resolveFor(r, params, dues, academy, offer);
+          return { parentId: r.parentId, childId: r.childId, phoneE164: r.phoneE164, params: v.ok ? v.params : [], missing: v.ok ? undefined : v.missing };
         }),
         skipped,
         c.createdBy,
@@ -369,13 +393,15 @@ export class WhatsappCampaignService {
     const c = await this.uow.repos.whatsappCampaigns.findById(id);
     if (!c) throw new NotFoundError('Campaign', id);
     if (c.status !== 'STARTED') throw new BusinessRuleError('CAMPAIGN_NOT_SENT', 'Only a campaign that was sent can be sent again.');
-    const parentIds = await this.uow.repos.whatsappCampaigns.retargetParents(id, input.target);
+    const again = await this.uow.repos.whatsappCampaigns.retargetParents(id, input.target);
+    const parentIds = [...new Set(again.map((r) => r.parentId))];
+    const childIds = again.flatMap((r) => (r.childId ? [r.childId] : []));
     if (parentIds.length === 0) throw new BusinessRuleError('RETARGET_EMPTY', 'No parent matches, so there is nobody to send it to again.');
     return this.create(
       actor,
       {
         name: input.name?.trim() || `${c.name} (again: ${RETARGET_LABEL[input.target].toLowerCase()})`.slice(0, 80),
-        audience: { ...(c.audience as unknown as AudienceFilter), parentIds },
+        audience: { ...(c.audience as unknown as AudienceFilter), parentIds, ...(childIds.length ? { childIds } : {}) },
         templateName: c.templateName,
         language: c.templateLanguage,
         params: c.params as unknown as ParamSpec[],

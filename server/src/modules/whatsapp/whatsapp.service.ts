@@ -9,15 +9,18 @@ import { normaliseIndianMobile } from '../../lib/phone.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
 import { cleanValue, MISSING_DATA } from './whatsapp-variables.js';
+import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
 import type { ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
 
-type Repos = { whatsapp: WhatsappRepository; audit: AuditRepository };
+type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; audit: AuditRepository };
 
 /** Tries per message before it is marked failed; the wait doubles each time from 30 seconds. */
 export const MAX_ATTEMPTS = 5;
 const FIRST_RETRY_MS = 30_000;
 /** A message still SENDING after this long was cut off by a restart. */
 const STUCK_AFTER_MS = 10 * 60_000;
+/** A template message still waiting after this long is old news (WhatsApp was down or disconnected): it is not sent. */
+export const EXPIRE_AFTER_MS = 24 * 60 * 60_000;
 
 export interface ConnectionView {
   status: WhatsappConnection['status'];
@@ -257,6 +260,15 @@ export class WhatsappService {
     if (c.status !== 'CONNECTED') throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
     const phone = toE164(input.to);
     if (!phone) throw new BusinessRuleError('PHONE_INVALID', 'Enter a mobile number like +91 98400 12345.');
+    // A template we know is checked before Meta sees it; others (like hello_world) are Meta's to judge.
+    const t = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
+    if (t) {
+      if (t.status !== 'APPROVED') throw new BusinessRuleError('TEMPLATE_NOT_APPROVED', 'Only a template Meta has approved can be sent.');
+      if (t.unsupportedReason) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', t.unsupportedReason);
+      if (input.params.length !== t.paramCount || input.params.some((p) => !cleanValue(p))) {
+        throw new BusinessRuleError('TEMPLATE_PARAMS', `Fill in all ${t.paramCount} value${t.paramCount === 1 ? '' : 's'} of this template.`);
+      }
+    }
     const { message } = await this.uow.repos.whatsapp.enqueue({
       phoneE164: phone,
       parentId: await this.uow.repos.whatsapp.parentIdByPhone(phone),
@@ -287,7 +299,10 @@ export class WhatsappService {
     const due = await repo.claimDue(now, limit);
     const consent = await repo.consentNow(due.map((m) => m.id));
     for (const m of due) {
-      const block = sendBlock(consent.get(m.id), m.params);
+      const block =
+        m.kind === 'TEMPLATE' && now.getTime() - m.createdAt.getTime() > EXPIRE_AFTER_MS
+          ? { code: 'EXPIRED', text: 'Not sent: it waited more than 24 hours.' }
+          : sendBlock(consent.get(m.id), m.params);
       if (block) {
         await repo.markFailed(m.id, block.code, block.text, this.clock.now());
         continue;
