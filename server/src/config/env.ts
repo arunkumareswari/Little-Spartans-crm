@@ -38,6 +38,13 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('./uploads'),
   /** Shared rate-limit counters (CC-02). Set it when more than one API process runs; without it each process counts on its own. */
   REDIS_URL: z.string().url().optional(),
+  /** Outgoing email. Leave SMTP_HOST empty until there is a mailbox: nothing is emailed then. */
+  SMTP_HOST: z.string().trim().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: z.string().trim().default(''),
+  SMTP_PASSWORD: z.string().default(''),
+  /** The sender, for example "Little Spartans <no-reply@example.com>". */
+  MAIL_FROM: z.string().trim().default(''),
   /** Meta Graph API version for WhatsApp Cloud API calls. */
   WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v23.0'),
   /** Seconds between passes of the WhatsApp send queue; 0 turns the sender off (e.g. on a second API process). */
@@ -64,6 +71,7 @@ export type AppConfig = {
   cookieSecure: boolean;
   uploadDir: string;
   redisUrl: string | null;
+  smtp: { host: string; port: number; user: string; password: string; from: string } | null;
   whatsappGraphVersion: string;
   whatsappSenderIntervalSeconds: number;
 };
@@ -76,6 +84,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid environment configuration: ${issues}`);
   }
   const e = parsed.data;
+  if (e.SMTP_HOST && !(e.SMTP_USER && e.SMTP_PASSWORD && e.MAIL_FROM)) {
+    throw new Error('Invalid environment configuration: SMTP_HOST is set, so SMTP_USER, SMTP_PASSWORD and MAIL_FROM are needed too');
+  }
   return {
     nodeEnv: e.NODE_ENV,
     host: e.HOST,
@@ -97,6 +108,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     cookieSecure: e.COOKIE_SECURE ?? e.NODE_ENV === 'production',
     uploadDir: e.UPLOAD_DIR,
     redisUrl: e.REDIS_URL ?? null,
+    smtp: e.SMTP_HOST ? { host: e.SMTP_HOST, port: e.SMTP_PORT, user: e.SMTP_USER, password: e.SMTP_PASSWORD, from: e.MAIL_FROM } : null,
     whatsappGraphVersion: e.WHATSAPP_GRAPH_VERSION,
     whatsappSenderIntervalSeconds: e.WHATSAPP_SENDER_INTERVAL_SECONDS,
   };

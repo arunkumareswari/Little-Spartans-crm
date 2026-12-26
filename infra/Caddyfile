@@ -1,5 +1,13 @@
 # Production reverse proxy. DOMAIN comes from the environment (for example app.example.com);
 # Caddy then gets and renews the HTTPS certificate by itself.
+{
+	servers {
+		# Behind our own shared proxy, take the visitor's address from it (rate limits and the audit log need it).
+		# By default only this machine is trusted, so a visitor cannot fake their address.
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
+
 {$DOMAIN:localhost} {
 	encode zstd gzip
 
