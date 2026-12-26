@@ -45,6 +45,15 @@ describe('membership plans', () => {
     expect((await api('PATCH', `/${id}`, admin, { jerseyFeeInr: 900, confirm: true, reason: 'New supplier price' })).json()).toMatchObject({ jerseyFeeInr: 900 });
   });
 
+  it('the weeks decide the classes: 4 a month unless given, and changing them needs a reason', async () => {
+    const admin = await as('ADMIN');
+    const plan = (await api('POST', '', admin, monthly)).json();
+    expect(plan).toMatchObject({ paidWeeks: 4, extraWeeks: 0, compensationAllowed: true });
+    expect((await api('PATCH', `/${plan.id}`, admin, { extraWeeks: 1 })).statusCode).toBe(422);
+    expect((await api('PATCH', `/${plan.id}`, admin, { extraWeeks: 1, confirm: true, reason: 'Festival bonus' })).json()).toMatchObject({ extraWeeks: 1 });
+    expect((await api('PATCH', `/${plan.id}`, admin, { compensationAllowed: false })).json()).toMatchObject({ compensationAllowed: false });
+  });
+
   it('refuses a second plan with the same name (any letter case)', async () => {
     const admin = await as('ADMIN');
     await api('POST', '', admin, monthly);

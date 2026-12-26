@@ -26,7 +26,7 @@ export function ageText(months: number): string {
   return m === 0 ? years : y === 0 ? `${m} months` : `${years} ${m} month${m === 1 ? '' : 's'}`;
 }
 
-export type EnrolRepos = Pick<Repositories, 'locks' | 'leads' | 'demos' | 'kids' | 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'centers' | 'programs' | 'users' | 'sessions' | 'audit' | 'events'>;
+export type EnrolRepos = Pick<Repositories, 'locks' | 'leads' | 'demos' | 'kids' | 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'centers' | 'programs' | 'plans' | 'users' | 'sessions' | 'audit' | 'events'>;
 type CalendarListenerRepos = Pick<Repositories, 'enrolments' | 'batches' | 'classSessions' | 'holidays' | 'audit'>;
 
 /** Paper consent forms are the only method until the parent portal exists; the form version is fixed. */
@@ -48,12 +48,14 @@ export interface EnrolmentPlan {
   seatsLeft: number | null;
   problems: PlanProblem[];
   programId: string;
+  planId: string | null;
   programFamily: string;
 }
 
 interface PlanInput {
   batchId: string;
   startDate: string;
+  planId?: string | undefined;
   sessionsTotal?: number | undefined;
   dob: string;
   childId?: string | undefined;
@@ -65,12 +67,13 @@ export interface EnrolNewKidInput {
   /** Enrolling a lead: it is marked Converted in the same transaction (L-12). */
   leadId?: string | undefined;
   consent: { dataProcessing: boolean; photoVideo: boolean; whatsapp: boolean; whatsappMarketing?: boolean | undefined; evidenceNote?: string | null };
-  enrolment: { batchId: string; startDate: string; sessionsTotal?: number | undefined; ageBandOverrideReason?: string | null; paymentNote?: string | null; pending?: boolean | undefined };
+  enrolment: { batchId: string; startDate: string; planId?: string | undefined; sessionsTotal?: number | undefined; ageBandOverrideReason?: string | null; paymentNote?: string | null; pending?: boolean | undefined };
 }
 
 export interface AddEnrolmentInput {
   batchId: string;
   startDate?: string | undefined;
+  planId?: string | undefined;
   sessionsTotal?: number | undefined;
   renewalOfId?: string | undefined;
   renewalVersion?: number | undefined;
@@ -78,7 +81,7 @@ export interface AddEnrolmentInput {
   paymentNote?: string | null;
 }
 
-const BLOCKING = new Set(['BATCH_NOT_OPEN', 'START_DATE_OUT_OF_RANGE', 'BATCH_ENDS_TOO_SOON', 'BATCH_FULL', 'ALREADY_ENROLLED', 'TIME_CLASH']);
+const BLOCKING = new Set(['BATCH_NOT_OPEN', 'START_DATE_OUT_OF_RANGE', 'BATCH_ENDS_TOO_SOON', 'BATCH_FULL', 'ALREADY_ENROLLED', 'TIME_CLASH', 'PLAN_NOT_OFFERED']);
 
 /** Enrol, renew and withdraw (plan 03: K-20 … K-33, K-50, K-62). */
 export class EnrolmentService implements EnrolmentCalendarListener {
@@ -129,7 +132,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       }
 
       const enrolment = await repos.enrolments.create(
-        { leadId: lead?.id ?? null, childId: child.id, batchId: input.enrolment.batchId, programId: plan.programId, renewalOfId: null, termNo: 1, paymentNote: input.enrolment.paymentNote?.trim() || null, startDate: input.enrolment.startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null, status: input.enrolment.pending ? 'PENDING' : 'ACTIVE' },
+        { leadId: lead?.id ?? null, childId: child.id, batchId: input.enrolment.batchId, programId: plan.programId, planId: plan.planId, renewalOfId: null, termNo: 1, paymentNote: input.enrolment.paymentNote?.trim() || null, startDate: input.enrolment.startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.enrolment.ageBandOverrideReason!.trim() : null, status: input.enrolment.pending ? 'PENDING' : 'ACTIVE' },
         actor.userId,
       );
       await repos.audit.append(auditFrom(actor, { action: 'child.create', entityType: 'child', entityId: child.id, after: { code, guardianCount: parents.length } }));
@@ -170,13 +173,13 @@ export class EnrolmentService implements EnrolmentCalendarListener {
         if (input.renewalVersion !== undefined && previous.version !== input.renewalVersion) throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.'); // K-62
       }
       const startDate = input.startDate ?? (previous ? defaultRenewalStart(previous.endDate) : todayIst(this.deps.clock.now()));
-      const plan = await this.plan(repos, { batchId: input.batchId, startDate, sessionsTotal: input.sessionsTotal, dob: child.dob, childId });
+      const plan = await this.plan(repos, { batchId: input.batchId, startDate, planId: input.planId, sessionsTotal: input.sessionsTotal, dob: child.dob, childId });
       this.assertAllowed(plan, input.ageBandOverrideReason);
 
       const isRenewal = previous !== null && previous.program.family === plan.programFamily; // K-28: another family is a new program
       const termNo = isRenewal ? previous!.termNo + 1 : 1;
       const enrolment = await repos.enrolments.create(
-        { childId, batchId: input.batchId, programId: plan.programId, renewalOfId: isRenewal ? previous!.id : null, termNo, paymentNote: input.paymentNote?.trim() || null, startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null },
+        { childId, batchId: input.batchId, programId: plan.programId, planId: plan.planId, renewalOfId: isRenewal ? previous!.id : null, termNo, paymentNote: input.paymentNote?.trim() || null, startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null },
         actor.userId,
       );
       await repos.audit.append(auditFrom(actor, { action: isRenewal ? 'enrolment.renew' : 'enrolment.create', entityType: 'enrolment', entityId: enrolment.id, after: this.auditShape(enrolment, plan), reason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null }));
@@ -310,7 +313,14 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     if (!startDateInRange(input.startDate, today)) {
       problems.push({ code: 'START_DATE_OUT_OF_RANGE', message: `Choose a start date between ${addDays(today, -30)} and ${addDays(today, 90)}.` }); // K-21
     }
-    const sessionsTotal = input.sessionsTotal ?? batch.sessionsPerTerm ?? program.defaultSessionsTotal; // K-27: the batch's term length, else the program's
+    const membership = input.planId ? await repos.plans.findById(input.planId) : null;
+    if (input.planId && !membership) throw new NotFoundError('Plan', input.planId);
+    if (membership && (membership.status !== 'ACTIVE' || (program.planIds.length > 0 && !program.planIds.includes(membership.id)))) {
+      problems.push({ code: 'PLAN_NOT_OFFERED', message: `${membership.name} is not offered for ${program.name}. Pick another plan.` });
+    }
+    // K-27: the plan's weeks times the program's classes per week; without a plan the batch's term length, else the program's
+    const planSessions = membership ? (membership.paidWeeks + membership.extraWeeks) * program.sessionsPerWeek : null;
+    const sessionsTotal = input.sessionsTotal ?? planSessions ?? batch.sessionsPerTerm ?? program.defaultSessionsTotal;
     if (!Number.isInteger(sessionsTotal) || sessionsTotal < 1 || sessionsTotal > 200) {
       throw new ValidationError('Please fix the highlighted fields', [{ path: 'enrolment/sessionsTotal', message: 'Enter between 1 and 200 sessions' }]);
     }
@@ -338,7 +348,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
         if (conflict) problems.push(conflict);
       }
     }
-    return { firstSessionDate, endDate, sessionsTotal, ageMonths, ageBand: { min: program.minAgeMonths, max: program.maxAgeMonths }, outsideAgeBand, seatsLeft: seats, problems, programId: program.id, programFamily: program.family };
+    return { firstSessionDate, endDate, sessionsTotal, ageMonths, ageBand: { min: program.minAgeMonths, max: program.maxAgeMonths }, outsideAgeBand, seatsLeft: seats, problems, programId: program.id, planId: membership?.id ?? null, programFamily: program.family };
   }
 
   /** Throws the first blocking problem; an age-band problem is allowed with a written reason (K-23). */
@@ -352,7 +362,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     if (band && (override?.trim().length ?? 0) < 3) throw new BusinessRuleError(band.code, band.message, band.details);
   }
 
-  private auditShape(e: { id: string; batchId: string; termNo: number; startDate: string; firstSessionDate: string; endDate: string; sessionsTotal: number }, plan: EnrolmentPlan) {
-    return { batchId: e.batchId, termNo: e.termNo, startDate: e.startDate, firstSessionDate: e.firstSessionDate, endDate: e.endDate, sessionsTotal: e.sessionsTotal, outsideAgeBand: plan.outsideAgeBand };
+  private auditShape(e: { id: string; batchId: string; planId: string | null; termNo: number; startDate: string; firstSessionDate: string; endDate: string; sessionsTotal: number }, plan: EnrolmentPlan) {
+    return { batchId: e.batchId, planId: e.planId, termNo: e.termNo, startDate: e.startDate, firstSessionDate: e.firstSessionDate, endDate: e.endDate, sessionsTotal: e.sessionsTotal, outsideAgeBand: plan.outsideAgeBand };
   }
 }

@@ -44,7 +44,7 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
   app.post(
     '/enrolments/preview',
     { preHandler: enrol, schema: { body: previewBody, response: { 200: previewSchema } } },
-    async (request) => enrolmentService.preview({ batchId: request.body.batchId, startDate: request.body.startDate, sessionsTotal: request.body.sessionsTotal, dob: request.body.dob ?? '', childId: request.body.childId }),
+    async (request) => enrolmentService.preview({ batchId: request.body.batchId, startDate: request.body.startDate, planId: request.body.planId, sessionsTotal: request.body.sessionsTotal, dob: request.body.dob ?? '', childId: request.body.childId }),
   );
 
   app.post(

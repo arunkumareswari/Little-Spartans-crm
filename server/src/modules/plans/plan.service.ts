@@ -9,7 +9,7 @@ import type { Plan, PlanInput, PlanRepository } from './plan.repository.js';
 type PlanRepos = { plans: PlanRepository; audit: AuditRepository };
 
 /** Fields whose change alters what people pay: the Admin gives a reason for these. */
-const MONEY_FIELDS: (keyof PlanInput)[] = ['priceInr', 'durationMonths', 'registrationFeeInr', 'reportCardFeeInr', 'breakFeeInr', 'jerseyFeeInr', 'eventsDiscountPct'];
+const MONEY_FIELDS: (keyof PlanInput)[] = ['priceInr', 'durationMonths', 'paidWeeks', 'extraWeeks', 'registrationFeeInr', 'reportCardFeeInr', 'breakFeeInr', 'jerseyFeeInr', 'eventsDiscountPct'];
 
 export type PlanView = Plan;
 
@@ -59,18 +59,19 @@ export class PlanService {
     });
   }
 
-  /** Deletes a plan that was never used. A plan with payments or offers stays (deactivate it instead). */
+  /** Deletes a plan that was never used. A plan with payments, offers or enrolled kids stays (deactivate it instead). */
   async remove(actor: ActorContext, id: string, change: ConfirmedChange): Promise<void> {
     try {
       await this.uow.run(async ({ plans, audit }) => {
         const before = await plans.findById(id);
         if (!before) throw new NotFoundError('Plan', id);
+        if (await plans.isListedByProgram(id)) throw new CodedConflictError('PLAN_IN_USE', 'A program offers this plan. Untick it on the program first, or deactivate the plan instead.');
         await plans.delete(id);
         await audit.append(auditFrom(actor, { action: 'plan.delete', entityType: 'membership_plan', entityId: id, before, after: null, reason: change.reason }));
       });
     } catch (error) {
       if (isForeignKeyViolation(error)) {
-        throw new CodedConflictError('PLAN_IN_USE', 'This plan has payments or offers, so it cannot be deleted. Deactivate it instead.');
+        throw new CodedConflictError('PLAN_IN_USE', 'This plan has payments, offers or enrolled kids, so it cannot be deleted. Deactivate it instead.');
       }
       throw error;
     }

@@ -95,6 +95,37 @@ describe('a pack that waits for payment', () => {
   });
 });
 
+describe('the class count comes from the program and the plan (K-27)', () => {
+  const plan = (over: object = {}) => ctx.prisma.membershipPlan.create({ data: { name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, registrationFeeInr: 1000, paidWeeks: 12, extraWeeks: 1, ...over } });
+  const preview = (planId: string) => admin('POST', '/enrolments/preview', { batchId, startDate: '2026-12-01', dob: '2022-03-10', planId });
+
+  it('(12 + 1 free) weeks x 2 classes = 26 classes, kept on the enrolment with the plan', async () => {
+    const quarterly = await plan();
+    expect((await preview(quarterly.id)).json()).toMatchObject({ sessionsTotal: 26, endDate: '2027-03-04', problems: [] });
+    const kid = await enrolKid({ enrolment: { planId: quarterly.id } });
+    expect(kid.enrolments[0]).toMatchObject({ sessionsTotal: 26, endDate: '2027-03-04', plan: { id: quarterly.id, name: 'Quarterly Plan' } });
+    expect((await admin('DELETE', `/membership-plans/${quarterly.id}`, CONFIRM)).json().code).toBe('PLAN_IN_USE');
+  });
+
+  it('a program with one class a week gives half the classes', async () => {
+    const quarterly = await plan();
+    await ctx.prisma.program.updateMany({ data: { sessionsPerWeek: 1 } });
+    expect((await preview(quarterly.id)).json().sessionsTotal).toBe(13);
+  });
+
+  it('refuses a plan the program does not offer, and an inactive plan', async () => {
+    const [monthly, quarterly] = [await plan({ name: 'Monthly Plan' }), await plan()];
+    await ctx.prisma.program.updateMany({ data: { planIds: [quarterly.id] } });
+    const res = await admin('POST', '/kids', newKid({ enrolment: { planId: monthly.id } }));
+    expect(res.statusCode).toBe(422);
+    expect(res.json().code).toBe('PLAN_NOT_OFFERED');
+    expect((await preview(quarterly.id)).json().problems).toEqual([]);
+    expect((await admin('DELETE', `/membership-plans/${quarterly.id}`, CONFIRM)).json().code).toBe('PLAN_IN_USE');
+    await ctx.prisma.membershipPlan.update({ where: { id: quarterly.id }, data: { status: 'INACTIVE' } });
+    expect((await preview(quarterly.id)).json().problems[0].code).toBe('PLAN_NOT_OFFERED');
+  });
+});
+
 describe('S1: enrol a new kid', () => {
   it('previews first session, end date and seats, then creates everything in one go', async () => {
     const preview = await admin('POST', '/enrolments/preview', { batchId, startDate: '2026-12-01', dob: '2022-03-10' });

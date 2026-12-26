@@ -195,7 +195,7 @@ export class AttendanceService {
     if (saved.status === 'ABSENT') {
       if (!credit) {
         const endDate = kid?.endDate ?? (await compensation.enrolmentEnd(saved.enrolmentId));
-        if (endDate) await compensation.createCredit({ childId: saved.childId, enrolmentId: saved.enrolmentId, attendanceId: saved.id, expiresOn: endDate });
+        if (endDate && (await compensation.planAllows(saved.enrolmentId))) await compensation.createCredit({ childId: saved.childId, enrolmentId: saved.enrolmentId, attendanceId: saved.id, expiresOn: endDate });
       } else if (credit.status === 'VOID') {
         await compensation.setCreditStatus(credit.id, ['VOID'], 'AVAILABLE');
       }
