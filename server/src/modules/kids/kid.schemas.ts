@@ -58,6 +58,8 @@ export const addEnrolmentBody = z.object({
   renewalVersion: z.number().int().optional(),
   ageBandOverrideReason: optionalText(300),
   paymentNote: optionalText(200),
+  /** true: waits for the payment, then is activated (as for a new kid). */
+  pending: z.boolean().default(false),
 });
 
 export const previewBody = z

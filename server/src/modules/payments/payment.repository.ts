@@ -73,6 +73,19 @@ export interface FollowUpKid {
 }
 
 /** The numbers of the KPI cards. Collected, outstanding and rate are for `month`; renewals and overdue are as of today. */
+/** A kid whose plan ends soon, or ended and was not renewed. */
+export interface PlanRenewal {
+  enrolmentId: string;
+  childId: string;
+  code: string;
+  name: string;
+  programName: string;
+  planName: string | null;
+  planPriceInr: number | null;
+  endDate: string;
+  ended: boolean;
+}
+
 export interface PaymentSummary {
   month: string;
   collectedInr: number;
@@ -91,6 +104,8 @@ export interface PaymentSummary {
   notPaid: FollowUpKid[];
   /** Enrolled kids whose paid months end within the next 30 days. */
   renewals: FollowUpKid[];
+  /** Plans that end within 30 days, or ended in the last 60 days, with no next term yet. Oldest end first. */
+  planRenewals: PlanRenewal[];
   /** Enrolled kids unpaid for more than 7 days. */
   overdue: FollowUpKid[];
 }
@@ -203,6 +218,21 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const outstandingInr = notPaid.reduce((s, k) => s + k.estMonthlyInr, 0);
 
     const in30 = addDaysUtc(todayDate, 30);
+    const ending = await this.db.enrolment.findMany({
+      where: { status: 'ACTIVE', child: { status: 'ACTIVE' }, renewedBy: null, endDate: { gte: addDaysUtc(todayDate, -60), lte: in30 } },
+      select: {
+        id: true, childId: true, programId: true, startDate: true, endDate: true, program: { select: { name: true } }, plan: { select: { name: true, priceInr: true } },
+        child: { select: { code: true, firstName: true, lastName: true, enrolments: { where: { status: { in: ['ACTIVE', 'PENDING'] } }, select: { programId: true, startDate: true } } } },
+      },
+      orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
+    });
+    const planRenewals = ending
+      // Already on a later term, though it was not entered as a renewal.
+      .filter((e) => !e.child.enrolments.some((o) => o.startDate > e.endDate || (o.programId === e.programId && o.startDate > e.startDate)))
+      .map((e): PlanRenewal => ({
+        enrolmentId: e.id, childId: e.childId, code: e.child.code, name: [e.child.firstName, e.child.lastName].filter(Boolean).join(' '),
+        programName: e.program.name, planName: e.plan?.name ?? null, planPriceInr: e.plan?.priceInr ?? null, endDate: ymd(e.endDate), ended: e.endDate < todayDate,
+      }));
     const renewals: FollowUpKid[] = [];
     const overdue: FollowUpKid[] = [];
     for (const e of unique(runningToday)) {
@@ -237,6 +267,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       outstandingInr,
       notPaid,
       renewals,
+      planRenewals,
       overdue,
     };
   }

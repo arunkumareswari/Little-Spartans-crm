@@ -91,6 +91,16 @@ describe('payments', () => {
     expect(s).toMatchObject({ outstandingInr: 0, notPaid: [], overdue: [] });
     expect(s.renewals).toEqual([expect.objectContaining({ name: 'Diya', paidUntil: '2026-12-31', estMonthlyInr: 3000 })]);
     expect((await api('GET', '/summary', await as('COACH'))).statusCode).toBe(403);
+
+    // Plans to renew: by the plan's end date, soon or just ended, until a later term exists.
+    expect(s.planRenewals).toEqual([]);
+    const [kabir, meera] = await Promise.all(['Kabir', 'Meera'].map(async (firstName, i) => (await ctx.prisma.child.create({ data: { code: `LS-KID-2601${i}`, firstName, dob: new Date('2022-01-01') } })).id));
+    await enrol(kabir!, '2026-09-01', '2026-11-20');
+    await enrol(meera!, '2026-09-01', '2026-12-20');
+    s = await summary();
+    expect(s.planRenewals).toEqual([expect.objectContaining({ name: 'Kabir', endDate: '2026-11-20', ended: true }), expect.objectContaining({ name: 'Meera', endDate: '2026-12-20', ended: false })]);
+    await enrol(kabir!, '2026-12-01', '2027-03-01');
+    expect((await summary()).planRenewals.map((r: { name: string }) => r.name)).toEqual(['Meera']);
   });
 
   it('checks the kid, the months and the amount', async () => {

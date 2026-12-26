@@ -214,6 +214,46 @@ describe('S3: the calendar moves the end date', () => {
   });
 });
 
+describe('renewing a plan: next term, payment, activate', () => {
+  const pay = (childId: string, month: string) => admin('POST', '/payments', { childId, periodFrom: month, periodTo: month, amountInr: 3000, method: 'CASH', paidOn: '2026-11-29' });
+
+  it('waits for its own payment: the earlier term, still paid in that month, does not count', async () => {
+    const kid = await enrolKid();
+    const term1 = kid.enrolments[0]; // 1 Dec to 25 Feb
+    expect((await admin('POST', '/payments', { childId: kid.id, periodFrom: '2026-12', periodTo: '2027-02', amountInr: 7500, method: 'CASH', paidOn: '2026-11-29' })).statusCode).toBe(201);
+    const res = await admin('POST', `/kids/${kid.id}/enrolments`, { batchId, renewalOfId: term1.id, renewalVersion: term1.version, pending: true });
+    expect(res.statusCode, res.body).toBe(201);
+    const term2 = res.json().enrolments.find((e: { termNo: number }) => e.termNo === 2);
+    expect(term2).toMatchObject({ phase: 'PENDING', startDate: '2027-02-26', firstSessionDate: '2027-03-02' });
+    expect((await admin('POST', `/enrolments/${term2.id}/activate`)).json().code).toBe('PAYMENT_REQUIRED');
+    expect((await admin('POST', `/kids/${kid.id}/enrolments`, { batchId, renewalOfId: term2.id })).json().code).toBe('CANNOT_RENEW_PENDING');
+    expect((await pay(kid.id, '2027-02')).statusCode).toBe(201);
+    const on = await admin('POST', `/enrolments/${term2.id}/activate`);
+    expect(on.statusCode, on.body).toBe(200);
+    expect(on.json().enrolments.map((e: { phase: string }) => e.phase)).toEqual(['UPCOMING', 'UPCOMING']);
+    expect(await ctx.prisma.domainEvent.count({ where: { type: 'ENROLMENT_RENEWED' } })).toBe(1);
+  });
+
+  it('a renewal cancelled before payment lets the earlier term be renewed again', async () => {
+    const kid = await enrolKid();
+    const renew = () => admin('POST', `/kids/${kid.id}/enrolments`, { batchId, renewalOfId: kid.enrolments[0].id, pending: true });
+    const term2 = (await renew()).json().enrolments.find((e: { phase: string }) => e.phase === 'PENDING');
+    expect((await renew()).json().code).toBe('ALREADY_RENEWED');
+    expect((await admin('POST', `/enrolments/${term2.id}/withdraw`, { ...CONFIRM, effectiveDate: '2026-11-29', version: term2.version })).statusCode).toBe(200);
+    expect((await renew()).statusCode).toBe(201);
+  });
+
+  it('a holiday that moves the end of the first term moves the start of the next one', async () => {
+    const kid = await enrolKid();
+    const term2 = (await admin('POST', `/kids/${kid.id}/enrolments`, { batchId, renewalOfId: kid.enrolments[0].id, startDate: '2027-02-26' })).json().enrolments.find((e: { termNo: number }) => e.termNo === 2);
+    expect(term2.firstSessionDate).toBe('2027-03-02');
+    expect((await admin('POST', '/holidays', { scope: 'GLOBAL', dateFrom: '2027-01-05', dateTo: '2027-01-05', reason: 'PUBLIC' })).statusCode).toBe(201);
+    const after = (await admin('GET', `/kids/${kid.id}`)).json().enrolments;
+    expect(after.find((e: { termNo: number }) => e.termNo === 1).endDate).toBe('2027-03-02');
+    expect(after.find((e: { termNo: number }) => e.termNo === 2).firstSessionDate).toBe('2027-03-04');
+  });
+});
+
 describe('S4: same parent, renew, withdraw', () => {
   it('K-04 reuses the parent; K-28 renews as term 2; K-50 withdrawal frees the seat', async () => {
     const aarav = await enrolKid();

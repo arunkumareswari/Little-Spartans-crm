@@ -79,6 +79,8 @@ export interface AddEnrolmentInput {
   renewalVersion?: number | undefined;
   ageBandOverrideReason?: string | null;
   paymentNote?: string | null;
+  /** The term waits for its payment and is activated afterwards. */
+  pending?: boolean | undefined;
 }
 
 const BLOCKING = new Set(['BATCH_NOT_OPEN', 'START_DATE_OUT_OF_RANGE', 'BATCH_ENDS_TOO_SOON', 'BATCH_FULL', 'ALREADY_ENROLLED', 'TIME_CLASH', 'PLAN_NOT_OFFERED']);
@@ -169,22 +171,25 @@ export class EnrolmentService implements EnrolmentCalendarListener {
         previous = await repos.enrolments.findById(input.renewalOfId);
         if (!previous || previous.childId !== childId) throw new NotFoundError('Enrolment', input.renewalOfId);
         if (previous.status === 'WITHDRAWN') throw new BusinessRuleError('CANNOT_RENEW_WITHDRAWN', 'A withdrawn enrolment cannot be renewed. Enrol the kid again instead.');
+        if (previous.status === 'PENDING') throw new BusinessRuleError('CANNOT_RENEW_PENDING', 'This plan is still waiting for its payment. Activate it first.');
         if (previous.renewedById) throw new CodedConflictError('ALREADY_RENEWED', 'This term has already been renewed.');
         if (input.renewalVersion !== undefined && previous.version !== input.renewalVersion) throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.'); // K-62
       }
-      const startDate = input.startDate ?? (previous ? defaultRenewalStart(previous.endDate) : todayIst(this.deps.clock.now()));
+      const today = todayIst(this.deps.clock.now());
+      const next = previous ? defaultRenewalStart(previous.endDate) : today;
+      const startDate = input.startDate ?? (next > today ? next : today);
       const plan = await this.plan(repos, { batchId: input.batchId, startDate, planId: input.planId, sessionsTotal: input.sessionsTotal, dob: child.dob, childId });
       this.assertAllowed(plan, input.ageBandOverrideReason);
 
       const isRenewal = previous !== null && previous.program.family === plan.programFamily; // K-28: another family is a new program
       const termNo = isRenewal ? previous!.termNo + 1 : 1;
       const enrolment = await repos.enrolments.create(
-        { childId, batchId: input.batchId, programId: plan.programId, planId: plan.planId, renewalOfId: isRenewal ? previous!.id : null, termNo, paymentNote: input.paymentNote?.trim() || null, startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null },
+        { childId, batchId: input.batchId, programId: plan.programId, planId: plan.planId, renewalOfId: isRenewal ? previous!.id : null, termNo, paymentNote: input.paymentNote?.trim() || null, startDate, firstSessionDate: plan.firstSessionDate!, endDate: plan.endDate!, sessionsTotal: plan.sessionsTotal, ageBandOverrideReason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null, status: input.pending ? 'PENDING' : 'ACTIVE' },
         actor.userId,
       );
       await repos.audit.append(auditFrom(actor, { action: isRenewal ? 'enrolment.renew' : 'enrolment.create', entityType: 'enrolment', entityId: enrolment.id, after: this.auditShape(enrolment, plan), reason: plan.outsideAgeBand ? input.ageBandOverrideReason!.trim() : null }));
       const parentIds = (await repos.kids.guardiansOf(childId)).map((g) => g.parent.id);
-      await repos.events.append(isRenewal ? 'ENROLMENT_RENEWED' : 'ENROLMENT_ACTIVATED', { enrolmentId: enrolment.id, childId, parentIds, isNewParent: false });
+      if (!input.pending) await repos.events.append(isRenewal ? 'ENROLMENT_RENEWED' : 'ENROLMENT_ACTIVATED', { enrolmentId: enrolment.id, childId, parentIds, isNewParent: false });
       return { enrolmentId: enrolment.id };
     });
   }
@@ -205,7 +210,10 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       const batch = await repos.batches.findById(e.batchId);
       if (!batch) throw new NotFoundError('Batch', e.batchId);
       const today = todayIst(this.deps.clock.now());
-      const from = e.startDate > today ? e.startDate : today;
+      // A renewal starts after the earlier term, also when holidays moved that term's end.
+      const previous = e.renewalOfId ? await repos.enrolments.findById(e.renewalOfId) : null;
+      const free = previous && previous.status !== 'WITHDRAWN' ? addDays(previous.endDate, 1) : today;
+      const from = [e.startDate, today, free].sort().at(-1)!;
       const dates = countedDatesFrom(await loadBatchCalendar(repos, batch), from, e.sessionsTotal);
       if (dates.length < e.sessionsTotal) {
         throw new BusinessRuleError('BATCH_TOO_SHORT', 'This batch does not have enough classes left for the pack. Extend the batch or withdraw this pack and enrol in another batch.');
@@ -217,7 +225,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       }
       await repos.audit.append(auditFrom(actor, { action: 'enrolment.activate', entityType: 'enrolment', entityId: enrolmentId, before: { status: 'PENDING', firstSessionDate: e.firstSessionDate, endDate: e.endDate }, after: { status: 'ACTIVE', firstSessionDate, endDate } }));
       const parentIds = (await repos.kids.guardiansOf(e.childId)).map((g) => g.parent.id);
-      await repos.events.append('ENROLMENT_ACTIVATED', { enrolmentId, childId: e.childId, parentIds, isNewParent: false });
+      await repos.events.append(e.renewalOfId ? 'ENROLMENT_RENEWED' : 'ENROLMENT_ACTIVATED', { enrolmentId, childId: e.childId, parentIds, isNewParent: false });
       return { childId: e.childId };
     });
   }
@@ -262,8 +270,11 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     const calendar = await loadBatchCalendar(repos, batch);
     const changes: { id: string; first: string; end: string }[] = [];
     let broken = 0;
+    const newEnd = new Map<string, string>(); // earlier terms come first (ordered by start date)
     for (const e of open) {
-      const from = e.firstSessionDate > today ? e.startDate : e.firstSessionDate;
+      const started = e.firstSessionDate <= today;
+      const previousEnd = e.renewalOfId && !started ? newEnd.get(e.renewalOfId) : undefined;
+      const from = started ? e.firstSessionDate : previousEnd && previousEnd >= e.startDate ? addDays(previousEnd, 1) : e.startDate;
       const dates = countedDatesFrom(calendar, from, e.sessionsTotal);
       if (dates.length < e.sessionsTotal) {
         broken++;
@@ -271,6 +282,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       }
       const first = dates[0]!;
       const end = dates[e.sessionsTotal - 1]!;
+      newEnd.set(e.id, end);
       if (first !== e.firstSessionDate || end !== e.endDate) changes.push({ id: e.id, first, end });
     }
     if (broken > 0) {
