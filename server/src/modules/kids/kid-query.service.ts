@@ -6,6 +6,8 @@ import { normaliseIndianMobile } from '../../lib/phone.js';
 import { CodedConflictError } from '../../core/errors.js';
 import { ageInMonths } from './age.js';
 import { loadBatchCalendar, type BatchCalendar } from './batch-calendar.js';
+import { classDays, istHhmm, type ClassDay } from './class-days.js';
+import { effectiveEnd } from './enrolment-rules.js';
 import type { KidFlag, EnrolmentPhase } from './enrolment-phase.js';
 import type { KidWithEnrolments, ConsentRecord, GuardianLink, EnrolmentWithContext } from './kid.types.js';
 import { nowOf, toEnrolmentView, toKidRow, type EnrolmentView, type KidRow } from './kid.views.js';
@@ -90,6 +92,23 @@ export class KidQueryService {
       enrolments: enrolments.map((e) => toEnrolmentView(e, now, calendars.get(e.batchId))),
       lead,
     };
+  }
+
+  /** Every class of one enrolment, first to last, with attendance, holidays and compensation classes. */
+  async classes(enrolmentId: string): Promise<(ClassDay & { coaches: string[]; place: string | null })[]> {
+    const repos = this.deps.uow.repos;
+    const e = await repos.enrolments.findById(enrolmentId);
+    if (!e) throw new NotFoundError('Enrolment', enrolmentId);
+    const [batch, records] = await Promise.all([repos.batches.findById(e.batchId), repos.enrolments.classRecords(enrolmentId)]);
+    if (!batch) throw new NotFoundError('Batch', e.batchId);
+    const calendar = await loadBatchCalendar(repos, batch);
+    const own = classDays(calendar, { from: e.firstSessionDate, to: effectiveEnd(e), total: e.sessionsTotal, startTime: e.batch.startTime }, records.marks, nowOf(this.deps.clock.now()));
+    const compensation = records.compensations.map((c) => ({
+      date: c.date, startTime: istHhmm(c.startAt), endTime: istHhmm(c.endAt), status: 'COMPENSATION' as const, number: null, sessionId: c.sessionId, place: `${c.batchName}, ${c.centerName}`,
+    }));
+    const all = [...own.map((d) => ({ ...d, place: null })), ...compensation].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+    const coaches = await repos.enrolments.coachesOn(all.flatMap((d) => (d.sessionId ? [d.sessionId] : [])));
+    return all.map((d) => ({ ...d, coaches: (d.sessionId && coaches.get(d.sessionId)) || [] }));
   }
 
   /** Before enrolling: does this phone already belong to a parent (K-04) or to staff (K-05)? */
