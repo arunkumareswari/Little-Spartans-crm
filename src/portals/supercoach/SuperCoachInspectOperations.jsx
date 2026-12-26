@@ -565,7 +565,7 @@ export default function SuperCoachInspectOperations({
             <div className="p-3 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15">
               <p className="font-black text-[#172B50] mb-1">Kid Attendance ({locAttendanceRecords.length})</p>
               <p className="text-[#172B50]/75">
-                Present: <strong>{attendanceSummary.present}</strong> • Absent: <strong>{attendanceSummary.absent}</strong> • Approved Turnout: <strong>{attendanceSummary.turnoutPct}%</strong>
+                Present: <strong>{attendanceSummary.present}</strong> • Absent: <strong>{attendanceSummary.absent}</strong> • Turnout: <strong>{attendanceSummary.turnoutPct}%</strong>
               </p>
             </div>
           </div>

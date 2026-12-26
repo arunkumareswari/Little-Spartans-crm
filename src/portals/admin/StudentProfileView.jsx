@@ -236,7 +236,7 @@ export default function StudentProfileView({ student, onBack }) {
                 <strong className="text-[#172B50]">{student.center || '—'}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#172B50]/60">Approved Attendance</span>
+                <span className="text-[#172B50]/60">Attendance</span>
                 <strong className="text-emerald-700">
                   {presentCount} P | {absentCount} A ({attendancePct}%)
                 </strong>
@@ -478,7 +478,7 @@ export default function StudentProfileView({ student, onBack }) {
       {activeTab === 'attendance' && (
         <div className="bg-white rounded-2xl border border-[#172B5014] p-4 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-black text-[#172B50]">Approved Attendance History</h3>
+            <h3 className="text-sm font-black text-[#172B50]">Attendance History</h3>
             <div className="flex items-center gap-3 text-xs font-bold">
               <span className="text-emerald-700">{presentCount} Present</span>
               <span className="text-rose-700">{absentCount} Absent</span>
@@ -493,7 +493,7 @@ export default function StudentProfileView({ student, onBack }) {
                 <div key={rec.id} className="p-3 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15 flex items-center justify-between text-xs">
                   <div>
                     <p className="font-bold text-[#172B50]">{rec.batchName || rec.program || 'Class'} • {rec.location || student.center}</p>
-                    <p className="text-[11px] text-[#172B50]/60">{rec.date} • Approval: {rec.approvalStatus || 'Pending'}</p>
+                    <p className="text-[11px] text-[#172B50]/60">{rec.date}</p>
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-extrabold ${
                     rec.status === ATTENDANCE_STATUSES.PRESENT ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'

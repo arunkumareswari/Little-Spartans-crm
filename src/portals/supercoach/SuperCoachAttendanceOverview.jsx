@@ -201,7 +201,7 @@ export default function SuperCoachAttendanceOverview({
     return batchBreakdown.filter(b => !b.hasSubmitted);
   }, [batchBreakdown]);
 
-  // Audit history: the ten most recent marks and their approval.
+  // Audit history: the ten most recent marks.
   const auditLogs = useMemo(() => {
     return [...(data.attendanceRecords || [])]
       .filter((r) => effectiveLocations.includes(r.location))
@@ -214,7 +214,7 @@ export default function SuperCoachAttendanceOverview({
         studentName: r.studentName,
         location: r.location,
         date: r.date,
-        details: `${r.status} · ${r.approvalStatus}${r.adminNotes ? ` – ${r.adminNotes}` : ''}`,
+        details: `${r.status}${r.adminNotes ? ` – ${r.adminNotes}` : ''}`,
         actor: r.coachName,
         status: r.status
       }));

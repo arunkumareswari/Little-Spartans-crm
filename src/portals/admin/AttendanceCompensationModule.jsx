@@ -1,21 +1,15 @@
 import React, { useEffect } from 'react';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
-import { useWaitingCompensation } from '../../features/attendance/useWaitingCompensation';
-import { useCoachLeaveApi } from '../../features/attendance/useCoachRegisterApi';
-import { useCoachIssuesApi } from '../../features/people/useCoachIssuesApi';
 import AttendanceManagement from './AttendanceManagement';
 import CoachAttendanceCalendar from '../common/CoachAttendanceCalendar';
 import AdminLeaveManagementTab from './AdminLeaveManagementTab';
 import AdminCompensationPage from './AdminCompensationPage';
 import AdminFacultyIssuesTab from './AdminFacultyIssuesTab';
 
+/** The attendance pages. Each has its own entry in the sidebar, so there is no tab bar here. */
 export default function AttendanceCompensationModule() {
   const { currentView, activeSubTab, setActiveSubTab } = useCrm();
-
-  const coachLeave = useCoachLeaveApi();
-  const facultyIssues = useCoachIssuesApi();
-  const { waiting } = useWaitingCompensation();
 
   // Resolve active subtab with resilient fallback to student_attendance
   const resolveTab = (tab) => {
@@ -36,48 +30,9 @@ export default function AttendanceCompensationModule() {
     }
   }, [activeSubTab, currentTab, setActiveSubTab]);
 
-  const pendingLeavesCount = coachLeave.requests.filter(r => r.status === 'Pending Admin Final Approval').length;
-  
-  const pendingCompCount = waiting.length;
-
   return (
     <div className="space-y-6">
-      <PageHeader />
-
-      {/* Attendance pages with their pending counts. Compensation Classes has its own two tabs, so the bar is not shown there. */}
-      {currentTab !== 'compensation_management' && <div className="flex">
-        <div className="flex items-center bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs overflow-x-auto max-w-full">
-          {[
-            { id: 'student_attendance', label: 'Kid Register' },
-            { id: 'coach_attendance', label: 'Coach Attendance' },
-            { 
-              id: 'leave_requests', 
-              label: `Leave Requests${pendingLeavesCount > 0 ? ` (${pendingLeavesCount})` : ''}` 
-            },
-            { 
-              id: 'compensation_management', 
-              label: `Compensation Classes${pendingCompCount > 0 ? ` (${pendingCompCount})` : ''}` 
-            },
-            {
-              id: 'faculty_issues',
-              label: `Faculty Issues${facultyIssues.openCount > 0 ? ` (${facultyIssues.openCount})` : ''}`
-            },
-          ].map(tab => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`inline-flex items-center justify-center px-3.5 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                currentTab === tab.id
-                  ? 'bg-[#F4510B] text-white shadow-xs'
-                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>}
+      <PageHeader title={currentTab === 'student_attendance' ? 'Kids Attendance' : undefined} />
 
       {/* SUBTAB 1: Student Attendance Register */}
       {currentTab === 'student_attendance' && (

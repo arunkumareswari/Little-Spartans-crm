@@ -173,7 +173,7 @@ export const classDaySchema = z.object({
   date: isoDate,
   startTime: z.string(),
   endTime: z.string(),
-  status: z.enum(['SCHEDULED', 'PRESENT', 'ABSENT', 'WAITING_APPROVAL', 'NOT_MARKED', 'HOLIDAY', 'CANCELLED', 'COMPENSATION']),
+  status: z.enum(['SCHEDULED', 'PRESENT', 'ABSENT', 'NOT_MARKED', 'HOLIDAY', 'CANCELLED', 'COMPENSATION']),
   number: z.number().int().nullable(),
   sessionId: uuid.nullable(),
   coaches: z.array(z.string()),

@@ -10,7 +10,6 @@ const STATUS = {
   SCHEDULED: { label: 'Class', cell: 'bg-[#FFE2CC] text-[#B93A05]', dot: 'bg-[#F4510B]' },
   PRESENT: { label: 'Present', cell: 'bg-emerald-600 text-white', dot: 'bg-emerald-600' },
   ABSENT: { label: 'Absent', cell: 'bg-rose-600 text-white', dot: 'bg-rose-600' },
-  WAITING_APPROVAL: { label: 'Waiting approval', cell: 'bg-amber-200 text-amber-900', dot: 'bg-amber-400' },
   NOT_MARKED: { label: 'Not marked', cell: 'bg-slate-200 text-slate-700', dot: 'bg-slate-400' },
   HOLIDAY: { label: 'Holiday', cell: 'bg-white text-rose-600 ring-1 ring-inset ring-rose-300', dot: 'bg-white ring-1 ring-inset ring-rose-400' },
   CANCELLED: { label: 'Cancelled', cell: 'bg-white text-slate-500 line-through ring-1 ring-inset ring-slate-300', dot: 'bg-white ring-1 ring-inset ring-slate-400' },

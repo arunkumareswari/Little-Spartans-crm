@@ -205,7 +205,8 @@ describe('StudentManagement: status and KPI counts', () => {
     renderPage();
     await screen.findAllByText('Chitra');
     const row = screen.getAllByText('Chitra')[0].closest('tr');
-    await act(async () => { fireEvent.click(row.querySelector('[title="Edit Kid Record"]')); });
+    await act(async () => { fireEvent.click(row.querySelector('[aria-label^="Actions for"]')); });
+    await act(async () => { fireEvent.click(screen.getByText('Edit Kid')); });
     expect(await screen.findByDisplayValue('Not enrolled')).toBeTruthy();
   });
 });
@@ -265,7 +266,8 @@ describe('StudentManagement: no mock attendance', () => {
     renderPage();
     await screen.findAllByText('Asha');
     const row = screen.getAllByText('Asha')[0].closest('tr');
-    await act(async () => { fireEvent.click(row.querySelector('[title="View Kid Profile & Badges"]')); });
+    await act(async () => { fireEvent.click(row.querySelector('[aria-label^="Actions for"]')); });
+    await act(async () => { fireEvent.click(screen.getByText('View Profile')); });
     expect(await screen.findByText('Overview')).toBeTruthy();
   });
 });

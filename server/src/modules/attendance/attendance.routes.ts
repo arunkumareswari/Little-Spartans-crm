@@ -39,7 +39,7 @@ const rosterSchema = z.object({
 });
 
 const viewSchema = z.object({
-  id: uuid, status: mark, markedAt: z.date(), overridden: z.boolean(), approvalStatus: z.enum(APPROVALS), reviewNote: z.string().nullable(), coachName: z.string().nullable(),
+  id: uuid, status: mark, markedAt: z.date(), overridden: z.boolean(), approvalStatus: z.enum(APPROVALS), reviewNote: z.string().nullable(), coachName: z.string().nullable(), markedByName: z.string().nullable(),
   child: z.object({ id: uuid, code: z.string(), name: z.string(), ageMonths: z.number().int(), gender: z.enum(['MALE', 'FEMALE', 'OTHER']).nullable() }),
   session: z.object({ id: uuid, sessionDate: isoDate, startAt: z.date(), batch: named, center: centre, program: named }),
 });
@@ -84,18 +84,6 @@ export const attendanceRoutes: FastifyPluginAsyncZod<{ attendanceService: Attend
       },
     },
     async (request) => attendanceService.summary(request.query),
-  );
-
-  app.post(
-    '/attendance/review',
-    {
-      preHandler: requirePermission('attendance:override'),
-      schema: {
-        body: z.object({ attendanceIds: z.array(uuid).min(1).max(500), decision: z.enum(['APPROVE', 'REJECT']), note: z.string().trim().max(300).optional(), confirm: z.literal(true) }),
-        response: { 200: z.object({ reviewed: z.number().int() }) },
-      },
-    },
-    async (request) => attendanceService.review(getAuth(request), request.body),
   );
 
   app.get(

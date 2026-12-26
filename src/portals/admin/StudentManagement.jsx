@@ -1,17 +1,16 @@
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import StudentProfileView from './StudentProfileView';
 import { 
   GraduationCap, 
   Search, 
   Plus, 
-  Trash2, 
   Eye, 
   Edit3,
   Shield, 
   AlertTriangle, 
   CheckCircle2, 
   Clock, 
-  Phone,
   MapPin,
   Users,
   User,
@@ -23,13 +22,15 @@ import {
   X,
   Hash,
   Check,
-  ArrowLeftRight
+  ArrowLeftRight,
+  MoreHorizontal
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import KidAvatar from '../../components/common/KidAvatar';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import PackFlow from './PackFlow';
 import PlanPicker from '../../features/plans/PlanPicker';
@@ -53,6 +54,33 @@ export default function StudentManagement() {
   const [withdrawReason, setWithdrawReason] = useState('');
   const [withdrawDate, setWithdrawDate] = useState('');
   const [busy, setBusy] = useState(false);
+  const [actionMenu, setActionMenu] = useState(null); // { student, left, top }
+
+  useEffect(() => {
+    if (!actionMenu) return undefined;
+    const close = () => setActionMenu(null);
+    const onDown = (e) => { if (!e.target.closest('.kid-row-menu')) close(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [actionMenu]);
+
+  const toggleActionMenu = (e, student) => {
+    if (actionMenu?.student.id === student.id) {
+      setActionMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const height = 170;
+    const below = window.innerHeight - rect.bottom >= height;
+    setActionMenu({ student, left: Math.max(12, rect.right - 208), top: below ? rect.bottom + 6 : Math.max(12, rect.top - height) });
+  };
   const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   // Opens a profile or the edit form: the list row first, then the full record (parent email, medical notes) from the server.
@@ -265,11 +293,8 @@ export default function StudentManagement() {
   return (
     <div className="space-y-6">
       <PackFlow target={packTarget} onClose={closePack} />
-      {/* 1. Dynamic Student KPI Cards & Filters Container (Matching Reference UI/UX) */}
-      <div className="bg-white rounded-3xl sm:rounded-[28px] border border-[#172B5015] shadow-sm p-4 sm:p-5 relative overflow-hidden space-y-4">
-        {/* Subtle decorative curved orange wave accent in top-left */}
-        <div className="absolute top-0 left-0 w-28 h-28 bg-gradient-to-br from-[#F4510B] via-[#F4510B30] to-transparent rounded-br-[48px] opacity-20 pointer-events-none" />
-
+      {/* 1. Dynamic Student KPI Cards & Filters, straight on the page */}
+      <div className="space-y-4">
         {/* Top Row: 4 Dynamic KPI Cards + Enroll Button */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 relative z-10">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 flex-1">
@@ -338,7 +363,7 @@ export default function StudentManagement() {
         </div>
 
         {/* Second Row: Search and Filters Container */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-1 border-t border-[#172B500C] relative z-10">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 relative z-10">
           {/* Search Input */}
           <div className="relative flex-1 max-w-lg">
             <Search className="w-4 h-4 text-[#172B50]/40 absolute left-3.5 top-3 pointer-events-none" />
@@ -347,7 +372,7 @@ export default function StudentManagement() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search by Kid ID (e.g. LS-KID-26001), kid name, or parent..."
-              className="w-full pl-10 pr-8 py-2.5 text-xs font-medium bg-[#FFF4E8]/30 text-[#172B50] placeholder-[#172B5060] border border-[#172B5018] rounded-2xl shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] transition-all"
+              className="w-full pl-10 pr-8 py-2.5 text-xs font-medium bg-white text-[#172B50] placeholder-[#172B5060] border border-[#172B5018] rounded-2xl shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#F4510B20] focus:border-[#F4510B] transition-all"
             />
             {searchTerm && (
               <button
@@ -459,14 +484,6 @@ export default function StudentManagement() {
                     </span>
                   </div>
                 </th>
-                <th className="py-4 px-5">
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-[#F4510B]" />
-                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
-                      Parent Number
-                    </span>
-                  </div>
-                </th>
                 <th className="py-4 px-5 text-right">
                   <div className="flex items-center justify-end gap-1.5">
                     <Settings className="w-4 h-4 text-[#F4510B]" />
@@ -480,7 +497,7 @@ export default function StudentManagement() {
             <tbody className="divide-y divide-[#172B5010]">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
+                  <td colSpan="6" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
                     {/* Faint watermark of running kid athletes on the right */}
                     <div className="absolute right-6 bottom-4 opacity-15 pointer-events-none select-none hidden sm:block">
                       <svg className="w-36 h-28 text-[#F4510B]" viewBox="0 0 160 120" fill="currentColor">
@@ -579,7 +596,7 @@ export default function StudentManagement() {
                   <tr key={student.id} className="hover:bg-[#FFF4E8]/35 transition-colors">
                     {/* 1. Kid ID */}
                     <td className="py-3.5 px-5 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 font-black text-[#F4510B] bg-[#FFF5ED] px-2.5 py-1 rounded-lg border border-[#F4510B30] text-xs tracking-wide shadow-2xs">
+                      <span className="font-black text-[#F4510B] text-xs tracking-wide">
                         {student.unifiedJourneyId || student.id}
                       </span>
                     </td>
@@ -587,14 +604,7 @@ export default function StudentManagement() {
                     {/* 2. Kid Name */}
                     <td className="py-3.5 px-5">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={
-                            student.avatar ||
-                            'https://images.unsplash.com/photo-1544717305-2782549b5136?w=150&auto=format&fit=crop&q=80'
-                          }
-                          alt={student.name}
-                          className="w-10 h-10 rounded-xl object-cover ring-2 ring-[#172B5015] shrink-0"
-                        />
+                        <KidAvatar student={student} size="w-10 h-10" />
                         <div>
                           <button
                             type="button"
@@ -650,54 +660,17 @@ export default function StudentManagement() {
                       <span className="font-bold text-[#172B50] block">{student.parentName || 'Guardian'}</span>
                     </td>
 
-                    {/* 5. Parent Number */}
-                    <td className="py-3.5 px-5 whitespace-nowrap">
-                      {student.parentPhone ? (
-                        <a
-                          href={`tel:${student.parentPhone}`}
-                          className="text-xs font-medium text-[#172B50]/80 hover:text-[#F4510B] transition-colors inline-flex items-center gap-1"
-                        >
-                          <Phone className="w-3 h-3 text-[#172B50]/50" />
-                          <span>{student.parentPhone}</span>
-                        </a>
-                      ) : (
-                        <span className="text-xs text-[#172B50]/40">-</span>
-                      )}
-                    </td>
-
-                    {/* 6. Actions */}
+                    {/* 5. Actions */}
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openProfile(student)}
-                          className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
-                          title="View Kid Profile & Badges"
-                        >
-                          <Eye className="w-4 h-4 text-[#172B50]" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(student)}
-                          className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] transition-colors cursor-pointer"
-                          title="Edit Kid Record"
-                        >
-                          <Edit3 className="w-4 h-4 text-[#172B50]" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setWithdrawTarget(student);
-                            setWithdrawReason('');
-                            setWithdrawDate(todayYmd);
-                          }}
-                          disabled={student.status === 'Withdrawn'}
-                          className="p-1.5 rounded-lg text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                          title={student.status === 'Withdrawn' ? 'Already withdrawn' : 'Withdraw from the academy'}
-                        >
-                          <Trash2 className="w-4 h-4 text-[#F4510B]" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Actions for ${student.name}`}
+                        aria-expanded={actionMenu?.student.id === student.id}
+                        onClick={(e) => toggleActionMenu(e, student)}
+                        className="kid-row-menu w-8 h-8 rounded-full inline-flex items-center justify-center bg-[#FFF4E8] hover:bg-[#F4510B] text-[#172B50] hover:text-white border border-[#172B5015] transition-colors cursor-pointer"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -706,6 +679,47 @@ export default function StudentManagement() {
           </table>
         </div>
       </div>
+
+      {/* Row menu, in <body> so the table cannot cut it off */}
+      {actionMenu && createPortal(
+        <div
+          className="kid-row-menu fixed z-[70] w-52 bg-white rounded-2xl border border-[#172B5018] shadow-xl py-1.5"
+          style={{ top: actionMenu.top, left: actionMenu.left }}
+        >
+          <button
+            type="button"
+            onClick={() => { setActionMenu(null); openProfile(actionMenu.student); }}
+            className="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>View Profile</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActionMenu(null); openEdit(actionMenu.student); }}
+            className="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+            <span>Edit Kid</span>
+          </button>
+          {actionMenu.student.status !== 'Withdrawn' && (
+            <button
+              type="button"
+              onClick={() => {
+                setActionMenu(null);
+                setWithdrawTarget(actionMenu.student);
+                setWithdrawReason('');
+                setWithdrawDate(todayYmd);
+              }}
+              className="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer text-rose-700 hover:bg-rose-50 border-t border-slate-100"
+            >
+              <UserX className="w-3.5 h-3.5" />
+              <span>Withdraw Kid</span>
+            </button>
+          )}
+        </div>,
+        document.body,
+      )}
 
       {/* Add Student Modal */}
       <Modal

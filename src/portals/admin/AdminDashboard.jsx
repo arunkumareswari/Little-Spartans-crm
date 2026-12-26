@@ -137,10 +137,6 @@ export default function AdminDashboard() {
   }, [commonLocations, allStudents, data.attendanceRecords, todayYmd]);
 
   // 4. Pending Approvals Counts
-  const pendingAttendanceCount = useMemo(
-    () => (data.attendanceRecords || []).filter((r) => r.approvalStatus === 'Pending Admin Approval').length,
-    [data.attendanceRecords]
-  );
   const pendingLeaveCount = useMemo(() => {
     const st = (data.studentLeaveRequests || []).filter((l) => l.status === 'Pending').length;
     const ch = (data.coachLeaveRequests || []).filter((l) =>
@@ -152,7 +148,7 @@ export default function AdminDashboard() {
     () => (data.compensationRequests || []).filter((c) => c.status === 'Pending Allocation').length,
     [data.compensationRequests]
   );
-  const totalPendingApprovals = pendingAttendanceCount + pendingLeaveCount + pendingCompCount;
+  const totalPendingApprovals = pendingLeaveCount + pendingCompCount;
 
   // 5. Recent Activities Timeline (Latest 4 live activities)
   const recentActivities = useMemo(() => {
@@ -610,32 +606,6 @@ export default function AdminDashboard() {
           </div>
 
           <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentView('attendance_compensation');
-                setActiveSubTab('student_attendance');
-              }}
-              className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FFF4E8] border border-[#F4510B]/20 hover:border-[#F4510B] text-left cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#FFF4E8] flex items-center justify-center">
-                  <Users className="w-4 h-4 text-[#F4510B]" />
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold text-[#172B50]">Attendance Approvals</p>
-                  <p className="text-[11px] text-[#172B50]/65">
-                    {pendingAttendanceCount > 0
-                      ? `${pendingAttendanceCount} record${pendingAttendanceCount === 1 ? '' : 's'} awaiting approval`
-                      : 'All submissions reviewed'}
-                  </p>
-                </div>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#FFF4E8] text-[#F4510B] text-xs font-black">
-                {pendingAttendanceCount}
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={() => {

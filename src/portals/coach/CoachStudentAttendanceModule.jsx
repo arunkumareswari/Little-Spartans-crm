@@ -2,7 +2,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
   CheckCircle2,
-  XCircle,
   Clock,
   Calendar,
   ChevronDown,
@@ -12,22 +11,14 @@ import {
   RotateCcw,
   Check,
   X,
-  AlertCircle,
   Search,
   Sparkles,
   ArrowRight,
-  Lock,
   Send,
-  ShieldAlert,
   MapPin,
   Layers
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
-import {
-  getCoachAssignedBatches,
-  ATTENDANCE_APPROVAL_STATUSES,
-  isChildActivelyEnrolledInBatch
-} from '../../services/attendanceService';
 import Modal from '../../components/common/Modal';
 import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
 import { useCoachAttendanceApi } from '../../features/coach/useCoachAttendanceApi';
@@ -283,7 +274,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     };
   }, [batchStudents, draftAttendance]);
 
-  // Current batch and session date records to determine approval status
+  // The marks already saved for this batch and date
   const currentSessionRecords = useMemo(() => {
     if (!selectedBatch) return [];
     return (attendanceApi.records || []).filter(
@@ -292,47 +283,24 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     );
   }, [selectedBatch, sessionDate, attendanceApi.records]);
 
-  const sessionApprovalStatus = useMemo(() => {
-    if (currentSessionRecords.length === 0) return null;
-    const statuses = currentSessionRecords.map(r => r.approvalStatus);
-    if (statuses.length > 0 && statuses.every(s => s === ATTENDANCE_APPROVAL_STATUSES.APPROVED)) {
-      return ATTENDANCE_APPROVAL_STATUSES.APPROVED;
-    }
-    if (statuses.some(s => s === ATTENDANCE_APPROVAL_STATUSES.REJECTED)) {
-      return ATTENDANCE_APPROVAL_STATUSES.REJECTED;
-    }
-    if (statuses.some(s => s === ATTENDANCE_APPROVAL_STATUSES.PENDING)) {
-      return ATTENDANCE_APPROVAL_STATUSES.PENDING;
-    }
-    return null;
-  }, [currentSessionRecords]);
+  const savedMarks = useMemo(() => new Map(currentSessionRecords.map(r => [r.studentId, r.status])), [currentSessionRecords]);
+  const isSaved = savedMarks.size > 0;
+  const hasChanges = batchStudents.some(st => draftAttendance[st.id] && draftAttendance[st.id] !== savedMarks.get(st.id));
 
-  const rejectionReason = useMemo(() => {
-    const rejected = currentSessionRecords.find(r => r.approvalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED);
-    return rejected?.rejectionReason || '';
-  }, [currentSessionRecords]);
-
-  // The server also says when marking is not open (not your session, or outside the marking window).
+  // The server says when marking is not open (not your session, or outside the marking window).
   const serverLocked = Boolean(attendanceApi.roster && attendanceApi.roster.canMark === false);
-  const isLocked = sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING || sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED || serverLocked;
+  const isLocked = serverLocked;
 
   // Attendance button toggle (P / A)
   const handleToggleAttendance = (studentId, targetStatus) => {
     if (isLocked) {
-      addToast(
-        serverLocked && !sessionApprovalStatus
-          ? attendanceApi.roster.lockedReason || 'Attendance cannot be marked for this session now.'
-          : sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED
-          ? 'Attendance has been approved by Admin and is locked.'
-          : 'Attendance has been submitted to Admin and is locked for review.',
-        'warning'
-      );
+      addToast(attendanceApi.roster.lockedReason || 'Attendance cannot be marked for this session now.', 'warning');
       return;
     }
     setDraftAttendance(prev => {
       const current = prev[studentId];
-      // Clicking the already active status deselects it (back to unmarked)
-      const nextStatus = current === targetStatus ? null : targetStatus;
+      // Clicking the active status again takes the change back: to the saved mark, or to unmarked.
+      const nextStatus = current === targetStatus ? savedMarks.get(studentId) || null : targetStatus;
       return {
         ...prev,
         [studentId]: nextStatus
@@ -340,21 +308,21 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
     });
   };
 
-  // Clear all markings for current session
+  // Clear the markings that are not saved yet
   const handleClearAll = () => {
     if (isLocked) {
-      addToast('Cannot clear markings for a submitted or approved session.', 'warning');
+      addToast(attendanceApi.roster.lockedReason || 'Attendance cannot be marked for this session now.', 'warning');
       return;
     }
     const cleared = {};
     batchStudents.forEach(st => {
-      cleared[st.id] = null;
+      cleared[st.id] = savedMarks.get(st.id) || null;
     });
     setDraftAttendance(cleared);
     addToast('Markings cleared for this session.', 'info');
   };
 
-  // Submit attendance for Admin approval
+  // Save the marks; they are final at once
   const handleSaveAttendance = async () => {
     if (isLocked) {
       addToast('This session is locked against further edits.', 'warning');
@@ -416,12 +384,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
       markedEntries.map(e => ({ childId: e.childId, status: e.status }))
     );
     if (result.success) {
-      addToast(
-        sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED
-          ? `Attendance resubmitted for Admin review (${selectedBatch.name})!`
-          : `Attendance submitted for Admin approval (${selectedBatch.name})! Records locked pending review.`,
-        'success'
-      );
+      addToast(`Attendance saved (${selectedBatch.name}).`, 'success');
     } else {
       addToast(result.error || 'Failed to submit attendance.', 'error');
     }
@@ -1125,27 +1088,15 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
           </div>
 
-          {/* Right Controls: Approval Status & View History Button */}
+          {/* Right Controls: Saved Status & View History Button */}
           <div className="flex items-center flex-wrap gap-2.5 self-start md:self-end pt-1 md:pt-0">
-            {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
+            {isSaved && (
               <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Approved &amp; Published</span>
+                <span>Attendance Saved</span>
               </span>
             )}
-            {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
-                <Clock className="w-3.5 h-3.5 text-amber-600" />
-                <span>Pending Admin Approval</span>
-              </span>
-            )}
-            {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
-                <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                <span>Revision Required</span>
-              </span>
-            )}
-            {!sessionApprovalStatus && (
+            {!isSaved && (
               <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
                 <span>Not Submitted</span>
               </span>
@@ -1164,39 +1115,6 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
 
         </div>
 
-        {/* Informational Status Banners for the Session */}
-        {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED && (
-          <div className="mt-3.5 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-            <div>
-              <h4 className="text-xs font-black text-rose-900 uppercase tracking-wide">
-                Attendance Returned by Admin for Revision
-              </h4>
-              <p className="text-xs text-rose-700 mt-0.5 leading-relaxed">
-                <span className="font-bold">Admin Feedback: </span>
-                {rejectionReason || 'Please review and adjust kid markings, then click Resubmit Attendance for approval.'}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING && (
-          <div className="mt-3.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-center gap-3">
-            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="text-xs text-amber-800 font-medium">
-              Attendance for this session was submitted to Admin and is <span className="font-bold">locked for review</span>. Records will be published to parents once approved.
-            </p>
-          </div>
-        )}
-
-        {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED && (
-          <div className="mt-3.5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <p className="text-xs text-emerald-800 font-medium">
-              Attendance verified and <span className="font-bold">approved by Admin</span>. Published live to Parent Portal.
-            </p>
-          </div>
-        )}
       </div>
 
       {/* ============================================================ */}
@@ -1426,42 +1344,22 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
             <span>Clear</span>
           </button>
 
-          {sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.APPROVED ? (
+          {isSaved && !hasChanges ? (
             <button
               type="button"
               disabled
               className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow-xs opacity-90 cursor-not-allowed"
-              title="Attendance verified & approved by Admin"
+              title="All marks are saved"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Attendance Approved</span>
-            </button>
-          ) : sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.PENDING ? (
-            <button
-              type="button"
-              disabled
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-amber-600 text-white text-xs font-black shadow-xs opacity-90 cursor-not-allowed"
-              title="Attendance is under review by Admin"
-            >
-              <Lock className="w-4 h-4" />
-              <span>Pending Admin Approval</span>
-            </button>
-          ) : sessionApprovalStatus === ATTENDANCE_APPROVAL_STATUSES.REJECTED ? (
-            <button
-              type="button"
-              onClick={handleSaveAttendance}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#F4510B] hover:bg-[#e04505] text-white text-xs font-black shadow-xs hover:shadow transition-all cursor-pointer"
-              title="Resubmit attendance with updated markings"
-            >
-              <Send className="w-4 h-4" />
-              <span>Resubmit for Approval</span>
+              <span>Attendance Saved</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={handleSaveAttendance}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#F4510B] hover:bg-[#e04505] text-white text-xs font-black shadow-xs hover:shadow transition-all cursor-pointer"
-              title="Submit attendance for Admin approval"
+              title="Submit attendance"
             >
               <Send className="w-4 h-4" />
               <span>Submit Attendance</span>

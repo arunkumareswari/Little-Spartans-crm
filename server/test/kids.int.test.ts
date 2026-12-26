@@ -224,13 +224,12 @@ describe('GET /enrolments/:id/classes', () => {
     expect(items.at(-1)).toMatchObject({ date: '2027-02-25', number: 24, status: 'SCHEDULED', sessionId: null }); // beyond the generated classes
     expect(items.filter((d) => d.status === 'HOLIDAY').map((d) => d.date)).toEqual(['2026-12-24', '2026-12-31']);
 
-    const mark = (i: number, status: string, approvalStatus: string) =>
-      ctx.prisma.attendance.create({ data: { sessionId: items[i]!.sessionId!, childId: kid.id, enrolmentId: id, status: status as 'PRESENT', approvalStatus: approvalStatus as 'PENDING', markedBy: kid.id, markedAt: new Date() } });
-    await mark(0, 'PRESENT', 'APPROVED');
-    await mark(1, 'ABSENT', 'APPROVED');
-    await mark(2, 'PRESENT', 'PENDING');
+    const mark = (i: number, status: string) =>
+      ctx.prisma.attendance.create({ data: { sessionId: items[i]!.sessionId!, childId: kid.id, enrolmentId: id, status: status as 'PRESENT', markedBy: kid.id, markedAt: new Date() } });
+    await mark(0, 'PRESENT');
+    await mark(1, 'ABSENT');
     items = (await admin('GET', `/enrolments/${id}/classes`)).json().items;
-    expect(items.slice(0, 4).map((d) => d.status)).toEqual(['PRESENT', 'ABSENT', 'WAITING_APPROVAL', 'SCHEDULED']);
+    expect(items.slice(0, 3).map((d) => d.status)).toEqual(['PRESENT', 'ABSENT', 'SCHEDULED']);
     expect((await call('GET', `/enrolments/${id}/classes`, 'PARENT')).statusCode).toBe(403);
   });
 });

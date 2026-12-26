@@ -3,7 +3,7 @@ import { coveringHoliday, matchesRule } from '../scheduling/calendar.js';
 import type { BatchCalendar } from './batch-calendar.js';
 import { isCounted, type CalendarSession } from './enrolment-calendar.js';
 
-export type ClassDayStatus = 'SCHEDULED' | 'PRESENT' | 'ABSENT' | 'WAITING_APPROVAL' | 'NOT_MARKED' | 'HOLIDAY' | 'CANCELLED' | 'COMPENSATION';
+export type ClassDayStatus = 'SCHEDULED' | 'PRESENT' | 'ABSENT' | 'NOT_MARKED' | 'HOLIDAY' | 'CANCELLED' | 'COMPENSATION';
 
 export interface ClassDay {
   date: string;
@@ -25,7 +25,6 @@ export interface ClassSession extends CalendarSession {
 export interface Mark {
   sessionId: string;
   status: 'PRESENT' | 'ABSENT';
-  approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
 export const istHhmm = (at: Date): string => new Date(at.getTime() + 330 * 60_000).toISOString().slice(11, 16);
@@ -58,8 +57,7 @@ export function classDays(
       const over = date < now.today || (date === now.today && endTime <= now.hhmm);
       const status: ClassDayStatus =
         s.status === 'HOLIDAY' || s.status === 'CANCELLED' ? s.status
-        : mark && mark.approvalStatus === 'PENDING' ? 'WAITING_APPROVAL'
-        : mark && mark.approvalStatus === 'APPROVED' ? mark.status
+        : mark ? mark.status
         : over ? 'NOT_MARKED' : 'SCHEDULED';
       days.push({ date, startTime: istHhmm(s.startAt), endTime, status, number: next(isCounted(s)), sessionId: s.id });
     }

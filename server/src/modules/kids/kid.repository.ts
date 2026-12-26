@@ -364,7 +364,7 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
 
   async classRecords(id: string) {
     const [marks, bookings] = await Promise.all([
-      this.db.attendance.findMany({ where: { enrolmentId: id }, select: { sessionId: true, status: true, approvalStatus: true } }),
+      this.db.attendance.findMany({ where: { enrolmentId: id }, select: { sessionId: true, status: true } }),
       this.db.compensationBooking.findMany({
         where: { credit: { enrolmentId: id }, status: { not: 'CANCELLED' } },
         select: { targetSession: { select: { id: true, sessionDate: true, startAt: true, endAt: true, batch: { select: { name: true, center: { select: { name: true } } } } } } },

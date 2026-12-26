@@ -185,7 +185,7 @@ export default function SuperCoachReportsModule({
       icon: MapPin,
       accent: 'from-[#FFF4E8] to-white border-[#F4510B]/20',
       iconBg: 'bg-[#FFF4E8] text-[#F4510B]',
-      headers: ['Location', 'Active Classes', 'Enrolled Kids', 'Approved Attendance %'],
+      headers: ['Location', 'Active Classes', 'Enrolled Kids', 'Attendance %'],
       rows: chartRows.map((r) => [
         r.location,
         r.classes,
