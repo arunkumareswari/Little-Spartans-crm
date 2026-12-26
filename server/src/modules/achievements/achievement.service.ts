@@ -179,7 +179,7 @@ export class AchievementService {
   private async assertCoachScope(coachId: string, childId: string, batchId: string): Promise<string> {
     const range = this.thisQuarter();
     if (!(await this.repos.evaluations.isEnrolled(childId, batchId)) || !(await this.repos.evaluations.teachesBatch(coachId, batchId, range.start, range.end))) {
-      throw new BusinessRuleError('NOT_YOUR_CHILD', 'You can act only for children in the batches you coach.');
+      throw new BusinessRuleError('NOT_YOUR_CHILD', 'You can act only for kids in the batches you coach.');
     }
     const programId = await this.repos.achievements.batchProgram(batchId);
     if (!programId) throw new NotFoundError('Batch', batchId);
@@ -215,7 +215,7 @@ export class AchievementService {
         const badge = await achievements.findBadge(input.itemId);
         if (!badge || badge.status !== 'ACTIVE') throw new NotFoundError('Badge', input.itemId);
         if (badge.programId !== programId) throw new BusinessRuleError('NOT_IN_PROGRAM', 'That badge is not part of this batch\'s program.');
-        if (demonstrated.length === 0) throw new BusinessRuleError('DEMONSTRATED_REQUIRED', 'Tick at least one thing the child showed.');
+        if (demonstrated.length === 0) throw new BusinessRuleError('DEMONSTRATED_REQUIRED', 'Tick at least one thing the kid showed.');
         name = badge.name;
       } else {
         const milestone = await achievements.findMilestone(input.itemId);
@@ -223,7 +223,7 @@ export class AchievementService {
         if (milestone.programId !== null && milestone.programId !== programId) throw new BusinessRuleError('NOT_IN_PROGRAM', 'That milestone is not part of this batch\'s program.');
         name = milestone.title;
       }
-      if (await achievements.hasStanding(input.childId, input.kind, input.itemId, 'CONFIRMED')) throw new BusinessRuleError('ALREADY_ACHIEVED', 'This has already been confirmed for the child.'); // BM-05
+      if (await achievements.hasStanding(input.childId, input.kind, input.itemId, 'CONFIRMED')) throw new BusinessRuleError('ALREADY_ACHIEVED', 'This has already been confirmed for the kid.'); // BM-05
       if (await achievements.hasStanding(input.childId, input.kind, input.itemId, 'SUBMITTED')) throw new BusinessRuleError('ALREADY_SUBMITTED', 'This is already waiting for the Super Coach.');
 
       const id = await achievements.create({

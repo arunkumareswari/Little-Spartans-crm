@@ -166,7 +166,7 @@ export class LeadService {
       const existing = await repos.leads.findOpenByPhone(phone, input.childName);
       if (existing) {
         const who = existing.childName ? `${existing.childName} (${existing.parentName})` : existing.parentName;
-        throw new ConflictError(`${who} is already an open lead with this number. Open that lead instead, or use another child's name for a sibling.`);
+        throw new ConflictError(`${who} is already an open lead with this number. Open that lead instead, or use another kid's name for a sibling.`);
       }
       const lead = await repos.leads.create({
         code: formatLeadCode(await repos.leads.nextSequence(LEAD_SEQUENCE)),
@@ -217,7 +217,7 @@ export class LeadService {
         after = await repos.leads.edit(id, version, edits);
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
-        throw new ConflictError('Another open enquiry already uses this phone number for a child with this name.');
+        throw new ConflictError('Another open enquiry already uses this phone number for a kid with this name.');
       }
       if (!after) throw new ConflictError('This lead was changed by someone else. Reload it and try again.'); // 409
       await repos.audit.append(

@@ -125,9 +125,9 @@ export class ObservationService {
       const today = todayIst(this.deps.clock.now());
       const range = quarterRange(periodOf(today));
       if (!(await evaluations.isEnrolled(input.childId, input.batchId)) || !(await evaluations.teachesBatch(coach.id, input.batchId, range.start, range.end))) {
-        throw new BusinessRuleError('NOT_YOUR_CHILD', 'You can observe only children in the batches you coach.'); // OB-01
+        throw new BusinessRuleError('NOT_YOUR_CHILD', 'You can observe only kids in the batches you coach.'); // OB-01
       }
-      if (await observations.hasOpen(input.childId)) throw new BusinessRuleError('ALREADY_SUBMITTED', 'An observation for this child is already waiting for the Super Coach.'); // OB-02
+      if (await observations.hasOpen(input.childId)) throw new BusinessRuleError('ALREADY_SUBMITTED', 'An observation for this kid is already waiting for the Super Coach.'); // OB-02
 
       const active = await observations.listDimensions(true);
       const seen = new Set<string>();
