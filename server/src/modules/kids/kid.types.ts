@@ -49,6 +49,7 @@ export interface EnrolmentRecord {
   childId: string;
   batchId: string;
   programId: string;
+  planId: string | null;
   renewalOfId: string | null;
   /** Set when a later term renews this one (a term is renewed at most once). */
   renewedById: string | null;
@@ -71,6 +72,7 @@ export interface EnrolmentWithContext extends EnrolmentRecord {
   program: { id: string; name: string; family: ProgramFamily; minAgeMonths: number; maxAgeMonths: number };
   batch: { id: string; name: string; daysOfWeek: number[]; startTime: string; endTime: string; centerId: string; validFrom: string; validTo: string | null; generatedThrough: string | null; capacity: number };
   center: { id: string; name: string };
+  plan: { id: string; name: string } | null;
 }
 
 export interface NewEnrolment {
@@ -78,6 +80,7 @@ export interface NewEnrolment {
   childId: string;
   batchId: string;
   programId: string;
+  planId: string | null;
   renewalOfId: string | null;
   termNo: number;
   paymentNote: string | null;

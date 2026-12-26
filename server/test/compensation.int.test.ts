@@ -74,6 +74,13 @@ describe('credits (CP-01, BR-15)', () => {
     expect(list[0]).toMatchObject({ status: 'AVAILABLE', spendable: true, expiresOn: '2027-03-01', child: { code: 'LS-2026-0001' }, missed: { sessionDate: '2026-12-03' } });
   });
 
+  it('an absence on a plan without compensation (Monthly) earns no credit', async () => {
+    const plan = await ctx.prisma.membershipPlan.create({ data: { name: 'Monthly Plan', priceInr: 3000, durationMonths: 1, registrationFeeInr: 1000, compensationAllowed: false } });
+    await ctx.prisma.enrolment.updateMany({ where: { childId: aarav }, data: { planId: plan.id } });
+    await mark(sessionOn(sessionsA, '2026-12-03'), aarav, 'ABSENT');
+    expect(await credits()).toHaveLength(0);
+  });
+
   it('changing ABSENT to PRESENT voids an unspent credit; back to ABSENT brings it back', async () => {
     const s = sessionOn(sessionsA, '2026-12-01');
     await mark(s, aarav, 'ABSENT');

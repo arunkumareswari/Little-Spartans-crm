@@ -35,6 +35,8 @@ export function toProgram(p, { centers = [], batches = [] } = {}) {
     ageGroup: p.ageLabel || `${minAge}-${maxAge} yrs`,
     skillLevel: p.skillLevel || 'All Levels',
     defaultSessionsTotal: p.defaultSessionsTotal,
+    sessionsPerWeek: p.sessionsPerWeek ?? 2,
+    planIds: p.planIds || [],
     programType: p.programType || 'Ongoing Term',
     duration: p.durationLabel || '60 mins / session',
     locations,
@@ -59,6 +61,8 @@ export const toProgramBody = (form) => ({
   programType: form.programType,
   durationLabel: form.duration,
   ageLabel: form.ageGroup,
+  sessionsPerWeek: form.sessionsPerWeek,
+  planIds: form.planIds,
   // Only an uploaded picture is stored; the default placeholder is not.
   ...(form.coverImage === DEFAULT_COVER ? {} : { coverImage: form.coverImage || null }),
   centerIds: form.locationIds,

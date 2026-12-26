@@ -30,6 +30,7 @@ import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import PlanPicker from '../../features/plans/PlanPicker';
 import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import { takeQuickAction } from '../../utils/quickAction';
 
@@ -82,6 +83,7 @@ export default function StudentManagement() {
   const [dob, setDob] = useState('');
   const [batchId, setBatchId] = useState('');
   const [startDate, setStartDate] = useState(todayYmd);
+  const [planId, setPlanId] = useState('');
   const [gender, setGender] = useState('Male');
   const [program, setProgram] = useState('');
   const [center, setCenter] = useState('');
@@ -156,6 +158,7 @@ export default function StudentManagement() {
     setProgram(selectedProgram !== 'All' ? selectedProgram : api.programs[0]?.name || '');
     setBatchId('');
     setStartDate(todayYmd);
+    setPlanId('');
     setConsentSigned(false);
     setConsentError('');
     setWhatsapp({ utility: false, marketing: false });
@@ -185,7 +188,7 @@ export default function StudentManagement() {
     }
     setBusy(true);
     const result = await api.addStudent({
-      name: name.trim(), dob, gender, parentName: parentName.trim(), parentPhone, parentEmail, medicalNote, batchId, startDate,
+      name: name.trim(), dob, gender, parentName: parentName.trim(), parentPhone, parentEmail, medicalNote, batchId, startDate, planId,
       consentSigned,
       whatsappConsent: whatsapp.utility,
       whatsappMarketingConsent: whatsapp.marketing,
@@ -742,6 +745,7 @@ export default function StudentManagement() {
               <DateInput required value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
             </div>
           </div>
+          <PlanPicker program={program} value={planId} onChange={setPlanId} batchId={batchId} startDate={startDate} dob={dob} className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
           {batchChoices.length === 0 && (
             <p className="text-[11px] text-[#172B50]/60 -mt-2">There is no active batch for this centre and program yet. Create one in Programs &amp; Batches first.</p>
           )}

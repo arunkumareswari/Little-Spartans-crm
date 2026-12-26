@@ -107,7 +107,7 @@ const consentSelect = { id: true, childId: true, parentId: true, purpose: true, 
 const toChild = (row: Prisma.ChildGetPayload<{ select: typeof childSelect }>): ChildRecord => ({ ...row, dob: dateToIso(row.dob) });
 
 const enrolmentSelect = {
-  id: true, childId: true, batchId: true, programId: true, renewalOfId: true, termNo: true, paymentNote: true,
+  id: true, childId: true, batchId: true, programId: true, planId: true, renewalOfId: true, termNo: true, paymentNote: true,
   startDate: true, firstSessionDate: true, baseEndDate: true, endDate: true, sessionsTotal: true, status: true,
   ageBandOverrideReason: true, withdrawnOn: true, withdrawReason: true, activatedAt: true, version: true,
   renewedBy: { select: { id: true } },
@@ -115,6 +115,7 @@ const enrolmentSelect = {
 
 const contextSelect = {
   ...enrolmentSelect,
+  plan: { select: { id: true, name: true } },
   program: { select: { id: true, name: true, family: true, minAgeMonths: true, maxAgeMonths: true } },
   batch: { select: { id: true, name: true, daysOfWeek: true, startTime: true, endTime: true, centerId: true, validFrom: true, validTo: true, generatedThrough: true, capacity: true, center: { select: { id: true, name: true } } } },
 } as const satisfies Prisma.EnrolmentSelect;
@@ -138,11 +139,12 @@ function toRecord(row: EnrolmentRow): EnrolmentRecord {
 }
 
 function toContext(row: ContextRow): EnrolmentWithContext {
-  const { program, batch, ...rest } = row;
+  const { program, batch, plan, ...rest } = row;
   const { center, ...b } = batch;
   return {
     ...toRecord(rest),
     program,
+    plan,
     center,
     batch: { ...b, validFrom: dateToIso(b.validFrom), validTo: opt(b.validTo), generatedThrough: opt(b.generatedThrough) },
   };

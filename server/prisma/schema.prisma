@@ -275,6 +275,11 @@ model MembershipPlan {
   name                String       @unique
   priceInr            Int          @map("price_inr")
   durationMonths      Int          @map("duration_months")
+  /// Weeks paid for and free (complimentary) weeks. Classes in a pack = (paid + extra) x the program's classes per week.
+  paidWeeks           Int          @default(4) @map("paid_weeks")
+  extraWeeks          Int          @default(0) @map("extra_weeks")
+  /// false: an absence earns no compensation class (Monthly).
+  compensationAllowed Boolean      @default(true) @map("compensation_allowed")
   registrationFeeInr  Int          @map("registration_fee_inr")
   reportCardFeeInr    Int          @default(0) @map("report_card_fee_inr")
   /// null = the plan has no break option (the Monthly plan: "N/A")
@@ -296,6 +301,7 @@ model MembershipPlan {
   createdBy           String?      @map("created_by") @db.Uuid
 
   offers              OfferPlan[]
+  enrolments          Enrolment[]
 
   @@map("membership_plans")
 }
@@ -358,6 +364,10 @@ model Program {
   maxAgeMonths         Int                @map("max_age_months")
   defaultSessionsTotal Int                @default(24) @map("default_sessions_total")
   termWeeks            Int                @default(12) @map("term_weeks")
+  /// Classes a kid attends in a week.
+  sessionsPerWeek      Int                @default(2) @map("sessions_per_week")
+  /// Membership plans sold for this program; empty = every plan.
+  planIds              String[]           @default([]) @map("plan_ids") @db.Uuid
   descriptionMd        String?            @map("description_md")
   philosophyMd         String?            @map("philosophy_md")
   structureMd          String?            @map("structure_md")
@@ -821,6 +831,8 @@ model Enrolment {
   batchId               String          @map("batch_id") @db.Uuid
   /// Always the batch's program (K-20).
   programId             String          @map("program_id") @db.Uuid
+  /// The membership plan the class count came from; null on enrolments made before plans were linked.
+  planId                String?         @map("plan_id") @db.Uuid
   /// A term is renewed at most once.
   renewalOfId           String?         @unique @map("renewal_of_id") @db.Uuid
   /// The lead this enrolment converted (L-12). A lead converts once.
@@ -848,6 +860,7 @@ model Enrolment {
   child      Child        @relation(fields: [childId], references: [id])
   batch      Batch        @relation(fields: [batchId], references: [id])
   program    Program      @relation(fields: [programId], references: [id])
+  plan       MembershipPlan? @relation(fields: [planId], references: [id])
   renewalOf  Enrolment?   @relation("Renewal", fields: [renewalOfId], references: [id])
   renewedBy  Enrolment?   @relation("Renewal")
   lead       Lead?        @relation(fields: [leadId], references: [id])
@@ -856,6 +869,7 @@ model Enrolment {
   @@index([batchId, status])
   @@index([childId])
   @@index([endDate])
+  @@index([planId])
   @@map("enrolments")
 }
 

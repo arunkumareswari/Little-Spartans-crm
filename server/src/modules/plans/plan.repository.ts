@@ -7,6 +7,9 @@ export interface Plan {
   name: string;
   priceInr: number;
   durationMonths: number;
+  paidWeeks: number;
+  extraWeeks: number;
+  compensationAllowed: boolean;
   registrationFeeInr: number;
   reportCardFeeInr: number;
   breakFeeInr: number | null;
@@ -32,7 +35,9 @@ export interface PlanRepository {
   findByName(name: string): Promise<Plan | null>;
   create(input: PlanInput, createdBy: string): Promise<Plan>;
   update(id: string, input: Partial<PlanInput> & { status?: RecordStatus }): Promise<Plan>;
-  /** Fails with a foreign-key error when a payment or an offer uses the plan. */
+  /** True when a program lists this plan as one of its own. */
+  isListedByProgram(id: string): Promise<boolean>;
+  /** Fails with a foreign-key error when a payment, an offer or an enrolment uses the plan. */
   delete(id: string): Promise<void>;
 }
 
@@ -61,6 +66,10 @@ export class PrismaPlanRepository implements PlanRepository {
 
   async create(input: PlanInput, createdBy: string): Promise<Plan> {
     return toPlan(await this.db.membershipPlan.create({ data: { ...input, createdBy } }));
+  }
+
+  async isListedByProgram(id: string): Promise<boolean> {
+    return (await this.db.program.count({ where: { deletedAt: null, planIds: { has: id } } })) > 0;
   }
 
   async delete(id: string): Promise<void> {

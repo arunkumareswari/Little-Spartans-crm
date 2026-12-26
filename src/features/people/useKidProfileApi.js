@@ -79,6 +79,8 @@ export function useKidProfileApi(kidId) {
       id: e.id,
       program: e.program.name,
       programId: e.program.id,
+      planId: e.plan?.id || '',
+      plan: e.plan?.name || '',
       batch: e.batch.name,
       center: e.center.name,
       startDate: e.startDate,

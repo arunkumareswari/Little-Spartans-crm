@@ -55,10 +55,10 @@ async function seedMasterData(): Promise<void> {
 
 /** The rate card. Created once; later edits by the Admin are never overwritten by a deploy. */
 const PLANS = [
-  { name: 'Monthly Plan', priceInr: 3000, durationMonths: 1, registrationFeeInr: 1000, reportCardFeeInr: 1000, breakFeeInr: null, jerseyIncluded: false, batchCertificate: false, eventsDiscountPct: 0, freeClassFreeze: false, paymentWindowMonths: [], sortOrder: 1 },
-  { name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, registrationFeeInr: 1000, reportCardFeeInr: 1000, breakFeeInr: 750, jerseyIncluded: false, batchCertificate: true, eventsDiscountPct: 0, freeClassFreeze: false, paymentWindowMonths: [], sortOrder: 2 },
-  { name: 'Half-Yearly Plan', priceInr: 13500, durationMonths: 7, registrationFeeInr: 500, reportCardFeeInr: 1000, breakFeeInr: 500, jerseyIncluded: false, batchCertificate: true, eventsDiscountPct: 10, freeClassFreeze: false, paymentWindowMonths: [10], sortOrder: 3 },
-  { name: 'Annual Plan', priceInr: 18000, durationMonths: 10, registrationFeeInr: 500, reportCardFeeInr: 0, breakFeeInr: 0, jerseyIncluded: true, batchCertificate: true, eventsDiscountPct: 15, freeClassFreeze: true, paymentWindowMonths: [7], sortOrder: 4 },
+  { name: 'Monthly Plan', priceInr: 3000, durationMonths: 1, paidWeeks: 4, extraWeeks: 0, compensationAllowed: false, registrationFeeInr: 1000, reportCardFeeInr: 1000, breakFeeInr: null, jerseyIncluded: false, batchCertificate: false, eventsDiscountPct: 0, freeClassFreeze: false, paymentWindowMonths: [], sortOrder: 1 },
+  { name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, paidWeeks: 12, extraWeeks: 1, compensationAllowed: true, registrationFeeInr: 1000, reportCardFeeInr: 1000, breakFeeInr: 750, jerseyIncluded: false, batchCertificate: true, eventsDiscountPct: 0, freeClassFreeze: false, paymentWindowMonths: [], sortOrder: 2 },
+  { name: 'Half-Yearly Plan', priceInr: 13500, durationMonths: 7, paidWeeks: 24, extraWeeks: 4, compensationAllowed: true, registrationFeeInr: 500, reportCardFeeInr: 1000, breakFeeInr: 500, jerseyIncluded: false, batchCertificate: true, eventsDiscountPct: 10, freeClassFreeze: false, paymentWindowMonths: [10], sortOrder: 3 },
+  { name: 'Annual Plan', priceInr: 18000, durationMonths: 10, paidWeeks: 36, extraWeeks: 4, compensationAllowed: true, registrationFeeInr: 500, reportCardFeeInr: 0, breakFeeInr: 0, jerseyIncluded: true, batchCertificate: true, eventsDiscountPct: 15, freeClassFreeze: true, paymentWindowMonths: [7], sortOrder: 4 },
 ];
 
 async function seedPlans(): Promise<void> {

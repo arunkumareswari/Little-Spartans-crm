@@ -132,10 +132,10 @@ export function useBatchesPageApi() {
       return run(() => patchBatch(id, { status: batch.status === 'Active' ? 'PAUSED' : 'ACTIVE', confirm: true, reason: REASON }));
     },
     deleteBatch: (id) => run(() => closeBatch(id, { confirm: true, reason: REASON })),
-    /** Enrols from today for the program's full term; a waiting kid leaves the waiting list. */
-    enrol: (batchId, kidId) =>
+    /** Enrols from today; the plan decides the number of classes; a waiting kid leaves the waiting list. */
+    enrol: (batchId, kidId, planId) =>
       run(async () => {
-        await addEnrolment(kidId, { batchId, startDate: today });
+        await addEnrolment(kidId, { batchId, startDate: today, ...(planId ? { planId } : {}) });
         if (waitRows(batchId).some((w) => w.kidId === kidId)) await removeFromWaitlist(batchId, kidId);
       }),
     wait: (batchId, kidId) => run(() => addToWaitlist(batchId, kidId)),

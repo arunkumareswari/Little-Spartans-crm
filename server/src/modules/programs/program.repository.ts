@@ -10,6 +10,9 @@ export interface Program {
   maxAgeMonths: number;
   defaultSessionsTotal: number;
   termWeeks: number;
+  sessionsPerWeek: number;
+  /** Plans sold for this program; empty = every plan. */
+  planIds: string[];
   descriptionMd: string | null;
   philosophyMd: string | null;
   structureMd: string | null;
@@ -34,6 +37,8 @@ export interface ProgramInput {
   maxAgeMonths: number;
   defaultSessionsTotal?: number | undefined;
   termWeeks?: number | undefined;
+  sessionsPerWeek?: number | undefined;
+  planIds?: string[] | undefined;
   descriptionMd?: string | null | undefined;
   philosophyMd?: string | null | undefined;
   structureMd?: string | null | undefined;
@@ -67,7 +72,7 @@ export interface ProgramRepository {
 
 const select = {
   id: true, name: true, family: true, minAgeMonths: true, maxAgeMonths: true,
-  defaultSessionsTotal: true, termWeeks: true, descriptionMd: true, philosophyMd: true,
+  defaultSessionsTotal: true, termWeeks: true, sessionsPerWeek: true, planIds: true, descriptionMd: true, philosophyMd: true,
   structureMd: true, category: true, skillLevel: true, programType: true, durationLabel: true, ageLabel: true,
   highlights: true, objectives: true, coverImage: true, centerIds: true, status: true, createdAt: true, updatedAt: true,
 } as const;

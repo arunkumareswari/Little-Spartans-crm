@@ -39,6 +39,8 @@ export const enrolNewKidBody = z.object({
   enrolment: z.object({
     batchId: uuid,
     startDate: isoDate,
+    /** The membership plan: with the program it decides the number of classes. */
+    planId: uuid.optional(),
     sessionsTotal: z.number().int().min(1).max(200).optional(),
     ageBandOverrideReason: optionalText(300),
     paymentNote: optionalText(200),
@@ -50,6 +52,7 @@ export const enrolNewKidBody = z.object({
 export const addEnrolmentBody = z.object({
   batchId: uuid,
   startDate: isoDate.optional(),
+  planId: uuid.optional(),
   sessionsTotal: z.number().int().min(1).max(200).optional(),
   renewalOfId: uuid.optional(),
   renewalVersion: z.number().int().optional(),
@@ -58,7 +61,7 @@ export const addEnrolmentBody = z.object({
 });
 
 export const previewBody = z
-  .object({ batchId: uuid, startDate: isoDate, sessionsTotal: z.number().int().min(1).max(200).optional(), dob: isoDate.optional(), childId: uuid.optional() })
+  .object({ batchId: uuid, startDate: isoDate, planId: uuid.optional(), sessionsTotal: z.number().int().min(1).max(200).optional(), dob: isoDate.optional(), childId: uuid.optional() })
   .refine((b) => b.dob || b.childId, { message: 'Give the date of birth or an existing kid', path: ['dob'] });
 
 export const updateKidBody = z.object({
@@ -115,6 +118,7 @@ export const enrolmentViewSchema = z.object({
   program: ref,
   center: ref,
   batch: ref,
+  plan: ref.nullable(),
   phase: z.enum(PHASES),
   termNo: z.number().int(),
   sessionsTotal: z.number().int(),

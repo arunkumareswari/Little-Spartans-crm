@@ -81,6 +81,8 @@ export interface CompensationRepository {
   /** Moves a credit from one of `from` to `to`; false when it was in another state. */
   setCreditStatus(id: string, from: CompCreditStatus[], to: CompCreditStatus): Promise<boolean>;
   enrolmentEnd(enrolmentId: string): Promise<string | null>;
+  /** False when the enrolment's plan has no compensation (Monthly). An enrolment without a plan allows it. */
+  planAllows(enrolmentId: string): Promise<boolean>;
   /** `status` is the status as of `today`: an AVAILABLE credit past its expiry counts as EXPIRED. */
   listCredits(filter: { childId?: string | undefined; status?: CompCreditStatus | undefined; today: string; page: number; limit: number }): Promise<{ items: CreditView[]; total: number }>;
   /** Credits the kid can spend today, the one that expires first at the front. */
@@ -142,6 +144,11 @@ export class PrismaCompensationRepository implements CompensationRepository {
   async enrolmentEnd(enrolmentId: string): Promise<string | null> {
     const e = await this.db.enrolment.findUnique({ where: { id: enrolmentId }, select: { endDate: true } });
     return e ? dateToIso(e.endDate) : null;
+  }
+
+  async planAllows(enrolmentId: string): Promise<boolean> {
+    const e = await this.db.enrolment.findUnique({ where: { id: enrolmentId }, select: { plan: { select: { compensationAllowed: true } } } });
+    return e?.plan?.compensationAllowed ?? true;
   }
 
   async listCredits(f: { childId?: string | undefined; status?: CompCreditStatus | undefined; today: string; page: number; limit: number }): Promise<{ items: CreditView[]; total: number }> {

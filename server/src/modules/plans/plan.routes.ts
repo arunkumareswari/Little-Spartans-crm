@@ -11,6 +11,10 @@ const planInput = z.object({
   name: z.string().trim().min(2).max(80),
   priceInr: money,
   durationMonths: z.number().int().min(1).max(36),
+  /** Left out on create: 4 weeks for each month. */
+  paidWeeks: z.number().int().min(1).max(104).optional(),
+  extraWeeks: z.number().int().min(0).max(52).default(0),
+  compensationAllowed: z.boolean().default(true),
   registrationFeeInr: money,
   reportCardFeeInr: money.default(0),
   breakFeeInr: money.nullable().default(null),
@@ -27,6 +31,7 @@ const planInput = z.object({
 
 const planSchema = planInput.extend({
   id: z.string().uuid(),
+  paidWeeks: z.number().int(),
   status: z.enum(['ACTIVE', 'INACTIVE']),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -47,7 +52,7 @@ export const planRoutes: FastifyPluginAsyncZod<{ planService: PlanService }> = a
   app.post(
     '/',
     { preHandler: requirePermission('plan:write'), schema: { body: planInput, response: { 201: planSchema } } },
-    async (request, reply) => reply.status(201).send(await planService.create(getAuth(request), request.body)),
+    async (request, reply) => reply.status(201).send(await planService.create(getAuth(request), { ...request.body, paidWeeks: request.body.paidWeeks ?? request.body.durationMonths * 4 })),
   );
 
   // A change of price, fee or duration carries { confirm: true, reason }; other edits (notes, flags) need not.

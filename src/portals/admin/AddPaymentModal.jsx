@@ -74,7 +74,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
   const offers = useQuery({ queryKey: ['offers'], queryFn: () => listOffers(), enabled: isOpen });
 
   const matches = kids.data || [];
-  const pickKid = (k) => setPicked({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), programId: k.current?.program?.id || '' });
+  const pickKid = (k) => setPicked({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), programId: k.current?.program?.id || '', planId: k.current?.plan?.id || '' });
   const onSearchKey = (e) => {
     if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(e.key)) return;
     e.preventDefault(); // Enter picks the kid here; it must not submit the form
@@ -119,6 +119,14 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
   };
   const pickOffer = (id) => set({ offerId: id, ...suggest(plan, runningOffers.find((o) => o.id === id) || null, form.periodFrom) });
   const pickFrom = (from) => set({ periodFrom: from, ...(plan ? { periodTo: addMonths(from, plan.durationMonths - 1) } : form.periodTo < from ? { periodTo: from } : {}) });
+
+  // The plan the kid is enrolled on is the starting choice for a new payment.
+  const enrolledPlan = (plans.data || []).find((p) => p.id === picked?.planId) || null;
+  useEffect(() => {
+    if (payment || !isOpen || !enrolledPlan || enrolledPlan.status !== 'ACTIVE') return;
+    setForm((f) => (f.planId || f.amountInr ? f : { ...f, planId: enrolledPlan.id, ...suggest(enrolledPlan, null, f.periodFrom) }));
+  }, [enrolledPlan, isOpen, payment]);
+  const planHint = !payment && enrolledPlan && form.planId && form.planId !== enrolledPlan.id ? `The kid is enrolled on ${enrolledPlan.name}. The class count follows that plan.` : undefined;
 
   const current = () => ({
     childId: picked?.id, programId: form.programId || null, planId: form.planId || null, offerId: form.offerId || null,
@@ -205,7 +213,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
               {(programs.data || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </AppSelect>
           </Field>
-          <Field label="Membership plan">
+          <Field label="Membership plan" hint={planHint}>
             <AppSelect className={inputCls} value={form.planId} onChange={(e) => pickPlan(e.target.value)}>
               <option value="">No plan (other fee)</option>
               {activePlans.map((p) => <option key={p.id} value={p.id}>{p.name} (Rs {p.priceInr.toLocaleString('en-IN')})</option>)}
