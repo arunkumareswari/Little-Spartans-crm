@@ -34,6 +34,8 @@ export const putKidSensitive = (id, body) => request('PUT', `/kids/${id}/sensiti
 /** A pending pack (enrolled, waiting for payment) joins the class lists; needs a recorded payment. */
 export const activateEnrolment = (enrolmentId) => request('POST', `/enrolments/${enrolmentId}/activate`);
 export const withdrawEnrolment = (enrolmentId, body) => request('POST', `/enrolments/${enrolmentId}/withdraw`, body);
+/** Every class of an enrolment: [{ date, startTime, endTime, status, number, coaches, place }]. */
+export const listEnrolmentClasses = async (enrolmentId) => (await request('GET', `/enrolments/${enrolmentId}/classes`)).items;
 /** Body: { batchId, startDate, planId?, dob | childId }: class count, first and last class. Writes nothing. */
 export const previewEnrolment = (body) => request('POST', '/enrolments/preview', body);
 /** Body: { batchId, startDate?, planId?, sessionsTotal? } */

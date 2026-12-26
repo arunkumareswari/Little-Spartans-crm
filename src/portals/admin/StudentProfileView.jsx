@@ -22,6 +22,7 @@ import { useKidProfileApi } from '../../features/people/useKidProfileApi';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { periodLabel, usePaymentsApi } from '../../features/plans/usePaymentsApi';
 import AddPaymentModal from './AddPaymentModal';
+import EnrolmentClasses from './EnrolmentClasses';
 import PackFlow from './PackFlow';
 import { activateEnrolment, withdrawEnrolment } from '../../services/kids';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,7 +33,6 @@ import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../service
 // Program tab: enrolments that are over, how a date reads, and the status colours.
 const PAST_STATUSES = ['Ended', 'Withdrawn'];
 const longDate = (ymd) => (ymd ? new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const dayDate = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const STATUS_TONE = {
   Active: 'bg-emerald-50 text-emerald-700',
   Upcoming: 'bg-blue-50 text-blue-700',
@@ -432,32 +432,11 @@ export default function StudentProfileView({ student, onBack }) {
                   </tbody>
                 </table>
               )}
-              {group.title === 'Current Subscriptions' &&
-                group.items
-                  .filter((enr) => enr.nextClasses?.length > 0)
-                  .map((enr) => (
-                    <div key={`next-${enr.id}`} className="pt-3 border-t border-[#172B5012]">
-                      <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-[#172B50]/70 mb-2">
-                        Next classes · {enr.program} – {enr.batch}
-                      </h4>
-                      <table className="w-full text-left text-xs">
-                        <tbody className="divide-y divide-[#172B500C]">
-                          {enr.nextClasses.map((c) => (
-                            <tr key={c.id}>
-                              <td className="py-2 pr-3 font-bold text-[#172B50] whitespace-nowrap">{dayDate(c.date)}</td>
-                              <td className="py-2 pr-3 text-[#172B50]/80 whitespace-nowrap">{c.time}</td>
-                              <td className="py-2 pr-3 text-[#172B50]/80">{c.coaches.length ? c.coaches.join(', ') : 'Coach not assigned'}</td>
-                              <td className="py-2 text-right">
-                                {c.status !== 'Scheduled' && (
-                                  <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10.5px] font-bold">{c.status}</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ))}
+              {group.items
+                .filter((enr) => enr.status !== 'Pending Payment')
+                .map((enr) => (
+                  <EnrolmentClasses key={`classes-${enr.id}`} enrolmentId={enr.id} title={`${enr.program} – ${enr.batch}`} startOpen={!PAST_STATUSES.includes(enr.status)} />
+                ))}
             </div>
           ))}
         </div>
