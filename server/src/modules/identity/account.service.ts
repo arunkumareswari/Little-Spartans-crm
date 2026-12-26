@@ -1,5 +1,5 @@
 import type { Clock } from '../../core/context.js';
-import { InvalidTokenError } from '../../core/errors.js';
+import { InvalidTokenError, ValidationError } from '../../core/errors.js';
 import type { Notifier } from '../../integrations/notifier.js';
 import { assertPasswordPolicy, PASSWORD_POLICY, type PasswordHasher } from '../../lib/password-hasher.js';
 import { randomLinkToken, type TokenHasher } from '../../lib/token-hasher.js';
@@ -120,6 +120,25 @@ export class AccountService {
     await sessions.revokeAllForUser(user.id, now); // sign out everywhere after a reset
     await audit.append({
       actorUserId: user.id, actorRole: null, action: 'auth.password_reset', entityType: 'user', entityId: user.id,
+      ip: meta.ip ?? null, requestId: meta.requestId ?? null,
+    });
+  }
+
+  /** A signed-in person picks a new password. Every session ends, this one too, so they sign in with the new one. */
+  async changePassword(userId: string, currentPassword: string, newPassword: string, meta: RequestMeta): Promise<void> {
+    const { users, tokens, sessions, hasher, clock, audit } = this.deps;
+    const user = await users.findById(userId);
+    if (!user?.passwordHash || !(await hasher.verify(user.passwordHash, currentPassword))) {
+      throw new ValidationError('Your current password is not right.', [{ path: 'currentPassword', message: 'Your current password is not right.' }]);
+    }
+    assertPasswordPolicy(newPassword, user.email, { minLength: this.deps.passwordMinLength ?? PASSWORD_POLICY.minLength });
+
+    const now = clock.now();
+    await users.setPassword(user.id, await hasher.hash(newPassword));
+    await tokens.consumeAll(user.id, 'PASSWORD_RESET', now);
+    await sessions.revokeAllForUser(user.id, now);
+    await audit.append({
+      actorUserId: user.id, actorRole: null, action: 'auth.password_changed', entityType: 'user', entityId: user.id,
       ip: meta.ip ?? null, requestId: meta.requestId ?? null,
     });
   }

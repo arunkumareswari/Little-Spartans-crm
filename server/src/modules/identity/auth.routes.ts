@@ -157,6 +157,16 @@ export const authRoutes: FastifyPluginAsyncZod<AuthRoutesOptions> = async (app, 
     },
   );
 
+  app.post(
+    '/password/change',
+    { preHandler: requireSession, config: limited, schema: { body: z.object({ currentPassword: z.string().min(1).max(128), newPassword }), response: { 204: z.null() } } },
+    async (request, reply) => {
+      await accountService.changePassword(getAuth(request).userId, request.body.currentPassword, request.body.newPassword, meta(request));
+      reply.clearCookie(SESSION_COOKIE, { path: '/' });
+      return reply.status(204).send(null);
+    },
+  );
+
   // ── Session ──────────────────────────────────────────────────────
   app.post('/logout', { preHandler: requireSession, schema: { response: { 204: z.null() } } }, async (request, reply) => {
     await authService.logout(getAuth(request));

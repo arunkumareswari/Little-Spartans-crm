@@ -18,7 +18,7 @@ import {
   MoreVertical,
   X,
   LogOut,
-  RefreshCw,
+  KeyRound,
   Clock,
   Zap,
   PlusCircle,
@@ -58,6 +58,7 @@ import {
   ArrowLeftRight
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import ChangePasswordModal from '../auth/ChangePasswordModal';
 
 export default function Sidebar() {
   const { 
@@ -70,13 +71,12 @@ export default function Sidebar() {
     sidebarOpen, 
     setSidebarOpen, 
     logout, 
-    resetAllData,
-    resetTermsAcceptanceForTesting,
     addToast,
     currentUser
   } = useCrm();
 
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   // Mouse hover state: when mouse enters navbar, opens full view; when mouse leaves, closes!
   const [isHovered, setIsHovered] = useState(false);
@@ -861,29 +861,16 @@ export default function Sidebar() {
                 <FileText className="w-3.5 h-3.5 text-[#F4510B]" />
                 <span>Terms &amp; Policies</span>
               </button>
-              {resetTermsAcceptanceForTesting && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetTermsAcceptanceForTesting(currentUser?.email);
-                    setProfileMenuOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-xs text-white/90 hover:bg-white/10 rounded-lg flex items-center gap-2 cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Reset Terms for Testing</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => {
-                  resetAllData();
+                  setPasswordOpen(true);
                   setProfileMenuOpen(false);
                 }}
                 className="w-full text-left px-3 py-2 text-xs text-white/90 hover:bg-white/10 rounded-lg flex items-center gap-2 cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-[#F4510B]" />
-                <span>Reset Mock Data</span>
+                <KeyRound className="w-3.5 h-3.5 text-[#F4510B]" />
+                <span>Change Password</span>
               </button>
               <button
                 type="button"
@@ -900,6 +887,7 @@ export default function Sidebar() {
           )}
         </div>
       </aside>
+      <ChangePasswordModal isOpen={passwordOpen} onClose={() => setPasswordOpen(false)} onChanged={logout} />
     </>
   );
 }
