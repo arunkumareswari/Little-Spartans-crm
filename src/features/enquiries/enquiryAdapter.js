@@ -139,6 +139,9 @@ function conversionStageOf(demo, lead) {
  */
 export const demoRef = (d) => `${d.displayId || d.code}${d.demoCount > 1 ? ` · Demo ${d.demoNo}` : ''}`;
 
+/** Everyone who sees and can mark the demo: the class's coaches and the one the Admin gave it to. */
+export const demoCoaches = (demo) => [...new Set([...(demo.classCoaches || []).map((c) => c.fullName), ...(demo.coachName ? [demo.coachName] : [])])];
+
 /** @param {object} demo API demo  @param {object|null} lead the API lead it belongs to (contact details) */
 export function toUiDemo(demo, lead = null) {
   const center = (demo.centerName || '').toUpperCase();
@@ -147,7 +150,8 @@ export function toUiDemo(demo, lead = null) {
     code: demo.code,
     enquiryId: demo.leadId,
     coachId: demo.coachId,
-    coachName: demo.coachName || '',
+    // The coach given by the Admin, or else every coach of the class the demo joins.
+    coachName: demo.coachName || demoCoaches(demo).join(', '),
     conversionStatus: conversionStageOf(demo, lead),
     convertedToStudent: lead?.stage === 'CONVERTED',
     enquiryCode: lead ? lead.code : '',

@@ -1,6 +1,6 @@
 // The Super Coach and Coach portal menus (flat lists): the sidebar draws them, and every page header takes
 // its breadcrumb, icon and title from them.
-import { BarChart2, Calendar, CalendarCheck, ClipboardCheck, Layers, MapPin, Package, ShieldCheck, User, UserCheck, Users } from 'lucide-react';
+import { BarChart2, Calendar, CalendarCheck, ClipboardCheck, Layers, MapPin, Package, PlayCircle, ShieldCheck, User, UserCheck, Users } from 'lucide-react';
 
 export const SUPER_COACH_NAV = [
   { id: 'evaluations', label: 'Evaluation Review', icon: ShieldCheck },
@@ -17,6 +17,7 @@ export const SUPER_COACH_NAV = [
   },
   { id: 'equipment', label: 'Equipment Management', icon: Package },
   { id: 'schedules', label: 'Class & Schedules', icon: Calendar },
+  { id: 'demos', label: 'Demos', icon: PlayCircle },
   { id: 'attendance', label: 'Attendance & Progress', icon: CalendarCheck },
   { id: 'reports', label: 'Reports & Analytics', icon: BarChart2 },
 ];

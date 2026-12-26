@@ -743,6 +743,50 @@ describe('the coach marks their own demos (D-10)', () => {
   });
 });
 
+describe('the coaches of the class see and mark its demos (D-11)', () => {
+  it('every coach of that class, nobody else, and a replaced coach no longer', async () => {
+    const admin = await as('ADMIN');
+    const batch = (await api('POST', '/batches', admin, { programId, centerId, name: 'Gamers Sat', daysOfWeek: [6], startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: '2026-12-01' })).json().batch;
+    const session = await ctx.prisma.session.findFirstOrThrow({ where: { batchId: batch.id, sessionDate: new Date('2026-12-05') } });
+    const makeCoach = async (name: string, phone: string, role?: string) => {
+      const email = `${name.toLowerCase()}@test.local`;
+      const res = await api('POST', '/coaches', admin, { fullName: name, email, phone });
+      expect(res.statusCode, res.body).toBe(201);
+      const id = res.json().coach.id as string;
+      if (role) expect((await api('POST', '/coach-assignments', admin, { coachId: id, role, sessionIds: [session.id] })).statusCode).toBe(201);
+      const { userId } = await ctx.prisma.coach.findUniqueOrThrow({ where: { id } });
+      const { passwordHash } = await ctx.prisma.user.findUniqueOrThrow({ where: { email: 'admin@test.local' } });
+      await ctx.prisma.user.update({ where: { id: userId }, data: { passwordHash, status: 'ACTIVE' } });
+      const login = await api('POST', '/auth/login', { origin: WEB_ORIGIN }, { email, password: TEST_PASSWORD });
+      expect(login.statusCode, login.body).toBe(200);
+      return { id, headers: { cookie: `ls_session=${login.cookies.find((c) => c.name === 'ls_session')!.value}`, origin: WEB_ORIGIN } };
+    };
+    const ravi = await makeCoach('Ravi', '98400 11111', 'COACH_1');
+    const meena = await makeCoach('Meena', '98400 22222', 'COACH_2');
+    const other = await makeCoach('Other', '98400 33333');
+    const demo = (await bookDemo(admin, await newLeadViaForm())).json();
+    expect(demo.coachId).toBeNull(); // nobody gave it to anyone
+    expect(demo.classCoaches.map((c: { fullName: string }) => c.fullName)).toEqual(['Meena', 'Ravi']);
+
+    const seen = async (coach: { headers: Record<string, string> }) => ((await api('GET', '/demos', coach.headers)).json().items as { id: string }[]).map((d) => d.id);
+    expect(await seen(ravi)).toEqual([demo.id]);
+    expect(await seen(meena)).toEqual([demo.id]);
+    expect(await seen(other)).toEqual([]);
+    expect((await api('GET', '/demos', await as('SUPER_COACH'))).json().items[0].classCoaches).toHaveLength(2);
+
+    // Meena is replaced: her place in the class, and its demo, are gone for her.
+    await ctx.prisma.coachAssignment.updateMany({ where: { sessionId: session.id, coachId: meena.id }, data: { status: 'REMOVED', removedAt: new Date() } });
+    expect(await seen(meena)).toEqual([]);
+
+    daysLater(4); // the demo day
+    expect((await api('POST', `/demos/${demo.id}/mark`, other.headers, { outcome: 'ATTENDED' })).statusCode).toBe(403);
+    expect((await api('POST', `/demos/${demo.id}/mark`, meena.headers, { outcome: 'ATTENDED' })).statusCode).toBe(403);
+    const marked = await api('POST', `/demos/${demo.id}/mark`, ravi.headers, { outcome: 'ATTENDED' });
+    expect(marked.statusCode, marked.body).toBe(200);
+    expect(await firstLead()).toMatchObject({ stage: 'DEMO_ATTENDED' });
+  });
+});
+
 describe('R2-01 a coach reads only their own demo, with the number masked', () => {
   const MASK = /^\+91 ••••• •\d{4}$/;
   async function coachBHeaders() {

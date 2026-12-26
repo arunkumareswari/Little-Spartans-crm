@@ -92,3 +92,9 @@ The co-developer's coach screen added a Demo Attendance tab (A/P per demo). Unti
 - A coach (`demo:mark`, new) may mark a demo the Admin gave them (`coachId` is their user), on or after the demo day (D-04), once. Changing a mark stays with the Admin (D-05), so a coach gets `ASK_ADMIN_TO_CHANGE`.
 - `GET /demos` gives a coach only the demos given to them, with the parent's number masked. The Admin and the Super Coach see all, as before.
 - Tests: `test/leads.int.test.ts` ("the coach marks their own demos").
+
+## D-11: the class's coaches see its demos (2026-12-26)
+
+- A demo is booked on a real class time, so its coaches are the ACTIVE coaches of the class at the same centre, program, day and start time (`classCoaches`, worked out on every read, never stored): one, two or more, and a replaced coach is swapped by itself.
+- Those coaches see the demo in Kids Attendance > Demos and may mark it once (D-10 rules). A coach given by the Admin (D-09) sees it too, which covers a demo at a time with no class.
+- The Super Coach has a view-only Demos page for every centre. Test: `test/leads.int.test.ts` (D-11).

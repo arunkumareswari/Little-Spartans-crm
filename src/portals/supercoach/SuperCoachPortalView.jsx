@@ -56,6 +56,7 @@ import CoachLeaveRequestsManager from '../common/CoachLeaveRequestsManager';
 import EvaluationReviewModule from './EvaluationReviewModule';
 import SuperCoachInspectOperations from './SuperCoachInspectOperations';
 import ClassSchedulesPage from '../admin/programs/ClassSchedulesPage';
+import SuperCoachDemosTab from './SuperCoachDemosTab';
 import SuperCoachReportsModule from './SuperCoachReportsModule';
 import CoachManagement from '../admin/CoachManagement';
 import SuperCoachDashboardView from './SuperCoachDashboardView';
@@ -112,7 +113,7 @@ export default function SuperCoachPortalView() {
 
   // Internal active tab if navigated within Super Coach Portal
   const [activeTab, setActiveTab] = useState(() => {
-    if (['dashboard', 'evaluations', 'locations', 'coaches', 'leaves', 'coach_leaves', 'equipment', 'schedules', 'attendance', 'reports'].includes(currentView)) {
+    if (['dashboard', 'evaluations', 'locations', 'coaches', 'leaves', 'coach_leaves', 'equipment', 'schedules', 'demos', 'attendance', 'reports'].includes(currentView)) {
       return currentView;
     }
     return 'dashboard';
@@ -136,7 +137,7 @@ export default function SuperCoachPortalView() {
 
   // Keep activeTab synced with currentView when sidebar triggers navigation
   React.useEffect(() => {
-    if (['dashboard', 'evaluations', 'locations', 'coaches', 'leaves', 'coach_leaves', 'equipment', 'schedules', 'attendance', 'reports'].includes(currentView)) {
+    if (['dashboard', 'evaluations', 'locations', 'coaches', 'leaves', 'coach_leaves', 'equipment', 'schedules', 'demos', 'attendance', 'reports'].includes(currentView)) {
       setActiveTab(currentView);
     }
   }, [currentView]);
@@ -614,6 +615,7 @@ export default function SuperCoachPortalView() {
       {/* 6. TAB 5: CLASS & SCHEDULE MANAGEMENT                         */}
       {/* ============================================================ */}
       {activeTab === 'schedules' && <ClassSchedulesPage />}
+      {activeTab === 'demos' && <SuperCoachDemosTab />}
 
       {/* 7. TAB 6: ATTENDANCE & PERFORMANCE: ADAPTED FROM ADMIN ATTENDANCE & COMPENSATION */}
       {activeTab === 'attendance' && (

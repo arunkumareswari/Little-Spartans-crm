@@ -1,4 +1,4 @@
-import type { DemoBookedVia, DemoStatus, Prisma } from '@prisma/client';
+import { Prisma, type DemoBookedVia, type DemoStatus } from '@prisma/client';
 import type { Page, PaginationQuery } from '../../core/pagination.js';
 import type { DbClient } from '../../lib/prisma.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
@@ -12,6 +12,8 @@ export interface DemoBooking {
   phoneE164: string;
   coachId: string | null;
   coachName: string | null;
+  /** D-11: the coaches (users) of the class this demo joins, as the class stands now: a replaced coach is already swapped. */
+  classCoaches: { id: string; fullName: string }[];
   /** Times the booking was moved to another slot (D-03). */
   rescheduleCount: number;
   centerId: string;
@@ -59,7 +61,7 @@ export interface DemoFilter extends PaginationQuery {
   programId?: string | undefined;
   status?: DemoStatus | undefined;
   leadId?: string | undefined;
-  /** The user the demo is given to. */
+  /** Only the demos of this user: given to them, or in a class they take (D-11). */
   coachId?: string | undefined;
   dateFrom?: string | undefined;
   dateTo?: string | undefined;
@@ -112,7 +114,7 @@ const include = {
 } as const;
 type DemoRow = Prisma.DemoBookingGetPayload<{ include: typeof include }>;
 
-function toDemo(row: DemoRow): DemoBooking {
+function toDemo(row: DemoRow, classCoaches: DemoBooking['classCoaches']): DemoBooking {
   const { lead, coach, center, program, demoDate, ...rest } = row;
   return {
     ...rest,
@@ -120,17 +122,43 @@ function toDemo(row: DemoRow): DemoBooking {
     parentName: lead.parentName,
     phoneE164: lead.phoneE164,
     coachName: coach?.fullName ?? null,
+    classCoaches,
     centerName: center.name,
     programName: program.name,
   };
 }
 
+/** The class a demo joins: same centre, program, day and start time (IST), and it takes place. */
+const DEMO_CLASS_COACHES = Prisma.sql`
+  demo_bookings d
+  JOIN sessions s ON s.session_date = d.demo_date AND s.status IN ('SCHEDULED', 'COMPLETED')
+    AND to_char(s.start_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') = d.start_time
+  JOIN batches b ON b.id = s.batch_id AND b.center_id = d.center_id AND b.program_id = d.program_id
+  JOIN coach_assignments a ON a.session_id = s.id AND a.status = 'ACTIVE'
+  JOIN coaches c ON c.id = a.coach_id
+  JOIN users u ON u.id = c.user_id`;
+
 export class PrismaDemoRepository implements DemoRepository {
   constructor(private readonly db: DbClient) {}
 
+  private async withCoaches(rows: DemoRow[]): Promise<DemoBooking[]> {
+    if (rows.length === 0) return [];
+    const found = await this.db.$queryRaw<{ demoId: string; id: string; fullName: string }[]>`
+      SELECT DISTINCT d.id AS "demoId", u.id, u.full_name AS "fullName" FROM ${DEMO_CLASS_COACHES}
+      WHERE d.id IN (${Prisma.join(rows.map((r) => Prisma.sql`${r.id}::uuid`))}) ORDER BY u.full_name`;
+    return rows.map((row) => toDemo(row, found.filter((f) => f.demoId === row.id).map(({ id, fullName }) => ({ id, fullName }))));
+  }
+
+  private async withCoach(row: DemoRow): Promise<DemoBooking> {
+    return (await this.withCoaches([row]))[0]!;
+  }
+
   async list({ page, limit, centerId, programId, status, leadId, coachId, dateFrom, dateTo }: DemoFilter): Promise<Page<DemoBooking>> {
+    const inTheirClasses = coachId
+      ? await this.db.$queryRaw<{ id: string }[]>`SELECT DISTINCT d.id FROM ${DEMO_CLASS_COACHES} WHERE u.id = ${coachId}::uuid`
+      : [];
     const where: Prisma.DemoBookingWhereInput = {
-      ...(coachId ? { coachId } : {}),
+      ...(coachId ? { OR: [{ coachId }, { id: { in: inTheirClasses.map((d) => d.id) } }] } : {}),
       ...(centerId ? { centerId } : {}),
       ...(programId ? { programId } : {}),
       ...(status ? { status } : {}),
@@ -149,7 +177,7 @@ export class PrismaDemoRepository implements DemoRepository {
       }),
       this.db.demoBooking.count({ where }),
     ]);
-    return { items: rows.map(toDemo), total, page, limit };
+    return { items: await this.withCoaches(rows), total, page, limit };
   }
 
   async nextSequence(name: string): Promise<number> {
@@ -162,7 +190,7 @@ export class PrismaDemoRepository implements DemoRepository {
 
   async findById(id: string): Promise<DemoBooking | null> {
     const row = await this.db.demoBooking.findUnique({ where: { id }, include });
-    return row ? toDemo(row) : null;
+    return row ? this.withCoach(row) : null;
   }
 
   async openings({ centerId, programId, after, toDate }: { centerId: string; programId: string; after: Date; toDate: string }): Promise<DemoOpening[]> {
@@ -189,12 +217,12 @@ export class PrismaDemoRepository implements DemoRepository {
 
   async listByLead(leadId: string): Promise<DemoBooking[]> {
     const rows = await this.db.demoBooking.findMany({ where: { leadId }, include, orderBy: { createdAt: 'desc' } });
-    return rows.map(toDemo);
+    return this.withCoaches(rows);
   }
 
   async findLiveForLead(leadId: string): Promise<DemoBooking | null> {
     const row = await this.db.demoBooking.findFirst({ where: { leadId, status: 'BOOKED' }, include });
-    return row ? toDemo(row) : null;
+    return row ? this.withCoach(row) : null;
   }
 
   async create(input: NewDemo): Promise<DemoBooking> {
@@ -213,7 +241,7 @@ export class PrismaDemoRepository implements DemoRepository {
       },
       include,
     });
-    return toDemo(row);
+    return this.withCoach(row);
   }
 
   async reschedule(id: string, slot: DemoSlot, from: readonly DemoStatus[]): Promise<DemoBooking | null> {

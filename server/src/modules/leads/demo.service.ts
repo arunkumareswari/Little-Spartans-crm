@@ -17,6 +17,9 @@ import { DEMO_SEQUENCE, formatDemoCode } from './lead-code.js';
 import { isOpenStage } from './lead-rules.js';
 import type { Lead, LeadRepository } from './lead.repository.js';
 
+/** D-10, D-11: a coach's demo is one given to them, or one in a class they take. */
+const isTheirs = (demo: DemoBooking, userId: string): boolean => demo.coachId === userId || demo.classCoaches.some((c) => c.id === userId);
+
 /** 30 months is "2.5", 36 is "3": an age band edge in years, the way a person says it. */
 const yearsLabel = (months: number): string => String(Number((months / 12).toFixed(1)));
 
@@ -63,7 +66,7 @@ export class DemoService {
     private readonly clock: Clock,
   ) {}
 
-  /** D-10: a coach sees only the demos given to them, with the parent's number masked. */
+  /** D-10, D-11: a coach sees only the demos of their classes and the ones given to them, with the parent's number masked. */
   async list(filter: DemoFilter, actor?: ActorContext): Promise<Page<DemoBooking>> {
     if (actor?.role !== 'COACH') return this.uow.repos.demos.list(filter);
     const page = await this.uow.repos.demos.list({ ...filter, coachId: actor.userId });
@@ -71,7 +74,7 @@ export class DemoService {
   }
 
   /**
-   * D-10, R2-01: a coach reads only a demo given to them, with the parent's number masked. Any other
+   * D-10, R2-01: a coach reads only their own demos, with the parent's number masked. Any other
    * demo answers 404, exactly like an unknown id, so a coach cannot probe which ids exist.
    * The Admin and the Super Coach see every demo in full.
    */
@@ -79,7 +82,7 @@ export class DemoService {
     const demo = await this.uow.repos.demos.findById(id);
     if (!demo) throw new NotFoundError('Demo', id);
     if (actor.role !== 'COACH') return demo;
-    if (demo.coachId !== actor.userId) throw new NotFoundError('Demo', id);
+    if (!isTheirs(demo, actor.userId)) throw new NotFoundError('Demo', id);
     return { ...demo, phoneE164: maskPhone(demo.phoneE164) };
   }
 
@@ -230,8 +233,8 @@ export class DemoService {
       const target: DemoStatus = input.outcome;
       const isOverride = demo.status === 'ATTENDED' || demo.status === 'NO_SHOW';
       if (actor.role === 'COACH') {
-        // D-10: a coach marks only a demo given to them, once; a change goes through the Admin.
-        if (demo.coachId !== actor.userId) throw new ForbiddenError('This demo is not given to you.');
+        // D-10: a coach marks only their own demos, once; a change goes through the Admin.
+        if (!isTheirs(demo, actor.userId)) throw new ForbiddenError('This demo is not in one of your classes.');
         if (isOverride) throw new BusinessRuleError('ASK_ADMIN_TO_CHANGE', 'This demo is already marked. Ask the Admin to change it.');
       }
       if (demo.status === target) throw new CodedConflictError('DEMO_ALREADY_MARKED', `This demo is already marked ${target === 'ATTENDED' ? 'attended' : 'did not attend'}.`);

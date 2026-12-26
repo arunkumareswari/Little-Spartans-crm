@@ -68,7 +68,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
   const [selectedDemoAttendance, setSelectedDemoAttendance] = useState('Present');
   const [batchSearchTerm, setBatchSearchTerm] = useState('');
 
-  // GET /demos gives a coach only the demos the Admin gave them (D-10); booked ones and the ones already marked.
+  // GET /demos gives a coach only the demos of their classes and the ones the Admin gave them (D-10, D-11); booked ones and the ones already marked.
   const qc = useQueryClient();
   const demosQuery = useQuery({ queryKey: ['coach-portal', 'demos'], queryFn: listAllDemos });
   const markDemoMutation = useMutation({
