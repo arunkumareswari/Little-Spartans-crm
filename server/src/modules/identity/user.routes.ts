@@ -87,4 +87,10 @@ export const userRoutes: FastifyPluginAsyncZod<{ userAdminService: UserAdminServ
     { preHandler: guard, schema: { params: idParams, response: { 200: z.object({ inviteUrl: z.string().url() }) } } },
     async (request) => userAdminService.resendInvite(getAuth(request), request.params.id),
   );
+
+  app.post(
+    '/:id/login-link',
+    { preHandler: guard, schema: { params: idParams, response: { 200: z.object({ url: z.string().url(), kind: z.enum(['INVITE', 'RESET']) }) } } },
+    async (request) => userAdminService.loginLink(getAuth(request), request.params.id),
+  );
 };

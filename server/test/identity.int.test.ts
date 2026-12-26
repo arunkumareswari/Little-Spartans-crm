@@ -114,6 +114,23 @@ describe('password reset', () => {
   });
 });
 
+describe('login link for staff', () => {
+  it('gives the Admin a reset link for an active person, which works; a coach may not ask for one', async () => {
+    const coach = await loginAs(ctx, 'COACH');
+    const admin = await loginAs(ctx, 'ADMIN');
+    const { id } = await ctx.prisma.user.findFirstOrThrow({ where: { email: 'coach@test.local' } });
+    const ask = (cookie: string) => ctx.app.inject({ method: 'POST', url: `/api/v1/users/${id}/login-link`, headers: { cookie, origin: WEB_ORIGIN } });
+    expect((await ask(coach)).statusCode).toBe(403);
+    const res = await ask(admin);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().kind).toBe('RESET');
+    const token = res.json().url.split('#token=')[1];
+    const reset = await ctx.app.inject({ method: 'POST', url: '/api/v1/auth/password/reset', headers: json, payload: { token, password: 'football-every-saturday' } });
+    expect(reset.statusCode, reset.body).toBeLessThan(300);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'user.reset_link' } })).toBe(1);
+  });
+});
+
 describe('change password', () => {
   it('needs the current password and a strong new one, then signs out everywhere', async () => {
     const cookie = await loginAs(ctx, 'COACH');

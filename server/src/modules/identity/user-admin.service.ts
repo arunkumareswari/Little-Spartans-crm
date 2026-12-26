@@ -89,6 +89,17 @@ export class UserAdminService {
     return { inviteUrl };
   }
 
+  /** The link to hand to a staff member: an invite if they have not set up yet, else a password reset. */
+  async loginLink(actor: ActorContext, id: string): Promise<{ url: string; kind: 'INVITE' | 'RESET' }> {
+    const user = await this.getUser(this.deps.uow.repos.users, id);
+    if (user.roles.includes('PARENT')) throw new BusinessRuleError('PARENT_DETAILS', 'Parent details are changed from the child record, not here');
+    if (user.status === 'SUSPENDED') throw new BusinessRuleError('USER_SUSPENDED', 'Activate this account first.');
+    const invited = user.status === 'INVITED';
+    const url = invited ? await this.deps.accounts.issueInvite(user) : await this.deps.accounts.issueResetLink(user);
+    await this.deps.uow.repos.audit.append(auditFrom(actor, { action: invited ? 'user.invite_resent' : 'user.reset_link', entityType: 'user', entityId: id }));
+    return { url, kind: invited ? 'INVITE' : 'RESET' };
+  }
+
   update(actor: ActorContext, id: string, input: UpdateUserInput, change: ConfirmedChange): Promise<UserSummary> {
     return this.deps.uow.run((repos) => this.applyUpdate(repos, actor, id, input, change));
   }
