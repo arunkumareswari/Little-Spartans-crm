@@ -53,7 +53,7 @@ import { useEnquiryApi, useLeadActivities } from '../../features/enquiries/useEn
 import DemoSlotPicker, { clockLabel } from '../../features/enquiries/DemoSlotPicker';
 import FilterSelect from '../../components/common/FilterSelect';
 import CompactKpiCard from '../../components/common/CompactKpiCard';
-import { ageBandProblem, childAgeMonths, resolveRefs } from '../../features/enquiries/enquiryAdapter';
+import { ageBandProblem, childAgeMonths, programFits, programsFor, resolveRefs } from '../../features/enquiries/enquiryAdapter';
 import Modal from '../../components/common/Modal';
 import EnquiryLiveCalendarFilter, { getDateFilterBounds } from '../../components/common/EnquiryLiveCalendarFilter';
 import { getCommonLocations, filterEnquiries } from '../../services/locationService';
@@ -171,13 +171,13 @@ export default function EnquiryManagement() {
   const [formState, setFormState] = useState({
     childName: '',
     dob: '',
-    childAge: '6',
-    gender: 'Male',
+    childAge: '',
+    gender: '',
     parentName: '',
     phone: '',
     email: '',
-    interestedProgram: apiPrograms[0]?.name || '',
-    center: commonLocations[0]?.name || 'KK NAGAR',
+    interestedProgram: '',
+    center: '',
     preferredBatchId: '',
     demoDate: '',
     demoTime: '',
@@ -186,8 +186,6 @@ export default function EnquiryManagement() {
     lastParentResponse: todayYmd,
     notes: '',
     stage: 'New',
-    whatsappConsent: false,
-    whatsappMarketingConsent: false,
   });
 
   // 2. Convert to Demo Modal State
@@ -541,18 +539,17 @@ export default function EnquiryManagement() {
   // Action Handlers
   // ==========================================
   const handleOpenAddModal = () => {
-    const initialCenter = selectedLocation !== 'All' ? selectedLocation : commonLocations[0]?.name || 'KK NAGAR';
     setEditingEnquiry(null);
     setFormState({
       childName: '',
       dob: '',
-      childAge: '6',
-      gender: 'Male',
+      childAge: '',
+      gender: '',
       parentName: '',
       phone: '',
       email: '',
-      interestedProgram: apiPrograms[0]?.name || '',
-      center: initialCenter,
+      interestedProgram: '',
+      center: selectedLocation !== 'All' ? selectedLocation : '',
       preferredBatchId: '',
       demoDate: '',
       demoTime: '',
@@ -561,8 +558,6 @@ export default function EnquiryManagement() {
       lastParentResponse: todayYmd,
       notes: '',
       stage: 'New',
-      whatsappConsent: false,
-      whatsappMarketingConsent: false,
     });
     setIsFormModalOpen(true);
   };
@@ -578,40 +573,44 @@ export default function EnquiryManagement() {
     setFormState({
       childName: enq.childName || '',
       dob: enq.dob || '',
-      childAge: String(enq.childAge || 6),
-      gender: enq.gender || 'Male',
+      childAge: String(enq.childAge ?? ''),
+      gender: enq.gender || '',
       parentName: enq.parentName || '',
       phone: enq.phone || '',
       email: enq.email || '',
-      interestedProgram: enq.interestedProgram || apiPrograms[0]?.name || '',
-      center: enq.center || commonLocations[0]?.name || 'KK NAGAR',
+      interestedProgram: enq.interestedProgram || '',
+      center: enq.center || '',
       preferredBatchId: enq.preferredBatchId || '',
       source: enq.source || ENQUIRY_SOURCES.MANUAL,
       enquiryDate: enq.enquiryDate || enq.createdAt || todayYmd,
       lastParentResponse: enq.lastParentResponse || enq.enquiryDate || todayYmd,
       notes: enq.notes || '',
       stage: enq.stage || 'New',
-      whatsappConsent: Boolean(enq.whatsappConsent),
-      whatsappMarketingConsent: Boolean(enq.whatsappMarketingConsent),
     });
     setIsFormModalOpen(true);
     setActiveMenuId(null);
   };
 
-  const handleDobChange = (dobValue) => {
-    const computedAge = calculateAgeFromDob(dobValue);
-    setFormState((prev) => ({
-      ...prev,
-      dob: dobValue,
-      childAge: computedAge !== null ? String(computedAge) : prev.childAge,
-    }));
+  // Age or location changed: a program that no longer fits both is cleared, with the batch and demo picked for it.
+  const changeAgeOrPlace = (patch) =>
+    setFormState((prev) => {
+      const next = { ...prev, ...patch };
+      const program = apiPrograms.find((p) => p.name === next.interestedProgram);
+      const { centerId } = resolveRefs(next, { centers: api.centers, programs: apiPrograms });
+      if (!program || programFits(program, childAgeMonths(next, todayYmd), centerId)) return next;
+      return { ...next, interestedProgram: '', preferredBatchId: '', demoDate: '', demoTime: '' };
+    });
+
+  const handleDobChange = (dob) => {
+    const age = calculateAgeFromDob(dob);
+    changeAgeOrPlace(age === null ? { dob } : { dob, childAge: String(age) });
   };
 
   // A demo can be booked only in a program that fits the child's age (the server's rule); say so before saving.
-  const formAgeProblem = ageBandProblem(
-    apiPrograms.find((p) => p.name === formState.interestedProgram),
-    childAgeMonths(formState, todayYmd),
-  );
+  const formAgeMonths = childAgeMonths(formState, todayYmd);
+  const formAgeProblem = ageBandProblem(apiPrograms.find((p) => p.name === formState.interestedProgram), formAgeMonths);
+  const formPrograms = programsFor(apiPrograms, { ageMonths: formAgeMonths, centerId: formRefs.centerId, chosen: formState.interestedProgram });
+  const noDemoYet = !formState.interestedProgram || Boolean(formAgeProblem);
   const draftAgeProblem =
     demoEditDraft && demoModalEnquiry
       ? ageBandProblem(apiPrograms.find((p) => p.name === demoEditDraft.program), childAgeMonths(demoModalEnquiry, todayYmd))
@@ -620,8 +619,8 @@ export default function EnquiryManagement() {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formState.childName.trim() || !formState.parentName.trim() || !formState.phone.trim()) return;
-    if (!formState.center || !formState.interestedProgram) {
-      addToast('Select an academy location and a sports program.', 'error');
+    if (!formState.center) {
+      addToast('Select an academy location.', 'error');
       return;
     }
     if (isSavingForm) return;
@@ -639,7 +638,7 @@ export default function EnquiryManagement() {
     if (!saved) return;
 
     addToast(editingEnquiry ? `Enquiry ${saved.code} updated successfully.` : `Enquiry ${saved.code} added.`, 'success');
-    if (!editingEnquiry && !formAgeProblem && formState.demoDate && formState.demoTime) {
+    if (!editingEnquiry && formState.interestedProgram && !formAgeProblem && formState.demoDate && formState.demoTime) {
       const booked = await scheduleDemo(saved, {
         demoDate: formState.demoDate,
         demoTime: formState.demoTime,
@@ -995,7 +994,7 @@ export default function EnquiryManagement() {
               className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm shadow-[#F4510B]/30 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-              <span>New Admission</span>
+              <span>New Enquiry</span>
             </button>
 
           </>
@@ -1302,7 +1301,7 @@ export default function EnquiryManagement() {
                         className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#F4510B] text-white text-xs font-bold rounded-xl shadow-sm hover:brightness-110 cursor-pointer"
                       >
                         <Plus className="w-4 h-4 stroke-[2.5]" />
-                        <span>Add Admission Lead</span>
+                        <span>Add Enquiry</span>
                       </button>
                     </div>
                   </td>
@@ -1831,12 +1830,12 @@ export default function EnquiryManagement() {
       </Modal>
 
       {/* ======================================================== */}
-      {/* MODAL 1: Add / Edit Admission Lead                      */}
+      {/* MODAL 1: Add / Edit Enquiry                      */}
       {/* ======================================================== */}
       <Modal
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
-        title={editingEnquiry ? `Edit Enquiry: ${editingEnquiry.code}` : 'New Admission'}
+        title={editingEnquiry ? `Edit Enquiry: ${editingEnquiry.code}` : 'New Enquiry'}
         titleAction={
           editingEnquiry ? null : (
             <button
@@ -1889,10 +1888,12 @@ export default function EnquiryManagement() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">Age (Years)</label>
               <input
                 type="number"
-                min="3"
+                min="1"
                 max="18"
                 value={formState.childAge}
-                onChange={(e) => setFormState({ ...formState, childAge: e.target.value })}
+                readOnly={Boolean(formState.dob)}
+                title={formState.dob ? 'Worked out from the date of birth' : undefined}
+                onChange={(e) => changeAgeOrPlace({ childAge: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               />
             </div>
@@ -1903,6 +1904,7 @@ export default function EnquiryManagement() {
                 onChange={(e) => setFormState({ ...formState, gender: e.target.value })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
+                <option value="">Select gender</option>
                 <option value="Male">Male</option>
                 <option value="Female">Female</option>
                 <option value="Other">Other</option>
@@ -1939,7 +1941,7 @@ export default function EnquiryManagement() {
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
               <AppSelect
                 value={formState.center}
-                onChange={(e) => setFormState({ ...formState, center: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
+                onChange={(e) => changeAgeOrPlace({ center: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 <option value="">Select location</option>
@@ -1951,19 +1953,20 @@ export default function EnquiryManagement() {
               </AppSelect>
             </div>
             <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program *</label>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Sports Program</label>
               <AppSelect
                 value={formState.interestedProgram}
                 onChange={(e) => setFormState({ ...formState, interestedProgram: e.target.value, preferredBatchId: '', demoDate: '', demoTime: '' })}
                 className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
               >
                 <option value="">Select program</option>
-                {apiPrograms.map((p) => (
+                {formPrograms.map((p) => (
                   <option key={p.id} value={p.name}>
                     {p.name}
                   </option>
                 ))}
               </AppSelect>
+              {formPrograms.length === 0 && <p className="mt-1 text-[11px] text-[#172B50]/60">No program for this age at this location. The enquiry can still be saved.</p>}
               {formAgeProblem && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600">{formAgeProblem}</p>}
             </div>
           </div>
@@ -2006,11 +2009,12 @@ export default function EnquiryManagement() {
               <DemoSlotPicker
                 centerId={formRefs.centerId}
                 programId={formRefs.programId}
-                date={formAgeProblem ? '' : formState.demoDate}
-                time={formAgeProblem ? '' : formState.demoTime}
-                disabled={Boolean(formAgeProblem)}
+                date={noDemoYet ? '' : formState.demoDate}
+                time={noDemoYet ? '' : formState.demoTime}
+                disabled={noDemoYet}
                 onChange={({ demoDate, demoTime }) => setFormState((prev) => ({ ...prev, demoDate, demoTime }))}
               />
+              {!formState.interestedProgram && <p className="mt-1 text-[11px] text-[#172B50]/60">Select a program to book a demo.</p>}
               {formAgeProblem && <p className="mt-1 text-[11px] text-[#172B50]/60">The enquiry can still be saved; book the demo after choosing a program that fits.</p>}
             </div>
           )}
@@ -2026,12 +2030,6 @@ export default function EnquiryManagement() {
             />
           </div>
 
-          <WhatsAppConsentFields
-            utility={formState.whatsappConsent}
-            marketing={formState.whatsappMarketingConsent}
-            onChange={(c) => setFormState((prev) => ({ ...prev, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing }))}
-          />
-
           <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2.5">
             <button
               type="button"
@@ -2044,7 +2042,7 @@ export default function EnquiryManagement() {
               type="submit"
               className="px-5 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-sm hover:brightness-110 active:scale-95 transition-all cursor-pointer"
             >
-              {editingEnquiry ? 'Update Enquiry' : 'Save Admission'}
+              {editingEnquiry ? 'Update Enquiry' : 'Save Enquiry'}
             </button>
           </div>
         </form>
@@ -2060,7 +2058,7 @@ export default function EnquiryManagement() {
           setImportPreview(null);
           setCsvText('');
         }}
-        title="Import Admission Leads"
+        title="Import Enquiries"
         subtitle="Bulk import enquiries from CSV file or copy-pasted tabular records"
         maxWidth="max-w-2xl"
       >
@@ -2269,7 +2267,12 @@ export default function EnquiryManagement() {
                     <AppSelect
                       required
                       value={demoEditDraft?.location || ''}
-                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, location: e.target.value, demoDate: '', demoTime: '' })}
+                      onChange={(e) => {
+                        const { centerId } = resolveRefs({ center: e.target.value }, { centers: api.centers, programs: apiPrograms });
+                        const program = apiPrograms.find((p) => p.name === demoEditDraft.program);
+                        const keep = program && programFits(program, childAgeMonths(demoModalEnquiry, todayYmd), centerId);
+                        setDemoEditDraft({ ...demoEditDraft, location: e.target.value, program: keep ? demoEditDraft.program : '', demoDate: '', demoTime: '' });
+                      }}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
                     >
                       <option value="">Select Location</option>
@@ -2287,7 +2290,7 @@ export default function EnquiryManagement() {
                       className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
                     >
                       <option value="">Select Program</option>
-                      {apiPrograms.map((p) => {
+                      {programsFor(apiPrograms, { ageMonths: childAgeMonths(demoModalEnquiry, todayYmd), centerId: draftRefs.centerId, chosen: demoEditDraft?.program }).map((p) => {
                         const name = p.name;
                         return <option key={p.id} value={name}>{name}</option>;
                       })}
@@ -3095,6 +3098,7 @@ export default function EnquiryManagement() {
                     onChange={(e) => setEnrollOverrides({ ...enrollOverrides, interestedProgram: e.target.value })}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5025] text-[#172B50]"
                   >
+                    <option value="">Select program</option>
                     {apiPrograms.map((p) => (
                       <option key={p.id} value={p.name}>
                         {p.name}

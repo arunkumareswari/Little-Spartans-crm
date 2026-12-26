@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAttendanceApi } from '../attendance/useAttendanceApi';
 import { useCoachCalendarApi } from '../attendance/useCoachRegisterApi';
-import { useCompensationSlotApi } from '../attendance/useCompensationSlotApi';
+import { useWaitingCompensation } from '../attendance/useWaitingCompensation';
 import { useEnquiryApi } from '../enquiries/useEnquiryApi';
 import { recentActivity } from '../../services/academyCalendar';
 import { listAssignments } from '../../services/sessions';
@@ -20,7 +20,7 @@ export function useDashboardApi() {
   const today = todayLocalIso();
   const attendance = useAttendanceApi();
   const coaches = useCoachCalendarApi();
-  const comp = useCompensationSlotApi();
+  const comp = useWaitingCompensation();
   const leads = useEnquiryApi();
   const activityQuery = useQuery({ queryKey: ['settings', 'activity'], queryFn: recentActivity });
   const assignmentsQuery = useQuery({ queryKey: ['sessions', 'assignments', today, today], queryFn: () => listAssignments(today, today) });
@@ -34,7 +34,7 @@ export function useDashboardApi() {
   }, [attendance.data.classSchedules, assignmentsQuery.data]);
 
   return {
-    loadError: attendance.loadError || coaches.loadError || comp.loadError || leads.error || null,
+    loadError: attendance.loadError || coaches.loadError || comp.error || leads.error || null,
     centers: attendance.data.locations,
     programs: leads.programs,
     saveEnquiry: leads.saveEnquiry,
@@ -47,7 +47,7 @@ export function useDashboardApi() {
       coachAttendanceRecords: coaches.data.coachAttendanceRecords,
       coachLeaveRequests: coaches.data.coachLeaveRequests,
       studentLeaveRequests: [],
-      compensationRequests: comp.data.compensationRequests,
+      compensationRequests: comp.waiting.map((c) => ({ id: c.id, status: 'Pending Allocation' })),
       enquiries: leads.enquiries,
       demos: leads.demos,
       programEnrollments: [],

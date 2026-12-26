@@ -18,12 +18,14 @@ const allPages = async (path, query) => {
 
 /** Credits earned from absences. Query: childId, status (AVAILABLE, USED, EXPIRED, VOID). */
 export const listCredits = (query = {}) => allPages('/compensation-credits', query);
-/** Make-up sessions the kid can be booked into. Resolves { balance, sessions }. */
-export const eligibleSessions = (childId) => request('GET', '/compensations/eligible-sessions' + qs({ childId }));
-/** Bookings. Query: childId, status, from, to. */
+/** Classes the kid can be booked into, for one credit or to move one booking. Resolves { balance, sessions }. */
+export const eligibleSessions = (childId, { creditId, bookingId } = {}) => request('GET', '/compensations/eligible-sessions' + qs({ childId, creditId, bookingId }));
+/** Bookings. Query: childId, centerId, status, from, to. */
 export const listBookings = (query = {}) => allPages('/compensations', query);
-/** Books a make-up session; the oldest valid credit is used. */
-export const bookMakeup = (childId, sessionId) => request('POST', '/compensations', { childId, sessionId });
+/** Books a compensation class for one credit. */
+export const bookMakeup = (childId, sessionId, creditId) => request('POST', '/compensations', { childId, sessionId, creditId });
+/** Moves a booking to another class; the credit stays the same. */
+export const moveBooking = (id, sessionId) => request('POST', `/compensations/${id}/move`, { sessionId });
 export const cancelBooking = (id, reason) => request('POST', `/compensations/${id}/cancel`, { reason });
 /** Admin and Super Coach: counts for one centre, no kid named. → { pendingAllocations, availableSlots, scheduled, completed } */
 export const compensationSummary = (centerId) => request('GET', '/compensations/summary' + qs({ centerId }));

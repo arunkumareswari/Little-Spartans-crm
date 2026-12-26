@@ -673,9 +673,9 @@ export default function AdminDashboard() {
                   <Clock className="w-4 h-4 text-[#F4510B]" />
                 </div>
                 <div>
-                  <p className="text-xs font-extrabold text-[#172B50]">Compensation Requests</p>
+                  <p className="text-xs font-extrabold text-[#172B50]">Compensation Classes</p>
                   <p className="text-[11px] text-[#172B50]/65">
-                    {pendingCompCount > 0 ? `${pendingCompCount} requests pending` : 'No pending requests'}
+                    {pendingCompCount > 0 ? `${pendingCompCount} missed class${pendingCompCount === 1 ? '' : 'es'} to book` : 'No kids waiting'}
                   </p>
                 </div>
               </div>

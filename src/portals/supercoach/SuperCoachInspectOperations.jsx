@@ -21,7 +21,9 @@ import { useCrm } from '../../context/CrmContext';
 import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useQuery } from '@tanstack/react-query';
-import { compensationSummary } from '../../services/compensation';
+import { compensationSummary, listBookings } from '../../services/compensation';
+import { bookingStatus, classTime, coachText } from '../../features/attendance/compensationView';
+import { formatDay } from '../../features/scheduling/sessionAdapter';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
@@ -56,18 +58,22 @@ export default function SuperCoachInspectOperations({
       classes: a.classes,
       students: a.students,
       attendanceRecords: a.attendanceRecords,
-      // Compensation is the Admin's (no Super Coach read on the server).
       compensationRequests: null,
-      compensationSlots: null,
     };
   }, [onApi, crm.data, dataProp, attendanceApi.data]);
-  // Compensation counts for this centre (no kid named; the lists stay the Admin's).
+  // Compensation classes at this centre: view only, the Admin books, moves and cancels them.
   const summaryQuery = useQuery({
     queryKey: ['compensations', 'summary', locationObj?.id],
     queryFn: () => compensationSummary(locationObj.id),
     enabled: onApi && Boolean(locationObj?.id),
   });
   const compSummary = summaryQuery.data || null;
+  const bookingsQuery = useQuery({
+    queryKey: ['compensations', 'bookings', locationObj?.id],
+    queryFn: () => listBookings({ centerId: locationObj.id }),
+    enabled: onApi && Boolean(locationObj?.id),
+  });
+  const compBookings = (bookingsQuery.data || []).filter((b) => b.status !== 'CANCELLED');
   const [activeSubTab, setActiveSubTab] = useState('overview');
   const [selectedDate, setSelectedDate] = useState(() => todayLocalIso());
   const [studentSearch, setStudentSearch] = useState('');
@@ -175,11 +181,6 @@ export default function SuperCoachInspectOperations({
   const locCompRequests = useMemo(
     () => (data.compensationRequests === null ? null : (data.compensationRequests || []).filter((c) => normLoc(c.location || c.center) === targetLoc)),
     [data.compensationRequests, targetLoc]
-  );
-
-  const locCompSlots = useMemo(
-    () => (data.compensationSlots === null ? null : (data.compensationSlots || []).filter((s) => normLoc(s.location || s.center) === targetLoc)),
-    [data.compensationSlots, targetLoc]
   );
 
   const filteredStudents = useMemo(() => {
@@ -398,7 +399,7 @@ export default function SuperCoachInspectOperations({
                     className="p-2.5 rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] text-[#172B50] hover:bg-[#FFE8D6] text-xs font-extrabold flex flex-col items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className="w-4 h-4 text-[#F4510B]" />
-                    <span>Allocate Compensation</span>
+                    <span>Compensation Classes</span>
                   </button>
                   <button
                     type="button"
@@ -632,10 +633,10 @@ export default function SuperCoachInspectOperations({
 
       {/* 7. COMPENSATION TAB */}
       {activeSubTab === 'compensation' && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {[
             { label: 'Pending Kid Allocations', value: onApi ? (compSummary ? compSummary.pendingAllocations : '—') : locCompRequests.filter((r) => ['Pending Allocation', 'Pending', 'Approved'].includes(r.status)).length },
-            { label: 'Available Compensation Slots', value: onApi ? (compSummary ? compSummary.availableSlots : '—') : locCompSlots.length },
             { label: 'Scheduled Compensation', value: onApi ? (compSummary ? compSummary.scheduled : '—') : locCompRequests.filter((r) => r.status === 'Scheduled').length },
             { label: 'Completed Compensation', value: onApi ? (compSummary ? compSummary.completed : '—') : locCompRequests.filter((r) => r.status === 'Completed').length },
           ].map((item) => (
@@ -644,6 +645,29 @@ export default function SuperCoachInspectOperations({
               <p className="text-2xl font-black text-[#172B50] mt-2">{item.value}</p>
             </div>
           ))}
+        </div>
+        {onApi && (
+          <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-x-auto">
+            <table className="w-full text-left text-xs text-[#172B50]">
+              <thead className="bg-[#FFF4E8] text-[10.5px] font-extrabold uppercase tracking-wider"><tr><th className="py-3 px-4">Kid</th><th className="py-3 px-3">Missed class</th><th className="py-3 px-3">Compensation class</th><th className="py-3 px-4">Status</th></tr></thead>
+              <tbody className="divide-y divide-[#172B5010]">
+                {compBookings.length === 0 ? (
+                  <tr><td colSpan={4} className={`py-10 text-center ${bookingsQuery.error ? 'font-bold text-rose-700' : 'opacity-60'}`}>{bookingsQuery.isLoading ? 'Loading...' : bookingsQuery.error ? bookingsQuery.error.message : 'No compensation classes booked here.'}</td></tr>
+                ) : compBookings.map((b) => {
+                  const status = bookingStatus(b);
+                  return (
+                    <tr key={b.id}>
+                      <td className="py-3 px-4 font-black">{b.child.name}<span className="block text-[11px] font-normal opacity-60">{b.child.code}</span></td>
+                      <td className="py-3 px-3">{formatDay(b.missed.sessionDate)}<span className="block text-[11px] opacity-60">{b.missed.batchName}</span></td>
+                      <td className="py-3 px-3 font-bold">{classTime(b.session)}<span className="block text-[11px] font-normal opacity-60">{b.session.batch.name} · {coachText(b.session.coaches)}</span></td>
+                      <td className="py-3 px-4"><span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border whitespace-nowrap ${status.style}`}>{status.label}</span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         </div>
       )}
     </div>
