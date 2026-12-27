@@ -1,15 +1,27 @@
 // WhatsApp Inbox: the real messages parents send to the academy's number, and our replies.
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Send } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, CheckCheck, Clock, Send } from 'lucide-react';
 import { getChat, listChats, sendReply } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 
 const REFRESH_MS = 15_000;
-const STATUS = { QUEUED: 'Sending', SENDING: 'Sending', SENT: 'Sent', DELIVERED: 'Delivered', READ: 'Read', FAILED: 'Not sent' };
+const TICKS = {
+  QUEUED: ['Sending', Clock, 'text-[#172B50]/45'],
+  SENDING: ['Sending', Clock, 'text-[#172B50]/45'],
+  SENT: ['Sent', Check, 'text-[#172B50]/55'],
+  DELIVERED: ['Delivered', CheckCheck, 'text-[#172B50]/55'],
+  READ: ['Read', CheckCheck, 'text-[#1D9BF0]'],
+  FAILED: ['Not sent', AlertCircle, 'text-rose-600'],
+};
+/** One tick sent, two delivered, two blue read: the same as in WhatsApp. */
+function Ticks({ status }) {
+  const [label, Icon, tone] = TICKS[status] || TICKS.SENT;
+  return <span role="img" aria-label={label} title={label} className={`inline-flex shrink-0 ${tone}`}><Icon className="w-3.5 h-3.5" strokeWidth={2.5} /></span>;
+}
 
 const phoneText = (p) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
-const personName = (c) => c.parentName || c.leadName || phoneText(c.phoneE164);
+const personName = (c) => c.parentName || c.leadName || c.profileName || phoneText(c.phoneE164);
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
 function day(iso) {
   const d = new Date(iso);
@@ -22,7 +34,7 @@ function about(c) {
   const kids = c.kidNames.join(', ');
   if (c.parentName) return [kids && `Parent of ${kids}`, phoneText(c.phoneE164)].filter(Boolean).join(' · ');
   if (c.leadName) return [kids ? `Enquiry for ${kids}` : 'Enquiry', phoneText(c.phoneE164)].join(' · ');
-  return 'Not in Kids or Enquiries';
+  return [c.profileName && phoneText(c.phoneE164), 'Not in Kids or Enquiries'].filter(Boolean).join(' · ');
 }
 
 const Box = ({ children, className = '' }) => <div className={`bg-white rounded-2xl border border-[#172B5014] shadow-xs ${className}`}>{children}</div>;
@@ -34,10 +46,17 @@ function Conversation({ id, onBack }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const list = useRef(null);
+  const box = useRef(null);
   const count = query.data?.messages.length;
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [count]);
+  // The box grows with the lines, up to about six.
+  useEffect(() => {
+    if (!box.current) return;
+    box.current.style.height = 'auto';
+    box.current.style.height = `${Math.min(box.current.scrollHeight + 2, 130)}px`;
+  }, [text]);
 
   const send = async (e) => {
     e.preventDefault();
@@ -77,7 +96,7 @@ function Conversation({ id, onBack }) {
               {(i === 0 || day(messages[i - 1].createdAt) !== day(m.createdAt)) && <p className="text-center text-[10px] font-bold text-[#172B50]/55 py-1">{day(m.createdAt)}</p>}
               <div className={`w-fit max-w-[75%] rounded-2xl px-3 py-2 text-xs text-[#172B50] ${ours ? 'ml-auto rounded-tr-sm bg-[#DCF8C6]' : 'rounded-tl-sm bg-white border border-[#172B500F]'}`}>
                 <p className="whitespace-pre-wrap break-words">{m.body || m.templateName}</p>
-                <p className="mt-1 text-[10px] text-right text-[#172B50]/55">{time(m.createdAt)}{ours && ` · ${STATUS[m.status]}`}</p>
+                <p className="mt-1 text-[10px] flex items-center justify-end gap-1 text-[#172B50]/55">{time(m.createdAt)}{ours && <Ticks status={m.status} />}</p>
                 {m.status === 'FAILED' && m.errorText && <p className="mt-1 text-[10px] text-rose-700">{m.errorText}</p>}
               </div>
             </React.Fragment>
@@ -85,8 +104,8 @@ function Conversation({ id, onBack }) {
         })}
       </div>
       {open ? (
-        <form onSubmit={send} className="p-3 border-t border-[#172B5010] bg-white flex gap-2">
-          <input type="text" value={text} maxLength={4096} onChange={(e) => setText(e.target.value)} placeholder="Type a reply…" aria-label="Reply" className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-[#172B5018] outline-none focus:ring-2 focus:ring-[#25D366]" />
+        <form onSubmit={send} className="p-3 border-t border-[#172B5010] bg-white flex items-end gap-2">
+          <textarea ref={box} rows={1} value={text} maxLength={4096} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e); }} placeholder="Type a reply… (Shift + Enter for a new line)" aria-label="Reply" className="resize-none flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-[#172B5018] outline-none focus:ring-2 focus:ring-[#25D366]" />
           <button type="submit" disabled={sending || !text.trim()} aria-label="Send" className="px-3 py-2 rounded-xl bg-[#25D366] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"><Send className="w-4 h-4" /></button>
         </form>
       ) : (
@@ -114,7 +133,7 @@ export default function WhatsAppInbox() {
               <span className="text-[10px] text-[#172B50]/50 shrink-0">{listTime(c.lastAt)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 mt-0.5">
-              <span className="text-[11px] text-[#172B50]/65 truncate">{c.lastDirection === 'OUTBOUND' && 'You: '}{c.lastBody || c.lastTemplateName}</span>
+              <span className="text-[11px] text-[#172B50]/65 flex items-center gap-1 min-w-0">{c.lastDirection === 'OUTBOUND' && <Ticks status={c.lastStatus} />}<span className="truncate">{c.lastBody || c.lastTemplateName}</span></span>
               {c.lastDirection === 'INBOUND' && <span title="Not answered yet" className="w-2 h-2 rounded-full bg-[#25D366] shrink-0" />}
             </div>
           </button>

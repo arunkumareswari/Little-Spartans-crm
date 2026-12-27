@@ -11,11 +11,11 @@ afterEach(cleanup);
 beforeEach(() => vi.clearAllMocks());
 
 const now = new Date().toISOString();
-const chat = (over = {}) => ({ id: 'c1', phoneE164: '+919840011111', parentName: 'Priya', leadName: null, kidNames: ['Asha'], lastInboundAt: now, lastAt: now, lastDirection: 'INBOUND', lastBody: 'Is Saturday ok?', lastTemplateName: null, replyUntil: new Date(Date.now() + 3_600_000).toISOString(), ...over });
+const chat = (over = {}) => ({ id: 'c1', phoneE164: '+919840011111', parentName: 'Priya', leadName: null, profileName: null, lastStatus: 'RECEIVED', kidNames: ['Asha'], lastInboundAt: now, lastAt: now, lastDirection: 'INBOUND', lastBody: 'Is Saturday ok?', lastTemplateName: null, replyUntil: new Date(Date.now() + 3_600_000).toISOString(), ...over });
 const message = { id: 'm1', direction: 'INBOUND', body: 'Is Saturday ok?', status: 'RECEIVED', createdAt: now };
-const show = (c) => {
+const show = (c, messages = [message]) => {
   listChats.mockResolvedValue(c ? [c] : []);
-  getChat.mockResolvedValue({ chat: c, messages: [message] });
+  getChat.mockResolvedValue({ chat: c, messages });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WhatsAppInbox /></QueryClientProvider>);
 };
 
@@ -33,6 +33,27 @@ describe('WhatsAppInbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sendReply).toHaveBeenCalledWith('c1', 'Yes'));
     await waitFor(() => expect(screen.getByLabelText('Reply').value).toBe(''));
+  });
+
+  it('sends on Enter, and Shift + Enter only adds a line', async () => {
+    sendReply.mockResolvedValue({ status: 'SENT' });
+    show(chat());
+    const box = await screen.findByLabelText('Reply');
+    fireEvent.change(box, { target: { value: 'One\nTwo' } });
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(sendReply).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(sendReply).toHaveBeenCalledWith('c1', 'One\nTwo'));
+  });
+
+  it('shows ticks on our messages, and the WhatsApp name of someone we do not know', async () => {
+    const ours = (id, status) => ({ id, direction: 'OUTBOUND', body: id, status, createdAt: now });
+    show(chat({ parentName: null, kidNames: [], profileName: 'Kavi Raj' }), [message, ours('a', 'SENT'), ours('b', 'DELIVERED'), ours('c', 'READ')]);
+    expect(await screen.findByLabelText('Sent')).toBeTruthy();
+    expect(screen.getByLabelText('Delivered')).toBeTruthy();
+    expect(screen.getByLabelText('Read')).toBeTruthy();
+    expect(screen.getAllByText('Kavi Raj')).toHaveLength(2);
+    expect(screen.getByText('+91 98400 11111 · Not in Kids or Enquiries')).toBeTruthy();
   });
 
   it('has no reply box once the 24 hours are over, and shows the number of someone we do not know', async () => {
