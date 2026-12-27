@@ -120,8 +120,8 @@ const enrolmentSelect = {
 
 const contextSelect = {
   ...enrolmentSelect,
-  plan: { select: { id: true, name: true } },
-  program: { select: { id: true, name: true, family: true, minAgeMonths: true, maxAgeMonths: true } },
+  plan: { select: { id: true, name: true, paidWeeks: true, extraWeeks: true, compensationAllowed: true } },
+  program: { select: { id: true, name: true, family: true, sessionsPerWeek: true, minAgeMonths: true, maxAgeMonths: true } },
   batch: { select: { id: true, name: true, daysOfWeek: true, startTime: true, endTime: true, centerId: true, validFrom: true, validTo: true, generatedThrough: true, capacity: true, center: { select: { id: true, name: true } } } },
 } as const satisfies Prisma.EnrolmentSelect;
 
@@ -348,6 +348,9 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
       where: { id },
       data: { firstSessionDate: isoToDate(dates.firstSessionDate), baseEndDate: isoToDate(dates.baseEndDate), endDate: isoToDate(dates.endDate), version: { increment: 1 } },
     });
+    // The kid's compensation classes stay valid for the plan's extra weeks after the new end date (CP-01).
+    await this.db.$executeRaw`UPDATE compensation_credits c SET expires_on = e.end_date + COALESCE(p.extra_weeks, 0) * 7, updated_at = now()
+      FROM enrolments e LEFT JOIN membership_plans p ON p.id = e.plan_id WHERE e.id = ${id}::uuid AND c.enrolment_id = e.id`;
   }
 
   async setAgeBandOverride(id: string, reason: string): Promise<void> {

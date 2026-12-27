@@ -125,6 +125,7 @@ export const enrolmentViewSchema = z.object({
   phase: z.enum(PHASES),
   termNo: z.number().int(),
   sessionsTotal: z.number().int(),
+  compensationMax: z.number().int().nullable(),
   sessionsLeft: z.number().int().nullable(),
   startDate: isoDate,
   firstSessionDate: isoDate,

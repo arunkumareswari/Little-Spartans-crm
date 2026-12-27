@@ -22,10 +22,10 @@ export const listCredits = (query = {}) => allPages('/compensation-credits', que
 export const eligibleSessions = (childId, { creditId, bookingId } = {}) => request('GET', '/compensations/eligible-sessions' + qs({ childId, creditId, bookingId }));
 /** Bookings. Query: childId, centerId, status, from, to. */
 export const listBookings = (query = {}) => allPages('/compensations', query);
-/** Books a compensation class for one credit. */
-export const bookMakeup = (childId, sessionId, creditId) => request('POST', '/compensations', { childId, sessionId, creditId });
+/** Books a compensation class for one credit. `moveRegular`: the renewed plan starts one class later to make room. */
+export const bookMakeup = (childId, sessionId, creditId, moveRegular = false) => request('POST', '/compensations', { childId, sessionId, creditId, moveRegular });
 /** Moves a booking to another class; the credit stays the same. */
-export const moveBooking = (id, sessionId) => request('POST', `/compensations/${id}/move`, { sessionId });
+export const moveBooking = (id, sessionId, moveRegular = false) => request('POST', `/compensations/${id}/move`, { sessionId, moveRegular });
 export const cancelBooking = (id, reason) => request('POST', `/compensations/${id}/cancel`, { reason });
 /** Admin and Super Coach: counts for one centre, no kid named. → { pendingAllocations, availableSlots, scheduled, completed } */
 export const compensationSummary = (centerId) => request('GET', '/compensations/summary' + qs({ centerId }));

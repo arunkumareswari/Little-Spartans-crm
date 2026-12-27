@@ -39,7 +39,7 @@ describe('PlanPicker', () => {
     render(ui('Movers', new QueryClient()));
     await screen.findByText(/Quarterly Plan/);
     fireEvent.change(document.querySelector('select'), { target: { value: 'q' } });
-    expect(await screen.findByText(/24 \+ 2 free = 26 classes, .+ to .+/)).toBeTruthy();
+    expect(await screen.findByText(/24 classes \(\+ up to 2 compensation\), .+ to .+/)).toBeTruthy();
     expect(previewEnrolment).toHaveBeenCalledWith({ batchId: 'b1', startDate: '2026-12-26', dob: '2021-01-01', planId: 'q' });
   });
 
@@ -57,7 +57,7 @@ describe('PlanPicker', () => {
 describe('planClasses', () => {
   it('counts classes by the program', () => {
     expect(classCountText(MONTHLY, { sessionsPerWeek: 2 })).toBe('8 classes');
-    expect(classCountText(QUARTERLY, { sessionsPerWeek: 1 })).toBe('12 + 1 free = 13 classes');
+    expect(classCountText(QUARTERLY, { sessionsPerWeek: 1 })).toBe('12 classes (+ up to 1 compensation)');
   });
   it('offers every active plan when the program lists none', () => {
     expect(plansFor({ planIds: [] }, [MONTHLY, plan('x', 'Old', { status: 'INACTIVE' })])).toEqual([MONTHLY]);

@@ -26,7 +26,7 @@ const paging = { page: z.coerce.number().int().min(1).default(1), limit: z.coerc
 const paged = { total: z.number().int(), page: z.number().int(), limit: z.number().int() };
 const eligibleSchema = z.object({
   balance: z.number().int(),
-  sessions: z.array(z.object({ sessionId: uuid, sessionDate: isoDate, startAt: z.date(), endAt: z.date(), batch: named, center: named, program: named, seatsLeft: z.number().int(), coaches: z.array(z.string()) })),
+  sessions: z.array(z.object({ sessionId: uuid, sessionDate: isoDate, startAt: z.date(), endAt: z.date(), batch: named, center: named, program: named, seatsLeft: z.number().int(), coaches: z.array(z.string()), renewedClass: z.boolean() })),
 });
 
 /** /api/v1/compensation-credits and /compensations (LLD 2.7). The Admin decides; the Super Coach can read the bookings. */
@@ -54,11 +54,11 @@ export const compensationRoutes: FastifyPluginAsyncZod<{ compensationService: Co
   app.get('/compensations', { preHandler: requirePermission('comp:read'), schema: { querystring: z.object({ childId: uuid.optional(), centerId: uuid.optional(), status: z.enum(BOOKING_STATUSES).optional(), from: isoDate.optional(), to: isoDate.optional(), ...paging }), response: { 200: z.object({ items: z.array(bookingSchema), ...paged }) } } },
     async (request) => compensationService.bookings(request.query));
 
-  app.post('/compensations', { preHandler: admin, schema: { body: z.object({ childId: uuid, sessionId: uuid, creditId: uuid.optional() }), response: { 201: z.object({ id: uuid }) } } },
-    async (request, reply) => reply.status(201).send(await compensationService.assign(getAuth(request), request.body.childId, request.body.sessionId, request.body.creditId)));
+  app.post('/compensations', { preHandler: admin, schema: { body: z.object({ childId: uuid, sessionId: uuid, creditId: uuid.optional(), moveRegular: z.boolean().default(false) }), response: { 201: z.object({ id: uuid }) } } },
+    async (request, reply) => reply.status(201).send(await compensationService.assign(getAuth(request), request.body.childId, request.body.sessionId, request.body.creditId, request.body.moveRegular)));
 
-  app.post('/compensations/:id/move', { preHandler: admin, schema: { params: idParams, body: z.object({ sessionId: uuid }), response: { 201: z.object({ id: uuid }) } } },
-    async (request, reply) => reply.status(201).send(await compensationService.move(getAuth(request), request.params.id, request.body.sessionId)));
+  app.post('/compensations/:id/move', { preHandler: admin, schema: { params: idParams, body: z.object({ sessionId: uuid, moveRegular: z.boolean().default(false) }), response: { 201: z.object({ id: uuid }) } } },
+    async (request, reply) => reply.status(201).send(await compensationService.move(getAuth(request), request.params.id, request.body.sessionId, request.body.moveRegular)));
 
   app.post('/compensations/:id/cancel', { preHandler: admin, schema: { params: idParams, body: z.object({ reason: z.string().trim().min(3).max(500) }), response: { 200: z.object({ ok: z.literal(true) }) } } },
     async (request) => {

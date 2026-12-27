@@ -8,13 +8,13 @@ import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import { rupees } from './useMembershipPlansApi';
 import { classCountText, plansFor } from './planClasses';
 
-/** The active plans a program (by id or name) offers. */
+/** The active plans a program (by id or name) offers, and every active program. */
 export function useProgramPlans(program) {
   const programs = useQuery({ queryKey: ['programs', 'active'], queryFn: listPrograms, staleTime: 5 * 60 * 1000 });
   const plans = useQuery({ queryKey: ['membership-plans'], queryFn: () => listPlans() });
   return useMemo(() => {
     const found = (programs.data || []).find((p) => p.id === program || p.name === program) || null;
-    return { program: found, plans: found ? plansFor(found, plans.data || []) : [], loaded: Boolean(programs.data && plans.data) };
+    return { programs: programs.data || [], program: found, plans: found ? plansFor(found, plans.data || []) : [], loaded: Boolean(programs.data && plans.data) };
   }, [programs.data, plans.data, program]);
 }
 

@@ -1,6 +1,7 @@
 import type { CompBookingStatus, CompCreditStatus, SessionStatus } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
-import { dateToIso, isoToDate } from '../../lib/time-ist.js';
+import { addDays, dateToIso, isoToDate } from '../../lib/time-ist.js';
+import { planClasses } from '../plans/plan-classes.js';
 
 export type { CompBookingStatus, CompCreditStatus };
 
@@ -37,7 +38,19 @@ export interface BookingView {
   session: { id: string; status: SessionStatus; sessionDate: string; startAt: Date; endAt: Date; batch: { id: string; name: string }; center: { id: string; name: string }; program: { id: string; name: string }; coaches: string[] };
 }
 
+/** A renewed pack that has not started; its first class can make room for a compensation class. */
+export interface RenewedPack {
+  id: string;
+  batchId: string;
+  status: string;
+  startDate: string;
+  firstSessionDate: string;
+}
+
 export interface BookingRecord {
+  sessionDate: string;
+  batchId: string;
+  movedEnrolmentId: string | null;
   id: string;
   creditId: string;
   childId: string;
@@ -88,23 +101,27 @@ export interface CompensationRepository {
   createCredit(input: { childId: string; enrolmentId: string; attendanceId: string; expiresOn: string }): Promise<void>;
   /** Moves a credit from one of `from` to `to`; false when it was in another state. */
   setCreditStatus(id: string, from: CompCreditStatus[], to: CompCreditStatus): Promise<boolean>;
-  enrolmentEnd(enrolmentId: string): Promise<string | null>;
-  /** False when the enrolment's plan has no compensation (Monthly). An enrolment without a plan allows it. */
-  planAllows(enrolmentId: string): Promise<boolean>;
+  /** Locks the enrolment (CP-13): how many credits it may still earn (null = no limit, no plan) and how long they last. */
+  allowance(enrolmentId: string): Promise<{ left: number | null; expiresOn: string }>;
+  /** The kid's earliest missed regular class that has no credit, because the plan's limit was reached. */
+  uncreditedAbsence(enrolmentId: string): Promise<{ id: string; childId: string; enrolmentId: string } | null>;
   /** `status` is the status as of `today`: an AVAILABLE credit past its expiry counts as EXPIRED. */
   listCredits(filter: { childId?: string | undefined; status?: CompCreditStatus | undefined; today: string; page: number; limit: number }): Promise<{ items: CreditView[]; total: number }>;
   /** Credits the kid can spend today, the one that expires first at the front. */
   spendable(childId: string, today: string): Promise<Array<{ id: string; enrolmentId: string; expiresOn: string }>>;
 
   child(id: string): Promise<(KidRef & { dob: string }) | null>;
-  /** True when the kid has a live enrolment in the batch covering the date (they attend that session anyway). */
+  /** The kid's renewed packs that have not started (CP-14). */
+  renewedPacks(childId: string, today: string): Promise<RenewedPack[]>;
+  setPackStart(enrolmentId: string, startDate: string): Promise<void>;
+  /** True when the kid has a live or unpaid enrolment in the batch covering the date (they attend that session anyway). */
   onRegularRoster(childId: string, batchId: string, date: string): Promise<boolean>;
   /** The kid's own classes and booked compensation classes in these dates (for time clashes). */
   busy(childId: string, from: string, to: string, exceptBookingId?: string): Promise<Array<{ sessionId: string; startAt: Date; endAt: Date }>>;
   candidates(range: { minStart: Date; maxDate: string }): Promise<Candidate[]>;
   candidate(sessionId: string): Promise<Candidate | null>;
 
-  createBooking(input: { creditId: string; childId: string; sessionId: string; by: string }): Promise<string>;
+  createBooking(input: { creditId: string; childId: string; sessionId: string; movedEnrolmentId: string | null; by: string }): Promise<string>;
   findBooking(id: string): Promise<BookingRecord | null>;
   liveBooking(childId: string, sessionId: string): Promise<boolean>;
   setBookingStatus(id: string, from: CompBookingStatus[], to: CompBookingStatus, cancelReason?: string | null): Promise<boolean>;
@@ -151,14 +168,27 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return (await this.db.compensationCredit.updateMany({ where: { id, status: { in: from } }, data: { status: to } })).count === 1;
   }
 
-  async enrolmentEnd(enrolmentId: string): Promise<string | null> {
-    const e = await this.db.enrolment.findUnique({ where: { id: enrolmentId }, select: { endDate: true } });
-    return e ? dateToIso(e.endDate) : null;
+  async allowance(enrolmentId: string): Promise<{ left: number | null; expiresOn: string }> {
+    // NO KEY: a mark being saved for another class of the kid already holds a key share on this row.
+    await this.db.$queryRaw`SELECT 1 FROM enrolments WHERE id = ${enrolmentId}::uuid FOR NO KEY UPDATE`;
+    const [e, earned] = await Promise.all([
+      this.db.enrolment.findUniqueOrThrow({ where: { id: enrolmentId }, select: { endDate: true, plan: { select: { paidWeeks: true, extraWeeks: true, compensationAllowed: true } }, program: { select: { sessionsPerWeek: true } } } }),
+      this.db.compensationCredit.count({ where: { enrolmentId, status: { not: 'VOID' } } }),
+    ]);
+    return {
+      left: e.plan ? Math.max(0, planClasses(e.plan, e.program.sessionsPerWeek).compensation - earned) : null,
+      expiresOn: addDays(dateToIso(e.endDate), (e.plan?.extraWeeks ?? 0) * 7),
+    };
   }
 
-  async planAllows(enrolmentId: string): Promise<boolean> {
-    const e = await this.db.enrolment.findUnique({ where: { id: enrolmentId }, select: { plan: { select: { compensationAllowed: true } } } });
-    return e?.plan?.compensationAllowed ?? true;
+  async uncreditedAbsence(enrolmentId: string): Promise<{ id: string; childId: string; enrolmentId: string } | null> {
+    const [row] = await this.db.$queryRaw<Array<{ id: string; childId: string; enrolmentId: string }>>`
+      SELECT a.id, a.child_id AS "childId", a.enrolment_id AS "enrolmentId" FROM attendance a JOIN sessions s ON s.id = a.session_id
+      WHERE a.enrolment_id = ${enrolmentId}::uuid AND a.status = 'ABSENT' AND a.approval_status = 'APPROVED'
+        AND NOT EXISTS (SELECT 1 FROM compensation_credits c WHERE c.source_attendance_id = a.id AND c.status <> 'VOID')
+        AND NOT EXISTS (SELECT 1 FROM compensation_bookings b WHERE b.target_session_id = a.session_id AND b.child_id = a.child_id AND b.status <> 'CANCELLED')
+      ORDER BY s.start_at LIMIT 1`;
+    return row ?? null;
   }
 
   async listCredits(f: { childId?: string | undefined; status?: CompCreditStatus | undefined; today: string; page: number; limit: number }): Promise<{ items: CreditView[]; total: number }> {
@@ -199,13 +229,27 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return c ? { id: c.id, code: c.code, name: fullName(c), dob: dateToIso(c.dob) } : null;
   }
 
+  async renewedPacks(childId: string, today: string): Promise<RenewedPack[]> {
+    const rows = await this.db.enrolment.findMany({
+      where: { childId, status: { in: ['ACTIVE', 'PENDING'] }, renewalOfId: { not: null }, firstSessionDate: { gt: isoToDate(today) } },
+      select: { id: true, batchId: true, status: true, startDate: true, firstSessionDate: true },
+    });
+    return rows.map((r) => ({ ...r, startDate: dateToIso(r.startDate), firstSessionDate: dateToIso(r.firstSessionDate) }));
+  }
+
+  async setPackStart(enrolmentId: string, startDate: string): Promise<void> {
+    // A start after the first class is not allowed; the calendar works out the real dates next.
+    await this.db.$executeRaw`UPDATE enrolments SET start_date = ${startDate}::date, first_session_date = GREATEST(first_session_date, ${startDate}::date),
+      base_end_date = GREATEST(base_end_date, ${startDate}::date), end_date = GREATEST(end_date, ${startDate}::date), updated_at = now() WHERE id = ${enrolmentId}::uuid`;
+  }
+
   async onRegularRoster(childId: string, batchId: string, date: string): Promise<boolean> {
     const d = isoToDate(date);
-    return (await this.db.enrolment.count({ where: { childId, batchId, status: 'ACTIVE', startDate: { lte: d }, endDate: { gte: d } } })) > 0;
+    return (await this.db.enrolment.count({ where: { childId, batchId, status: { in: ['ACTIVE', 'PENDING'] }, startDate: { lte: d }, endDate: { gte: d } } })) > 0;
   }
 
   async busy(childId: string, from: string, to: string, exceptBookingId?: string) {
-    const live = await this.db.enrolment.findMany({ where: { childId, status: 'ACTIVE', startDate: { lte: isoToDate(to) }, endDate: { gte: isoToDate(from) } }, select: { batchId: true, startDate: true, endDate: true } });
+    const live = await this.db.enrolment.findMany({ where: { childId, status: { in: ['ACTIVE', 'PENDING'] }, startDate: { lte: isoToDate(to) }, endDate: { gte: isoToDate(from) } }, select: { batchId: true, startDate: true, endDate: true } });
     const [own, booked] = await Promise.all([
       this.db.session.findMany({
         where: { status: 'SCHEDULED', sessionDate: { gte: isoToDate(from), lte: isoToDate(to) }, OR: live.map((e) => ({ batchId: e.batchId, sessionDate: { gte: e.startDate, lte: e.endDate } })) },
@@ -256,13 +300,13 @@ export class PrismaCompensationRepository implements CompensationRepository {
     return row ? (await this.toCandidates([row]))[0]! : null;
   }
 
-  async createBooking(i: { creditId: string; childId: string; sessionId: string; by: string }): Promise<string> {
-    return (await this.db.compensationBooking.create({ data: { creditId: i.creditId, childId: i.childId, targetSessionId: i.sessionId, createdBy: i.by }, select: { id: true } })).id;
+  async createBooking(i: { creditId: string; childId: string; sessionId: string; movedEnrolmentId: string | null; by: string }): Promise<string> {
+    return (await this.db.compensationBooking.create({ data: { creditId: i.creditId, childId: i.childId, targetSessionId: i.sessionId, movedEnrolmentId: i.movedEnrolmentId, createdBy: i.by }, select: { id: true } })).id;
   }
 
   async findBooking(id: string): Promise<BookingRecord | null> {
-    const b = await this.db.compensationBooking.findUnique({ where: { id }, include: { targetSession: { select: { startAt: true, status: true } } } });
-    return b ? { id: b.id, creditId: b.creditId, childId: b.childId, sessionId: b.targetSessionId, status: b.status, sessionStartAt: b.targetSession.startAt, sessionStatus: b.targetSession.status } : null;
+    const b = await this.db.compensationBooking.findUnique({ where: { id }, include: { targetSession: { select: { startAt: true, status: true, sessionDate: true, batchId: true } } } });
+    return b ? { id: b.id, creditId: b.creditId, childId: b.childId, sessionId: b.targetSessionId, status: b.status, sessionStartAt: b.targetSession.startAt, sessionStatus: b.targetSession.status, sessionDate: dateToIso(b.targetSession.sessionDate), batchId: b.targetSession.batchId, movedEnrolmentId: b.movedEnrolmentId } : null;
   }
 
   async liveBooking(childId: string, sessionId: string): Promise<boolean> {

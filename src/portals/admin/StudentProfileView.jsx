@@ -186,6 +186,8 @@ export default function StudentProfileView({ student, onBack }) {
   const livePlans = studentEnrollments.filter((e) => !PAST_STATUSES.includes(e.status)).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const latest = [...studentEnrollments].sort((a, b) => b.startDate.localeCompare(a.startDate));
   const shownPlans = livePlans.length > 0 ? livePlans : latest.slice(0, 1);
+  // How many missed classes the plan makes up; with two plans running only what is left is shown.
+  const planMax = shownPlans.length === 1 ? shownPlans[0].compensationMax ?? null : null;
   const history = historyOf({ enquiry: profile.enquiry, enrollments: studentEnrollments, payments: paymentsApi.payments }, todayLocalIso());
 
   return (
@@ -269,7 +271,7 @@ export default function StudentProfileView({ student, onBack }) {
             ))}
             <dl>
               <Row label="Attendance"><span className="text-emerald-700">{presentCount} Present</span> · <span className="text-rose-700">{absentCount} Absent</span></Row>
-              <Row label="Compensation Classes">{profile.compensationsLeft} available</Row>
+              <Row label="Compensation Classes">{profile.compensationsLeft} available{planMax === null ? '' : planMax === 0 ? ' (not in this plan)' : ` (up to ${planMax} in this plan)`}</Row>
             </dl>
           </Card>
 

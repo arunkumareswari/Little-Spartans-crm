@@ -1,3 +1,4 @@
+import { planClasses } from '../plans/plan-classes.js';
 import { ageInMonths } from './age.js';
 import { countedDatesFrom, type BatchCalendar } from './batch-calendar.js';
 import { sessionsLeft, sessionsUsed } from './enrolment-calendar.js';
@@ -13,6 +14,8 @@ export interface EnrolmentView {
   phase: EnrolmentPhase;
   termNo: number;
   sessionsTotal: number;
+  /** The most missed classes this pack can make up; null when it has no plan (no limit). */
+  compensationMax: number | null;
   /** null once withdrawn. */
   sessionsLeft: number | null;
   startDate: string;
@@ -44,8 +47,8 @@ export function toEnrolmentView(e: EnrolmentWithContext, now: Now, calendar: Bat
     left = sessionsLeft(e.sessionsTotal, sessionsUsed(dates, now.today, now.hhmm, e.batch.endTime));
   }
   return {
-    id: e.id, program: { id: e.program.id, name: e.program.name }, center: e.center, batch: { id: e.batch.id, name: e.batch.name }, plan: e.plan,
-    phase, termNo: e.termNo, sessionsTotal: e.sessionsTotal, sessionsLeft: left, startDate: e.startDate, firstSessionDate: e.firstSessionDate, endDate: e.endDate,
+    id: e.id, program: { id: e.program.id, name: e.program.name }, center: e.center, batch: { id: e.batch.id, name: e.batch.name }, plan: e.plan && { id: e.plan.id, name: e.plan.name },
+    phase, termNo: e.termNo, sessionsTotal: e.sessionsTotal, compensationMax: e.plan && planClasses(e.plan, e.program.sessionsPerWeek).compensation, sessionsLeft: left, startDate: e.startDate, firstSessionDate: e.firstSessionDate, endDate: e.endDate,
     endingSoon: isEndingSoon(e, now.today), activatedAt: e.activatedAt, ageBandOverrideReason: e.ageBandOverrideReason, paymentNote: e.paymentNote,
     withdrawnOn: e.withdrawnOn, withdrawReason: e.withdrawReason, renewalOfId: e.renewalOfId, renewedById: e.renewedById, version: e.version,
   };

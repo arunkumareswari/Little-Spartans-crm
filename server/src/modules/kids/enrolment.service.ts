@@ -7,6 +7,7 @@ import type { FieldCipher } from '../../lib/field-crypto.js';
 import { addDays, todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import type { EnrolmentCalendarListener } from '../scheduling/enrolment-listener.js';
+import { planClasses } from '../plans/plan-classes.js';
 import { ageInMonths, inAgeBand, validDob } from './age.js';
 import { countedDatesFrom, loadBatchCalendar } from './batch-calendar.js';
 import {
@@ -329,8 +330,8 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     if (membership && (membership.status !== 'ACTIVE' || (program.planIds.length > 0 && !program.planIds.includes(membership.id)))) {
       problems.push({ code: 'PLAN_NOT_OFFERED', message: `${membership.name} is not offered for ${program.name}. Pick another plan.` });
     }
-    // K-27: the plan's weeks times the program's classes per week; without a plan the batch's term length, else the program's
-    const planSessions = membership ? (membership.paidWeeks + membership.extraWeeks) * program.sessionsPerWeek : null;
+    // K-27: the plan's paid weeks (its extra weeks are only for compensation) times the program's classes per week; without a plan the batch's term length, else the program's
+    const planSessions = membership ? planClasses(membership, program.sessionsPerWeek).classes : null;
     const sessionsTotal = input.sessionsTotal ?? planSessions ?? batch.sessionsPerTerm ?? program.defaultSessionsTotal;
     if (!Number.isInteger(sessionsTotal) || sessionsTotal < 1 || sessionsTotal > 200) {
       throw new ValidationError('Please fix the highlighted fields', [{ path: 'enrolment/sessionsTotal', message: 'Enter between 1 and 200 sessions' }]);

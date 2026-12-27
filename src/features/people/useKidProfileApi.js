@@ -80,6 +80,7 @@ export function useKidProfileApi(kidId) {
       canRenew: (e.phase === 'ENDED' || e.phase === 'RUNNING') && !e.renewedById && !(detail.data.enrolments.some((o) => o.program.id === e.program.id && o.phase !== 'WITHDRAWN' && o.startDate > e.startDate)),
       status: PHASE[e.phase] || e.phase,
       totalSessions: e.sessionsTotal,
+      compensationMax: e.compensationMax,
       completedSessions: e.sessionsLeft === null ? null : e.sessionsTotal - e.sessionsLeft,
       sessionsLeft: e.sessionsLeft,
       ...(() => {

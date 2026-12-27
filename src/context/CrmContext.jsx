@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import { initialAcademyData } from '../data/mockData';
 import { logoutRequest } from '../services/authApi';
-import { announceKidRoute } from '../features/people/useKidRoute';
+import { announceKidRoute, KID_ROUTE_CHANGED } from '../features/people/useKidRoute';
 import {
   DEFAULT_BRAND_PALETTE,
   applyBrandPaletteToDom,
@@ -675,7 +675,7 @@ export function CrmProvider({ children }) {
     }
   };
 
-  // The browser's Back and Forward: show the screen the address names.
+  // The browser's Back and Forward, and a kid profile opened from another screen: show the screen the address names.
   useEffect(() => {
     const onPop = () => {
       const params = new URLSearchParams(window.location.search);
@@ -683,7 +683,11 @@ export function CrmProvider({ children }) {
       if (params.get('subTab')) setActiveSubTabRaw(params.get('subTab'));
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener(KID_ROUTE_CHANGED, onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener(KID_ROUTE_CHANGED, onPop);
+    };
   }, []);
   
   // Search query in top navbar

@@ -2,21 +2,22 @@
 // the browser's Back button returns to the list, and the link can be opened again.
 import { useSyncExternalStore } from 'react';
 
-const CHANGED = 'kid-route-change';
+export const KID_ROUTE_CHANGED = 'kid-route-change';
 const param = (name) => new URLSearchParams(window.location.search).get(name) || '';
 const read = () => param('kid');
 const readTab = () => param('kidTab');
 const subscribe = (notify) => {
   window.addEventListener('popstate', notify);
-  window.addEventListener(CHANGED, notify);
+  window.addEventListener(KID_ROUTE_CHANGED, notify);
   return () => {
     window.removeEventListener('popstate', notify);
-    window.removeEventListener(CHANGED, notify);
+    window.removeEventListener(KID_ROUTE_CHANGED, notify);
   };
 };
 /** Tells the open page that the address was changed without the browser's Back or Forward. */
-export const announceKidRoute = () => window.dispatchEvent(new Event(CHANGED));
+export const announceKidRoute = () => window.dispatchEvent(new Event(KID_ROUTE_CHANGED));
 
+/** Opens the profile from any screen; Back returns to that screen. */
 export function openKid(code) {
   if (read() === code) return;
   const url = new URL(window.location.href);

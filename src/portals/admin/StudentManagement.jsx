@@ -28,31 +28,16 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
-import { splitBatchName } from '../../features/people/kidAdapter';
 import { closeKid, openKid, useOpenKidCode } from '../../features/people/useKidRoute';
 import PageHeader from '../../components/common/PageHeader';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
 import KidAvatar from '../../components/common/KidAvatar';
+import BatchCell from '../../components/common/BatchCell';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import PackFlow from './PackFlow';
 import PlanPicker from '../../features/plans/PlanPicker';
 import { takeQuickAction } from '../../utils/quickAction';
-
-/** The batch name with its class days in an orange box under it. */
-function BatchCell({ name, days }) {
-  const batch = splitBatchName(name || '-', days);
-  return (
-    <>
-      <span className="font-semibold text-[#172B50] block">{batch.name}</span>
-      {batch.days && (
-        <span className="block w-fit mt-0.5 px-1.5 py-px rounded-md text-[9px] leading-3 font-bold border border-[#F4510B] text-[#F4510B] whitespace-nowrap">
-          {batch.days}
-        </span>
-      )}
-    </>
-  );
-}
 
 export default function StudentManagement() {
   const { focusedRecord, setFocusedRecord } = useCrm();

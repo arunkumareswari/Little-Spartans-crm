@@ -148,6 +148,7 @@ export class AttendanceService {
 
   /**
    * CP-01 (BR-15): a regular ABSENT earns a credit; changing it back voids the credit, unless it is already spent.
+   * CP-13: a pack earns no more credits than its plan's extra weeks hold; a voided one makes room for a later absence.
    * A make-up session's mark moves its booking to ATTENDED or MISSED (no new credit).
    */
   private async syncCompensation(repos: AttendanceRepos, input: { kid: RosterKid | undefined; saved: { id: string; childId: string; enrolmentId: string; status: Mark } }): Promise<void> {
@@ -159,18 +160,24 @@ export class AttendanceService {
     }
     const credit = await compensation.creditOfAttendance(saved.id);
     if (saved.status === 'ABSENT') {
-      if (!credit) {
-        const endDate = kid?.endDate ?? (await compensation.enrolmentEnd(saved.enrolmentId));
-        if (endDate && (await compensation.planAllows(saved.enrolmentId))) await compensation.createCredit({ childId: saved.childId, enrolmentId: saved.enrolmentId, attendanceId: saved.id, expiresOn: endDate });
-      } else if (credit.status === 'VOID') {
-        await compensation.setCreditStatus(credit.id, ['VOID'], 'AVAILABLE');
-      }
+      if (!credit || credit.status === 'VOID') await this.earnCredit(compensation, saved);
       return;
     }
     if (credit && credit.status !== 'VOID') {
       if (credit.status === 'USED') throw new BusinessRuleError('CREDIT_IN_USE', 'This absence already earned a make-up class that is booked. Cancel that booking first.');
-      await compensation.setCreditStatus(credit.id, ['AVAILABLE'], 'VOID');
+      if (await compensation.setCreditStatus(credit.id, ['AVAILABLE'], 'VOID')) {
+        const waiting = await compensation.uncreditedAbsence(saved.enrolmentId);
+        if (waiting) await this.earnCredit(compensation, waiting);
+      }
     }
+  }
+
+  private async earnCredit(compensation: AttendanceRepos['compensation'], absence: { id: string; childId: string; enrolmentId: string }): Promise<void> {
+    const { left, expiresOn } = await compensation.allowance(absence.enrolmentId);
+    if (left === 0) return;
+    const voided = await compensation.creditOfAttendance(absence.id);
+    if (voided) await compensation.setCreditStatus(voided.id, ['VOID'], 'AVAILABLE');
+    else await compensation.createCredit({ childId: absence.childId, enrolmentId: absence.enrolmentId, attendanceId: absence.id, expiresOn });
   }
 
   /**

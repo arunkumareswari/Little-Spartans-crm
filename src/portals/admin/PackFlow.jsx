@@ -6,6 +6,7 @@ import AppSelect from '../../components/common/AppSelect';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import { useCrm } from '../../context/CrmContext';
 import PlanPicker, { useEnrolmentDates, useProgramPlans } from '../../features/plans/PlanPicker';
+import { ageBandProblem, childAgeMonths } from '../../features/enquiries/enquiryAdapter';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { splitBatchName } from '../../features/people/kidAdapter';
 import { classCountText, packPayment } from '../../features/plans/planClasses';
@@ -22,10 +23,10 @@ const inputCls = 'w-full px-3.5 py-2.5 text-[13px] rounded-xl border border-[#17
 const labelCls = 'block text-[13px] font-bold text-[#172B50] mb-1.5';
 const nameOf = (kid) => [kid.firstName, kid.lastName].filter(Boolean).join(' ');
 
-/** "Gamers · Mon/Fri · 5:00 PM - 5:50 PM · KK Nagar" */
+/** "Gamers · Mon/Fri · 5:00 PM - 5:50 PM" */
 function batchLabel(b) {
   const { name, days } = splitBatchName(b.name, b.daysOfWeek);
-  return [name, days, `${to12h(b.startTime)} - ${to12h(b.endTime)}`, b.center.name].join(' · ');
+  return [name, days, `${to12h(b.startTime)} - ${to12h(b.endTime)}`].join(' · ');
 }
 
 const Fact = ({ label, children }) => (
@@ -35,39 +36,65 @@ const Fact = ({ label, children }) => (
   </div>
 );
 
-function nextDay(ymd) {
+function addDays(ymd, days) {
   const d = new Date(`${ymd}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 
-/** The next plan of a kid: the last program, batch and plan are filled in and can be changed. */
+const nextDay = (ymd) => addDays(ymd, 1);
+
+/** 55 -> "4 yrs 7 months", 60 -> "5 yrs" */
+function ageLabel(months) {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y > 0 && `${y} yr${y === 1 ? '' : 's'}`, m > 0 && `${m} month${m === 1 ? '' : 's'}`].filter(Boolean).join(' ') || '0 months';
+}
+
+/**
+ * The next plan of a kid: the last program, batch and plan are filled in and can be changed.
+ * Only programs for the kid's age on the start date are offered; a kid who has outgrown the program gets the next one suggested.
+ */
 function RenewModal({ kid, previous, onClose, onSaved }) {
   const { addToast } = useCrm();
   const today = todayLocalIso();
   const batchesQuery = useQuery({ queryKey: ['batches', 'active'], queryFn: listActiveBatches });
   const batches = useMemo(() => batchesQuery.data || [], [batchesQuery.data]);
   const [program, setProgram] = useState(previous.program.id);
+  const [centerId, setCenterId] = useState(previous.center.id);
   const [batchId, setBatchId] = useState(previous.batch.id);
   const [planId, setPlanId] = useState(previous.plan?.id || '');
   const [startDate, setStartDate] = useState(() => (nextDay(previous.endDate) > today ? nextDay(previous.endDate) : today));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const { program: chosen, plans } = useProgramPlans(program);
-  const programs = useMemo(() => {
-    const seen = new Map([[previous.program.id, previous.program.name]]);
-    batches.forEach((b) => seen.set(b.programId, b.program.name));
-    return [...seen].map(([id, name]) => ({ id, name }));
-  }, [batches, previous]);
-  const choices = batches.filter((b) => b.programId === program);
+  const { programs: allPrograms, program: chosen, plans } = useProgramPlans(program);
+  // The first class is within a week of the start date, so a birthday in that week counts too.
+  const fitsAge = (p) => [startDate, startDate && addDays(startDate, 7)].some((day) => !ageBandProblem(p, day ? childAgeMonths(kid, day) : null));
+  const hasBatch = (p) => batches.some((b) => b.programId === p.id);
+  const programs = allPrograms.filter((p) => p.id === program || (hasBatch(p) && fitsAge(p)));
+  if (!programs.some((p) => p.id === program)) programs.unshift({ id: program, name: previous.program.name }); // still loading, or no longer active
+  // The locations where the program has a batch, and the batches of the chosen one.
+  const ofProgram = batches.filter((b) => b.programId === program);
+  const centers = [...new Map(ofProgram.map((b) => [b.centerId, b.center.name]))].map(([id, name]) => ({ id, name }));
+  const center = centers.find((c) => c.id === centerId) || null;
+  const choices = center ? ofProgram.filter((b) => b.centerId === center.id) : [];
   const batch = choices.find((b) => b.id === batchId) || null;
 
   const plan = plans.find((p) => p.id === planId) || null;
   const dates = useEnrolmentDates({ batchId: batch ? batchId : '', startDate, dob: kid.dob, planId: plan ? planId : '' });
 
+  // The server's rule: the age on the first class, or around the start date while that is not known.
+  const age = startDate ? childAgeMonths(kid, dates?.firstSessionDate || startDate) : null;
+  const wrongAge = Boolean(chosen) && (dates?.firstSessionDate ? Boolean(ageBandProblem(chosen, age)) : !fitsAge(chosen));
+  const next = wrongAge
+    ? allPrograms.filter((p) => p.id !== program && p.family === chosen.family && fitsAge(p)).sort((a, b) => Number(hasBatch(b)) - Number(hasBatch(a)))[0]
+    : null;
+
   const save = async (e) => {
     e.preventDefault();
     if (busy) return;
+    if (wrongAge) return setError(`Choose a program for a kid of ${ageLabel(age)}.`);
+    if (!center) return setError('Choose a location.');
     if (!batch) return setError('Choose a batch.');
     if (plans.length > 0 && !planId) return setError('Choose the membership plan.');
     setBusy(true);
@@ -93,6 +120,20 @@ function RenewModal({ kid, previous, onClose, onSaved }) {
           </div>
           <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${previous.endDate < today ? 'bg-rose-50 text-rose-700' : 'bg-[#FFF4E8] text-[#C2410C]'}`}>{previous.endDate < today ? 'Ended' : 'Ends'} {formatDisplayDate(previous.endDate)}</span>
         </div>
+        {wrongAge && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
+            <div className="min-w-0 flex-1 basis-60">
+              <p className="text-[13px] font-extrabold text-[#172B50]">{nameOf(kid)} will be {ageLabel(age)} old</p>
+              <p className="text-xs text-[#172B50]/75 mt-0.5">
+                {chosen.name} is for {ageLabel(chosen.minAgeMonths)} to {ageLabel(chosen.maxAgeMonths)}.{' '}
+                {!next ? 'Choose another program for this age.' : hasBatch(next) ? `${next.name} is the right program now.` : `${next.name} is the right program now, but it has no batch yet. Create one in Training Batches.`}
+              </p>
+            </div>
+            {next && hasBatch(next) && (
+              <button type="button" onClick={() => { setProgram(next.id); setBatchId(''); setError(''); }} className="px-4 py-2 rounded-xl text-[13px] font-bold bg-white border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer">Change to {next.name}</button>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={labelCls}>Program *</label>
@@ -100,20 +141,27 @@ function RenewModal({ kid, previous, onClose, onSaved }) {
               {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </AppSelect>
           </div>
-          <PlanPicker program={program} value={planId} onChange={setPlanId} className={inputCls} labelClassName={labelCls} summary={false} />
-          <div className="sm:col-span-2">
-            <label className={labelCls}>Batch *</label>
-            <AppSelect aria-label="Batch" className={inputCls} value={batch ? batchId : ''} onChange={(e) => setBatchId(e.target.value)}>
-              <option value="">{choices.length ? 'Choose a batch' : 'No active batch'}</option>
-              {choices.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)}</option>)}
+          <div>
+            <label className={labelCls}>Location *</label>
+            <AppSelect aria-label="Location" className={inputCls} value={center ? center.id : ''} onChange={(e) => { setCenterId(e.target.value); setBatchId(''); }}>
+              <option value="">{centers.length ? 'Choose a location' : 'No active batch'}</option>
+              {centers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </AppSelect>
           </div>
           <div className="sm:col-span-2">
+            <label className={labelCls}>Batch *</label>
+            <AppSelect aria-label="Batch" className={inputCls} value={batch ? batchId : ''} onChange={(e) => setBatchId(e.target.value)}>
+              <option value="">{center ? 'Choose a batch' : 'Choose the location first'}</option>
+              {choices.map((b) => <option key={b.id} value={b.id}>{batchLabel(b)}</option>)}
+            </AppSelect>
+          </div>
+          <PlanPicker program={program} value={planId} onChange={setPlanId} className={inputCls} labelClassName={labelCls} summary={false} />
+          <div>
             <label className={labelCls}>Start Date *</label>
             <DateInput required value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
           </div>
         </div>
-        {plan && chosen && (
+        {plan && chosen && !wrongAge && (
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl bg-[#FFF9F2] border border-[#F4510B]/15 px-4 py-3">
             <Fact label="Classes">{classCountText(plan, chosen)}</Fact>
             <Fact label="First Class">{dates?.firstSessionDate ? formatDisplayDate(dates.firstSessionDate) : '—'}</Fact>

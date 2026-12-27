@@ -16,5 +16,6 @@ export function bookingStatus(b, now = new Date()) {
   if (!['SCHEDULED', 'COMPLETED'].includes(b.session.status)) return { ...STATUS.CLASS_CANCELLED, canChange: true };
   return new Date(b.session.startAt) > now ? { ...STATUS.BOOKED, canChange: true } : { ...STATUS.NOT_MARKED, canChange: false };
 }
-export const classTime = (s) => `${formatDay(s.sessionDate)}, ${to12h(istTime(s.startAt))} - ${to12h(istTime(s.endAt))}`;
+export const timeText = (s) => `${to12h(istTime(s.startAt))} - ${to12h(istTime(s.endAt))}`;
+export const classTime = (s) => `${formatDay(s.sessionDate)}, ${timeText(s)}`;
 export const coachText = (coaches) => coaches.join(', ') || 'Coach not assigned';
