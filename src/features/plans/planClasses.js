@@ -12,10 +12,13 @@ export const packPayment = (pack) => ({
   periodTo: pack.endDate.slice(0, 7),
 });
 
-/** "24 + 2 free = 26 classes", or "8 classes" when the plan has no free weeks. */
+/** The most missed classes a plan lets a kid make up: the classes in its extra weeks. */
+export const compensationMax = (plan, program) =>
+  plan.compensationAllowed === false ? 0 : (plan.extraWeeks || 0) * (program.sessionsPerWeek || 2);
+
+/** "24 classes (+ up to 2 compensation)", or "8 classes" when the plan has no compensation. */
 export function classCountText(plan, program) {
-  const perWeek = program.sessionsPerWeek || 2;
-  const paid = plan.paidWeeks * perWeek;
-  const free = (plan.extraWeeks || 0) * perWeek;
-  return free > 0 ? `${paid} + ${free} free = ${paid + free} classes` : `${paid} ${paid === 1 ? 'class' : 'classes'}`;
+  const count = plan.paidWeeks * (program.sessionsPerWeek || 2);
+  const extra = compensationMax(plan, program);
+  return `${count} ${count === 1 ? 'class' : 'classes'}${extra > 0 ? ` (+ up to ${extra} compensation)` : ''}`;
 }

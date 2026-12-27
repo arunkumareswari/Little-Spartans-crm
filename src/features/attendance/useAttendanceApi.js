@@ -158,6 +158,16 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
   return {
     data,
     loadError: marksQuery.error || sessionsQuery.error || batchesQuery.error || kidsQuery.error || null,
+    /** Marks several kids of one class Present in one request. For kids with no mark yet: changing a mark needs a reason. */
+    markAllPresent: ({ studentIds, batchId, date }) => {
+      const target = data.classSchedules.find((s) => s.batchId === batchId && s.date === date && s.status !== 'Cancelled')?.id;
+      const entries = studentIds.map((id) => data.students.find((s) => s.id === id)?.uuid).filter(Boolean).map((childId) => ({ childId, status: 'PRESENT' }));
+      if (!target || entries.length === 0) {
+        addToast('There is no class for this batch on that date.', 'error');
+        return Promise.resolve({ success: false });
+      }
+      return run(() => markAttendance({ sessionId: target, entries }), `${entries.length} kid${entries.length === 1 ? '' : 's'} marked Present.`);
+    },
     editSingleStudentAttendanceRecord: ({ studentId, batchId, date, sessionId, newStatus, reason }) => {
       const student = data.students.find((s) => s.id === studentId);
       const target = sessionId || data.classSchedules.find((s) => s.batchId === batchId && s.date === date && s.status !== 'Cancelled')?.id;

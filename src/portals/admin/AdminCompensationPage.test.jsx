@@ -38,8 +38,21 @@ describe('AdminCompensationPage', () => {
     expect(confirm.disabled).toBe(true);
     fireEvent.click(within(dialog).getAllByRole('radio')[1]);
     fireEvent.click(confirm);
-    await waitFor(() => expect(bookMakeup).toHaveBeenCalledWith('k1', 's2', 'cr1'));
+    await waitFor(() => expect(bookMakeup).toHaveBeenCalledWith('k1', 's2', 'cr1', false));
     expect(await screen.findByText('No compensation classes booked yet.')).toBeTruthy(); // moved to the Booked tab
+  });
+
+  it('says so when the class is a regular one of the renewed plan, and moves that on booking', async () => {
+    eligibleSessions.mockResolvedValue({ balance: 1, sessions: [session('s1', { renewedClass: true }), session('s2')] });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Book' }));
+    const radios = await screen.findAllByRole('radio');
+    fireEvent.click(radios[1]);
+    expect(screen.queryByText(/has renewed the plan/)).toBeNull();
+    fireEvent.click(radios[0]);
+    expect(screen.getByText(/Asha has renewed the plan, and .+ is its first regular class/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Move regular class and book' }));
+    await waitFor(() => expect(bookMakeup).toHaveBeenCalledWith('k1', 's1', 'cr1', true));
   });
 
   it('lists bookings with their status; only one that can still change has actions', async () => {
@@ -53,7 +66,7 @@ describe('AdminCompensationPage', () => {
     const move = await dialogOf('Reallocate compensation class');
     fireEvent.click((await within(move).findAllByRole('radio'))[0]);
     fireEvent.click(within(move).getByRole('button', { name: 'Move to this class' }));
-    await waitFor(() => expect(moveBooking).toHaveBeenCalledWith('b1', 's1'));
+    await waitFor(() => expect(moveBooking).toHaveBeenCalledWith('b1', 's1', false));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Reallocate compensation class' })).toBeNull());
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);

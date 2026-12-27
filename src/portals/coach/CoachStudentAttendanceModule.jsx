@@ -21,6 +21,8 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { useCoachPortalApi } from '../../features/coach/useCoachPortalApi';
+import { batchesOnDay } from '../../features/attendance/dayRegister';
+import { addDaysIso } from '../../features/scheduling/sessionAdapter';
 import { useCoachAttendanceApi } from '../../features/coach/useCoachAttendanceApi';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { listAllDemos, markDemo } from '../../services/demos';
@@ -454,9 +456,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
               <button
                 type="button"
                 onClick={() => {
-                  const d = new Date(`${sessionDate}T00:00:00`);
-                  d.setDate(d.getDate() - 1);
-                  setSessionDate(d.toISOString().split('T')[0]);
+                  setSessionDate(addDaysIso(sessionDate, -1));
                 }}
                 className="w-7 h-7 rounded-full border border-[#172B5018] flex items-center justify-center text-[#172B50]/70 hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer"
                 title="Previous Day"
@@ -466,9 +466,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
               <button
                 type="button"
                 onClick={() => {
-                  const d = new Date(`${sessionDate}T00:00:00`);
-                  d.setDate(d.getDate() + 1);
-                  setSessionDate(d.toISOString().split('T')[0]);
+                  setSessionDate(addDaysIso(sessionDate, 1));
                 }}
                 className="w-7 h-7 rounded-full border border-[#172B5018] flex items-center justify-center text-[#172B50]/70 hover:bg-[#FFF4E8] hover:text-[#F4510B] cursor-pointer"
                 title="Next Day"
@@ -558,7 +556,9 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
               );
             });
 
+            const today = batchesOnDay(data.classSchedules, sessionDate);
             const filteredClasses = assignedBatches.filter((b) => {
+              if (!today.has(b.id)) return false; // only the classes held on the chosen day
               const q = batchSearchTerm.trim().toLowerCase();
               if (!q) return true;
               return (
@@ -617,7 +617,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                         <h3 className="text-xs font-black text-[#172B50]">My Classes ({filteredClasses.length})</h3>
                         {filteredClasses.length === 0 ? (
                           <div className="bg-white rounded-2xl border border-[#172B5014] p-6 text-center text-xs text-[#172B50]/60">
-                            No regular classes assigned for this filter.
+                            {batchSearchTerm.trim() ? 'No class matches your search.' : 'No class on this day.'}
                           </div>
                         ) : (
                           filteredClasses.map((batch) => {

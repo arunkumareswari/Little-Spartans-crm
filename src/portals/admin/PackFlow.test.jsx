@@ -47,7 +47,7 @@ describe('PackFlow', () => {
     open({ kidId: 'k1', renew: 'e1' });
     expect(await screen.findByText('Renew Plan')).toBeTruthy();
     expect(screen.getByText('Aarav · LS-KID-26001')).toBeTruthy();
-    await screen.findByText(/24 \+ 2 free = 26 classes/);
+    await screen.findByText(/24 classes \(\+ up to 2 compensation\)/);
     await click(screen.getByText('Next: Payment'));
     expect(kids.addEnrolment).toHaveBeenCalledWith('k1', { batchId: 'b1', startDate: '2099-03-27', planId: 'q', renewalOfId: 'e1', renewalVersion: 3, pending: true });
 
@@ -59,6 +59,59 @@ describe('PackFlow', () => {
     await click(await screen.findByText('Activate Pack'));
     expect(kids.activateEnrolment).toHaveBeenCalledWith('e2');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('lists only the batches of the chosen location', async () => {
+    const [here] = await listActiveBatches();
+    listActiveBatches.mockResolvedValue([here, { ...here, id: 'b2', name: 'Movers Mon/Wed', center: { name: 'Kilpauk' }, centerId: 'c2', daysOfWeek: [1, 3] }]);
+    open({ kidId: 'k1', renew: 'e1' });
+    await waitFor(() => expect(screen.getByLabelText('Location').value).toBe('c1'));
+    const batches = () => [...screen.getByLabelText('Batch').options].map((o) => o.textContent);
+    expect(batches()).toEqual(['Choose a batch', 'Movers · Tue/Thu · 5:00 PM - 5:50 PM']);
+    await act(async () => { fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'c2' } }); });
+    expect(batches()).toEqual(['Choose a batch', 'Movers · Mon/Wed · 5:00 PM - 5:50 PM']);
+    expect(screen.getByLabelText('Batch').value).toBe('');
+    await click(screen.getByText('Next: Payment'));
+    expect(screen.getByText('Choose a batch.')).toBeTruthy();
+    expect(kids.addEnrolment).not.toHaveBeenCalled();
+  });
+
+  describe('a kid who has outgrown the program', () => {
+    const band = (id, name, min, max, family = 'MULTI_SPORTS') => ({ id, name, family, minAgeMonths: min * 12, maxAgeMonths: max * 12, sessionsPerWeek: 2, planIds: [] });
+    const gamers = band('pr1', 'Gamers', 4, 5);
+    const teamers = band('pr2', 'Teamers', 5, 6);
+    // 5 on 30 Mar 2099: after the start date (27 Mar), before the first class (31 Mar)
+    const grown = { ...kid, dob: '2094-03-30' };
+    const programsShown = () => [...screen.getByLabelText('Program').options].map((o) => o.textContent);
+
+    it('is offered the next program, and only programs for the age', async () => {
+      kids.getKid.mockResolvedValue(grown);
+      const [here] = await listActiveBatches();
+      listPrograms.mockResolvedValue([band('pr0', 'Movers', 3, 4), band('pr3', 'Flippers', 5, 10, 'GYMNASTICS'), gamers, teamers]);
+      listActiveBatches.mockResolvedValue([here, ...['pr0', 'pr2', 'pr3'].map((programId) => ({ ...here, id: `b-${programId}`, programId }))]);
+      open({ kidId: 'k1', renew: 'e1' });
+      expect(await screen.findByText('Aarav will be 5 yrs old')).toBeTruthy();
+      expect(programsShown()).toEqual(['Flippers', 'Gamers', 'Teamers']);
+      await click(screen.getByText('Next: Payment'));
+      expect(screen.getByText('Choose a program for a kid of 5 yrs.')).toBeTruthy();
+      expect(kids.addEnrolment).not.toHaveBeenCalled();
+
+      await click(screen.getByText('Change to Teamers'));
+      expect(screen.getByLabelText('Program').value).toBe('pr2');
+      expect(screen.getByLabelText('Location').value).toBe('c1');
+      await act(async () => { fireEvent.change(screen.getByLabelText('Batch'), { target: { value: 'b-pr2' } }); });
+      expect(screen.queryByText('Aarav will be 5 yrs old')).toBeNull();
+      await click(screen.getByText('Next: Payment'));
+      expect(kids.addEnrolment).toHaveBeenCalledWith('k1', expect.objectContaining({ batchId: 'b-pr2', planId: 'q', renewalOfId: 'e1' }));
+    });
+
+    it('is told when the next program has no batch', async () => {
+      kids.getKid.mockResolvedValue(grown);
+      listPrograms.mockResolvedValue([gamers, teamers]);
+      open({ kidId: 'k1', renew: 'e1' });
+      expect(await screen.findByText(/Teamers is the right program now, but it has no batch yet/)).toBeTruthy();
+      expect(screen.queryByText('Change to Teamers')).toBeNull();
+    });
   });
 
   it('keeps the last plan when the programs load before the plans', async () => {

@@ -10,7 +10,6 @@ const EMPTY = {
   durationMonths: '',
   paidWeeks: '',
   extraWeeks: '0',
-  compensationAllowed: true,
   registrationFeeInr: '',
   reportCardFeeInr: '0',
   breakFeeInr: '',
@@ -33,7 +32,6 @@ const toForm = (p) => ({
   durationMonths: String(p.durationMonths),
   paidWeeks: String(p.paidWeeks ?? ''),
   extraWeeks: String(p.extraWeeks ?? 0),
-  compensationAllowed: p.compensationAllowed !== false,
   registrationFeeInr: String(p.registrationFeeInr),
   reportCardFeeInr: String(p.reportCardFeeInr),
   breakFeeInr: p.breakFeeInr == null ? '' : String(p.breakFeeInr),
@@ -57,7 +55,7 @@ const toBody = (f) => ({
   durationMonths: num(f.durationMonths),
   paidWeeks: num(f.paidWeeks) ?? (num(f.durationMonths) || 0) * 4,
   extraWeeks: num(f.extraWeeks) ?? 0,
-  compensationAllowed: f.compensationAllowed,
+  compensationAllowed: (num(f.extraWeeks) ?? 0) > 0,
   registrationFeeInr: num(f.registrationFeeInr),
   reportCardFeeInr: num(f.reportCardFeeInr) ?? 0,
   breakFeeInr: f.noBreak ? null : num(f.breakFeeInr),
@@ -214,7 +212,7 @@ export default function MembershipPlansTab() {
         <div className="px-5 py-3.5 flex items-center justify-between gap-3 border-b border-[#172B5010]">
           <div>
             <h2 className="text-sm font-extrabold text-[#172B50]">Membership Plans</h2>
-            <p className="text-[11px] text-[#172B50]/65 font-medium">One price for every program. Classes = the plan's weeks x the program's classes per week.</p>
+            <p className="text-[11px] text-[#172B50]/65 font-medium">One price for every program. Classes = the paid weeks x the program's classes per week.</p>
           </div>
           <button
             type="button"
@@ -251,8 +249,8 @@ export default function MembershipPlansTab() {
                       {rupees(p.priceInr)}
                     </td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{durationLabel(p.durationMonths)}</td>
-                    <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.paidWeeks}{p.extraWeeks > 0 ? ` + ${p.extraWeeks} free` : ''}</td>
-                    <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.compensationAllowed === false ? 'No' : 'Yes'}</td>
+                    <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.paidWeeks}</td>
+                    <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.compensationAllowed === false || !p.extraWeeks ? 'No' : `${p.extraWeeks} ${p.extraWeeks === 1 ? 'week' : 'weeks'}`}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{rupees(p.registrationFeeInr)}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.reportCardFeeInr === 0 ? 'Free' : rupees(p.reportCardFeeInr)}</td>
                     <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.breakFeeInr == null ? 'N/A' : p.breakFeeInr === 0 ? 'Free' : rupees(p.breakFeeInr)}</td>
@@ -301,7 +299,7 @@ export default function MembershipPlansTab() {
             <Field label="Paid weeks *" hint="Weeks of classes the price covers">
               <input className={inputCls} type="number" min="1" max="104" value={form.paidWeeks} onChange={(e) => set({ paidWeeks: e.target.value })} placeholder={form.durationMonths ? String(Number(form.durationMonths) * 4) : ''} />
             </Field>
-            <Field label="Free extra weeks" hint="Complimentary weeks, 0 = none">
+            <Field label="Compensation weeks" hint="Extra weeks only for missed classes, 0 = none">
               <input className={inputCls} type="number" min="0" max="52" value={form.extraWeeks} onChange={(e) => set({ extraWeeks: e.target.value })} />
             </Field>
             <Field label="Registration fee (Rs) *">
@@ -333,7 +331,6 @@ export default function MembershipPlansTab() {
             <Check2 checked={form.noBreak} onChange={(v) => set({ noBreak: v })}>No break option</Check2>
             <Check2 checked={form.jerseyIncluded} onChange={(v) => set({ jerseyIncluded: v })}>Free jersey</Check2>
             <Check2 checked={form.batchCertificate} onChange={(v) => set({ batchCertificate: v })}>Batch certificate</Check2>
-            <Check2 checked={form.compensationAllowed} onChange={(v) => set({ compensationAllowed: v })}>Compensation allowed</Check2>
             <Check2 checked={form.freeClassFreeze} onChange={(v) => set({ freeClassFreeze: v })}>Free class freeze</Check2>
           </div>
 
