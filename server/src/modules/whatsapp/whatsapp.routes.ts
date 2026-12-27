@@ -43,6 +43,20 @@ const messageSchema = z.object({
   failedAt: z.date().nullable(),
 });
 
+const chatSchema = z.object({
+  id: z.string().uuid(),
+  phoneE164: z.string(),
+  parentName: z.string().nullable(),
+  leadName: z.string().nullable(),
+  kidNames: z.array(z.string()),
+  lastInboundAt: z.date(),
+  lastAt: z.date(),
+  lastDirection: z.enum(['OUTBOUND', 'INBOUND']),
+  lastBody: z.string().nullable(),
+  lastTemplateName: z.string().nullable(),
+  replyUntil: z.date(),
+});
+
 const templateSchema = z.object({
   name: z.string(),
   language: z.string(),
@@ -146,6 +160,20 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
       },
     },
     async (request) => whatsappService.messages(request.query),
+  );
+
+  // Inbox: the people who wrote to us, one conversation, and an answer in our own words.
+  const chatParams = z.object({ id: z.string().uuid() });
+  app.get('/chats', { preHandler: requirePermission('whatsapp:read'), schema: { response: { 200: z.object({ items: z.array(chatSchema) }) } } }, async () => ({ items: await whatsappService.chats() }));
+  app.get(
+    '/chats/:id',
+    { preHandler: requirePermission('whatsapp:read'), schema: { params: chatParams, response: { 200: z.object({ chat: chatSchema, messages: z.array(messageSchema) }) } } },
+    async (request) => whatsappService.chat(request.params.id),
+  );
+  app.post(
+    '/chats/:id/reply',
+    { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, body: z.object({ body: z.string().trim().min(1).max(4096) }), response: { 200: messageSchema } } },
+    async (request) => whatsappService.reply(getAuth(request), request.params.id, request.body.body),
   );
 
   // Templates: our copy of the account's templates; "Sync from Meta" refreshes it.

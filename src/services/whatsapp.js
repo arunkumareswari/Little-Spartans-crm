@@ -13,6 +13,12 @@ export const listMessages = (query = {}) => {
   return request('GET', `/whatsapp/messages${qs ? `?${qs}` : ''}`);
 };
 
+/** Inbox: everyone who wrote to us, latest first. */
+export const listChats = async () => (await request('GET', '/whatsapp/chats')).items;
+/** → { chat, messages (oldest first) } */
+export const getChat = (id) => request('GET', `/whatsapp/chats/${id}`);
+export const sendReply = (id, body) => request('POST', `/whatsapp/chats/${id}/reply`, { body });
+
 /** Our copy of the account's templates. */
 export const listTemplates = async () => (await request('GET', '/whatsapp/templates')).items;
 export const syncTemplates = async () => (await request('POST', '/whatsapp/templates/sync')).items;

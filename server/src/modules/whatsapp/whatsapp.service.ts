@@ -10,7 +10,7 @@ import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
 import { cleanValue, MISSING_DATA } from './whatsapp-variables.js';
 import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
-import type { ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
+import type { ChatRow, ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
 
 type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; audit: AuditRepository };
 
@@ -21,6 +21,14 @@ const FIRST_RETRY_MS = 30_000;
 const STUCK_AFTER_MS = 10 * 60_000;
 /** A template message still waiting after this long is old news (WhatsApp was down or disconnected): it is not sent. */
 export const EXPIRE_AFTER_MS = 24 * 60 * 60_000;
+
+/** WhatsApp lets us answer in our own words only for this long after the person's last message. */
+export const REPLY_WINDOW_MS = 24 * 60 * 60_000;
+
+export interface ChatView extends ChatRow {
+  /** Until when we can answer in our own words; past = the window is closed. */
+  replyUntil: Date;
+}
 
 export interface ConnectionView {
   status: WhatsappConnection['status'];
@@ -87,6 +95,8 @@ export function toMessageView(m: WhatsappMessage): MessageView {
     failedAt: m.failedAt,
   };
 }
+
+const chatView = (r: ChatRow): ChatView => ({ ...r, replyUntil: new Date(r.lastInboundAt.getTime() + REPLY_WINDOW_MS) });
 
 /** "+91 98400 12345", "9840012345" or "+447700900123" → E.164, or null. */
 export function toE164(input: string): string | null {
@@ -387,5 +397,54 @@ export class WhatsappService {
     });
     const page = rows.slice(0, filter.limit);
     return { items: page.map(toMessageView), nextCursor: rows.length > filter.limit ? page[page.length - 1]!.id : null };
+  }
+
+  /** The Inbox list: everyone who has written to us, latest first. */
+  async chats(): Promise<ChatView[]> {
+    return (await this.uow.repos.whatsapp.chats(200)).map(chatView);
+  }
+
+  private async chatRow(id: string): Promise<ChatRow> {
+    const [row] = await this.uow.repos.whatsapp.chats(1, id);
+    if (!row) throw new NotFoundError('Chat', id);
+    return row;
+  }
+
+  /** One conversation, oldest first (the latest 100 messages). A template message carries the text the person saw. */
+  async chat(id: string): Promise<{ chat: ChatView; messages: MessageView[] }> {
+    const row = await this.chatRow(id);
+    const rows = (await this.uow.repos.whatsapp.list({ phoneE164: row.phoneE164, limit: 100 })).reverse();
+    const texts = new Map<string, string | null>();
+    for (const m of rows) {
+      const key = `${m.templateName}|${m.templateLanguage}`;
+      if (m.kind !== 'TEMPLATE' || !m.templateName || texts.has(key)) continue;
+      texts.set(key, (await this.uow.repos.whatsappCampaigns.findTemplate(m.templateName, m.templateLanguage ?? 'en'))?.body ?? null);
+    }
+    const messages = rows.map((m) => {
+      const view = toMessageView(m);
+      const text = m.kind === 'TEMPLATE' ? texts.get(`${m.templateName}|${m.templateLanguage}`) : null;
+      return text ? { ...view, body: text.replace(/\{\{(\d+)\}\}/g, (all, n: string) => view.params?.[Number(n) - 1] ?? all) } : view;
+    });
+    return { chat: chatView(row), messages };
+  }
+
+  /** Answers a person in our own words, only within 24 hours of their last message (WhatsApp's rule). */
+  async reply(actor: ActorContext, id: string, body: string): Promise<MessageView> {
+    const c = await this.row();
+    if (c.status !== 'CONNECTED') throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+    const chat = chatView(await this.chatRow(id));
+    const now = this.clock.now();
+    if (chat.replyUntil <= now) throw new BusinessRuleError('REPLY_WINDOW_CLOSED', 'It is more than 24 hours since their last message, so WhatsApp does not allow a reply. You can reply when they write again.');
+    const { message } = await this.uow.repos.whatsapp.enqueue({
+      phoneE164: chat.phoneE164,
+      parentId: await this.uow.repos.whatsapp.parentIdByPhone(chat.phoneE164),
+      kind: 'TEXT',
+      body,
+      createdBy: actor.userId,
+      at: now,
+    });
+    await this.uow.repos.audit.append(auditFrom(actor, { action: 'whatsapp.reply', entityType: 'whatsapp_message', entityId: message.id }));
+    await this.processQueue(10);
+    return toMessageView((await this.uow.repos.whatsapp.findById(message.id)) ?? message);
   }
 }

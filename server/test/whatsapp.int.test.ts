@@ -182,3 +182,55 @@ describe('WhatsApp webhook', () => {
     expect(await ctx.prisma.whatsappMessage.count({ where: { direction: 'INBOUND' } })).toBe(0);
   });
 });
+
+describe('WhatsApp Inbox', () => {
+  const inbound = (id: string, from: string, body: string, at: Date) => ({
+    object: 'whatsapp_business_account',
+    entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: connectBody.phoneNumberId }, messages: [{ id, from, timestamp: String(Math.floor(at.getTime() / 1000)), type: 'text', text: { body } }] } }] }],
+  });
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  beforeEach(async () => {
+    await api('PUT', '/whatsapp/connection', connectBody);
+  });
+
+  it('lists only the numbers that wrote to us, latest first, with the enquiry’s name when there is one', async () => {
+    await api('POST', '/whatsapp/test-message', { to: '9840000000' }); // we wrote, they never did: not in the Inbox
+    await ctx.prisma.lead.create({ data: { code: 'LEAD-T1', parentName: 'Meena', phoneE164: '+919840011111', childName: 'Tara', source: 'WALK_IN', lastResponseAt: new Date() } });
+    await webhook(inbound('w1', '919840011111', 'Hello', ago(3)));
+    await webhook(inbound('w2', '919840022222', 'Any seats?', ago(1)));
+    await webhook(inbound('w3', '919840011111', 'Is Saturday ok?', ago(2)));
+    const { items } = (await api('GET', '/whatsapp/chats')).json();
+    expect(items.map((c: { phoneE164: string; leadName: string | null; kidNames: string[]; lastBody: string }) => [c.phoneE164, c.leadName, c.kidNames, c.lastBody])).toEqual([
+      ['+919840022222', null, [], 'Any seats?'],
+      ['+919840011111', 'Meena', ['Tara'], 'Is Saturday ok?'],
+    ]);
+  });
+
+  it('shows one conversation in order, a template with its real text, and sends a reply', async () => {
+    cloud.templates = [{ metaId: '1', name: 'fee_due', language: 'en', category: 'UTILITY', status: 'APPROVED', body: 'Hi {{1}}, due {{2}}.', rejectedReason: null }];
+    await api('POST', '/whatsapp/templates/sync');
+    await webhook(inbound('w1', '919840011111', 'Hello', ago(1)));
+    await webhook(inbound('w2', '919840022222', 'Someone else', ago(1)));
+    await api('POST', '/whatsapp/test-message', { to: '9840011111', templateName: 'fee_due', language: 'en', params: ['Priya', '1 Feb'] });
+    const id = (await api('GET', '/whatsapp/chats')).json().items.find((c: { phoneE164: string }) => c.phoneE164 === '+919840011111').id;
+    const reply = await api('POST', `/whatsapp/chats/${id}/reply`, { body: ' See you Saturday ' });
+    expect(reply.json()).toMatchObject({ status: 'SENT', kind: 'TEXT', body: 'See you Saturday', phoneE164: '+919840011111' });
+    expect(cloud.sent.at(-1)).toMatchObject({ kind: 'text', to: '+919840011111' });
+    const { chat, messages } = (await api('GET', `/whatsapp/chats/${id}`)).json();
+    expect(chat).toMatchObject({ id, lastDirection: 'OUTBOUND', lastBody: 'See you Saturday' });
+    expect(messages.map((m: { body: string }) => m.body)).toEqual(['Hello', 'Hi Priya, due 1 Feb.', 'See you Saturday']);
+    const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'whatsapp.reply' } });
+    expect(JSON.stringify(audit)).not.toContain('Saturday');
+  });
+
+  it('refuses a reply after 24 hours, an unknown chat, and anyone but the Admin', async () => {
+    await webhook(inbound('w1', '919840011111', 'Hello', ago(25)));
+    const { id } = (await api('GET', '/whatsapp/chats')).json().items[0];
+    expect((await api('POST', `/whatsapp/chats/${id}/reply`, { body: 'Hi' })).json().code).toBe('REPLY_WINDOW_CLOSED');
+    expect(cloud.sent).toHaveLength(0);
+    expect((await api('GET', '/whatsapp/chats/0192f0c0-0000-7000-8000-000000000000')).statusCode).toBe(404);
+    const coach = await loginAs(ctx, 'SUPER_COACH');
+    expect((await api('GET', '/whatsapp/chats', undefined, coach)).statusCode).toBe(403);
+    expect((await api('POST', `/whatsapp/chats/${id}/reply`, { body: 'Hi' }, coach)).statusCode).toBe(403);
+  });
+});
