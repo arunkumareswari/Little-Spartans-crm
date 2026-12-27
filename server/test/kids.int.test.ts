@@ -146,11 +146,12 @@ describe('S1: enrol a new kid', () => {
     expect((await admin('GET', '/kids')).json().items[0]).toMatchObject({ code: 'LS-KID-26001', primaryGuardian: { name: 'Priya' } });
   });
 
-  it('K-10 refuses without data-processing consent and saves nothing', async () => {
-    const res = await admin('POST', '/kids', newKid({ consent: { dataProcessing: false } }));
-    expect(res.statusCode).toBe(422);
-    expect(res.json().code).toBe('CONSENT_REQUIRED');
-    expect(await ctx.prisma.child.count()).toBe(0);
+  it('K-10 enrols without any consent, and records none that was not given', async () => {
+    const { consent: _none, ...body } = newKid();
+    const res = await admin('POST', '/kids', body);
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().consents).toEqual([]);
+    expect(await ctx.prisma.parent.findFirstOrThrow()).toMatchObject({ whatsappOptIn: false, whatsappMarketingOptIn: false });
   });
 
   it('K-03 names the guardian phone field when it is invalid', async () => {

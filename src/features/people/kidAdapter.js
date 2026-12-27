@@ -1,4 +1,5 @@
 // Kids API <-> the shape the Students page already uses (the page keeps its look; only the data source changes).
+import { DAYS, parseDays } from '../programs/batchPageAdapter';
 import { formatPhone } from '../enquiries/enquiryAdapter';
 
 const GENDER_TO_UI = { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' };
@@ -17,6 +18,16 @@ export function splitName(name) {
 }
 
 /** One row of GET /kids. `id` is the kid code (what the page shows); `uuid` is the real id for API calls. */
+/** "Gamers Mon/Fri" with days [1, 5] -> { name: 'Gamers', days: 'Mon/Fri' }. Days written in the name are not shown twice. */
+export function splitBatchName(name, days = []) {
+  const last = name.trim().split(/\s+/).pop();
+  const repeated = days.length > 0 && parseDays(last).join() === days.join();
+  return {
+    name: (repeated && name.trim().slice(0, -last.length).trim()) || name,
+    days: days.map((d) => DAYS[d - 1]).join('/'),
+  };
+}
+
 export function toUiStudent(kid) {
   const current = kid.current;
   return {
@@ -30,6 +41,7 @@ export function toUiStudent(kid) {
     programId: current ? current.program.id : '',
     center: current ? current.center.name.toUpperCase() : '',
     centerId: current ? current.center.id : '',
+    batchId: current ? current.batch.id : '',
     batchName: current ? current.batch.name : '',
     parentName: kid.primaryGuardian ? kid.primaryGuardian.name : '',
     parentPhone: kid.primaryGuardian ? formatPhone(kid.primaryGuardian.phoneE164) : '',
@@ -65,8 +77,6 @@ export function withDetail(student, detail, sensitive) {
     dob: detail.dob,
     parentId: primary ? primary.id : '',
     parentEmail: primary ? primary.email || '' : '',
-    whatsappConsent: Boolean(primary?.whatsappOptIn),
-    whatsappMarketingConsent: Boolean(primary?.whatsappMarketingOptIn),
     enquiryId: detail.lead ? detail.lead.code : '',
     leadId: detail.lead ? detail.lead.id : '',
     medicalNote: sensitive ? sensitive.medicalNotes || '' : student.medicalNote,

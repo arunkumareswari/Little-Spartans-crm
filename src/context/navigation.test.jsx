@@ -34,4 +34,14 @@ describe('portal and screen', () => {
     act(() => crm.setCurrentPortal('super_coach'));
     expect(crm.currentView).toBe('dashboard');
   });
+
+  it('another screen closes the open kid profile, and Back shows the screen the address names', () => {
+    window.history.replaceState({}, '', '/?view=people&subTab=students&kid=LS-KID-26001');
+    render(<StrictMode><CrmProvider><Probe /></CrmProvider></StrictMode>);
+    act(() => crm.setCurrentView('payments'));
+    expect(window.location.search).not.toContain('kid=');
+    window.history.replaceState({}, '', '/?view=people&subTab=students');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(crm.currentView).toBe('people');
+  });
 });

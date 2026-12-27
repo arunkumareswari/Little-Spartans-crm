@@ -387,7 +387,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
           />
         </div>
 
-        {/* Sports Program dropdown: All Sports Programs */}
+        {/* Sports Program dropdown: All Programs */}
         <div className="relative shrink-0 sm:w-64">
           <div className="absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none flex items-center">
             <Layers className="w-4 h-4 text-[#F4510B]" />
@@ -397,7 +397,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
             onChange={(e) => setProgramFilter(e.target.value)}
             className="w-full appearance-none pl-11 pr-10 py-2.5 text-xs sm:text-sm font-bold rounded-full border border-[#172B5018] bg-white text-[#172B50] hover:border-[#F4510B]/50 focus:outline-none focus:border-[#F4510B] shadow-2xs transition-all cursor-pointer"
           >
-            <option value="All">All Sports Programs</option>
+            <option value="All">All Programs</option>
             {(data.programs || []).map((p) => (
               <option key={p.id} value={p.name}>
                 {p.name}
@@ -407,7 +407,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
           <ChevronDown className="w-4 h-4 text-[#172B50]/60 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
-        {/* Create Batch Button - Allocated near All Sports Programs */}
+        {/* Create Batch Button - Allocated near All Programs */}
         <button
           type="button"
           onClick={openCreateModal}

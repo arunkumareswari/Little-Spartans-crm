@@ -660,7 +660,7 @@ describe('enrolling a lead (L-12)', () => {
 
   it('L-12 a failed enrolment leaves the lead untouched (one transaction)', async () => {
     const leadId = await newLeadViaForm();
-    const res = await enrol(leadId, { consent: { dataProcessing: false } });
+    const res = await enrol(leadId, { child: { firstName: 'Aarav', dob: '2015-03-10', specialNeeds: false } });
     expect(res.statusCode).toBe(422);
     expect((await firstLead()).stage).toBe('NEW');
   });

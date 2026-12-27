@@ -59,7 +59,7 @@ export default function QuickAddFab({
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B] transition-colors cursor-pointer"
             >
               <GraduationCap className="w-4 h-4 text-[#F4510B]" />
-              <span>Enroll Kid</span>
+              <span>Enrol Kid</span>
             </button>
             <button
               type="button"

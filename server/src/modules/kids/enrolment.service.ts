@@ -101,7 +101,6 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     const today = todayIst(now);
     if (!validDob(input.child.dob, today)) throw new ValidationError('Please fix the highlighted fields', [{ path: 'child/dob', message: 'Enter a date of birth in the past, for a kid under 15' }]);
     const guardians = normaliseGuardians(input.guardians); // K-03, K-07
-    if (!input.consent.dataProcessing) throw new BusinessRuleError('CONSENT_REQUIRED', 'The parent must give consent to process the kid’s data before enrolling.'); // K-10
 
     return this.deps.uow.run(async (repos) => {
       const lead = input.leadId ? await this.requireConvertibleLead(repos, input.leadId) : null; // L-12
@@ -127,7 +126,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       for (const p of parents) await repos.kids.link(p.parent.id, child.id, p.isPrimary);
 
       const purposes = [
-        ['DATA_PROCESSING', true], ['PHOTO_VIDEO_CAPTURE', input.consent.photoVideo], ['WHATSAPP_UTILITY', input.consent.whatsapp], ['WHATSAPP_MARKETING', !!input.consent.whatsappMarketing],
+        ['DATA_PROCESSING', input.consent.dataProcessing], ['PHOTO_VIDEO_CAPTURE', input.consent.photoVideo], ['WHATSAPP_UTILITY', input.consent.whatsapp], ['WHATSAPP_MARKETING', !!input.consent.whatsappMarketing],
       ] as const;
       for (const [purpose, granted] of purposes) {
         if (granted) await repos.kids.addConsent({ childId: child.id, parentId: primary.id, purpose, policyVersion: PAPER_POLICY_VERSION, method: 'PAPER', evidenceNote: input.consent.evidenceNote?.trim() || null }, actor.userId); // K-10, K-11

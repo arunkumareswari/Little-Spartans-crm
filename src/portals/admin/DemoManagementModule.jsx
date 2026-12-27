@@ -53,7 +53,6 @@ import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
 import { packPayment } from '../../features/plans/planClasses';
 import PlanPicker, { useProgramPlans } from '../../features/plans/PlanPicker';
-import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import AddPaymentModal from './AddPaymentModal';
 import { recordPayment } from '../../services/payments';
 import { activateEnrolment } from '../../services/kids';
@@ -316,9 +315,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
     notes: '',
     startDate: '',
     dob: '',
-    consent: false,
-    whatsappConsent: false,
-    whatsappMarketingConsent: false,
   });
   const [convertResult, setConvertResult] = useState(null);
   // After enrolling: 'pay' (now or later) -> payment form -> 'activate' -> 'done'. The card flips at each step.
@@ -556,8 +552,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       location: demo.location || '',
       program: demo.program || '',
       specialNeeds: false,
-      whatsappConsent: Boolean(lead?.whatsappConsent),
-      whatsappMarketingConsent: Boolean(lead?.whatsappMarketingConsent),
       notes: '',
     });
     setConvertResult(null);
@@ -586,8 +580,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
       email: convertTarget.email,
       specialNeeds: convertOverrides.specialNeeds,
       medicalNotes: convertOverrides.notes,
-      whatsappConsent: convertOverrides.whatsappConsent,
-      whatsappMarketingConsent: convertOverrides.whatsappMarketingConsent,
     });
     setIsConverting(false);
     if (res.success) {
@@ -2168,12 +2160,6 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] resize-none focus:outline-none focus:border-[#F4510B]"
                 />
               </div>
-
-              <WhatsAppConsentFields
-                utility={convertOverrides.whatsappConsent}
-                marketing={convertOverrides.whatsappMarketingConsent}
-                onChange={(c) => setConvertOverrides({ ...convertOverrides, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing })}
-              />
 
               <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
                 <button

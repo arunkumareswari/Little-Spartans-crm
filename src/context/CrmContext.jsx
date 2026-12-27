@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo } from 'react';
 import { initialAcademyData } from '../data/mockData';
 import { logoutRequest } from '../services/authApi';
+import { announceKidRoute } from '../features/people/useKidRoute';
 import {
   DEFAULT_BRAND_PALETTE,
   applyBrandPaletteToDom,
@@ -652,7 +653,9 @@ export function CrmProvider({ children }) {
         } else {
           url.searchParams.delete('subTab');
         }
+        url.searchParams.delete('kid'); // another screen: the open kid profile closes
         window.history.replaceState({}, '', url.toString());
+        announceKidRoute();
       } catch (e) {}
     }
   };
@@ -666,10 +669,21 @@ export function CrmProvider({ children }) {
       try {
         const url = new URL(window.location.href);
         url.searchParams.set('subTab', subTab);
-        window.history.replaceState({}, '', url.toString());
+        window.history.replaceState(window.history.state, '', url.toString());
       } catch (e) {}
     }
   };
+
+  // The browser's Back and Forward: show the screen the address names.
+  useEffect(() => {
+    const onPop = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view')) setCurrentViewRaw(params.get('view'));
+      if (params.get('subTab')) setActiveSubTabRaw(params.get('subTab'));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   
   // Search query in top navbar
   const [globalSearch, setGlobalSearch] = useState('');

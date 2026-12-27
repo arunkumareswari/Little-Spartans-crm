@@ -1,5 +1,4 @@
-// Enrol New Kid (Add Student): the data-processing consent sent to POST /kids is only what the admin ticked
-// (K-10, DPDP Act 2023), and a kid outside the age band needs a reason (K-23). The network is mocked at fetch,
+// Enrol Kid (Add Student): no consent is asked and none is sent (K-10), and a kid outside the age band needs a reason (K-23). The network is mocked at fetch,
 // so the real services and the Idempotency-Key logic (src/services/http.js) run.
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -34,13 +33,12 @@ const renderPage = () => {
 const field = (labelText) => screen.getByText(labelText).parentElement.querySelector('input, select');
 /** The options of a dropdown field (kept hidden in the field's box). */
 const optionsOf = (labelText) => screen.getByText(labelText).parentElement.querySelectorAll('option');
-const consentBox = () => screen.getByLabelText(/Parent has signed the data-processing consent form/);
 const submit = () => act(async () => { fireEvent.submit(screen.getByRole('button', { name: /Confirm Enrollment|Saving/ }).closest('form')); });
 
 async function openAndFill(childName = 'Asha Kumar') {
   renderPage();
   await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/batches?status=ACTIVE'), expect.anything()));
-  await act(async () => { fireEvent.click(screen.getAllByText(/Enroll New/)[0].closest('button')); });
+  await act(async () => { fireEvent.click(screen.getAllByText('Enrol Kid')[0].closest('button')); });
   await waitFor(() => expect(optionsOf('Academy Center *').length).toBeGreaterThan(0));
   await waitFor(() => expect(optionsOf('Sport Program *').length).toBeGreaterThan(0));
   fireEvent.change(field('Sport Program *'), { target: { value: PROGRAM.name } });
@@ -59,6 +57,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   toast.mockClear();
+  window.history.replaceState({}, '', '/');
   kidRows = [];
   postAnswer = () => json(201, { id: '44444444-4444-4444-8444-444444444444', code: 'LS-2026-0001' });
   vi.stubGlobal('fetch', vi.fn((url, init = {}) => {
@@ -71,70 +70,24 @@ beforeEach(() => {
   }));
 });
 
-describe('StudentManagement: enrol consent (K-10)', () => {
-  it('the consent box starts unticked; unticked: no request is sent and the error shows', async () => {
-    await openAndFill('Unticked Kid');
-    expect(consentBox().checked).toBe(false);
-    await submit();
-    expect(posts()).toHaveLength(0);
-    expect(screen.getByText(/only after the parent has signed the consent form/)).toBeTruthy();
-  });
-
-  it('ticked: the body has dataProcessing true, photoVideo and whatsapp false, and no evidence note', async () => {
-    await openAndFill('Ticked Kid');
-    fireEvent.click(consentBox());
+describe('StudentManagement: enrol', () => {
+  it('no consent box is shown, and none is sent as given', async () => {
+    await openAndFill('Asha Kumar');
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     await submit();
     await waitFor(() => expect(posts()).toHaveLength(1));
-    const body = lastBody();
-    expect(body.consent).toEqual({ dataProcessing: true, photoVideo: false, whatsapp: false, whatsappMarketing: false, evidenceNote: null });
-    expect(body.enrolment).not.toHaveProperty('ageBandOverrideReason');
-  });
-
-  it('never sends dataProcessing true when the box was not ticked (ticked then unticked)', async () => {
-    await openAndFill('Changed Mind Kid');
-    fireEvent.click(consentBox());
-    fireEvent.click(consentBox());
-    await submit();
-    expect(posts().filter(([, init]) => JSON.parse(init.body).consent?.dataProcessing === true)).toHaveLength(0);
+    expect(lastBody()).not.toHaveProperty('consent');
+    expect(lastBody().enrolment).not.toHaveProperty('ageBandOverrideReason');
   });
 
   it('a double click sends one request', async () => {
     let release;
     postAnswer = () => new Promise((resolve) => { release = () => resolve(json(201, { id: 'x', code: 'LS-2026-0002' })); });
     await openAndFill('Double Click Kid');
-    fireEvent.click(consentBox());
     await submit();
     await submit();
     expect(posts()).toHaveLength(1);
     await act(async () => { release(); });
-  });
-});
-
-describe('StudentManagement: WhatsApp consent', () => {
-  it('both boxes start unticked, and only the ticked one is sent', async () => {
-    await openAndFill();
-    const updates = screen.getByLabelText(/agrees to WhatsApp updates/);
-    const offers = screen.getByLabelText(/agrees to WhatsApp offers/);
-    expect([updates.checked, offers.checked]).toEqual([false, false]);
-    fireEvent.click(consentBox());
-    fireEvent.click(updates);
-    await submit();
-    expect(lastBody().consent).toMatchObject({ whatsapp: true, whatsappMarketing: false });
-  });
-});
-
-describe('useKidsApi.addStudent: consent comes only from the form', () => {
-  it('sends dataProcessing false when the box is not ticked (the server then refuses with CONSENT_REQUIRED)', async () => {
-    postAnswer = () => json(422, { status: 422, code: 'CONSENT_REQUIRED', detail: 'The parent must sign the consent form.' });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { result } = renderHook(() => useKidsApi(), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
-    let answer;
-    await act(async () => {
-      answer = await result.current.addStudent({ name: 'Hook Kid', dob: '2019-05-10', gender: 'Male', parentName: 'Meera', parentPhone: '+91 98400 12345', batchId: BATCH.id, startDate: '2026-12-15', consentSigned: false });
-    });
-    expect(lastBody().consent.dataProcessing).toBe(false);
-    expect(answer.kid).toBeUndefined();
-    expect(toast).toHaveBeenCalledWith('The parent must sign the consent form.', 'error');
   });
 });
 
@@ -148,14 +101,12 @@ describe('StudentManagement: age band (K-23)', () => {
     postAnswer = (body) => (body.enrolment.ageBandOverrideReason ? json(201, { id: 'y', code: 'LS-2026-0003' }) : outside());
     await openAndFill('Young Kid');
     expect(screen.queryByText('Reason for enrolling outside the age band *')).toBeNull();
-    fireEvent.click(consentBox());
     await submit();
     expect(await screen.findByText(/Age 50 months; band 60–120 months/)).toBeTruthy();
     fireEvent.change(field('Reason for enrolling outside the age band *'), { target: { value: 'Sibling already in this batch' } });
     await submit();
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(lastBody().enrolment.ageBandOverrideReason).toBe('Sibling already in this batch');
-    expect(lastBody().consent.dataProcessing).toBe(true);
     const [first, second] = posts().map(([, init]) => init.headers['Idempotency-Key']);
     expect(first).toBeTruthy();
     expect(second).not.toBe(first);
@@ -164,7 +115,6 @@ describe('StudentManagement: age band (K-23)', () => {
   it('a reason shorter than 3 characters: the server message shows again', async () => {
     postAnswer = () => outside();
     await openAndFill('Short Reason Kid');
-    fireEvent.click(consentBox());
     await submit();
     await screen.findByText('Reason for enrolling outside the age band *');
     fireEvent.change(field('Reason for enrolling outside the age band *'), { target: { value: 'ok' } });
@@ -269,5 +219,23 @@ describe('StudentManagement: no mock attendance', () => {
     await act(async () => { fireEvent.click(row.querySelector('[aria-label^="Actions for"]')); });
     await act(async () => { fireEvent.click(screen.getByText('View Profile')); });
     expect(await screen.findByText('Overview')).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get('kid')).toBe('LS-2026-0001');
+  });
+
+  it('a link with the Kid ID opens that profile, and Back to Kids returns to the list', async () => {
+    kidRows = [kid('LS-2026-0001', 'Asha', 'RUNNING'), kid('LS-2026-0002', 'Bala', 'RUNNING')];
+    window.history.replaceState({}, '', '/?view=people&subTab=students&kid=LS-2026-0002');
+    renderPage();
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Kid Profile');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bala' })).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to Kids' })); });
+    expect(await screen.findByText('Asha')).toBeTruthy();
+    expect(window.location.search).toBe('?view=people&subTab=students');
+  });
+
+  it('a link with an unknown Kid ID says so', async () => {
+    window.history.replaceState({}, '', '/?view=people&kid=LS-2026-0099');
+    renderPage();
+    expect(await screen.findByText('No kid with the ID LS-2026-0099.')).toBeTruthy();
   });
 });

@@ -19,6 +19,7 @@ export interface EnrolmentView {
   firstSessionDate: string;
   endDate: string;
   endingSoon: boolean;
+  activatedAt: Date;
   ageBandOverrideReason: string | null;
   paymentNote: string | null;
   withdrawnOn: string | null;
@@ -45,7 +46,7 @@ export function toEnrolmentView(e: EnrolmentWithContext, now: Now, calendar: Bat
   return {
     id: e.id, program: { id: e.program.id, name: e.program.name }, center: e.center, batch: { id: e.batch.id, name: e.batch.name }, plan: e.plan,
     phase, termNo: e.termNo, sessionsTotal: e.sessionsTotal, sessionsLeft: left, startDate: e.startDate, firstSessionDate: e.firstSessionDate, endDate: e.endDate,
-    endingSoon: isEndingSoon(e, now.today), ageBandOverrideReason: e.ageBandOverrideReason, paymentNote: e.paymentNote,
+    endingSoon: isEndingSoon(e, now.today), activatedAt: e.activatedAt, ageBandOverrideReason: e.ageBandOverrideReason, paymentNote: e.paymentNote,
     withdrawnOn: e.withdrawnOn, withdrawReason: e.withdrawReason, renewalOfId: e.renewalOfId, renewedById: e.renewedById, version: e.version,
   };
 }

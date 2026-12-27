@@ -776,7 +776,7 @@ export default function AttendanceManagement({
                       onChange={(e) => handleProgramChange(e.target.value)}
                       className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
                     >
-                      <option value="All">All Sports Programs</option>
+                      <option value="All">All Programs</option>
                       {availablePrograms.map(p => (
                         <option key={p} value={p}>
                           {p}
@@ -876,7 +876,7 @@ export default function AttendanceManagement({
                 onChange={(e) => handleProgramChange(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs sm:text-sm font-bold text-[#172B50] pl-2 pr-6 outline-none appearance-none cursor-pointer"
               >
-                <option value="All">All Sports Programs</option>
+                <option value="All">All Programs</option>
                 {availablePrograms.map(p => (
                   <option key={p} value={p}>
                     {p}
