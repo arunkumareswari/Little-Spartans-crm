@@ -10,6 +10,7 @@ import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
 import WhatsAppInbox from './WhatsAppInbox';
 import WhatsAppCampaigns from './WhatsAppCampaigns';
 import WhatsAppAutomations from './WhatsAppAutomations';
+import WhatsAppTemplateCard from './WhatsAppTemplateCard';
 import WhatsAppTemplateMapping from './WhatsAppTemplateMapping';
 import WhatsAppTestTemplate, { HELLO } from './WhatsAppTestTemplate';
 
@@ -68,24 +69,8 @@ function Templates() {
       {query.isLoading && <Card className="text-xs text-[#172B50]/60">Loading…</Card>}
       {query.isError && <Card className="text-xs text-rose-700">{query.error.message}</Card>}
       {query.isSuccess && items.length === 0 && <Card className="text-xs text-[#172B50]/65">No templates yet. Connect WhatsApp, then press Sync from Meta.</Card>}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {items.map((t) => (
-          <Card key={`${t.name}-${t.language}`} className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-black text-[#172B50] truncate">{t.name}</h3>
-              <Badge text={word(t.status)} />
-            </div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#172B50]/55">{word(t.category)} · {t.language}</p>
-            <div className="rounded-xl bg-[#E9FBF0] border border-[#25D366]/25 px-3 py-2.5 text-xs text-[#172B50] leading-relaxed whitespace-pre-wrap">{t.body || '(no text)'}</div>
-            {t.rejectedReason && <p className="text-[11px] font-bold text-rose-700">Meta: {t.rejectedReason}</p>}
-            {t.unsupportedReason && <p className="text-[11px] font-bold text-rose-700">Cannot be sent: {t.unsupportedReason}</p>}
-            {!t.unsupportedReason && t.paramCount > 0 && (
-              <button type="button" onClick={() => setMapping(t)} className="px-3 py-1.5 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8]">
-                {t.params?.length ? 'Edit values' : 'Set values'}
-              </button>
-            )}
-          </Card>
-        ))}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {items.map((t) => <WhatsAppTemplateCard key={`${t.name}-${t.language}`} template={t} badge={<Badge text={word(t.status)} />} onSetValues={() => setMapping(t)} />)}
       </div>
       {mapping && <WhatsAppTemplateMapping template={mapping} onClose={() => setMapping(null)} onSaved={(list) => qc.setQueryData(['whatsapp', 'templates'], list)} />}
     </div>
