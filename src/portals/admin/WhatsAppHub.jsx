@@ -1,8 +1,8 @@
 // The WhatsApp page, opened from the WhatsApp button on the right of the Admin page headers.
-// Inbox → Templates → Campaigns → Automations → Connection. Inbox still shows sample data; the rest is live.
+// Templates → Campaigns → Automations → Connection.
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Copy, FileText, Inbox, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
+import { CheckCircle2, Copy, FileText, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
 import { checkConnection, disconnect, getConnection, listTemplates, saveConnection, sendTestMessage, syncTemplates } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
@@ -13,20 +13,11 @@ import WhatsAppTemplateMapping from './WhatsAppTemplateMapping';
 import WhatsAppTestTemplate, { HELLO } from './WhatsAppTestTemplate';
 
 const TABS = [
-  { id: 'inbox', label: 'Inbox', icon: Inbox, badge: 2 },
   { id: 'templates', label: 'Templates', icon: FileText },
   { id: 'campaigns', label: 'Campaigns', icon: Megaphone },
   { id: 'automations', label: 'Automations', icon: Zap },
   { id: 'connection', label: 'Connection', icon: Plug },
 ];
-const SAMPLE_TABS = new Set(['inbox']);
-
-const CHATS = [
-  { name: 'Meera Kumar', kid: 'Asha', last: 'Thank you, received the receipt 👍', time: '5:12 PM', unread: 1 },
-  { name: 'Ravi Shankar', kid: 'Arjun', last: 'Can we shift to the Saturday batch?', time: '3:40 PM', unread: 1 },
-  { name: 'Priya Nair', kid: 'Diya', last: 'Ok noted', time: 'Yesterday', unread: 0 },
-];
-
 const STATUS_TONE = {
   Approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Pending: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -98,44 +89,6 @@ function Templates() {
     </div>
   );
 }
-
-function InboxView() {
-  const [open, setOpen] = useState(0);
-  const chat = CHATS[open];
-  return (
-    <Card className="!p-0 overflow-hidden grid grid-cols-1 md:grid-cols-3 min-h-[420px]">
-      <div className="border-r border-[#172B5010]">
-        {CHATS.map((c, i) => (
-          <button key={c.name} type="button" onClick={() => setOpen(i)} className={`w-full text-left px-4 py-3 border-b border-[#172B500A] cursor-pointer ${i === open ? 'bg-[#FFF4E8]' : 'hover:bg-[#FFF9F2]'}`}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-[#172B50] truncate">{c.name} <span className="font-semibold text-[#172B50]/55">· {c.kid}</span></span>
-              <span className="text-[10px] text-[#172B50]/50 shrink-0">{c.time}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-0.5">
-              <span className="text-[11px] text-[#172B50]/65 truncate">{c.last}</span>
-              {c.unread > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25D366] text-white text-[10px] font-black flex items-center justify-center">{c.unread}</span>}
-            </div>
-          </button>
-        ))}
-      </div>
-      <div className="md:col-span-2 flex flex-col bg-[#F7FBF8]">
-        <div className="px-4 py-3 border-b border-[#172B5010] bg-white">
-          <p className="text-sm font-black text-[#172B50]">{chat.name}</p>
-          <p className="text-[11px] text-[#172B50]/60">Parent of {chat.kid} · free replies open for 24 hours after their last message</p>
-        </div>
-        <div className="flex-1 p-4 space-y-2">
-          <div className="max-w-[75%] ml-auto rounded-2xl rounded-tr-sm bg-[#DCF8C6] px-3 py-2 text-xs text-[#172B50]">Hi {chat.name.split(' ')[0]}, we received the payment. Receipt LS-RCPT-2627-0012.</div>
-          <div className="max-w-[75%] rounded-2xl rounded-tl-sm bg-white border border-[#172B500F] px-3 py-2 text-xs text-[#172B50]">{chat.last}</div>
-        </div>
-        <div className="p-3 border-t border-[#172B5010] bg-white flex gap-2">
-          <input type="text" placeholder="Type a reply…" className="flex-1 px-3 py-2 text-xs rounded-xl border border-[#172B5018] outline-none focus:ring-2 focus:ring-[#25D366]" />
-          <button type="button" className="px-3 py-2 rounded-xl bg-[#25D366] text-white cursor-pointer" aria-label="Send"><Send className="w-4 h-4" /></button>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
 
 const CONN_TONE = {
   CONNECTED: { label: 'Connected', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -339,16 +292,11 @@ function Connection() {
 
 export default function WhatsAppHub() {
   const { activeSubTab, setActiveSubTab } = useCrm();
-  const tab = TABS.some((t) => t.id === activeSubTab) ? activeSubTab : 'inbox';
-  const Body = { inbox: InboxView, templates: Templates, campaigns: WhatsAppCampaigns, automations: WhatsAppAutomations, connection: Connection }[tab];
+  const tab = TABS.some((t) => t.id === activeSubTab) ? activeSubTab : 'templates';
+  const Body = { templates: Templates, campaigns: WhatsAppCampaigns, automations: WhatsAppAutomations, connection: Connection }[tab];
   return (
     <div className="space-y-4">
       <PageHeader title="WhatsApp Automation" icon={(p) => <WhatsAppIcon {...p} />} />
-      {SAMPLE_TABS.has(tab) && (
-        <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800">
-          Sample data: this tab is not connected yet. Connection is live.
-        </div>
-      )}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -360,7 +308,6 @@ export default function WhatsAppHub() {
               }`}>
               <Icon className="w-4 h-4" />
               {t.label}
-              {t.badge && <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center ${on ? 'bg-[#25D366] text-white' : 'bg-[#25D366] text-white'}`}>{t.badge}</span>}
             </button>
           );
         })}
