@@ -77,6 +77,7 @@ export const ADMIN_NAV = [
     id: 'settings',
     label: 'Settings',
     icon: Settings,
+    tabsOnPage: true, // one entry in the sidebar: the page shows these as its own tabs
     children: [
       { id: 'academy_settings', label: 'Academy', view: 'settings', subTab: 'academy' },
       { id: 'center_management', label: 'Locations', view: 'settings', subTab: 'centers' },

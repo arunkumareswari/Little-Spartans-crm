@@ -29,6 +29,11 @@ describe('Admin navigation: out-of-scope areas hidden', () => {
     expect(screen.queryAllByText('Access Management')).toHaveLength(0);
   });
 
+  it('shows Settings as one entry: its tabs are on the page', () => {
+    render(<Sidebar />);
+    for (const label of ['Holidays', 'Staff Logins', 'Activity History']) expect(screen.queryAllByText(label)).toHaveLength(0);
+  });
+
   it('keeps the in-scope areas', () => {
     render(<Sidebar />);
     for (const label of ['Kids', 'Coach Management', 'Programs & Classes', 'Equipment Management', 'Reports', 'Settings']) {
