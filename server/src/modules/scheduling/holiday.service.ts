@@ -11,6 +11,7 @@ import type { BatchRepository } from './batch.repository.js';
 import { coveringHoliday, type FieldProblem } from './calendar.js';
 import type { HolidayRepository } from './holiday.repository.js';
 import type { HolidayReason, HolidayRecord, HolidayScope } from './scheduling.types.js';
+import type { SessionService } from './session.service.js';
 import type { SessionRepository } from './session.repository.js';
 
 export type HolidayRepos = {
@@ -32,11 +33,19 @@ export interface DeclareHolidayInput {
   reason: HolidayReason;
   note?: string | null | undefined;
   dryRun?: boolean | undefined;
+  /** Classes of these days that are held on another day instead of being added at the end (S-47). */
+  moves?: HolidayMove[] | undefined;
+}
+
+export interface HolidayMove {
+  sessionId: string;
+  date: string;
+  startTime: string;
 }
 
 export type DeclareHolidayResult =
   | { dryRun: true; affectedSessions: number; byCenter: { centerId: string; centerName: string; count: number }[] }
-  | { dryRun: false; holiday: HolidayRecord; affectedSessions: number };
+  | { dryRun: false; holiday: HolidayRecord; affectedSessions: number; movedSessions: number };
 
 export const MAX_HOLIDAY_DAYS = 92;
 export const MAX_NOTE_LENGTH = 200;
@@ -45,7 +54,7 @@ export const MAX_NOTE_LENGTH = 200;
 const NO_LISTENER = new NoEnrolmentListener();
 
 export class HolidayService {
-  constructor(private readonly deps: { uow: UnitOfWork<HolidayRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<HolidayRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener; sessions?: Pick<SessionService, 'rescheduleIn'> }) {}
 
   private get listener(): EnrolmentCalendarListener {
     return this.deps.enrolments ?? NO_LISTENER;
@@ -80,12 +89,18 @@ export class HolidayService {
         },
         actor.userId,
       );
-      const sessionIds = affected.map((s) => s.id);
+      // S-47: the moved classes leave these days first; the holiday already exists, so none can move onto it.
+      const moves = input.moves ?? [];
+      const ids = new Set(affected.map((s) => s.id));
+      if (moves.some((m) => !ids.delete(m.sessionId))) throw new ValidationError('Please fix the highlighted fields', [{ path: 'moves', message: 'One of the classes to move is not on these days. Reload and try again.' }]);
+      const reason = `Holiday: ${input.note?.trim() || input.dateFrom}`;
+      for (const m of moves) await this.deps.sessions!.rescheduleIn(repos, actor, m.sessionId, { confirm: true, reason }, { date: m.date, startTime: m.startTime });
+      const sessionIds = [...ids];
       await classSessions.setHoliday(sessionIds, holiday.id);
       await events.append('HOLIDAY_DECLARED', { holidayId: holiday.id, sessionIds }); // S-45
       await this.listener.scopeCalendarChanged(repos, actor, scope); // K-33
-      await audit.append(auditFrom(actor, { action: 'holiday.declare', entityType: 'holiday', entityId: holiday.id, after: { ...holiday, affectedSessions: sessionIds.length } }));
-      return { dryRun: false, holiday, affectedSessions: sessionIds.length };
+      await audit.append(auditFrom(actor, { action: 'holiday.declare', entityType: 'holiday', entityId: holiday.id, after: { ...holiday, affectedSessions: sessionIds.length, movedSessions: moves.length } }));
+      return { dryRun: false, holiday, affectedSessions: sessionIds.length, movedSessions: moves.length };
     });
   }
 

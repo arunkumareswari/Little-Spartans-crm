@@ -60,4 +60,11 @@ describe('parent terms: draft and publish', () => {
     const trail = (await api('GET', '/settings/audit-log', admin)).json().items;
     expect(trail.map((t: { action: string }) => t.action)).toEqual(expect.arrayContaining(['legal.publish', 'legal.draft_saved']));
   });
+
+  it('names the holiday in the activity history', async () => {
+    const admin = await as('ADMIN');
+    expect((await api('POST', '/holidays', admin, { scope: 'GLOBAL', dateFrom: '2099-01-15', dateTo: '2099-01-15', reason: 'OTHER', note: 'Pongal' })).statusCode).toBeLessThan(300);
+    const trail = (await api('GET', '/settings/audit-log', admin)).json().items;
+    expect(trail.find((t: { action: string }) => t.action === 'holiday.declare').subject).toBe('Pongal');
+  });
 });

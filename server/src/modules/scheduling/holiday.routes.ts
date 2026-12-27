@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requireAuth, requirePermission } from '../../plugins/auth.js';
 import type { HolidayService } from './holiday.service.js';
-import { HOLIDAY_REASONS, HOLIDAY_SCOPES, holidaySchema, idParams, isoDate, uuid } from './scheduling.schemas.js';
+import { clockTime, HOLIDAY_REASONS, HOLIDAY_SCOPES, holidaySchema, idParams, isoDate, uuid } from './scheduling.schemas.js';
 
 /** /api/v1/holidays (LLD 2.5). Anyone signed in can read; `master:write` (admin) declares and removes. */
 export const holidayRoutes: FastifyPluginAsyncZod<{ holidayService: HolidayService }> = async (app, { holidayService }) => {
@@ -28,6 +28,7 @@ export const holidayRoutes: FastifyPluginAsyncZod<{ holidayService: HolidayServi
           note: z.string().trim().max(200).nullish(),
           category: z.string().trim().max(60).nullish(),
           dryRun: z.boolean().optional(),
+          moves: z.array(z.object({ sessionId: uuid, date: isoDate, startTime: clockTime })).max(200).optional(),
         }),
         response: {
           200: z.object({
@@ -35,7 +36,7 @@ export const holidayRoutes: FastifyPluginAsyncZod<{ holidayService: HolidayServi
             affectedSessions: z.number().int(),
             byCenter: z.array(z.object({ centerId: uuid, centerName: z.string(), count: z.number().int() })),
           }),
-          201: z.object({ dryRun: z.literal(false), holiday: holidaySchema, affectedSessions: z.number().int() }),
+          201: z.object({ dryRun: z.literal(false), holiday: holidaySchema, affectedSessions: z.number().int(), movedSessions: z.number().int() }),
         },
       },
     },
