@@ -160,6 +160,11 @@ export default function Sidebar() {
   }, [currentView, activeSubTab, isAdminPortal]);
 
   const handleParentClick = (parent) => {
+    if (parent.tabsOnPage) {
+      setExpandedMenu(null);
+      handleSubItemClick(parent, parent.children[0]);
+      return;
+    }
     const parentActive = isParentActive(parent);
 
     // If already active and in full view, clicking parent row toggles accordion
@@ -569,12 +574,14 @@ export default function Sidebar() {
                           ? 'w-full px-3 py-2 justify-between rounded-xl text-[13.5px]'
                           : 'w-11 h-11 justify-center mx-auto rounded-xl shrink-0'
                       } ${
-                        parentActive
+                        parentActive && parent.tabsOnPage
+                          ? 'bg-[#F4510B] text-white font-semibold shadow-md shadow-[#F4510B]/35'
+                          : parentActive
                           ? 'bg-white/12 text-white font-medium'
                           : 'text-white/85 hover:text-white hover:bg-white/10'
                       }`}
                       title={!isFullView ? parent.label : undefined}
-                      aria-expanded={isExpanded}
+                      aria-expanded={parent.tabsOnPage ? undefined : isExpanded}
                     >
                       <div className={`flex items-center ${isFullView ? 'gap-3 min-w-0' : 'justify-center'}`}>
                         <div className="w-6 h-6 flex items-center justify-center shrink-0">
@@ -593,7 +600,7 @@ export default function Sidebar() {
                       </div>
 
                       {/* Expand/Collapse Chevron (Rotates 180° when expanded, hidden in collapsed rail) */}
-                      {isFullView && (
+                      {isFullView && !parent.tabsOnPage && (
                         <div 
                           className="shrink-0 ml-1.5 p-0.5 text-white/70 group-hover:text-white transition-colors"
                           onClick={(e) => handleChevronClick(e, parent)}
@@ -608,7 +615,7 @@ export default function Sidebar() {
                     </button>
 
                     {/* Submenu Accordion Container */}
-                    {isFullView && (
+                    {isFullView && !parent.tabsOnPage && (
                       <div
                         className={`overflow-hidden transition-all duration-200 ease-in-out ${
                           isExpanded
