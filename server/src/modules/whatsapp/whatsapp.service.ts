@@ -124,6 +124,7 @@ interface WebhookBody {
       value?: {
         metadata?: { phone_number_id?: string };
         statuses?: Array<{ id?: string; status?: string; timestamp?: string; errors?: Array<{ code?: number; title?: string; message?: string }> }>;
+        contacts?: Array<{ wa_id?: string; profile?: { name?: string } }>;
         messages?: Array<{ id?: string; from?: string; timestamp?: string; type?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }>;
       };
     }>;
@@ -373,7 +374,7 @@ export class WhatsappService {
         for (const m of value.messages ?? []) {
           if (!m.id || !m.from) continue;
           const phone = `+${m.from.replace(/[^\d]/g, '')}`;
-          const saved = await repo.saveInbound({ phoneE164: phone, parentId: await repo.parentIdByPhone(phone), body: inboundText(m).slice(0, 4096), waMessageId: m.id, receivedAt: unixToDate(m.timestamp, now) });
+          const saved = await repo.saveInbound({ phoneE164: phone, parentId: await repo.parentIdByPhone(phone), body: inboundText(m).slice(0, 4096), waMessageId: m.id, profileName: cleanValue(value.contacts?.find((p) => p.wa_id === m.from)?.profile?.name).slice(0, 100) || null, receivedAt: unixToDate(m.timestamp, now) });
           if (saved) messages += 1;
         }
       }

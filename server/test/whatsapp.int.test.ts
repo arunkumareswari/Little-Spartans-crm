@@ -184,9 +184,9 @@ describe('WhatsApp webhook', () => {
 });
 
 describe('WhatsApp Inbox', () => {
-  const inbound = (id: string, from: string, body: string, at: Date) => ({
+  const inbound = (id: string, from: string, body: string, at: Date, name?: string) => ({
     object: 'whatsapp_business_account',
-    entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: connectBody.phoneNumberId }, messages: [{ id, from, timestamp: String(Math.floor(at.getTime() / 1000)), type: 'text', text: { body } }] } }] }],
+    entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: connectBody.phoneNumberId }, ...(name ? { contacts: [{ wa_id: from, profile: { name } }] } : {}), messages: [{ id, from, timestamp: String(Math.floor(at.getTime() / 1000)), type: 'text', text: { body } }] } }] }],
   });
   const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
   beforeEach(async () => {
@@ -221,6 +221,19 @@ describe('WhatsApp Inbox', () => {
     expect(messages.map((m: { body: string }) => m.body)).toEqual(['Hello', 'Hi Priya, due 1 Feb.', 'See you Saturday']);
     const audit = await ctx.prisma.auditLog.findFirstOrThrow({ where: { action: 'whatsapp.reply' } });
     expect(JSON.stringify(audit)).not.toContain('Saturday');
+  });
+
+  it('keeps the person’s own WhatsApp name, the latest one, and the lines and ticks of a reply', async () => {
+    await webhook(inbound('w1', '919840022222', 'Hi', ago(3), 'Old name'));
+    await webhook(inbound('w2', '919840022222', 'Hi again', ago(2), ' Kavi\n Raj '));
+    await webhook(inbound('w3', '919840022222', 'No name this time', ago(1)));
+    const [chat] = (await api('GET', '/whatsapp/chats')).json().items;
+    expect(chat).toMatchObject({ profileName: 'Kavi Raj', parentName: null, leadName: null, lastStatus: 'RECEIVED' });
+    const reply = (await api('POST', `/whatsapp/chats/${chat.id}/reply`, { body: 'Line one\n\nLine two' })).json();
+    expect(reply.body).toBe('Line one\n\nLine two');
+    expect(cloud.sent.at(-1)).toMatchObject({ body: 'Line one\n\nLine two' });
+    await webhook(statusEvent(cloud.sent.at(-1)!.waMessageId, 'read'));
+    expect((await api('GET', '/whatsapp/chats')).json().items[0]).toMatchObject({ lastStatus: 'READ', lastDirection: 'OUTBOUND' });
   });
 
   it('refuses a reply after 24 hours, an unknown chat, and anyone but the Admin', async () => {

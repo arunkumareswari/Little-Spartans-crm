@@ -30,6 +30,8 @@ export interface NewInbound {
   parentId: string | null;
   body: string;
   waMessageId: string;
+  /** The name the person set on their own WhatsApp. */
+  profileName: string | null;
   receivedAt: Date;
 }
 
@@ -63,10 +65,13 @@ export interface ChatRow {
   phoneE164: string;
   parentName: string | null;
   leadName: string | null;
+  /** From their latest message that carried one. */
+  profileName: string | null;
   kidNames: string[];
   lastInboundAt: Date;
   lastAt: Date;
   lastDirection: 'OUTBOUND' | 'INBOUND';
+  lastStatus: WhatsappMessage['status'];
   lastBody: string | null;
   lastTemplateName: string | null;
 }
@@ -216,6 +221,7 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
           parentId: m.parentId,
           body: m.body,
           waMessageId: m.waMessageId,
+          profileName: m.profileName,
           createdAt: m.receivedAt,
           params: Prisma.JsonNull,
         },
@@ -261,13 +267,14 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
          ORDER BY phone_e164, created_at, id
       )
       SELECT f.id, f.phone_e164 AS "phoneE164", p.full_name AS "parentName", l.parent_name AS "leadName",
+             (SELECT n.profile_name FROM whatsapp_messages n WHERE n.phone_e164 = f.phone_e164 AND n.profile_name IS NOT NULL ORDER BY n.created_at DESC, n.id DESC LIMIT 1) AS "profileName",
              CASE WHEN p.id IS NOT NULL
                   THEN ARRAY(SELECT c.first_name FROM guardianships g JOIN children c ON c.id = g.child_id WHERE g.parent_id = p.id ORDER BY c.first_name)
                   ELSE array_remove(ARRAY[l.child_name], NULL) END AS "kidNames",
              (SELECT max(i.created_at) FROM whatsapp_messages i WHERE i.phone_e164 = f.phone_e164 AND i.direction = 'INBOUND') AS "lastInboundAt",
-             last.created_at AS "lastAt", last.direction AS "lastDirection", last.body AS "lastBody", last.template_name AS "lastTemplateName"
+             last.created_at AS "lastAt", last.direction AS "lastDirection", last.status AS "lastStatus", last.body AS "lastBody", last.template_name AS "lastTemplateName"
         FROM first_in f
-        JOIN LATERAL (SELECT created_at, direction, body, template_name FROM whatsapp_messages m
+        JOIN LATERAL (SELECT created_at, direction, status, body, template_name FROM whatsapp_messages m
                        WHERE m.phone_e164 = f.phone_e164 ORDER BY m.created_at DESC, m.id DESC LIMIT 1) last ON true
         LEFT JOIN parents p ON p.phone_e164 = f.phone_e164
         LEFT JOIN LATERAL (SELECT parent_name, child_name FROM leads WHERE phone_e164 = f.phone_e164 ORDER BY created_at DESC LIMIT 1) l ON p.id IS NULL
