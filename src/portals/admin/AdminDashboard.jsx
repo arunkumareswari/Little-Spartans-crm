@@ -528,7 +528,7 @@ export default function AdminDashboard() {
               className="flex flex-col items-center justify-center gap-2 p-3 min-h-[84px] h-full rounded-xl bg-[#FFF3E8] border border-[#FFD5BD] shadow-2xs hover:bg-[#FFE8D6] hover:-translate-y-0.5 hover:shadow-xs text-[#172B50] transition-all cursor-pointer"
             >
               <GraduationCap className="w-5 h-5 text-[#F4510B]" />
-              <span className="text-[11px] font-extrabold text-center leading-tight">Enroll Kid</span>
+              <span className="text-[11px] font-extrabold text-center leading-tight">Enrol Kid</span>
             </button>
 
             <button

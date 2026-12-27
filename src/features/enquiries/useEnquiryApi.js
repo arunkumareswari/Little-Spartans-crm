@@ -143,11 +143,11 @@ export function useEnquiryApi() {
   );
 
   /**
-   * Enrols a lead as a kid (rule L-12): creates the kid, guardian, consent and enrolment and marks the lead Converted,
+   * Enrols a lead as a kid (rule L-12): creates the kid, guardian and enrolment and marks the lead Converted,
    * all in one server transaction. Resolves to `{ success, student?, parent?, errors? }` (the shape the dialogs show).
    */
   const enrollLead = useCallback(
-    async (enquiry, { dob, gender, batchId, startDate, planId, email, specialNeeds = false, medicalNotes = '', whatsappConsent = false, whatsappMarketingConsent = false }) => {
+    async (enquiry, { dob, gender, batchId, startDate, planId, email, specialNeeds = false, medicalNotes = '' }) => {
       const errors = [];
       const birth = dob || enquiry.dob;
       if (!birth) errors.push("Enter the kid's date of birth.");
@@ -167,7 +167,8 @@ export function useEnquiryApi() {
           leadId: enquiry.id,
           child: { firstName, lastName: rest.join(' ') || null, dob: birth, gender: GENDER_BODY[gender] || null, specialNeeds: Boolean(specialNeeds), medicalNotes: medicalNotes.trim() || null },
           guardians: [{ phone: enquiry.phone, fullName: enquiry.parentName, relationship: 'GUARDIAN', email: email || enquiry.email || null }],
-          consent: { dataProcessing: true, photoVideo: false, whatsapp: whatsappConsent, whatsappMarketing: whatsappMarketingConsent, evidenceNote: 'Recorded by staff at enrolment' },
+          // Nothing is asked here: only a WhatsApp consent the parent already gave with the enquiry goes along.
+          consent: { whatsapp: enquiry.whatsappConsent === true, whatsappMarketing: enquiry.whatsappMarketingConsent === true },
           enrolment: { batchId, startDate, ...(planId ? { planId } : {}), pending: true }, // waits for the payment, then is activated
         });
         await Promise.all([refresh(enquiry.id), qc.invalidateQueries({ queryKey: ['kids'] })]);

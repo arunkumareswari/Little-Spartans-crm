@@ -50,7 +50,7 @@ it('opens the details from anywhere on the row, but not from its button', async 
   expect(details()).toBeNull();
   fireEvent.click(cell);
   expect(details()).toBeTruthy();
-  expect(screen.queryByText('Enroll Kid')).toBeNull(); // kids are converted on the Demo page
+  expect(screen.queryByText('Enrol Kid')).toBeNull(); // kids are converted on the Demo page
   expect(screen.getAllByRole('button', { name: 'Move to Demo' }).length).toBeGreaterThan(1); // on the row and in the details
   api.enquiries = [];
 });

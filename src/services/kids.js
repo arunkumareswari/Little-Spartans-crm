@@ -18,15 +18,10 @@ export async function listAllKids() {
 }
 
 export const getKid = (id) => request('GET', `/kids/${id}`);
-/** Internal staff comments, newest first. */
-export const listKidComments = async (id) => (await request('GET', `/kids/${id}/comments`)).items;
-export const addKidComment = (id, body) => request('POST', `/kids/${id}/comments`, { body });
 /** Body: { firstName?, lastName?, dob?, gender?, specialNeeds? } */
 export const updateKid = (id, body) => request('PATCH', `/kids/${id}`, body);
 /** Body: { fullName?, email?, relationship? } (the mobile number is the parent's login and is not edited here). */
 export const updateGuardian = (kidId, parentId, body) => request('PATCH', `/kids/${kidId}/guardians/${parentId}`, body);
-/** Body: { utility, marketing } (what the parent agreed to receive on WhatsApp; it is the same for all their kids). */
-export const setWhatsappConsent = (kidId, parentId, body) => request('PUT', `/kids/${kidId}/guardians/${parentId}/whatsapp-consent`, body);
 /** Medical notes are separate and need their own permission: { specialNeedsNotes, medicalNotes } */
 export const getKidSensitive = (id) => request('GET', `/kids/${id}/sensitive`);
 export const putKidSensitive = (id, body) => request('PUT', `/kids/${id}/sensitive`, body);

@@ -28,14 +28,31 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { useKidsApi } from '../../features/people/useKidsApi';
+import { splitBatchName } from '../../features/people/kidAdapter';
+import { closeKid, openKid, useOpenKidCode } from '../../features/people/useKidRoute';
+import PageHeader from '../../components/common/PageHeader';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
 import KidAvatar from '../../components/common/KidAvatar';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import PackFlow from './PackFlow';
 import PlanPicker from '../../features/plans/PlanPicker';
-import WhatsAppConsentFields from '../../components/common/WhatsAppConsentFields';
 import { takeQuickAction } from '../../utils/quickAction';
+
+/** The batch name with its class days in an orange box under it. */
+function BatchCell({ name, days }) {
+  const batch = splitBatchName(name || '-', days);
+  return (
+    <>
+      <span className="font-semibold text-[#172B50] block">{batch.name}</span>
+      {batch.days && (
+        <span className="block w-fit mt-0.5 px-1.5 py-px rounded-md text-[9px] leading-3 font-bold border border-[#F4510B] text-[#F4510B] whitespace-nowrap">
+          {batch.days}
+        </span>
+      )}
+    </>
+  );
+}
 
 export default function StudentManagement() {
   const { focusedRecord, setFocusedRecord } = useCrm();
@@ -47,7 +64,19 @@ export default function StudentManagement() {
   const [selectedLocation, setSelectedLocation] = useState('All');
   const [selectedProgram, setSelectedProgram] = useState('All');
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [viewStudent, setViewStudent] = useState(null);
+  // The open profile: which kid is in the address, the list row first, then the full record (parent email, medical notes).
+  const openKidCode = useOpenKidCode();
+  const openRow = openKidCode ? (students || []).find((s) => s.id === openKidCode) || null : null;
+  const [fullRecord, setFullRecord] = useState(null);
+  const { loadProfile, loading: kidsLoading, loadError: kidsError } = api;
+  useEffect(() => {
+    if (!openRow) return undefined;
+    let stale = false;
+    loadProfile(openRow).then((full) => { if (!stale) setFullRecord(full); }, () => {});
+    return () => { stale = true; };
+    // The full record is read once per opened kid; the list row itself stays fresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRow?.uuid]);
   const [editingStudent, setEditingStudent] = useState(null);
   const [editOriginal, setEditOriginal] = useState(null);
   const [withdrawTarget, setWithdrawTarget] = useState(null);
@@ -83,14 +112,7 @@ export default function StudentManagement() {
   };
   const todayYmd = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-  // Opens a profile or the edit form: the list row first, then the full record (parent email, medical notes) from the server.
-  const openProfile = (student) => {
-    setViewStudent(student);
-    api.loadProfile(student).then(
-      (full) => setViewStudent((current) => (current && current.uuid === full.uuid ? full : current)),
-      () => {},
-    );
-  };
+  // The edit form: the full record (parent email, medical notes) from the server.
   const openEdit = async (student) => {
     const full = await api.loadProfile(student).catch(() => student);
     setEditOriginal(full);
@@ -101,7 +123,7 @@ export default function StudentManagement() {
     if (focusedRecord?.type === 'student' && focusedRecord.id) {
       const target = (students || []).find((s) => s.id === focusedRecord.id);
       if (target) {
-        openProfile(target);
+        openKid(target.id);
         setSearchTerm(target.id);
       }
       setFocusedRecord(null);
@@ -123,10 +145,6 @@ export default function StudentManagement() {
   const [parentPhone, setParentPhone] = useState('');
   const [parentEmail, setParentEmail] = useState('');
   const [medicalNote, setMedicalNote] = useState('');
-  // K-10: the admin confirms the parent signed the consent form; never assumed.
-  const [consentSigned, setConsentSigned] = useState(false);
-  const [consentError, setConsentError] = useState('');
-  const [whatsapp, setWhatsapp] = useState({ utility: false, marketing: false });
   // K-23: shown only after the server says the kid is outside the program's age band.
   const [ageBand, setAgeBand] = useState(null); // { message, ageMonths, minAgeMonths, maxAgeMonths }
   const [ageBandReason, setAgeBandReason] = useState('');
@@ -191,9 +209,6 @@ export default function StudentManagement() {
     setBatchId('');
     setStartDate(todayYmd);
     setPlanId('');
-    setConsentSigned(false);
-    setConsentError('');
-    setWhatsapp({ utility: false, marketing: false });
     setAgeBand(null);
     setAgeBandReason('');
     setIsAddOpen(true);
@@ -214,16 +229,9 @@ export default function StudentManagement() {
   const handleAddStudent = async (e) => {
     e.preventDefault();
     if (!name.trim() || !parentName.trim() || busy) return;
-    if (!consentSigned) {
-      setConsentError('Tick this box only after the parent has signed the consent form.');
-      return;
-    }
     setBusy(true);
     const result = await api.addStudent({
       name: name.trim(), dob, gender, parentName: parentName.trim(), parentPhone, parentEmail, medicalNote, batchId, startDate, planId,
-      consentSigned,
-      whatsappConsent: whatsapp.utility,
-      whatsappMarketingConsent: whatsapp.marketing,
       ageBandOverrideReason: ageBand ? ageBandReason : '',
     });
     setBusy(false);
@@ -234,8 +242,6 @@ export default function StudentManagement() {
     if (!result.kid) return;
     setIsAddOpen(false);
     if (result.kid.enrolments?.[0]) setPackTarget({ kid: result.kid, pack: result.kid.enrolments[0] });
-    setConsentSigned(false);
-    setWhatsapp({ utility: false, marketing: false });
     setAgeBand(null);
     setAgeBandReason('');
     setName('');
@@ -281,12 +287,21 @@ export default function StudentManagement() {
     );
   }, [commonLocations, students]);
 
-  if (viewStudent) {
+  if (openRow) {
+    const full = fullRecord?.uuid === openRow.uuid ? fullRecord : null;
+    return <StudentProfileView key={openRow.uuid} student={full ? { ...full, status: openRow.status } : openRow} onBack={closeKid} />;
+  }
+  if (openKidCode) {
     return (
-      <StudentProfileView
-        student={viewStudent}
-        onBack={() => setViewStudent(null)}
-      />
+      <div className="space-y-6">
+        <PageHeader title="Kid Profile" />
+        <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-8 text-center text-sm text-[#172B50]/70 space-y-4">
+          <p>{kidsLoading ? 'Loading the profile...' : kidsError ? `Could not load: ${kidsError.message}` : `No kid with the ID ${openKidCode}.`}</p>
+          {!kidsLoading && (
+            <button type="button" onClick={closeKid} className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-sm font-bold hover:bg-[#d94103] cursor-pointer">Back to Kids</button>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -295,7 +310,7 @@ export default function StudentManagement() {
       <PackFlow target={packTarget} onClose={closePack} />
       {/* 1. Dynamic Student KPI Cards & Filters, straight on the page */}
       <div className="space-y-4">
-        {/* Top Row: 4 Dynamic KPI Cards + Enroll Button */}
+        {/* Top Row: 4 Dynamic KPI Cards */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 relative z-10">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 flex-1">
             {/* Card 1 – Total Kids */}
@@ -350,16 +365,6 @@ export default function StudentManagement() {
               </div>
             </div>
           </div>
-
-          {/* Enroll New Athlete Button (prominent Spartan Orange on right side of KPI row) */}
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-[#F4510B] hover:bg-[#d94103] active:scale-95 text-white text-xs sm:text-sm font-bold rounded-full shadow-[0_4px_14px_rgba(244,81,11,0.35)] transition-all cursor-pointer shrink-0 self-stretch sm:self-auto"
-          >
-            <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-            <span>Enroll New Kid</span>
-          </button>
         </div>
 
         {/* Second Row: Search and Filters Container */}
@@ -389,10 +394,6 @@ export default function StudentManagement() {
           <div className="flex flex-wrap items-center gap-3">
             {/* Location Filter */}
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[#172B50] whitespace-nowrap inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
-                <span>Location:</span>
-              </span>
               <div className="relative inline-flex items-center">
                 <AppSelect
                   aria-label="Filter kids by location"
@@ -413,10 +414,6 @@ export default function StudentManagement() {
 
             {/* Program Filter */}
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[#172B50] whitespace-nowrap inline-flex items-center gap-1">
-                <Layers className="w-3.5 h-3.5 text-[#F4510B]" />
-                <span>Program:</span>
-              </span>
               <div className="relative inline-flex items-center">
                 <AppSelect
                   aria-label="Filter kids by program"
@@ -424,7 +421,7 @@ export default function StudentManagement() {
                   onChange={(e) => setSelectedProgram(e.target.value)}
                   className="pl-3.5 pr-8 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5018] rounded-2xl shadow-2xs hover:border-[#F4510B50] focus:outline-none focus:border-[#F4510B] cursor-pointer appearance-none transition-all"
                 >
-                  <option value="All">All Sports Programs</option>
+                  <option value="All">All Programs</option>
                   {api.programs.map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
@@ -434,6 +431,15 @@ export default function StudentManagement() {
                 <ChevronDown className="w-3.5 h-3.5 text-[#172B50]/50 absolute right-2.5 pointer-events-none" />
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#F4510B] hover:bg-[#d94103] active:scale-95 text-white text-xs font-bold rounded-full shadow-[0_4px_14px_rgba(244,81,11,0.35)] transition-all cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+              <span>Enrol Kid</span>
+            </button>
           </div>
         </div>
       </div>
@@ -480,7 +486,15 @@ export default function StudentManagement() {
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-[#F4510B]" />
                     <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
-                      Plan
+                      Classes Left
+                    </span>
+                  </div>
+                </th>
+                <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-[#F4510B]" />
+                    <span className="font-extrabold text-[#172B50] text-[11px] uppercase tracking-wider">
+                      Due Date
                     </span>
                   </div>
                 </th>
@@ -513,7 +527,7 @@ export default function StudentManagement() {
             <tbody className="divide-y divide-[#172B5010]">
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
+                  <td colSpan="9" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
                     {/* Faint watermark of running kid athletes on the right */}
                     <div className="absolute right-6 bottom-4 opacity-15 pointer-events-none select-none hidden sm:block">
                       <svg className="w-36 h-28 text-[#F4510B]" viewBox="0 0 160 120" fill="currentColor">
@@ -602,7 +616,7 @@ export default function StudentManagement() {
                         className="inline-flex items-center gap-1.5 px-6 py-2.5 bg-[#F4510B] hover:bg-[#d94103] active:scale-95 text-white text-xs sm:text-sm font-bold rounded-full shadow-[0_4px_14px_rgba(244,81,11,0.35)] transition-all cursor-pointer"
                       >
                         <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-                        <span>Enroll New Kid</span>
+                        <span>Enrol Kid</span>
                       </button>
                     </div>
                   </td>
@@ -617,7 +631,7 @@ export default function StudentManagement() {
                         <div>
                           <button
                             type="button"
-                            onClick={() => openProfile(student)}
+                            onClick={() => openKid(student.id)}
                             className="font-extrabold text-[#172B50] hover:text-[#F4510B] text-sm block leading-tight text-left whitespace-nowrap cursor-pointer transition-colors"
                           >
                             {student.name}
@@ -641,31 +655,37 @@ export default function StudentManagement() {
 
                     {/* 4. Batch */}
                     <td className="py-3.5 px-3 first:pl-5 last:pr-5">
-                      <span className="font-semibold text-[#172B50] block">
-                        {student.batchName || student.enrolledClasses?.join(', ') || '-'}
-                      </span>
+                      <BatchCell name={student.batchName} days={api.batches.find((b) => b.id === student.batchId)?.days} />
                     </td>
 
-                    {/* 5. Plan: what is left and when it ends */}
+                    {/* 5. Classes Left */}
                     <td className="py-3.5 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                       {student.phase === 'RUNNING' && student.sessionsLeft !== null ? (
-                        <>
-                          <span className="font-bold text-[#172B50] block">
-                            {student.sessionsLeft} {student.sessionsLeft === 1 ? 'class' : 'classes'} left
-                          </span>
-                          <span className="text-[11px] text-[#172B50]/70 block mt-0.5">Ends {formatDisplayDate(student.endDate)}</span>
-                        </>
+                        <span className="font-bold text-[#172B50]">
+                          {student.sessionsLeft} {student.sessionsLeft === 1 ? 'class' : 'classes'}
+                        </span>
                       ) : student.phase === 'ENDED' ? (
                         <>
                           <span className="font-bold text-rose-700 block">Plan ended</span>
-                          <span className="text-[11px] text-[#172B50]/70 block mt-0.5">{formatDisplayDate(student.endDate)}</span>
+                          {student.canRenew && <span className="text-[10px] font-semibold text-rose-700 block mt-0.5">Renew to continue classes</span>}
                         </>
                       ) : (
                         <span className="text-[#172B50]/40">-</span>
                       )}
                     </td>
 
-                    {/* 6. Location */}
+                    {/* 6. Due Date: the day the plan ends */}
+                    <td className="py-3.5 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
+                      {student.endDate && (student.phase === 'RUNNING' || student.phase === 'ENDED') ? (
+                        <span className={`font-semibold ${student.phase === 'ENDED' ? 'text-rose-700' : 'text-[#172B50]'}`}>
+                          {formatDisplayDate(student.endDate)}
+                        </span>
+                      ) : (
+                        <span className="text-[#172B50]/40">-</span>
+                      )}
+                    </td>
+
+                    {/* 7. Location */}
                     <td className="py-3.5 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F4510B]">
                         <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
@@ -673,12 +693,12 @@ export default function StudentManagement() {
                       </span>
                     </td>
 
-                    {/* 7. Parent Name */}
+                    {/* 8. Parent Name */}
                     <td className="py-3.5 px-3 first:pl-5 last:pr-5">
                       <span className="font-bold text-[#172B50] block">{student.parentName || 'Guardian'}</span>
                     </td>
 
-                    {/* 8. Actions */}
+                    {/* 9. Actions */}
                     <td className="py-3.5 px-3 first:pl-5 last:pr-5 text-right whitespace-nowrap">
                       <button
                         type="button"
@@ -706,7 +726,7 @@ export default function StudentManagement() {
         >
           <button
             type="button"
-            onClick={() => { setActionMenu(null); openProfile(actionMenu.student); }}
+            onClick={() => { setActionMenu(null); openKid(actionMenu.student.id); }}
             className="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]"
           >
             <Eye className="w-3.5 h-3.5" />
@@ -743,7 +763,7 @@ export default function StudentManagement() {
       <Modal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        title="Enroll New Spartan Kid"
+        title="Enrol Kid"
         subtitle="Fill in complete kid and parent profile details"
       >
         <form onSubmit={handleAddStudent} className="space-y-3.5">
@@ -838,23 +858,6 @@ export default function StudentManagement() {
             </div>
           )}
 
-          <div>
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={consentSigned}
-                onChange={(e) => {
-                  setConsentSigned(e.target.checked);
-                  setConsentError('');
-                }}
-                className="w-3.5 h-3.5 rounded border-[#172B5025] accent-[#F4510B] cursor-pointer"
-              />
-              <span className="text-xs font-bold text-[#172B50]">Parent has signed the data-processing consent form *</span>
-            </label>
-            {consentError && <p className="text-[11px] font-bold text-rose-700 mt-1">{consentError}</p>}
-          </div>
-          <WhatsAppConsentFields utility={whatsapp.utility} marketing={whatsapp.marketing} onChange={setWhatsapp} className="text-xs font-bold text-[#172B50]" />
-
           <div className="pt-3 border-t border-[#172B5015] flex items-center justify-end gap-2">
             <button type="button" onClick={() => setIsAddOpen(false)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl">
               Cancel
@@ -870,7 +873,7 @@ export default function StudentManagement() {
       <Modal
         isOpen={Boolean(editingStudent)}
         onClose={() => setEditingStudent(null)}
-        title={editingStudent ? `Edit Student: ${editingStudent.unifiedJourneyId || editingStudent.id}` : 'Edit Kid'}
+        title={editingStudent ? `Edit Kid: ${editingStudent.unifiedJourneyId || editingStudent.id}` : 'Edit Kid'}
         subtitle="Update the kid and guardian details. Program, centre and batch change through enrolment."
       >
         {editingStudent && (
@@ -940,14 +943,6 @@ export default function StudentManagement() {
                 />
               </div>
             </div>
-
-            {editingStudent.parentId && (
-              <WhatsAppConsentFields
-                utility={editingStudent.whatsappConsent}
-                marketing={editingStudent.whatsappMarketingConsent}
-                onChange={(c) => setEditingStudent({ ...editingStudent, whatsappConsent: c.utility, whatsappMarketingConsent: c.marketing })}
-              />
-            )}
 
             <div className="pt-3 border-t border-[#172B5015] flex justify-end gap-2">
               <button type="button" onClick={() => setEditingStudent(null)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer">

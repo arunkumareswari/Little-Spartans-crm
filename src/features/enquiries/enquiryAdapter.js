@@ -118,6 +118,7 @@ export function toUiBatch(batch) {
     capacity: batch.capacity,
     minAgeMonths: batch.program.minAgeMonths ?? null,
     maxAgeMonths: batch.program.maxAgeMonths ?? null,
+    days: batch.daysOfWeek,
     schedule: `${batch.daysOfWeek.map((d) => DAYS[d]).join('/')} ${batch.startTime}-${batch.endTime}`,
     timeSlot: `${batch.startTime}-${batch.endTime}`,
   };
