@@ -39,6 +39,7 @@ export interface MessageFilter {
   direction?: 'OUTBOUND' | 'INBOUND';
   status?: WhatsappMessage['status'];
   parentId?: string;
+  phoneE164?: string;
   /** Rows created before this message (keyset paging, newest first). */
   before?: { createdAt: Date; id: string };
   limit: number;
@@ -53,6 +54,21 @@ export interface ConsentNow {
   whatsappOptIn: boolean;
   whatsappMarketingOptIn: boolean;
   campaignsPaused: boolean;
+}
+
+/** One conversation in the Inbox: a number that has written to us. */
+export interface ChatRow {
+  /** The id of the number's first message to us: it never changes, and keeps phone numbers out of URLs. */
+  id: string;
+  phoneE164: string;
+  parentName: string | null;
+  leadName: string | null;
+  kidNames: string[];
+  lastInboundAt: Date;
+  lastAt: Date;
+  lastDirection: 'OUTBOUND' | 'INBOUND';
+  lastBody: string | null;
+  lastTemplateName: string | null;
 }
 
 export interface WhatsappRepository {
@@ -79,6 +95,8 @@ export interface WhatsappRepository {
   parentIdByPhone(phoneE164: string): Promise<string | null>;
   findById(id: string): Promise<WhatsappMessage | null>;
   list(filter: MessageFilter): Promise<WhatsappMessage[]>;
+  /** The numbers that have written to us, latest message first. With `id`, only that conversation. */
+  chats(limit: number, id?: string): Promise<ChatRow[]>;
 }
 
 const RANK: Record<string, number> = { QUEUED: 0, SENDING: 0, SENT: 1, DELIVERED: 2, READ: 3 };
@@ -224,6 +242,7 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
         ...(f.direction ? { direction: f.direction } : {}),
         ...(f.status ? { status: f.status } : {}),
         ...(f.parentId ? { parentId: f.parentId } : {}),
+        ...(f.phoneE164 ? { phoneE164: f.phoneE164 } : {}),
         ...(f.before
           ? { OR: [{ createdAt: { lt: f.before.createdAt } }, { createdAt: f.before.createdAt, id: { lt: f.before.id } }] }
           : {}),
@@ -231,5 +250,29 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: f.limit,
     });
+  }
+
+  chats(limit: number, id?: string): Promise<ChatRow[]> {
+    const only = id ? Prisma.sql`WHERE f.id = ${id}::uuid` : Prisma.empty;
+    return this.db.$queryRaw<ChatRow[]>`
+      WITH first_in AS (
+        SELECT DISTINCT ON (phone_e164) phone_e164, id
+          FROM whatsapp_messages WHERE direction = 'INBOUND'
+         ORDER BY phone_e164, created_at, id
+      )
+      SELECT f.id, f.phone_e164 AS "phoneE164", p.full_name AS "parentName", l.parent_name AS "leadName",
+             CASE WHEN p.id IS NOT NULL
+                  THEN ARRAY(SELECT c.first_name FROM guardianships g JOIN children c ON c.id = g.child_id WHERE g.parent_id = p.id ORDER BY c.first_name)
+                  ELSE array_remove(ARRAY[l.child_name], NULL) END AS "kidNames",
+             (SELECT max(i.created_at) FROM whatsapp_messages i WHERE i.phone_e164 = f.phone_e164 AND i.direction = 'INBOUND') AS "lastInboundAt",
+             last.created_at AS "lastAt", last.direction AS "lastDirection", last.body AS "lastBody", last.template_name AS "lastTemplateName"
+        FROM first_in f
+        JOIN LATERAL (SELECT created_at, direction, body, template_name FROM whatsapp_messages m
+                       WHERE m.phone_e164 = f.phone_e164 ORDER BY m.created_at DESC, m.id DESC LIMIT 1) last ON true
+        LEFT JOIN parents p ON p.phone_e164 = f.phone_e164
+        LEFT JOIN LATERAL (SELECT parent_name, child_name FROM leads WHERE phone_e164 = f.phone_e164 ORDER BY created_at DESC LIMIT 1) l ON p.id IS NULL
+       ${only}
+       ORDER BY last.created_at DESC, f.id
+       LIMIT ${limit}`;
   }
 }
