@@ -1,18 +1,20 @@
 // The WhatsApp page, opened from the WhatsApp button on the right of the Admin page headers.
-// Templates → Campaigns → Automations → Connection.
+// Inbox → Templates → Campaigns → Automations → Connection.
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Copy, FileText, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
+import { CheckCircle2, Copy, FileText, Inbox, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
 import { checkConnection, disconnect, getConnection, listTemplates, saveConnection, sendTestMessage, syncTemplates } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
 import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
+import WhatsAppInbox from './WhatsAppInbox';
 import WhatsAppCampaigns from './WhatsAppCampaigns';
 import WhatsAppAutomations from './WhatsAppAutomations';
 import WhatsAppTemplateMapping from './WhatsAppTemplateMapping';
 import WhatsAppTestTemplate, { HELLO } from './WhatsAppTestTemplate';
 
 const TABS = [
+  { id: 'inbox', label: 'Inbox', icon: Inbox },
   { id: 'templates', label: 'Templates', icon: FileText },
   { id: 'campaigns', label: 'Campaigns', icon: Megaphone },
   { id: 'automations', label: 'Automations', icon: Zap },
@@ -292,8 +294,8 @@ function Connection() {
 
 export default function WhatsAppHub() {
   const { activeSubTab, setActiveSubTab } = useCrm();
-  const tab = TABS.some((t) => t.id === activeSubTab) ? activeSubTab : 'templates';
-  const Body = { templates: Templates, campaigns: WhatsAppCampaigns, automations: WhatsAppAutomations, connection: Connection }[tab];
+  const tab = TABS.some((t) => t.id === activeSubTab) ? activeSubTab : 'inbox';
+  const Body = { inbox: WhatsAppInbox, templates: Templates, campaigns: WhatsAppCampaigns, automations: WhatsAppAutomations, connection: Connection }[tab];
   return (
     <div className="space-y-4">
       <PageHeader title="WhatsApp Automation" icon={(p) => <WhatsAppIcon {...p} />} />
