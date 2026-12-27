@@ -27,7 +27,7 @@ const SPECIAL = {
   'user.reset_link': 'Made a password reset link', 'user.update_reset_mfa': 'Reset a login code', 'whatsapp.automation_update': 'Changed a WhatsApp automation', 'whatsapp.campaign_cancel': 'Cancelled a WhatsApp campaign',
   'whatsapp.campaign_create': 'Added a WhatsApp campaign', 'whatsapp.campaign_resume': 'Resumed a WhatsApp campaign', 'whatsapp.connect': 'Connected WhatsApp', 'whatsapp.disconnect': 'Disconnected WhatsApp',
   'whatsapp.parent_campaigns_pause': 'Stopped campaigns for a parent', 'whatsapp.parent_campaigns_resume': 'Allowed campaigns for a parent again', 'whatsapp.template_mapping': 'Changed a WhatsApp template',
-  'whatsapp.templates_sync': 'Updated the WhatsApp templates', 'whatsapp.test_send': 'Sent a WhatsApp test message',
+  'whatsapp.templates_sync': 'Updated the WhatsApp templates', 'whatsapp.reply': 'Replied on WhatsApp', 'whatsapp.test_send': 'Sent a WhatsApp test message',
 };
 
 /** An action in plain words, with the name of what was changed when the server gives it. */
