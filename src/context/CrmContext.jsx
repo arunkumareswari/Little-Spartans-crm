@@ -654,6 +654,7 @@ export function CrmProvider({ children }) {
           url.searchParams.delete('subTab');
         }
         url.searchParams.delete('kid'); // another screen: the open kid profile closes
+        url.searchParams.delete('kidTab');
         window.history.replaceState({}, '', url.toString());
         announceKidRoute();
       } catch (e) {}

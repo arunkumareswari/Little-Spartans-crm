@@ -228,6 +228,8 @@ describe('StudentManagement: no mock attendance', () => {
     renderPage();
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Kid Profile');
     expect(await screen.findByRole('heading', { level: 1, name: 'Bala' })).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Program' })); });
+    expect(window.location.search).toContain('&kid=LS-2026-0002&kidTab=program');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to Kids' })); });
     expect(await screen.findByText('Asha')).toBeTruthy();
     expect(window.location.search).toBe('?view=people&subTab=students');

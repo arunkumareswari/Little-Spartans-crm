@@ -45,7 +45,8 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 describe('PackFlow', () => {
   it('renews with the last choices, takes the payment for the plan, then activates', async () => {
     open({ kidId: 'k1', renew: 'e1' });
-    expect(await screen.findByText('Renew plan: Aarav')).toBeTruthy();
+    expect(await screen.findByText('Renew Plan')).toBeTruthy();
+    expect(screen.getByText('Aarav · LS-KID-26001')).toBeTruthy();
     await screen.findByText(/24 \+ 2 free = 26 classes/);
     await click(screen.getByText('Next: Payment'));
     expect(kids.addEnrolment).toHaveBeenCalledWith('k1', { batchId: 'b1', startDate: '2099-03-27', planId: 'q', renewalOfId: 'e1', renewalVersion: 3, pending: true });
@@ -58,6 +59,17 @@ describe('PackFlow', () => {
     await click(await screen.findByText('Activate Pack'));
     expect(kids.activateEnrolment).toHaveBeenCalledWith('e2');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('keeps the last plan when the programs load before the plans', async () => {
+    let plansArrive;
+    listPlans.mockReturnValue(new Promise((resolve) => { plansArrive = resolve; }));
+    open({ kidId: 'k1', renew: 'e1' });
+    await screen.findByText('Renew Plan');
+    await waitFor(() => expect(listPrograms).toHaveBeenCalled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    await act(async () => { plansArrive([{ id: 'q', name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, paidWeeks: 12, extraWeeks: 1, status: 'ACTIVE' }]); });
+    await waitFor(() => expect(screen.getByLabelText('Membership Plan').value).toBe('q'));
   });
 
   it('a kid just enrolled starts at the payment; closing it leaves the pack waiting', async () => {

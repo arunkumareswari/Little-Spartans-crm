@@ -1,9 +1,11 @@
-// The open kid profile lives in the address (`?view=people&subTab=students&kid=LS-KID-26001`): a refresh stays on it,
+// The open kid profile lives in the address (`?view=people&subTab=students&kid=LS-KID-26001&kidTab=program`): a refresh stays on it,
 // the browser's Back button returns to the list, and the link can be opened again.
 import { useSyncExternalStore } from 'react';
 
 const CHANGED = 'kid-route-change';
-const read = () => new URLSearchParams(window.location.search).get('kid') || '';
+const param = (name) => new URLSearchParams(window.location.search).get(name) || '';
+const read = () => param('kid');
+const readTab = () => param('kidTab');
 const subscribe = (notify) => {
   window.addEventListener('popstate', notify);
   window.addEventListener(CHANGED, notify);
@@ -21,6 +23,7 @@ export function openKid(code) {
   url.searchParams.set('view', 'people');
   url.searchParams.set('subTab', 'students');
   url.searchParams.set('kid', code);
+  url.searchParams.delete('kidTab');
   window.history.pushState({ kidFromList: true }, '', url);
   announceKidRoute();
 }
@@ -33,9 +36,20 @@ export function closeKid() {
   }
   const url = new URL(window.location.href);
   url.searchParams.delete('kid');
+  url.searchParams.delete('kidTab');
   window.history.replaceState({}, '', url);
+  announceKidRoute();
+}
+
+/** Opens a tab of the profile ('' = the first one). No new step in the history: Back still returns to the list. */
+export function openKidTab(tab) {
+  const url = new URL(window.location.href);
+  if (tab) url.searchParams.set('kidTab', tab);
+  else url.searchParams.delete('kidTab');
+  window.history.replaceState(window.history.state, '', url);
   announceKidRoute();
 }
 
 /** The code of the kid whose profile is open, '' on the list. */
 export const useOpenKidCode = () => useSyncExternalStore(subscribe, read);
+export const useOpenKidTab = () => useSyncExternalStore(subscribe, readTab);
