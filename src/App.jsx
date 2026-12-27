@@ -188,7 +188,7 @@ export default function App() {
       case 'analytics':
         return <ReportsSettingsModule />;
 
-      // 11. Settings & Configuration (Academy Settings, Brand & Identity, Center Management, Academic Calendar, Terms & Conditions, Audit Log)
+      // 11. Settings & Configuration (Academy, Locations, Holidays, Terms, Staff Logins, Activity History)
       case 'settings':
       case 'academy_settings':
       case 'centers':

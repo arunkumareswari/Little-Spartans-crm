@@ -228,6 +228,22 @@ describe('holidays', () => {
     expect(await ctx.prisma.domainEvent.count({ where: { type: { in: ['HOLIDAY_DECLARED', 'HOLIDAY_REMOVED'] } } })).toBe(2);
   });
 
+  it('S-47: a holiday can hold its class on another day; not on a holiday, and only a class of those days', async () => {
+    await createBatch();
+    const target = (await on('2026-12-24'))!;
+    const declare = (moves: object[]) => call('POST', '/holidays', 'ADMIN', { scope: 'CENTER', centerId: kkNagar, dateFrom: '2026-12-23', dateTo: '2026-12-24', reason: 'PUBLIC', note: 'Christmas', moves });
+    expect((await declare([{ sessionId: target.id, date: '2026-12-23', startTime: '17:00' }])).json().code).toBe('TARGET_IS_HOLIDAY');
+    expect(await ctx.prisma.holiday.count()).toBe(0); // all or nothing
+    const other = (await on('2026-12-22'))!;
+    expect((await declare([{ sessionId: other.id, date: '2026-12-26', startTime: '17:00' }])).statusCode).toBe(400);
+
+    const saved = await declare([{ sessionId: target.id, date: '2026-12-26', startTime: '10:00' }]);
+    expect(saved.statusCode, saved.body).toBe(201);
+    expect(saved.json()).toMatchObject({ affectedSessions: 0, movedSessions: 1 });
+    expect(await on('2026-12-24')).toMatchObject({ status: 'RESCHEDULED' });
+    expect(await on('2026-12-26')).toMatchObject({ status: 'SCHEDULED', origin: 'RESCHEDULE' });
+  });
+
   it('rejects past dates and mismatched scopes with field errors (400)', async () => {
     const past = await call('POST', '/holidays', 'ADMIN', { scope: 'GLOBAL', dateFrom: '2026-11-30', dateTo: '2026-12-02', reason: 'PUBLIC' });
     expect(past.statusCode).toBe(400);

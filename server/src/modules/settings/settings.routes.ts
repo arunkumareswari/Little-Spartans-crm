@@ -32,7 +32,7 @@ export const settingsRoutes: FastifyPluginAsyncZod<{ settingsService: SettingsSe
         response: {
           200: z.object({
             items: z.array(z.object({
-              id: z.string(), action: z.string(), entityType: z.string(), actorName: z.string().nullable(), actorRole: z.string().nullable(),
+              id: z.string(), action: z.string(), entityType: z.string(), actorName: z.string().nullable(), actorRole: z.string().nullable(), subject: z.string().nullable(),
               reason: z.string().nullable(), ip: z.string().nullable(), createdAt: z.date(),
             })),
           }),

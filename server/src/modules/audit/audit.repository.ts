@@ -66,9 +66,21 @@ export interface TrailItem {
   entityType: string;
   actorName: string | null;
   actorRole: RoleName | null;
+  /** The name of the location, holiday, batch… changed. Never a person: those entries show only what was done. */
+  subject: string | null;
   reason: string | null;
   ip: string | null;
   createdAt: Date;
+}
+
+const NAMED = ['center', 'holiday', 'batch', 'program', 'membership_plan', 'offer'];
+function subjectOf(entityType: string, ...snapshots: Prisma.JsonValue[]): string | null {
+  if (!NAMED.includes(entityType)) return null;
+  const field = entityType === 'holiday' ? 'note' : 'name';
+  for (const snapshot of snapshots) {
+    if (snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) && typeof snapshot[field] === 'string' && snapshot[field]) return snapshot[field];
+  }
+  return null;
 }
 
 export class PrismaAuditReadRepository implements AuditReadRepository {
@@ -79,11 +91,11 @@ export class PrismaAuditReadRepository implements AuditReadRepository {
       where: includeSignIns ? {} : { NOT: { action: { startsWith: 'auth.' } } },
       orderBy: { createdAt: 'desc' },
       take: limit,
-      select: { id: true, action: true, entityType: true, actorUserId: true, actorRole: true, reason: true, ip: true, createdAt: true },
+      select: { id: true, action: true, entityType: true, actorUserId: true, actorRole: true, before: true, after: true, reason: true, ip: true, createdAt: true },
     });
     const users = await this.db.user.findMany({ where: { id: { in: rows.map((r) => r.actorUserId).filter((id): id is string => id !== null) } }, select: { id: true, fullName: true } });
     const names = new Map(users.map((u) => [u.id, u.fullName]));
-    return rows.map(({ actorUserId, ...r }) => ({ ...r, actorName: actorUserId ? names.get(actorUserId) ?? null : null }));
+    return rows.map(({ actorUserId, before, after, ...r }) => ({ ...r, subject: subjectOf(r.entityType, after, before), actorName: actorUserId ? names.get(actorUserId) ?? null : null }));
   }
 
   async listRecent(limit: number) {

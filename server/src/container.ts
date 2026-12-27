@@ -154,6 +154,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const coachLeave = overrides.coachLeave ?? new PrismaLeaveRepository(prisma);
   const assignmentService = new AssignmentService({ uow, clock, leave: coachLeave });
 
+  const sessionService = new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService });
   return {
     authService: new AuthService({ users, sessions, tokens, permissions, audit, hasher, tokenHasher, cipher, guard, issuer, gates, clock }),
     otpLoginService: new OtpLoginService({ users, tokens, audit, tokenHasher, notifier, guard, issuer, clock }),
@@ -167,7 +168,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     paymentService: new PaymentService(uow, clock, overrides.fileStore ?? new LocalFileStore(config.uploadDir)),
     programService: new ProgramService(uow, clock),
     batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
-    holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService }),
+    holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService, sessions: sessionService }),
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),
     settingsService: new SettingsService(uow),
@@ -175,7 +176,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     whatsappCampaignService: new WhatsappCampaignService(uow, whatsappService, clock),
     whatsappAutomationService: new WhatsappAutomationService(uow, clock),
     reportsService: new ReportsService(uow, clock),
-    sessionService: new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService }),
+    sessionService,
     kidQueryService: new KidQueryService({ uow, clock }),
     kidService: new KidService({ uow, cipher, clock, accounts: accountService }),
     enrolmentService,

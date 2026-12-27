@@ -360,16 +360,6 @@ export default function AccessManagementModule() {
           <button type="button" className="px-2 py-1 rounded-lg border border-emerald-300 cursor-pointer" onClick={api.dismissInviteLink}>Close</button>
         </div>
       )}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={handleOpenAddUser}
-          className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-extrabold flex items-center gap-2 hover:bg-[#d94406] shadow-sm transition-all cursor-pointer active:scale-95"
-        >
-          <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-          <span>Add Admin</span>
-        </button>
-      </div>
 
       {/* ============================================================ */}
       {/* 4. TAB 2: FULL USER ACCOUNTS DIRECTORY                       */}
@@ -422,11 +412,19 @@ export default function AccessManagementModule() {
                   Clear Filters
                 </button>
               )}
+              <button
+                type="button"
+                onClick={handleOpenAddUser}
+                className="px-4 py-2 rounded-xl bg-[#F4510B] text-white text-[13px] font-extrabold flex items-center gap-1.5 hover:bg-[#d84306] cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Admin</span>
+              </button>
             </div>
           </div>
 
           {/* User Table */}
-          <div className="bg-white rounded-[24px] border border-[#172B5012] shadow-2xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs whitespace-nowrap">
                 <thead>
@@ -454,7 +452,7 @@ export default function AccessManagementModule() {
                         {/* Name */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div className={`w-9 h-9 rounded-full ${u.avatarBg} text-white flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
+                            <div className={`w-9 h-9 rounded-full bg-[#FFF4E8] border border-[#F4510B30] text-[#F4510B] flex items-center justify-center font-black text-xs shrink-0 shadow-2xs`}>
                               {u.name.charAt(0)}
                             </div>
                             <div>
@@ -533,7 +531,6 @@ export default function AccessManagementModule() {
             {/* Table Footer */}
             <div className="p-3 bg-[#FFF4E8]/20 border-t border-[#172B500C] flex items-center justify-between text-xs text-[#172B50]/65 font-bold">
               <span>Showing {filteredUsers.length} of {users.length} accounts</span>
-              <span>Accounts from the academy database</span>
             </div>
           </div>
         </div>

@@ -362,7 +362,7 @@ export default function Sidebar() {
         setActiveSubTab('analytics');
       }
     } else if (itemId === 'settings' && setActiveSubTab) {
-      const validSettingsTabs = ['academy', 'brand', 'centers', 'calendar', 'terms', 'staff', 'audit'];
+      const validSettingsTabs = ['academy', 'centers', 'calendar', 'terms', 'staff', 'audit'];
       if (!validSettingsTabs.includes(activeSubTab)) {
         setActiveSubTab('academy');
       }

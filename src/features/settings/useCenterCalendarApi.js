@@ -1,16 +1,16 @@
-// API data for the Center Management and Academic Calendar tabs of Academy Settings.
+// API data for the Locations and Holidays tabs of Settings.
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatDay } from '../scheduling/sessionAdapter';
 import { useCrm } from '../../context/CrmContext';
-import { declareHoliday, getAcademicYear, listHolidays, removeHoliday, saveAcademicYear } from '../../services/academyCalendar';
-import { listPrograms } from '../../services/catalogue';
+import { declareHoliday, listHolidays, removeHoliday } from '../../services/academyCalendar';
 import { activateCenter, createCenter, deactivateCenter, listAllCenters, updateCenter } from '../../services/masterData';
 
 const text = (v) => String(v ?? '').trim() || null;
 
-// The form says "After School Program" / "School Program"; the API says AFTER_SCHOOL / SCHOOL.
-const TYPE_TO_UI = { AFTER_SCHOOL: 'After School Program', SCHOOL: 'School Program' };
-const TYPE_TO_API = { 'After School Program': 'AFTER_SCHOOL', 'School Program': 'SCHOOL' };
+// The form says "Center" / "School"; the API says AFTER_SCHOOL / SCHOOL.
+const TYPE_TO_UI = { AFTER_SCHOOL: 'Center', SCHOOL: 'School' };
+const TYPE_TO_API = { Center: 'AFTER_SCHOOL', School: 'SCHOOL' };
 
 const toUiCenter = (c) => ({
   id: c.id,
@@ -55,33 +55,21 @@ export function useCenterCalendarApi() {
 
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters });
   const holidaysQuery = useQuery({ queryKey: ['holidays'], queryFn: listHolidays });
-  const yearQuery = useQuery({ queryKey: ['settings', 'academic-year'], queryFn: getAcademicYear });
-  // The overview's "Active Programs" card.
-  const activeProgramsQuery = useQuery({ queryKey: ['programs', 'active'], queryFn: listPrograms });
 
   const locations = useMemo(() => (centersQuery.data || []).map(toUiCenter), [centersQuery.data]);
   const holidays = (holidaysQuery.data || [])
     .map((h) => ({
       id: h.id,
       name: h.note || 'Holiday',
-      date: h.dateFrom === h.dateTo ? h.dateFrom : `${h.dateFrom} to ${h.dateTo}`,
+      from: h.dateFrom,
+      to: h.dateTo,
+      date: h.dateFrom === h.dateTo ? formatDay(h.dateFrom) : `${formatDay(h.dateFrom)} to ${formatDay(h.dateTo)}`,
+      place: h.batch ? h.batch.name : h.center ? h.center.name : 'All Locations',
       type: h.category || (h.reason === 'PUBLIC' ? 'National Holiday' : h.reason === 'RAIN' ? 'Weather / Emergency Break' : 'Academy Holiday'),
     }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => a.from.localeCompare(b.from));
 
-  const refresh = () => Promise.all(['centers', 'holidays', 'settings', 'sessions'].map((key) => qc.invalidateQueries({ queryKey: [key] })));
-  const run = async (call, message) => {
-    try {
-      await call();
-      addToast(message, 'success');
-      return { success: true };
-    } catch (error) {
-      addToast(error.message, 'error');
-      return { success: false };
-    } finally {
-      await refresh();
-    }
-  };
+  const refresh = () => Promise.all(['centers', 'holidays', 'settings', 'sessions', 'kids', 'attendance', 'compensation'].map((key) => qc.invalidateQueries({ queryKey: [key] })));
 
   /** For the confirm-with-reason dialog: the error comes back to the dialog instead of a toast. */
   const runConfirmed = async (call, message) => {
@@ -97,11 +85,7 @@ export function useCenterCalendarApi() {
 
   return {
     locations,
-    activeProgramCount: activeProgramsQuery.data?.length ?? 0,
     holidays,
-    // Terms have no screen to create them and no backend yet.
-    terms: [],
-    academicYear: yearQuery.data?.academicYear || '',
     loadError: centersQuery.error || holidaysQuery.error || null,
     // A save error is shown by the form itself, so these two return it instead of raising a toast.
     addLocation: async (form) => {
@@ -109,7 +93,7 @@ export function useCenterCalendarApi() {
       try {
         created = await createCenter(toBody(form));
       } catch (error) {
-        return { success: false, error: error.message };
+        return { success: false, error: error.errors?.[0]?.message || error.message };
       }
       await refresh();
       addToast(`${form.name} added.`, 'success');
@@ -119,7 +103,7 @@ export function useCenterCalendarApi() {
       try {
         await updateCenter(id, toBody(form));
       } catch (error) {
-        return { success: false, error: error.message };
+        return { success: false, error: error.errors?.[0]?.message || error.message };
       }
       await refresh();
       addToast(`${form.name} saved.`, 'success');
@@ -132,18 +116,18 @@ export function useCenterCalendarApi() {
       const change = { confirm: true, reason: reason.trim() };
       return runConfirmed(() => (active ? deactivateCenter(id, change) : activateCenter(id, change)), `${center.name} ${active ? 'deactivated' : 'activated'}.`);
     },
-    updateAcademicYear: (year) => run(() => saveAcademicYear(year.trim()), 'Academic year saved.'),
-    /** A holiday cancels that day's classes, so the Admin sees how many before confirming. */
-    addAcademicHoliday: async (form) => {
-      const body = { scope: 'GLOBAL', dateFrom: form.date, dateTo: form.date, reason: reasonFor(form.type), note: form.name.trim(), category: form.type };
+    /** The classes of those days go to the end of the plan, or to the day given in `moves`. The form shows an error itself. */
+    addAcademicHoliday: async ({ name, from, to, type, centerId, batchId, moves }) => {
       try {
-        const preview = await declareHoliday({ ...body, dryRun: true });
-        if (!window.confirm(`Add "${body.note}" on ${form.date}? ${preview.affectedSessions} class(es) will be marked as holiday.`)) return undefined;
+        await declareHoliday({
+          scope: batchId ? 'BATCH' : centerId ? 'CENTER' : 'GLOBAL', centerId: batchId ? null : centerId || null, batchId: batchId || null,
+          dateFrom: from, dateTo: to, reason: reasonFor(type), note: name, category: type, moves,
+        });
       } catch (error) {
-        addToast(error.message, 'error');
-        return { success: false };
+        return { success: false, error: error.errors?.[0]?.message || error.message };
       }
-      return run(() => declareHoliday(body), 'Holiday added.');
+      await refresh();
+      return { success: true };
     },
     /** Sensitive change: the page asks for confirmation and a reason first. */
     deleteAcademicHoliday: (id, reason) =>

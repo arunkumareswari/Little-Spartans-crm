@@ -95,48 +95,51 @@ export class SessionService {
 
   /** S-51 … S-54. */
   reschedule(actor: ActorContext, id: string, change: ConfirmedChange, target: RescheduleTarget): Promise<{ from: SessionRecord; to: SessionRecord }> {
-    return this.deps.uow.run(async (repos) => {
-      const { classSessions, holidays, batches, events, audit } = repos;
-      const now = this.deps.clock.now();
-      const session = await classSessions.findById(id);
-      if (!session) throw new NotFoundError('Session', id);
-      if (session.status !== 'SCHEDULED' || session.startAt <= now) {
-        throw new BusinessRuleError('SESSION_NOT_RESCHEDULABLE', 'Only upcoming sessions that are still scheduled can be moved.'); // S-51
-      }
-      const batch = (await batches.findById(session.batchId))!;
-      const endTime = target.endTime ?? addMinutesToTime(target.startTime, minutesOf(batch.endTime) - minutesOf(batch.startTime));
+    return this.deps.uow.run((repos) => this.rescheduleIn(repos, actor, id, change, target));
+  }
 
-      const problems: FieldProblem[] = [];
-      try {
-        isoToDate(target.date);
-        if (target.date < todayIst(now)) problems.push({ path: 'date', message: 'Choose today or a later date' });
-      } catch {
-        problems.push({ path: 'date', message: 'Enter a valid date' });
-      }
-      if (endTime === null) problems.push({ path: 'endTime', message: 'The session would run past midnight. Choose an earlier start time or an end time.' });
-      else problems.push(...validateTimes(target.startTime, endTime));
-      if (problems.length === 0 && istDateTimeToUtc(target.date, target.startTime) <= now) problems.push({ path: 'startTime', message: 'Choose a time that has not passed yet' });
-      if (problems.length > 0 || endTime === null) throw new ValidationError('Please fix the highlighted fields', problems);
+  /** The same move inside a transaction that is already open (a holiday that moves its classes, S-47). */
+  async rescheduleIn(repos: SessionRepos, actor: ActorContext, id: string, change: ConfirmedChange, target: RescheduleTarget): Promise<{ from: SessionRecord; to: SessionRecord }> {
+    const { classSessions, holidays, batches, events, audit } = repos;
+    const now = this.deps.clock.now();
+    const session = await classSessions.findById(id);
+    if (!session) throw new NotFoundError('Session', id);
+    if (session.status !== 'SCHEDULED' || session.startAt <= now) {
+      throw new BusinessRuleError('SESSION_NOT_RESCHEDULABLE', 'Only upcoming sessions that are still scheduled can be moved.'); // S-51
+    }
+    const batch = (await batches.findById(session.batchId))!;
+    const endTime = target.endTime ?? addMinutesToTime(target.startTime, minutesOf(batch.endTime) - minutesOf(batch.startTime));
 
-      const startAt = istDateTimeToUtc(target.date, target.startTime);
-      const endAt = istDateTimeToUtc(target.date, endTime);
+    const problems: FieldProblem[] = [];
+    try {
+      isoToDate(target.date);
+      if (target.date < todayIst(now)) problems.push({ path: 'date', message: 'Choose today or a later date' });
+    } catch {
+      problems.push({ path: 'date', message: 'Enter a valid date' });
+    }
+    if (endTime === null) problems.push({ path: 'endTime', message: 'The session would run past midnight. Choose an earlier start time or an end time.' });
+    else problems.push(...validateTimes(target.startTime, endTime));
+    if (problems.length === 0 && istDateTimeToUtc(target.date, target.startTime) <= now) problems.push({ path: 'startTime', message: 'Choose a time that has not passed yet' });
+    if (problems.length > 0 || endTime === null) throw new ValidationError('Please fix the highlighted fields', problems);
 
-      const dayHolidays = await holidays.overlapping({ from: target.date, to: target.date });
-      if (coveringHoliday(dayHolidays, { date: target.date, batchId: session.batchId, centerId: session.centerId })) throw new BusinessRuleError('TARGET_IS_HOLIDAY', 'That date is a holiday. Choose another date.'); // S-52
-      if (await classSessions.overlapsInBatch(session.batchId, startAt, endAt, id)) {
-        throw new BusinessRuleError('TARGET_CLASH', 'This batch already has a session at that time. Choose another time.'); // S-52
-      }
+    const startAt = istDateTimeToUtc(target.date, target.startTime);
+    const endAt = istDateTimeToUtc(target.date, endTime);
 
-      const created = await classSessions.create({
-        batchId: session.batchId, origin: 'RESCHEDULE', occurrenceDate: null, sessionDate: target.date, startAt, endAt, status: 'SCHEDULED', holidayId: null, // S-53
-      });
-      await classSessions.markRescheduled(id, created.id);
-      // M3: move the roster (enrolled kids, demo bookings) from `session` to `created` here.
-      const moved = await this.deps.moves?.sessionRescheduled(repos, actor, { fromSessionId: id, toSessionId: created.id, startAt: created.startAt, endAt: created.endAt }); // coaches follow the session
-      await this.listener.batchCalendarChanged(repos, actor, session.batchId); // K-33
-      await events.append('SESSION_RESCHEDULED', { fromSessionId: id, toSessionId: created.id }); // S-54
-      await audit.append(auditFrom(actor, { action: 'session.reschedule', entityType: 'session', entityId: id, before: session, after: { ...created, ...(moved ? { coachesCarried: moved.carried, coachesDropped: moved.dropped } : {}) }, reason: change.reason }));
-      return { from: { ...session, status: 'RESCHEDULED', rescheduledToSessionId: created.id }, to: created };
+    const dayHolidays = await holidays.overlapping({ from: target.date, to: target.date });
+    if (coveringHoliday(dayHolidays, { date: target.date, batchId: session.batchId, centerId: session.centerId })) throw new BusinessRuleError('TARGET_IS_HOLIDAY', 'That date is a holiday. Choose another date.'); // S-52
+    if (await classSessions.overlapsInBatch(session.batchId, startAt, endAt, id)) {
+      throw new BusinessRuleError('TARGET_CLASH', 'This batch already has a session at that time. Choose another time.'); // S-52
+    }
+
+    const created = await classSessions.create({
+      batchId: session.batchId, origin: 'RESCHEDULE', occurrenceDate: null, sessionDate: target.date, startAt, endAt, status: 'SCHEDULED', holidayId: null, // S-53
     });
+    await classSessions.markRescheduled(id, created.id);
+    // M3: move the roster (enrolled kids, demo bookings) from `session` to `created` here.
+    const moved = await this.deps.moves?.sessionRescheduled(repos, actor, { fromSessionId: id, toSessionId: created.id, startAt: created.startAt, endAt: created.endAt }); // coaches follow the session
+    await this.listener.batchCalendarChanged(repos, actor, session.batchId); // K-33
+    await events.append('SESSION_RESCHEDULED', { fromSessionId: id, toSessionId: created.id }); // S-54
+    await audit.append(auditFrom(actor, { action: 'session.reschedule', entityType: 'session', entityId: id, before: session, after: { ...created, ...(moved ? { coachesCarried: moved.carried, coachesDropped: moved.dropped } : {}) }, reason: change.reason }));
+    return { from: { ...session, status: 'RESCHEDULED', rescheduledToSessionId: created.id }, to: created };
   }
 }

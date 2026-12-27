@@ -170,6 +170,7 @@ Notes
 | S-44 | Removing (soft delete, `{confirm, reason}`): for each session with this `holidayId` and `sessionDate ≥ todayIst`: if another active holiday covers it, point `holidayId` to that one (S-23 precedence); else back to `SCHEDULED`, `holidayId = null`. Past sessions are untouched. |
 | S-45 | Declare/remove write `HOLIDAY_DECLARED` / `HOLIDAY_REMOVED` events `{holidayId, sessionIds[]}` and an audit row, in one transaction. |
 | S-46 | Holidays do **not** create comp credits in Module 1. (Q1 decides whether they ever do.) |
+| S-47 | (owner decision 2026-12-27) `POST /holidays` takes `moves: [{ sessionId, date, startTime }]`: those classes are rescheduled (rules S-51..S-54, coaches follow) in the same transaction, the others become HOLIDAY and go to the end of the plan. A class cannot move onto the holiday itself. |
 
 ### Cancel & reschedule
 | ID | Rule |

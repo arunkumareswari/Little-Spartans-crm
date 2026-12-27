@@ -23,7 +23,7 @@ describe('PageHeader', () => {
     ['programs', 'batches', 'Programs & Classes', 'Training Batches'],
     ['fees_payments', 'offers', 'Fees & Payments', 'Offers'],
     ['settings', 'staff', 'Settings', 'Staff Logins'],
-    ['settings', 'centers', 'Settings', 'Center Management'],
+    ['settings', 'centers', 'Settings', 'Locations'],
   ])('%s / %s → %s › %s', (currentView, activeSubTab, section, page) => {
     nav = { currentView, activeSubTab };
     render(<PageHeader />);
