@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import SportsBallsCorner from './SportsBallsCorner';
+import { sessionEndedNote } from '../../features/access/useSessionEnd';
 import { loginWithPassword, verifyMfa, forgotPassword, toUiAccount } from '../../services/authApi';
 
 // One message for a wrong password and an unknown account, so the screen never reveals which accounts exist.
@@ -22,7 +23,7 @@ export default function SpartzenLoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState(sessionEndedNote.text);
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
   const [forgotInput, setForgotInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -32,6 +33,7 @@ export default function SpartzenLoginPage() {
 
   const finishSignIn = (user) => {
     const account = toUiAccount(user);
+    sessionEndedNote.clear();
     login(account.role, account);
     addToast(`Welcome back, ${account.name}! Signed in to ${account.role === 'super_coach' ? 'SUPER COACH' : account.role.toUpperCase()} Portal.`);
   };

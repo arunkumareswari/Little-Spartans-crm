@@ -33,6 +33,7 @@ import SupportPortalView from './portals/support/SupportPortalView';
 import EquipmentManagementModule from './portals/common/EquipmentManagementModule';
 import EvaluationReviewModule from './portals/supercoach/EvaluationReviewModule';
 import { fetchMe, toUiAccount } from './services/authApi';
+import { useSessionEnd } from './features/access/useSessionEnd';
 
 export default function App() {
   const {
@@ -45,7 +46,9 @@ export default function App() {
     currentUser,
     checkUserTermsAcceptance,
     login,
+    logout,
   } = useCrm();
+  useSessionEnd(isLoggedIn, logout);
 
   // The server cookie session is the source of truth: nothing about the user is kept in the browser,
   // so every load asks the server who is signed in. Until it answers, nothing is drawn (no login-page flash).
