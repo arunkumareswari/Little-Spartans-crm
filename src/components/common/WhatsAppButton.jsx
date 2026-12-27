@@ -20,7 +20,7 @@ export default function WhatsAppButton() {
       type="button"
       title="WhatsApp automation"
       aria-label="WhatsApp automation"
-      onClick={() => setCurrentView('whatsapp', 'inbox')}
+      onClick={() => setCurrentView('whatsapp', 'templates')}
       className={`relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 shadow-2xs transition-all cursor-pointer border ${
         open ? 'bg-[#25D366] border-[#25D366] text-white' : 'bg-[#E9FBF0] border-[#25D366]/40 text-[#128C7E] hover:bg-[#25D366] hover:text-white'
       }`}
