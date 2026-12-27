@@ -35,7 +35,8 @@ export const enrolNewKidBody = z.object({
   guardians: z.array(guardianInput).min(1).max(2),
   /** Enrolling a lead (L-12): the lead is marked Converted in the same transaction. */
   leadId: uuid.optional(),
-  consent: z.object({ dataProcessing: z.boolean(), photoVideo: z.boolean().default(false), whatsapp: z.boolean().default(false), whatsappMarketing: z.boolean().default(false), evidenceNote: optionalText(200) }),
+  /** Only what the parent really gave; nothing is asked at enrolment, so it is usually left out (K-10). */
+  consent: z.object({ dataProcessing: z.boolean().default(false), photoVideo: z.boolean().default(false), whatsapp: z.boolean().default(false), whatsappMarketing: z.boolean().default(false), evidenceNote: optionalText(200) }).default({}),
   enrolment: z.object({
     batchId: uuid,
     startDate: isoDate,
@@ -129,6 +130,8 @@ export const enrolmentViewSchema = z.object({
   firstSessionDate: isoDate,
   endDate: isoDate,
   endingSoon: z.boolean(),
+  /** When it joined the classes: for a renewal, the day it was renewed. */
+  activatedAt: z.date(),
   ageBandOverrideReason: z.string().nullable(),
   paymentNote: z.string().nullable(),
   withdrawnOn: isoDate.nullable(),

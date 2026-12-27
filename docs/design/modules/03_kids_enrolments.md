@@ -38,7 +38,7 @@ One admin page, **Kids**, holds every child with their parents and enrolments. T
 ## 3. Privacy rules (DPDP Act 2023; apply everywhere)
 
 - Collect only: kid first name, last name (optional), date of birth (needed for age bands), gender (optional), special needs yes/no, notes (optional). Parent: name, mobile, relationship, email (optional). **No** address, school, Aadhaar or photo in this module.
-- **Consent is required to enrol** (K-10): the admin confirms the parent signed the data-processing consent form. Stored as a `consents` row (`DATA_PROCESSING`, method `PAPER`, policy version = current published `PRIVACY_NOTICE` version, or `"paper-v1"` if none is published). Photo/video and WhatsApp consents are optional checkboxes; default **off**.
+- **Consent is not asked at enrolment** (K-10, client decision 2026-12-27): the forms have no consent boxes and enrolling does not need one. A `consents` row (method `PAPER`) is written only for a consent that was really given, never assumed. Without `WHATSAPP_UTILITY` the parent gets no automatic WhatsApp message.
 - `specialNeedsNotes` and `medicalNotes` are encrypted with the existing `FieldCipher` (AES-256-GCM, `lib/field-crypto.ts`). They are **never** in list or detail responses. Only `GET /kids/:id/sensitive` returns them, needs `child_sensitive:read`, and writes an audit entry `child.sensitive.read` on every call.
 - The `specialNeeds` **flag** (yes/no) is visible to staff with `customer:list` (it is needed for safe coaching).
 - Phone numbers in audit metadata are masked (`maskPhone`). Kid names are not put in `domain_events` payloads: ids only.
@@ -117,7 +117,7 @@ New permissions (add to `PERMISSIONS`, grant to **ADMIN only**, seed): `customer
 - **K-09** Removing a guardian is allowed only if another guardian stays, and the primary flag moves to the remaining one (confirm + reason + audit).
 
 ### Consent
-- **K-10** Enrol New Kid without `consent.dataProcessing === true` → `422 CONSENT_REQUIRED`. The consent is recorded for the **primary** guardian.
+- **K-10** Enrol Kid does not need `consent`. What is sent is recorded for the **primary** guardian; nothing is recorded when it is left out.
 - **K-11** Optional consents (`PHOTO_VIDEO_CAPTURE`, `WHATSAPP_UTILITY`) create rows only when ticked. `whatsappOptIn` on the parent follows the WhatsApp consent.
 - **K-12** Withdrawing a consent sets `withdrawnAt` (never deletes). Withdrawing `DATA_PROCESSING` is refused while any enrolment is ACTIVE and not ended (`422 CONSENT_IN_USE`): the admin withdraws the enrolment first (**Q6** covers what happens to the data).
 

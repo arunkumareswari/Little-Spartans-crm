@@ -64,7 +64,7 @@ describe('F-11 Idempotency-Key on POST /kids', () => {
   });
 
   it('a refused create stores nothing, so a corrected retry with the same key works', async () => {
-    const refused = await postKid({ ...kid(), consent: { dataProcessing: false, photoVideo: false, whatsapp: true } }, 'enrol-key-0001');
+    const refused = await postKid({ ...kid(), child: { ...kid().child, dob: '2015-03-10' } }, 'enrol-key-0001');
     expect(refused.statusCode).toBe(422);
     expect(await ctx.prisma.idempotencyKey.count()).toBe(0);
     expect((await postKid(kid(), 'enrol-key-0001')).statusCode).toBe(201);
