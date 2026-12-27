@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryWhatsappCloudApi, WhatsappApiError, metaSignature } from '../src/integrations/whatsapp-cloud.js';
+import { MemoryFileStore } from './fakes.js';
 import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
 
 const cloud = new MemoryWhatsappCloudApi();
+const files = new MemoryFileStore();
 let ctx: TestContext;
 let admin: string;
 
@@ -24,7 +26,7 @@ const statusEvent = (id: string, status: string, extra: Record<string, unknown> 
 });
 
 beforeAll(async () => {
-  ctx = await createTestContext({}, { whatsappCloud: cloud });
+  ctx = await createTestContext({}, { whatsappCloud: cloud, fileStore: files });
 });
 afterAll(async () => {
   await ctx.app.close();
@@ -234,6 +236,52 @@ describe('WhatsApp Inbox', () => {
     expect(cloud.sent.at(-1)).toMatchObject({ body: 'Line one\n\nLine two' });
     await webhook(statusEvent(cloud.sent.at(-1)!.waMessageId, 'read'));
     expect((await api('GET', '/whatsapp/chats')).json().items[0]).toMatchObject({ lastStatus: 'READ', lastDirection: 'OUTBOUND' });
+  });
+
+  it('sends a PDF with a caption through the queue, and gives the file back', async () => {
+    await webhook(inbound('w1', '919840011111', 'Fee list please', ago(1)));
+    const { id } = (await api('GET', '/whatsapp/chats')).json().items[0];
+    const pdf = Buffer.from('%PDF-1.4 fees');
+    const queued = (await api('POST', `/whatsapp/chats/${id}/media`, { name: '../x/Fee "list".exe', data: `data:image/png;base64,${pdf.toString('base64')}`, caption: 'Here it is' })).json();
+    expect(queued).toMatchObject({ status: 'QUEUED', body: 'Here it is', mediaType: 'application/pdf', mediaName: 'Fee list.pdf' });
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent.at(-1)).toMatchObject({ kind: 'media', to: '+919840011111', media: { kind: 'document', caption: 'Here it is', fileName: 'Fee list.pdf', data: pdf } });
+    const chat = (await api('GET', `/whatsapp/chats/${id}`)).json();
+    expect(chat.messages.at(-1)).toMatchObject({ status: 'SENT', mediaType: 'application/pdf' });
+    expect(chat.chat).toMatchObject({ lastMediaType: 'application/pdf' });
+    const file = await api('GET', `/whatsapp/messages/${queued.id}/media`);
+    expect(file.headers['content-type']).toBe('application/pdf');
+    expect(file.rawPayload.equals(pdf)).toBe(true);
+    const coach = await loginAs(ctx, 'SUPER_COACH');
+    expect((await api('GET', `/whatsapp/messages/${queued.id}/media`, undefined, coach)).statusCode).toBe(403);
+  });
+
+  it('refuses a file that is not a photo, MP4 or PDF, whatever its name says, and any file after 24 hours', async () => {
+    await webhook(inbound('w1', '919840011111', 'Hi', ago(1)));
+    await webhook(inbound('w2', '919840022222', 'Hi', ago(30)));
+    const chats = (await api('GET', '/whatsapp/chats')).json().items as Array<{ id: string }>;
+    const send = (id: string, content: string) => api('POST', `/whatsapp/chats/${id}/media`, { name: 'a.pdf', data: `data:application/pdf;base64,${Buffer.from(content).toString('base64')}` });
+    expect((await send(chats[0]!.id, '<html><script>alert(1)</script>')).json().code).toBe('MEDIA_TYPE');
+    expect((await send(chats[1]!.id, '%PDF-1.4 a longer file')).json().code).toBe('REPLY_WINDOW_CLOSED');
+    expect(await ctx.prisma.whatsappMessage.count({ where: { direction: 'OUTBOUND' } })).toBe(0);
+  });
+
+  it('sends an approved template even after 24 hours, but an offer only to someone who agreed to offers', async () => {
+    cloud.templates = [
+      { metaId: '1', name: 'demo_day', language: 'en', category: 'UTILITY', status: 'APPROVED', body: 'Hi {{1}}, see you.', rejectedReason: null },
+      { metaId: '2', name: 'offer', language: 'en', category: 'MARKETING', status: 'APPROVED', body: 'Big offer', rejectedReason: null },
+    ];
+    await api('POST', '/whatsapp/templates/sync');
+    const lead = await ctx.prisma.lead.create({ data: { code: 'LEAD-T2', parentName: 'Meena', phoneE164: '+919840011111', childName: 'Tara', source: 'WALK_IN', lastResponseAt: new Date() } });
+    await webhook(inbound('w1', '919840011111', 'Hi', ago(30)));
+    const { id } = (await api('GET', '/whatsapp/chats')).json().items[0];
+    const send = (templateName: string, params: string[] = []) => api('POST', `/whatsapp/chats/${id}/template`, { templateName, language: 'en', params });
+    expect((await send('demo_day', ['Meena'])).json()).toMatchObject({ status: 'SENT', phoneE164: '+919840011111' });
+    expect((await send('demo_day')).json().code).toBe('TEMPLATE_PARAMS');
+    expect((await send('not_ours')).json().code).toBe('TEMPLATE_UNKNOWN');
+    expect((await send('offer')).json().code).toBe('NO_CONSENT');
+    await ctx.prisma.lead.update({ where: { id: lead.id }, data: { whatsappMarketingConsentAt: new Date() } });
+    expect((await send('offer')).json()).toMatchObject({ status: 'SENT' });
   });
 
   it('refuses a reply after 24 hours, an unknown chat, and anyone but the Admin', async () => {

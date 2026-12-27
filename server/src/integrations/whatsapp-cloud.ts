@@ -40,12 +40,23 @@ export interface MetaTemplate {
   unsupportedReason?: string | null;
 }
 
+export interface MediaSend {
+  to: string;
+  kind: 'image' | 'video' | 'document';
+  data: Buffer;
+  contentType: string;
+  fileName: string;
+  caption: string;
+}
+
 export interface WhatsappCloudApi {
   numberInfo(creds: WhatsappCredentials): Promise<WhatsappNumberInfo>;
   /** Every template of the WhatsApp Business account (all pages). */
   listTemplates(creds: WhatsappCredentials, wabaId: string): Promise<MetaTemplate[]>;
   sendTemplate(creds: WhatsappCredentials, message: TemplateSend): Promise<{ waMessageId: string }>;
   sendText(creds: WhatsappCredentials, to: string, body: string): Promise<{ waMessageId: string }>;
+  /** Uploads the file to WhatsApp, then sends it. */
+  sendMedia(creds: WhatsappCredentials, message: MediaSend): Promise<{ waMessageId: string }>;
 }
 
 export interface TemplateComponent {
@@ -114,14 +125,14 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
     private readonly timeoutMs = 15_000,
   ) {}
 
-  private async call<T>(creds: WhatsappCredentials, path: string, init: { method: 'GET' | 'POST'; body?: unknown }): Promise<T> {
+  private async call<T>(creds: WhatsappCredentials, path: string, init: { method: 'GET' | 'POST'; body?: unknown; form?: FormData }): Promise<T> {
     let res: Response;
     try {
       res = await this.fetchImpl(`https://graph.facebook.com/${this.graphVersion}/${path}`, {
         method: init.method,
         headers: { authorization: `Bearer ${creds.accessToken}`, ...(init.body ? { 'content-type': 'application/json' } : {}) },
-        ...(init.body ? { body: JSON.stringify(init.body) } : {}),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        ...(init.form ? { body: init.form } : init.body ? { body: JSON.stringify(init.body) } : {}),
+        signal: AbortSignal.timeout(init.form ? this.timeoutMs * 6 : this.timeoutMs), // a file takes longer
       });
     } catch {
       throw new WhatsappApiError('NETWORK', 'Could not reach WhatsApp. It will be retried.', true);
@@ -194,11 +205,25 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
   sendText(creds: WhatsappCredentials, to: string, body: string): Promise<{ waMessageId: string }> {
     return this.send(creds, { to: digitsOnly(to), type: 'text', text: { preview_url: false, body } });
   }
+
+  async sendMedia(creds: WhatsappCredentials, m: MediaSend): Promise<{ waMessageId: string }> {
+    const form = new FormData();
+    form.set('messaging_product', 'whatsapp');
+    form.set('type', m.contentType);
+    form.set('file', new Blob([new Uint8Array(m.data)], { type: m.contentType }), m.fileName);
+    const { id } = await this.call<{ id?: string }>(creds, `${encodeURIComponent(creds.phoneNumberId)}/media`, { method: 'POST', form });
+    if (!id) throw new WhatsappApiError('NO_MEDIA_ID', 'WhatsApp did not accept the file.', false);
+    return this.send(creds, {
+      to: digitsOnly(m.to),
+      type: m.kind,
+      [m.kind]: { id, ...(m.caption ? { caption: m.caption } : {}), ...(m.kind === 'document' ? { filename: m.fileName } : {}) },
+    });
+  }
 }
 
 /** Test fake: records what was sent; `failNext` makes the next call throw. */
 export class MemoryWhatsappCloudApi implements WhatsappCloudApi {
-  readonly sent: Array<{ kind: 'template' | 'text'; to: string; name?: string; bodyParams?: string[]; body?: string; waMessageId: string }> = [];
+  readonly sent: Array<{ kind: 'template' | 'text' | 'media'; to: string; name?: string; media?: MediaSend; bodyParams?: string[]; body?: string; waMessageId: string }> = [];
   info: WhatsappNumberInfo = { displayPhone: '+91 98400 00000', verifiedName: 'Little Spartans', qualityRating: 'GREEN' };
   templates: MetaTemplate[] = [];
   private failures: WhatsappApiError[] = [];
@@ -241,6 +266,13 @@ export class MemoryWhatsappCloudApi implements WhatsappCloudApi {
     this.maybeFail();
     const waMessageId = `wamid.test.${++this.seq}`;
     this.sent.push({ kind: 'text', to, body, waMessageId });
+    return { waMessageId };
+  }
+
+  async sendMedia(_c: WhatsappCredentials, m: MediaSend): Promise<{ waMessageId: string }> {
+    this.maybeFail();
+    const waMessageId = `wamid.test.${++this.seq}`;
+    this.sent.push({ kind: 'media', to: m.to, media: m, waMessageId });
     return { waMessageId };
   }
 }

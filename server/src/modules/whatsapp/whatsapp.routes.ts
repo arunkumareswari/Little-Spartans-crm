@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { confirmedChangeSchema } from '../../core/pagination.js';
 import { getAuth, requirePermission } from '../../plugins/auth.js';
 import type { WhatsappService } from './whatsapp.service.js';
+import { MEDIA_BODY_LIMIT } from './whatsapp-media.js';
 import type { WhatsappCampaignService } from './whatsapp-campaign.service.js';
 import { AUTOMATION_KEYS, type WhatsappAutomationService } from './whatsapp-automation.service.js';
 
@@ -32,6 +33,8 @@ const messageSchema = z.object({
   templateName: z.string().nullable(),
   params: z.array(z.string()).nullable(),
   body: z.string().nullable(),
+  mediaType: z.string().nullable(),
+  mediaName: z.string().nullable(),
   status: z.enum(STATUSES),
   errorCode: z.string().nullable(),
   errorText: z.string().nullable(),
@@ -55,6 +58,7 @@ const chatSchema = z.object({
   lastDirection: z.enum(['OUTBOUND', 'INBOUND']),
   lastStatus: z.enum(STATUSES),
   lastBody: z.string().nullable(),
+  lastMediaType: z.string().nullable(),
   lastTemplateName: z.string().nullable(),
   replyUntil: z.date(),
 });
@@ -101,6 +105,10 @@ const campaignSchema = z.object({
   createdAt: z.date(),
 });
 
+const templateNameSchema = z.string().trim().regex(/^[a-z0-9_]{1,512}$/, 'Template names are lower case letters, digits and _');
+const languageSchema = z.string().trim().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'A language code like en or en_US');
+const paramsSchema = z.array(z.string().max(1024)).max(20).default([]);
+
 /** Meta ids are digits; tokens and secrets are long opaque strings. */
 const metaId = z.string().trim().regex(/^\d{5,30}$/, 'Use the numeric id from Meta');
 const secret = z.string().trim().min(16).max(1024);
@@ -136,9 +144,9 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
       schema: {
         body: z.object({
           to: z.string().trim().min(8).max(20),
-          templateName: z.string().trim().regex(/^[a-z0-9_]{1,512}$/, 'Template names are lower case letters, digits and _').default('hello_world'),
-          language: z.string().trim().regex(/^[a-z]{2,3}(_[A-Z]{2})?$/, 'A language code like en or en_US').default('en_US'),
-          params: z.array(z.string().max(1024)).max(20).default([]),
+          templateName: templateNameSchema.default('hello_world'),
+          language: languageSchema.default('en_US'),
+          params: paramsSchema,
         }),
         response: { 200: messageSchema },
       },
@@ -177,6 +185,24 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, body: z.object({ body: z.string().trim().min(1).max(4096) }), response: { 200: messageSchema } } },
     async (request) => whatsappService.reply(getAuth(request), request.params.id, request.body.body),
   );
+  app.post(
+    '/chats/:id/media',
+    {
+      preHandler: requirePermission('announcement:send'),
+      bodyLimit: MEDIA_BODY_LIMIT,
+      schema: { params: chatParams, body: z.object({ name: z.string().max(300), data: z.string().min(30), caption: z.string().trim().max(1024).default('') }), response: { 200: messageSchema } },
+    },
+    async (request) => whatsappService.reply(getAuth(request), request.params.id, request.body.caption, { name: request.body.name, data: request.body.data }),
+  );
+  app.post(
+    '/chats/:id/template',
+    { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, body: z.object({ templateName: templateNameSchema, language: languageSchema, params: paramsSchema }), response: { 200: messageSchema } } },
+    async (request) => whatsappService.replyTemplate(getAuth(request), request.params.id, request.body),
+  );
+  app.get('/messages/:id/media', { preHandler: requirePermission('whatsapp:read'), schema: { params: chatParams } }, async (request, reply) => {
+    const { data, contentType, name } = await whatsappService.media(request.params.id);
+    return reply.type(contentType).header('Cache-Control', 'private, no-store').header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`).send(data);
+  });
 
   // Templates: our copy of the account's templates; "Sync from Meta" refreshes it.
   app.get('/templates', { preHandler: requirePermission('whatsapp:read'), schema: { response: { 200: z.object({ items: z.array(templateSchema) }) } } }, async () => ({

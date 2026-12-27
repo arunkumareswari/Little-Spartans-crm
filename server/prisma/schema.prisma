@@ -1824,6 +1824,10 @@ model WhatsappMessage {
 
   /// Inbound only: the name the person set on their own WhatsApp.
   profileName      String?               @map("profile_name")
+  /// A photo, video or PDF we sent: its key in the file store, content type and file name. `body` is the caption.
+  mediaKey         String?               @map("media_key")
+  mediaType        String?               @map("media_type")
+  mediaName        String?               @map("media_name")
   /// Set when the message was sent for a campaign.
   campaignId       String?               @map("campaign_id") @db.Uuid
   /// Set when an automation sent it (payment receipt, fee reminder, ...).

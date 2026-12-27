@@ -1,13 +1,15 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, NotFoundError, UnauthenticatedError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import type { WhatsappCloudApi, WhatsappCredentials } from '../../integrations/whatsapp-cloud.js';
 import { WhatsappApiError, verifyMetaSignature } from '../../integrations/whatsapp-cloud.js';
+import type { FileStore } from '../../integrations/file-store.js';
 import type { FieldCipher } from '../../lib/field-crypto.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
+import { mediaKind, mediaName, parseMedia } from './whatsapp-media.js';
 import { cleanValue, MISSING_DATA } from './whatsapp-variables.js';
 import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
 import type { ChatRow, ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
@@ -46,6 +48,12 @@ export interface ConnectionView {
   verifyToken: string;
 }
 
+export interface TemplateInput {
+  templateName: string;
+  language: string;
+  params: string[];
+}
+
 export interface ConnectInput {
   phoneNumberId: string;
   wabaId: string;
@@ -63,6 +71,9 @@ export interface MessageView {
   templateName: string | null;
   params: string[] | null;
   body: string | null;
+  /** Set for a photo, video or PDF we sent; the file is at /messages/:id/media. */
+  mediaType: string | null;
+  mediaName: string | null;
   status: WhatsappMessage['status'];
   errorCode: string | null;
   errorText: string | null;
@@ -84,6 +95,8 @@ export function toMessageView(m: WhatsappMessage): MessageView {
     templateName: m.templateName,
     params: Array.isArray(m.params) ? (m.params as string[]) : null,
     body: m.body,
+    mediaType: m.mediaType,
+    mediaName: m.mediaName,
     status: m.status,
     errorCode: m.errorCode,
     errorText: m.errorText,
@@ -158,6 +171,7 @@ export class WhatsappService {
     private readonly cipher: FieldCipher,
     private readonly clock: Clock,
     private readonly apiBaseUrl: string,
+    private readonly files: FileStore,
   ) {}
 
   private webhookUrl(): string {
@@ -266,11 +280,18 @@ export class WhatsappService {
   }
 
   /** Sends one approved template now, to check the set-up end to end. */
-  async sendTest(actor: ActorContext, input: { to: string; templateName: string; language: string; params: string[] }): Promise<MessageView> {
-    const c = await this.row();
-    if (c.status !== 'CONNECTED') throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+  async sendTest(actor: ActorContext, input: TemplateInput & { to: string }): Promise<MessageView> {
     const phone = toE164(input.to);
     if (!phone) throw new BusinessRuleError('PHONE_INVALID', 'Enter a mobile number like +91 98400 12345.');
+    return this.sendTemplateNow(actor, 'whatsapp.test_send', phone, input);
+  }
+
+  private async mustBeConnected(): Promise<void> {
+    if ((await this.row()).status !== 'CONNECTED') throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+  }
+
+  private async sendTemplateNow(actor: ActorContext, action: string, phone: string, input: TemplateInput): Promise<MessageView> {
+    await this.mustBeConnected();
     // A template we know is checked before Meta sees it; others (like hello_world) are Meta's to judge.
     const t = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
     if (t) {
@@ -290,7 +311,7 @@ export class WhatsappService {
       createdBy: actor.userId,
       at: this.clock.now(),
     });
-    await this.uow.repos.audit.append(auditFrom(actor, { action: 'whatsapp.test_send', entityType: 'whatsapp_message', entityId: message.id, after: { templateName: input.templateName } }));
+    await this.uow.repos.audit.append(auditFrom(actor, { action, entityType: 'whatsapp_message', entityId: message.id, after: { templateName: input.templateName } }));
     await this.processQueue(10);
     const sent = await this.uow.repos.whatsapp.findById(message.id);
     return toMessageView(sent ?? message);
@@ -322,7 +343,9 @@ export class WhatsappService {
         const { waMessageId } =
           m.kind === 'TEMPLATE'
             ? await this.api.sendTemplate(creds, { to: m.phoneE164, name: m.templateName!, language: m.templateLanguage ?? 'en', bodyParams: Array.isArray(m.params) ? (m.params as string[]) : [] })
-            : await this.api.sendText(creds, m.phoneE164, m.body ?? '');
+            : m.mediaKey
+              ? await this.sendFile(creds, m)
+              : await this.api.sendText(creds, m.phoneE164, m.body ?? '');
         await repo.markSent(m.id, waMessageId, this.clock.now());
       } catch (error) {
         const e = error instanceof WhatsappApiError ? error : new WhatsappApiError('UNKNOWN', 'Sending failed for an unknown reason.', true);
@@ -334,6 +357,12 @@ export class WhatsappService {
       }
     }
     return due.length;
+  }
+
+  private async sendFile(creds: WhatsappCredentials, m: WhatsappMessage): Promise<{ waMessageId: string }> {
+    const data = await this.files.read(m.mediaKey!);
+    if (!data) throw new WhatsappApiError('FILE_MISSING', 'The file is no longer on the server.', false);
+    return this.api.sendMedia(creds, { to: m.phoneE164, kind: mediaKind(m.mediaType!), data, contentType: m.mediaType!, fileName: m.mediaName!, caption: m.body ?? '' });
   }
 
   /** Meta's one-time GET when the webhook is set up: echo the challenge if the token matches. */
@@ -429,22 +458,47 @@ export class WhatsappService {
     return { chat: chatView(row), messages };
   }
 
-  /** Answers a person in our own words, only within 24 hours of their last message (WhatsApp's rule). */
-  async reply(actor: ActorContext, id: string, body: string): Promise<MessageView> {
-    const c = await this.row();
-    if (c.status !== 'CONNECTED') throw new BusinessRuleError('WHATSAPP_NOT_CONNECTED', 'Connect WhatsApp first.');
+  /** Sends an approved template to a person who has written to us; this also works after the 24 hours. */
+  async replyTemplate(actor: ActorContext, id: string, input: TemplateInput): Promise<MessageView> {
+    const chat = await this.chatRow(id);
+    const t = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
+    if (!t) throw new BusinessRuleError('TEMPLATE_UNKNOWN', 'This template is not in our list. Open Templates and press Sync from Meta.');
+    if (isMarketing(t.category) && !chat.marketingOptIn) throw new BusinessRuleError('NO_CONSENT', 'This is an offer template, and this person has not agreed to receive offers.');
+    return this.sendTemplateNow(actor, 'whatsapp.reply', chat.phoneE164, input);
+  }
+
+  /** The file of a message we sent. */
+  async media(messageId: string): Promise<{ data: Buffer; contentType: string; name: string }> {
+    const m = await this.uow.repos.whatsapp.findById(messageId);
+    const data = m?.mediaKey ? await this.files.read(m.mediaKey) : null;
+    if (!m || !data) throw new NotFoundError('File', messageId);
+    return { data, contentType: m.mediaType!, name: m.mediaName! };
+  }
+
+  /** Answers a person in our own words, with a file if there is one, only within 24 hours of their last message (WhatsApp's rule). */
+  async reply(actor: ActorContext, id: string, body: string, file?: { name: string; data: string }): Promise<MessageView> {
+    await this.mustBeConnected();
     const chat = chatView(await this.chatRow(id));
     const now = this.clock.now();
     if (chat.replyUntil <= now) throw new BusinessRuleError('REPLY_WINDOW_CLOSED', 'It is more than 24 hours since their last message, so WhatsApp does not allow a reply. You can reply when they write again.');
+    let media: { key: string; type: string; name: string } | undefined;
+    if (file) {
+      const parsed = parseMedia(file.data);
+      media = { key: `whatsapp/${randomUUID()}.${parsed.ext}`, type: parsed.contentType, name: mediaName(file.name, parsed.ext) };
+      await this.files.save(media.key, parsed.data);
+    }
     const { message } = await this.uow.repos.whatsapp.enqueue({
       phoneE164: chat.phoneE164,
       parentId: await this.uow.repos.whatsapp.parentIdByPhone(chat.phoneE164),
       kind: 'TEXT',
       body,
+      ...(media ? { media } : {}),
       createdBy: actor.userId,
       at: now,
     });
     await this.uow.repos.audit.append(auditFrom(actor, { action: 'whatsapp.reply', entityType: 'whatsapp_message', entityId: message.id }));
+    // A file is slow to pass on to WhatsApp: the send queue does it within seconds, and the page is not kept waiting.
+    if (media) return toMessageView(message);
     await this.processQueue(10);
     return toMessageView((await this.uow.repos.whatsapp.findById(message.id)) ?? message);
   }
