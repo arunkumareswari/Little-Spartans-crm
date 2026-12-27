@@ -12,7 +12,7 @@ export async function listAllUsers() {
 export const inviteUser = (body) => request('POST', '/users', body);
 export const updateUser = (id, body) => request('PATCH', `/users/${id}`, body);
 export const resendInvite = (id) => request('POST', `/users/${id}/resend-invite`);
-export const listAuditTrail = async (includeSignIns) => (await request('GET', `/settings/audit-log?includeSignIns=${Boolean(includeSignIns)}`)).items;
+export const listAuditTrail = async (includeSignIns) => (await request('GET', `/settings/audit-log?includeSignIns=${Boolean(includeSignIns)}&limit=500`)).items;
 
 export const inspectInvite = (token) => request('POST', '/auth/invite/inspect', { token });
 export const acceptInvite = (token, password) => request('POST', '/auth/invite/accept', { token, password });
@@ -20,7 +20,5 @@ export const resetPassword = (token, password) => request('POST', '/auth/passwor
 
 export const getTermsDraft = async () => (await request('GET', '/legal-documents/draft')).draft;
 export const saveTermsDraft = (content) => request('PUT', '/legal-documents/draft', content);
-export const publishTermsDraft = (termsVersion, conductVersion) => request('POST', '/legal-documents/draft/publish', { termsVersion, conductVersion });
-export const listAcceptances = async () => (await request('GET', '/legal-documents/acceptances')).items;
 /** → { url, kind: 'INVITE' | 'RESET' } */
 export const loginLink = (id) => request('POST', `/users/${id}/login-link`);

@@ -9,4 +9,3 @@ export const exportRows = async (entity, filter) => {
 export const getAcademyProfile = async () => (await request('GET', '/settings/academy-profile')).profile;
 export const saveAcademyProfile = (profile) => request('PUT', '/settings/academy-profile', profile);
 export const getBrandPalette = async () => (await request('GET', '/settings/brand-palette')).colors;
-export const saveBrandPalette = (colors, note) => request('PUT', '/settings/brand-palette', { colors, note: note || undefined });
