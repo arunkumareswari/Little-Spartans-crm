@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
-import { ArrowLeft, Award, CalendarCheck, CreditCard, GraduationCap, History, Plus, User } from 'lucide-react';
+import { ArrowLeft, Award, Calendar, CalendarCheck, Clock, CreditCard, GraduationCap, History, MapPin, Plus, User, Users } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { openKidTab, useOpenKidTab } from '../../features/people/useKidRoute';
 import { useKidProfileApi } from '../../features/people/useKidProfileApi';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
 import { periodLabel, usePaymentsApi } from '../../features/plans/usePaymentsApi';
@@ -32,6 +33,8 @@ const PROFILE_TABS = [
   { id: 'performance', label: 'Performance', icon: Award },
 ];
 
+const outlineBtn = 'px-4 py-2 rounded-xl text-[13px] font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer';
+
 const Card = ({ icon: Icon, title, children }) => (
   <section className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-5">
     <h2 className="text-base font-extrabold text-[#172B50] flex items-center gap-2 mb-4">
@@ -48,6 +51,58 @@ const Row = ({ label, children }) => (
     <dd className="font-semibold text-[#172B50] text-right min-w-0 break-words">{children}</dd>
   </div>
 );
+
+/** One fact of a plan: a small label with its value under it. */
+const Fact = ({ label, children }) => (
+  <div className="rounded-xl bg-[#FFF9F2] border border-[#F4510B]/10 px-4 py-3 min-w-0">
+    <dt className="text-xs text-[#172B50]/65">{label}</dt>
+    <dd className="text-[15px] font-extrabold text-[#172B50] mt-1">{children}</dd>
+  </div>
+);
+
+/** A plan on the Program tab: what it is, its dates and count, then its classes. `actions` are its buttons. */
+function PlanCard({ enr, actions }) {
+  const past = PAST_STATUSES.includes(enr.status);
+  const total = Number(enr.totalSessions || 0);
+  const done = enr.completedSessions; // null when withdrawn: no count to show
+  return (
+    <section className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-5 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-base font-extrabold text-[#172B50]">{enr.program}</h2>
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>{enr.status}</span>
+          </div>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 mt-2.5">
+            {[[CreditCard, 'Plan', enr.plan], [Users, 'Batch', enr.batch], [Calendar, 'Days', enr.days], [Clock, 'Time', enr.time], [MapPin, 'Location', enr.center]]
+              .filter(([, , text]) => text)
+              .map(([Icon, label, text]) => (
+                <li key={label} title={label} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#172B50]">
+                  <Icon className="w-4 h-4 text-[#F4510B]" aria-hidden="true" />
+                  <span>{text}</span>
+                </li>
+              ))}
+          </ul>
+        </div>
+        {actions}
+      </div>
+      <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Fact label="Start Date">{longDate(enr.startDate)}</Fact>
+        <Fact label={enr.withdrawnOn ? 'Left On' : 'Due Date'}><span className={enr.status === 'Ended' ? 'text-rose-700' : undefined}>{longDate(enr.withdrawnOn || enr.endDate)}</span></Fact>
+        <Fact label="Classes Done">
+          {done === null ? '—' : `${done} of ${total}`}
+          {done !== null && total > 0 && (
+            <span className="block h-1.5 rounded-full bg-[#172B5012] overflow-hidden mt-2">
+              <span className="block h-full rounded-full bg-[#F4510B]" style={{ width: `${Math.min(100, Math.round((done / total) * 100))}%` }} />
+            </span>
+          )}
+        </Fact>
+        <Fact label="Classes Left">{enr.sessionsLeft ?? '—'}</Fact>
+      </dl>
+      {enr.status !== 'Pending Payment' && <EnrolmentClasses enrolmentId={enr.id} past={past} />}
+    </section>
+  );
+}
 
 /** The kid's journey, oldest first: enquiry, demo, payments, joining, renewals, plan ends and leaving. */
 export function historyOf({ enquiry = null, enrollments, payments }, today) {
@@ -81,7 +136,8 @@ export function historyOf({ enquiry = null, enrollments, payments }, today) {
 export default function StudentProfileView({ student, onBack }) {
   const { addToast } = useCrm();
   const profile = useKidProfileApi(student.uuid);
-  const [activeTab, setActiveTab] = useState('overview');
+  const tabInAddress = useOpenKidTab();
+  const activeTab = PROFILE_TABS.some((t) => t.id === tabInAddress) ? tabInAddress : 'overview';
 
   const presentCount = profile.attendance.filter((r) => r.status === 'Present').length;
   const absentCount = profile.attendance.filter((r) => r.status === 'Absent').length;
@@ -127,7 +183,7 @@ export default function StudentProfileView({ student, onBack }) {
   const studentEnrollments = profile.enrollments;
 
   // The plans the kid is on now; when there is none, the last one.
-  const livePlans = studentEnrollments.filter((e) => !PAST_STATUSES.includes(e.status));
+  const livePlans = studentEnrollments.filter((e) => !PAST_STATUSES.includes(e.status)).sort((a, b) => a.startDate.localeCompare(b.startDate));
   const latest = [...studentEnrollments].sort((a, b) => b.startDate.localeCompare(a.startDate));
   const shownPlans = livePlans.length > 0 ? livePlans : latest.slice(0, 1);
   const history = historyOf({ enquiry: profile.enquiry, enrollments: studentEnrollments, payments: paymentsApi.payments }, todayLocalIso());
@@ -153,7 +209,7 @@ export default function StudentProfileView({ student, onBack }) {
               key={id}
               type="button"
               aria-current={activeTab === id ? 'true' : undefined}
-              onClick={() => setActiveTab(id)}
+              onClick={() => openKidTab(id === 'overview' ? '' : id)}
               className={`inline-flex items-center gap-2 px-4 py-3 text-sm font-bold whitespace-nowrap transition-colors cursor-pointer border-b-2 ${
                 activeTab === id ? 'border-[#F4510B] text-[#F4510B]' : 'border-transparent text-[#172B50]/70 hover:text-[#172B50]'
               }`}
@@ -238,105 +294,33 @@ export default function StudentProfileView({ student, onBack }) {
 
       {/* TAB 2: PROGRAM */}
       {activeTab === 'program' && (
-        <div className="space-y-4">
-          {[
-            {
-              title: 'Current Plan',
-              items: studentEnrollments.filter((e) => !PAST_STATUSES.includes(e.status)),
-            },
-            {
-              title: 'Past Plans',
-              items: studentEnrollments.filter((e) => PAST_STATUSES.includes(e.status)),
-            },
-          ].map((group) => (
-            <div key={group.title} className="bg-white rounded-2xl border border-[#172B5014] p-5 shadow-xs overflow-x-auto space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-extrabold text-[#172B50]">{group.title}</h2>
-              </div>
-              {group.items.length === 0 ? (
-                <div className="py-2 text-[13px] text-[#172B50]/65">No {group.title.toLowerCase()}.</div>
-              ) : (
-                <table className="w-full text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[#172B5012] text-xs text-[#172B50]/60">
-                      <th className="py-2 pr-3">Program</th>
-                      <th className="py-2 pr-3">Start – Due Date</th>
-                      <th className="py-2 pr-3">Batch</th>
-                      <th className="py-2 pr-3">Classes Done</th>
-                      <th className="py-2 pr-3">Classes Left</th>
-                      <th className="py-2">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#172B500C]">
-                    {group.items.map((enr) => {
-                      const total = Number(enr.totalSessions || 0);
-                      const done = enr.completedSessions; // null when withdrawn: no count to show
-                      const pct = total > 0 && done !== null ? Math.min(100, Math.round((done / total) * 100)) : 0;
-                      return (
-                        <tr key={enr.id} className="hover:bg-[#FFF9F2]">
-                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">
-                            {enr.program}
-                            {enr.plan && <span className="block text-xs font-medium text-[#172B50]/70">{enr.plan}</span>}
-                          </td>
-                          <td className="py-2.5 pr-3 text-[#172B50]/80 whitespace-nowrap">
-                            {longDate(enr.startDate)}{enr.endDate ? ` – ${longDate(enr.endDate)}` : ''}
-                          </td>
-                          <td className="py-2.5 pr-3 text-[#172B50]/80">
-                            <span className="block font-bold text-[#172B50]">{[enr.batch, enr.days].filter(Boolean).join(' ')}</span>
-                            <span className="block text-xs">{[enr.time, enr.center].filter(Boolean).join(' · ')}</span>
-                            {enr.coaches?.length > 0 && <span className="block text-xs">Coach: {enr.coaches.join(', ')}</span>}
-                          </td>
-                          <td className="py-2.5 pr-3 min-w-[140px]">
-                            {done === null ? (
-                              <span className="text-[#172B50]/60">—</span>
-                            ) : (
-                              <>
-                                <div className="flex items-center justify-between text-xs font-bold text-[#172B50] mb-1">
-                                  <span>{done} / {total}</span>
-                                  <span className="text-[#F4510B]">{pct}%</span>
-                                </div>
-                                <div className="w-full h-1.5 rounded-full bg-[#172B5012] overflow-hidden">
-                                  <div className="h-full rounded-full bg-[#F4510B]" style={{ width: `${pct}%` }} />
-                                </div>
-                              </>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3 font-bold text-[#172B50]">{enr.sessionsLeft ?? '—'}</td>
-                          <td className="py-2.5">
-                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>
-                              {enr.status || 'Active'}
-                            </span>
-                            {enr.canRenew && (
-                              <button type="button" onClick={() => setPackTarget({ kidId: student.uuid, renew: enr.id })} className="block mt-1.5 px-2 py-1 rounded-lg text-xs font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer whitespace-nowrap">
-                                Renew Plan
-                              </button>
-                            )}
-                            {enr.status === 'Pending Payment' && (
-                              <div className="flex gap-1.5 mt-1.5">
-                                <button type="button" onClick={() => setAddingPayment(true)} className="px-2 py-1 rounded-lg text-xs font-bold border border-[#F4510B] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer whitespace-nowrap">
-                                  Add Payment
-                                </button>
-                                <button type="button" disabled={activatingId === enr.id} onClick={() => activatePack(enr)} className="px-2 py-1 rounded-lg text-xs font-bold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer whitespace-nowrap">
-                                  {activatingId === enr.id ? 'Activating...' : 'Activate Pack'}
-                                </button>
-                                <button type="button" disabled={activatingId === enr.id} onClick={() => cancelPack(enr)} className="px-2 py-1 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer whitespace-nowrap">
-                                  Cancel
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-              {group.items
-                .filter((enr) => enr.status !== 'Pending Payment')
-                .map((enr) => (
-                  <EnrolmentClasses key={`classes-${enr.id}`} enrolmentId={enr.id} title={[enr.program, enr.days].filter(Boolean).join(' · ')} startOpen={!PAST_STATUSES.includes(enr.status)} />
-                ))}
-            </div>
+        <div className="space-y-5">
+          {studentEnrollments.length === 0 && (
+            <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-8 text-center text-[13px] text-[#172B50]/65">{profile.loading ? 'Loading...' : `No plan for ${student.name} yet.`}</div>
+          )}
+          {[...livePlans, ...latest.filter((e) => PAST_STATUSES.includes(e.status))].map((enr, i, all) => (
+            <React.Fragment key={enr.id}>
+              {i === livePlans.length && all.length > 1 && livePlans.length > 0 && <h2 className="pt-2 text-base font-extrabold text-[#172B50]">Past Plans</h2>}
+              <PlanCard
+                enr={enr}
+                actions={
+                  <div className="flex flex-wrap gap-2">
+                    {enr.canRenew && (
+                      <button type="button" onClick={() => setPackTarget({ kidId: student.uuid, renew: enr.id })} className={outlineBtn}>Renew Plan</button>
+                    )}
+                    {enr.status === 'Pending Payment' && (
+                      <>
+                        <button type="button" disabled={activatingId === enr.id} onClick={() => cancelPack(enr)} className="px-4 py-2 rounded-xl text-[13px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer">Cancel</button>
+                        <button type="button" onClick={() => setAddingPayment(true)} className={outlineBtn}>Add Payment</button>
+                        <button type="button" disabled={activatingId === enr.id} onClick={() => activatePack(enr)} className="px-4 py-2 rounded-xl text-[13px] font-bold bg-[#F4510B] text-white hover:brightness-110 disabled:opacity-50 cursor-pointer">
+                          {activatingId === enr.id ? 'Activating...' : 'Activate Pack'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                }
+              />
+            </React.Fragment>
           ))}
         </div>
       )}
