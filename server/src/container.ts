@@ -194,7 +194,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     observationService: new ObservationService({ uow, clock }),
     familyService: new FamilyService({ uow }),
     coachAttendanceService: new CoachAttendanceService({ uow, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir) }),
-    compensationService: new CompensationService({ uow, clock }),
+    compensationService: new CompensationService({ uow, clock, enrolments: enrolmentService }),
     coachSensitiveService: new CoachSensitiveService({ uow, cipher }),
     health: { pingDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) },
   };

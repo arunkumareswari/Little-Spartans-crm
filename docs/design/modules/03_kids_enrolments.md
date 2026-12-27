@@ -129,7 +129,7 @@ New permissions (add to `PERMISSIONS`, grant to **ADMIN only**, seed): `customer
 - **K-24** Capacity: enrolments in the batch that are ACTIVE and whose `[firstSessionDate, endDate]` overlaps the new one's must be `< capacity`, else `422 BATCH_FULL` (admin raises the capacity in Classes → Batches).
 - **K-25** No overlapping enrolments for the same kid in the **same program** (ACTIVE, date ranges overlap) → `409 ALREADY_ENROLLED`. Different programs are fine.
 - **K-26** Time clash: the kid's other ACTIVE, overlapping enrolments must not share a weekday with overlapping times → `422 TIME_CLASH` (names the other batch).
-- **K-27** `sessionsTotal` default = program `defaultSessionsTotal`; allowed 1..200.
+- **K-27** `sessionsTotal` = the plan's paid weeks x the program's classes per week (extra weeks are for compensation, CP-13); without a plan the batch's term length, else program `defaultSessionsTotal`; allowed 1..200.
 - **K-28** Renewal (`renewalOf` given): same kid, previous enrolment not WITHDRAWN and not already renewed (`409 ALREADY_RENEWED`); `termNo = previous.termNo + 1`; batch may differ but must be the **same program family**, otherwise it is a new program (`termNo = 1`, no `renewalOf`). Default `startDate` = the day after the previous `endDate`. Ranges must not overlap (K-25 covers it).
 - **K-29** Every create writes audit (`enrolment.create` / `enrolment.renew`) and an outbox event (`ENROLMENT_ACTIVATED` with `{enrolmentId, childId, parentIds, isNewParent}` / `ENROLMENT_RENEWED`) in the same unit of work.
 

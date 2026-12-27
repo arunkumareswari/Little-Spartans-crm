@@ -3,11 +3,12 @@
 Built: credits from absences, Admin booking of make-up sessions, comp rows in the session roster. Not built: parent requests (REQUESTED then Admin decision, HELD credits), breaks (BR-21, BR-22), expiry job and WhatsApp messages, `ADMIN_GRANT` and cancelled-class credits (`LS_CANCELLATION`).
 
 ## Model
-- `compensation_credits`: one per ABSENT regular attendance row (`source_attendance_id` unique). `status` AVAILABLE, USED, EXPIRED, VOID. `expires_on` = the enrolment end date. An AVAILABLE credit past `expires_on` is shown EXPIRED when read (no cron needed).
+- `compensation_credits`: one per ABSENT regular attendance row (`source_attendance_id` unique). `status` AVAILABLE, USED, EXPIRED, VOID. `expires_on` = the enrolment end date plus the plan's extra weeks; it moves when the end date moves. An AVAILABLE credit past `expires_on` is shown EXPIRED when read (no cron needed).
 - `compensation_bookings`: credit, kid, target session, `status` CONFIRMED, ATTENDED, MISSED, CANCELLED. Partial unique indexes: one live booking per credit; a kid booked into a session at most once.
 
 ## Rules
 - CP-01 (BR-15) A regular ABSENT creates a credit. Changing the mark to PRESENT voids an unspent credit; back to ABSENT revives it. If the credit is already USED the change is refused (422 `CREDIT_IN_USE`): cancel the booking first.
+- CP-13 (owner decision 2026-12-27) A pack earns at most `extraWeeks` x classes per week credits (Quarterly at 2 a week: 2). The extra weeks are only for this: they are not classes of the pack. Absences after the limit earn nothing; when a credit is voided, the earliest absence without one takes its place. A credit can be used from the day it is earned. An enrolment without a plan has no limit.
 - CP-02 A make-up needs a spendable credit still valid on the session date (BR-17). The credit that expires first is used.
 - CP-03 The session starts at least 24 hours from now (BR-16).
 - CP-04 The program's age band fits the kid on that date, at any centre (BR-18).
@@ -16,6 +17,7 @@ Built: credits from absences, Admin booking of make-up sessions, comp rows in th
 - CP-07 Cancelling a CONFIRMED booking before the session releases the credit.
 - CP-11 The session does not overlap another class of the kid (own classes or other bookings).
 - CP-12 A CONFIRMED booking can be moved to another session: same credit, same rules. When its class was cancelled it can still be moved or cancelled later.
+- CP-14 (owner decision 2026-12-27) When the kid has renewed, the first class of the new pack can become the compensation class. The API lists it with `renewedClass: true` and books it only with `moveRegular: true` (else 409 `RENEWED_CLASS`); the new pack then starts at its next class with the same number of classes. Cancelling or moving the booking gives the class back while the pack has not moved on.
 - Marking the make-up session moves the booking to ATTENDED or MISSED; a miss earns no new credit.
 
 ## API (Admin, `comp:decide`)

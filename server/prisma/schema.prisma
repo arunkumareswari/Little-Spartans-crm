@@ -865,6 +865,7 @@ model Enrolment {
   renewedBy  Enrolment?   @relation("Renewal")
   lead       Lead?        @relation(fields: [leadId], references: [id])
   attendance Attendance[]
+  compensationsBefore CompensationBooking[]
 
   @@index([batchId, status])
   @@index([childId])
@@ -1362,10 +1363,13 @@ model CompensationBooking {
   targetSessionId String            @map("target_session_id") @db.Uuid
   status          CompBookingStatus @default(CONFIRMED)
   cancelReason    String?           @map("cancel_reason")
+  /// The renewed pack whose first class made room for this one (CP-14).
+  movedEnrolmentId String?          @map("moved_enrolment_id") @db.Uuid
   createdBy       String            @map("created_by") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  movedEnrolment Enrolment?         @relation(fields: [movedEnrolmentId], references: [id], onDelete: SetNull)
   credit        CompensationCredit @relation(fields: [creditId], references: [id])
   child         Child              @relation(fields: [childId], references: [id])
   targetSession Session            @relation(fields: [targetSessionId], references: [id])

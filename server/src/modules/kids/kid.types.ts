@@ -69,10 +69,10 @@ export interface EnrolmentRecord {
 }
 
 export interface EnrolmentWithContext extends EnrolmentRecord {
-  program: { id: string; name: string; family: ProgramFamily; minAgeMonths: number; maxAgeMonths: number };
+  program: { id: string; name: string; family: ProgramFamily; sessionsPerWeek: number; minAgeMonths: number; maxAgeMonths: number };
   batch: { id: string; name: string; daysOfWeek: number[]; startTime: string; endTime: string; centerId: string; validFrom: string; validTo: string | null; generatedThrough: string | null; capacity: number };
   center: { id: string; name: string };
-  plan: { id: string; name: string } | null;
+  plan: { id: string; name: string; paidWeeks: number; extraWeeks: number; compensationAllowed: boolean } | null;
 }
 
 export interface NewEnrolment {

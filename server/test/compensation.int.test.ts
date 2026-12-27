@@ -81,6 +81,37 @@ describe('credits (CP-01, BR-15)', () => {
     expect(await credits()).toHaveLength(0);
   });
 
+  it('CP-13 Quarterly at 2 a week makes up 2 classes at most, until the extra week is over', async () => {
+    const plan = await ctx.prisma.membershipPlan.create({ data: { name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, registrationFeeInr: 1000, paidWeeks: 12, extraWeeks: 1 } });
+    await ctx.prisma.enrolment.updateMany({ where: { childId: aarav }, data: { planId: plan.id } });
+    const [first, second, third] = ['2026-12-01', '2026-12-03', '2026-12-08'].map((d) => sessionOn(sessionsA, d)) as [string, string, string];
+    const live = async () => (await credits()).filter((c: { status: string }) => c.status === 'AVAILABLE').map((c: { missed: { sessionDate: string }; expiresOn: string }) => [c.missed.sessionDate, c.expiresOn]).sort();
+    clock.current = new Date('2026-12-08T14:00:00Z');
+    for (const s of [first, second, third]) expect((await mark(s, aarav, 'ABSENT')).statusCode).toBe(200);
+    expect(await live()).toEqual([['2026-12-01', '2027-03-08'], ['2026-12-03', '2027-03-08']]); // ends 1 Mar + 1 week
+    // the first was a mistake: the third absence takes its place, and the first cannot come back as a third credit
+    await mark(first, aarav, 'PRESENT', 'Came late');
+    expect((await live()).map((c: string[]) => c[0])).toEqual(['2026-12-03', '2026-12-08']);
+    await mark(first, aarav, 'ABSENT', 'Was not there');
+    expect(await live()).toHaveLength(2);
+  });
+
+  it('a plan without extra weeks earns no credit', async () => {
+    const plan = await ctx.prisma.membershipPlan.create({ data: { name: 'Strikers Quarterly', priceInr: 6000, durationMonths: 3, registrationFeeInr: 1000, paidWeeks: 12, extraWeeks: 0 } });
+    await ctx.prisma.enrolment.updateMany({ where: { childId: aarav }, data: { planId: plan.id } });
+    await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
+    expect(await credits()).toHaveLength(0);
+  });
+
+  it('a holiday that moves the end date moves the credit with it', async () => {
+    await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
+    const before = (await credits())[0].expiresOn;
+    expect((await api('POST', '/holidays', await as('ADMIN'), { scope: 'GLOBAL', dateFrom: '2026-12-10', dateTo: '2026-12-10', reason: 'PUBLIC' })).statusCode).toBe(201);
+    const enrolment = await ctx.prisma.enrolment.findFirstOrThrow({ where: { childId: aarav } });
+    expect(enrolment.endDate.toISOString().slice(0, 10)).not.toBe(before);
+    expect((await credits())[0].expiresOn).toBe(enrolment.endDate.toISOString().slice(0, 10));
+  });
+
   it('changing ABSENT to PRESENT voids an unspent credit; back to ABSENT brings it back', async () => {
     const s = sessionOn(sessionsA, '2026-12-01');
     await mark(s, aarav, 'ABSENT');
@@ -225,6 +256,32 @@ describe('make-up booking (CP-02..CP-06)', () => {
     expect((await api('GET', '/compensations', await as('ADMIN'))).json().items[0].session.status).toBe('CANCELLED');
     const moved = await api('POST', `/compensations/${id}/move`, await as('ADMIN'), { sessionId: sessionOn(sessionsB, '2026-12-09') });
     expect(moved.statusCode, moved.body).toBe(201);
+  });
+
+  it('CP-14 the first class of a renewed plan can become the compensation; the plan starts one class later, and gets it back on cancel', async () => {
+    // His pack ends on Thu 3 Dec; the renewed one starts on Tue 8 Dec. The absence of 1 Dec is still valid that week.
+    const old = await ctx.prisma.enrolment.findFirstOrThrow({ where: { childId: aarav } });
+    await ctx.prisma.enrolment.update({ where: { id: old.id }, data: { sessionsTotal: 2, baseEndDate: new Date('2026-12-03'), endDate: new Date('2026-12-03') } });
+    const next = await ctx.prisma.enrolment.create({
+      data: { childId: aarav, batchId: batchA, programId, renewalOfId: old.id, termNo: 2, startDate: new Date('2026-12-04'), firstSessionDate: new Date('2026-12-08'), baseEndDate: new Date('2026-12-17'), endDate: new Date('2026-12-17'), sessionsTotal: 4, activatedBy: old.activatedBy },
+    });
+    const dates = async () => { const e = await ctx.prisma.enrolment.findUniqueOrThrow({ where: { id: next.id } }); return [e.firstSessionDate, e.endDate].map((d) => d.toISOString().slice(0, 10)); };
+    const [tue, thu] = [sessionOn(sessionsA, '2026-12-08'), sessionOn(sessionsA, '2026-12-10')];
+    const offered = (await api('GET', `/compensations/eligible-sessions?childId=${aarav}`, await as('ADMIN'))).json().sessions as Array<{ sessionId: string; renewedClass: boolean }>;
+    expect(offered.find((s) => s.sessionId === tue)).toMatchObject({ renewedClass: true });
+    expect(offered.map((s) => s.sessionId)).not.toContain(thu);
+    expect(offered.filter((s) => s.renewedClass)).toHaveLength(1);
+
+    expect((await assign(aarav, tue)).json().code).toBe('RENEWED_CLASS'); // not without the Admin's yes
+    expect((await assign(aarav, thu)).json().code).toBe('ALREADY_ENROLLED');
+    const booked = await api('POST', '/compensations', await as('ADMIN'), { childId: aarav, sessionId: tue, moveRegular: true });
+    expect(booked.statusCode, booked.body).toBe(201);
+    expect(await dates()).toEqual(['2026-12-10', '2026-12-22']); // still 4 classes
+    const roster = (await api('GET', `/sessions/${tue}/roster`, await as('ADMIN'))).json().rows;
+    expect(roster).toEqual([expect.objectContaining({ kind: 'COMPENSATION' })]);
+
+    expect((await api('POST', `/compensations/${booked.json().id}/cancel`, await as('ADMIN'), { reason: 'Parent cannot come' })).statusCode).toBe(200);
+    expect(await dates()).toEqual(['2026-12-08', '2026-12-17']);
   });
 
   it('the credit that was picked is the one used', async () => {
