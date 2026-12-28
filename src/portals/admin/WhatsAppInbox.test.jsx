@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WhatsAppInbox from './WhatsAppInbox';
-import { getChat, getChatValues, listChats, listTemplates, sendReply, sendReplyFile, sendReplyTemplate } from '../../services/whatsapp';
+import { getChat, getChatValues, listChats, listTemplates, renameChat, sendReply, sendReplyFile, sendReplyTemplate } from '../../services/whatsapp';
 
-vi.mock('../../services/whatsapp', () => ({ listChats: vi.fn(), getChat: vi.fn(), getChatValues: vi.fn(async () => []), sendReply: vi.fn(), sendReplyFile: vi.fn(), sendReplyTemplate: vi.fn(), listTemplates: vi.fn(), messageFileUrl: (id) => `/file/${id}` }));
+vi.mock('../../services/whatsapp', () => ({ listChats: vi.fn(), renameChat: vi.fn(), getChat: vi.fn(), getChatValues: vi.fn(async () => []), sendReply: vi.fn(), sendReplyFile: vi.fn(), sendReplyTemplate: vi.fn(), listTemplates: vi.fn(), messageFileUrl: (id) => `/file/${id}` }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('../../context/CrmContext', () => ({ useCrm: () => ({ addToast: toast }) }));
 afterEach(cleanup);
@@ -69,6 +69,26 @@ describe('WhatsAppInbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sendReplyFile).toHaveBeenCalledWith('c1', { name: 'Fees.pdf', caption: 'Fee list', data: expect.stringMatching(/^data:application\/pdf;base64,/) }));
     await waitFor(() => expect(screen.queryByText('Fees.pdf')).toBeNull());
+  });
+
+  it('names a number that is not in Kids or Enquiries; a parent’s name is not edited here', async () => {
+    const stranger = chat({ parentName: null, kidNames: [], profileName: 'Gayathri', contactName: null });
+    renameChat.mockImplementation(async (id, name) => {
+      listChats.mockResolvedValue([{ ...stranger, contactName: name }]);
+      getChat.mockResolvedValue({ chat: { ...stranger, contactName: name }, messages: [message] });
+    });
+    show(stranger);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit name' }));
+    const input = screen.getByLabelText('Contact name');
+    expect(input.value).toBe('Gayathri');
+    fireEvent.change(input, { target: { value: ' Gayathri - Avira amma ' } });
+    fireEvent.submit(input.closest('form'));
+    await waitFor(() => expect(screen.getAllByText('Gayathri - Avira amma')).toHaveLength(2));
+    expect(renameChat).toHaveBeenCalledWith('c1', 'Gayathri - Avira amma');
+    cleanup();
+    show(chat());
+    expect(await screen.findByText('Parent of Asha · +91 98400 11111')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit name' })).toBeNull();
   });
 
   it('fills a template with the demo of the right child, and switches when another is picked', async () => {

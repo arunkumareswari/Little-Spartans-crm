@@ -1,8 +1,8 @@
 // WhatsApp Inbox: the real messages parents send to the academy's number, and our replies.
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Check, CheckCheck, Clock, FileText, Image, LayoutTemplate, Paperclip, Send, X } from 'lucide-react';
-import { getChat, listChats, messageFileUrl, sendReply, sendReplyFile } from '../../services/whatsapp';
+import { AlertCircle, ArrowLeft, Check, CheckCheck, Clock, FileText, Image, LayoutTemplate, Paperclip, Pencil, Send, X } from 'lucide-react';
+import { getChat, listChats, messageFileUrl, renameChat, sendReply, sendReplyFile } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppSendTemplate from './WhatsAppSendTemplate';
 
@@ -22,7 +22,7 @@ function Ticks({ status }) {
 }
 
 const phoneText = (p) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
-const personName = (c) => c.parentName || c.leadName || c.profileName || phoneText(c.phoneE164);
+const personName = (c) => c.parentName || c.leadName || c.contactName || c.profileName || phoneText(c.phoneE164);
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
 function day(iso) {
   const d = new Date(iso);
@@ -35,7 +35,7 @@ function about(c) {
   const kids = c.kidNames.join(', ');
   if (c.parentName) return [kids && `Parent of ${kids}`, phoneText(c.phoneE164)].filter(Boolean).join(' · ');
   if (c.leadName) return [kids ? `Enquiry for ${kids}` : 'Enquiry', phoneText(c.phoneE164)].join(' · ');
-  return [c.profileName && phoneText(c.phoneE164), 'Not in Kids or Enquiries'].filter(Boolean).join(' · ');
+  return [(c.contactName || c.profileName) && phoneText(c.phoneE164), 'Not in Kids or Enquiries'].filter(Boolean).join(' · ');
 }
 
 const MB = 1024 * 1024;
@@ -99,6 +99,44 @@ function AttachMenu({ onFile, onTemplate, disabled }) {
 
 const Box = ({ children, className = '' }) => <div className={`bg-white rounded-2xl border border-[#172B5014] shadow-xs ${className}`}>{children}</div>;
 
+/** Who the chat is with. A number not in Kids or Enquiries can be given a name here; blank goes back to their WhatsApp name. */
+function ChatName({ chat, onSaved }) {
+  const { addToast } = useCrm();
+  const [name, setName] = useState(null); // null = not editing
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await renameChat(chat.id, name.trim());
+      await onSaved();
+      setName(null);
+    } catch (error) {
+      addToast(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (name !== null) {
+    return (
+      <form onSubmit={save} className="flex items-center gap-2">
+        <input autoFocus maxLength={80} aria-label="Contact name" value={name} placeholder={chat.profileName || 'Contact name'} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setName(null); }} className="w-56 min-w-0 px-2.5 py-1.5 text-xs font-bold text-[#172B50] rounded-lg border border-[#172B5025] outline-none focus:ring-2 focus:ring-[#25D366]" />
+        <button type="submit" disabled={busy} className="px-3 py-1.5 rounded-lg bg-[#25D366] text-white text-xs font-bold cursor-pointer disabled:opacity-50">{busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" disabled={busy} onClick={() => setName(null)} className="px-2 py-1.5 text-xs font-bold text-[#172B50] cursor-pointer">Cancel</button>
+      </form>
+    );
+  }
+  return (
+    <p className="flex items-center gap-1.5 text-sm font-black text-[#172B50]">
+      <span className="truncate">{personName(chat)}</span>
+      {!chat.parentName && !chat.leadName && (
+        <button type="button" onClick={() => setName(chat.contactName || chat.profileName || '')} aria-label="Edit name" title="Edit name" className="shrink-0 p-1 rounded-md text-[#172B50]/50 hover:text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer"><Pencil className="w-3.5 h-3.5" /></button>
+      )}
+    </p>
+  );
+}
+
 function Conversation({ id, onBack }) {
   const { addToast } = useCrm();
   const qc = useQueryClient();
@@ -125,10 +163,10 @@ function Conversation({ id, onBack }) {
     box.current.style.height = `${Math.min(box.current.scrollHeight + 2, 130)}px`;
   }, [text]);
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['whatsapp', 'chat', id] });
-    qc.invalidateQueries({ queryKey: ['whatsapp', 'chats'] });
-  };
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ['whatsapp', 'chat', id] }),
+    qc.invalidateQueries({ queryKey: ['whatsapp', 'chats'] }),
+  ]);
   const attach = (f) => {
     const problem = fileProblem(f);
     if (problem) addToast(problem, 'error');
@@ -160,7 +198,7 @@ function Conversation({ id, onBack }) {
       <div className="px-4 py-3 border-b border-[#172B5010] bg-white flex items-center gap-3">
         <button type="button" onClick={onBack} aria-label="Back to chats" className="md:hidden text-[#172B50] cursor-pointer"><ArrowLeft className="w-4 h-4" /></button>
         <div className="min-w-0">
-          <p className="text-sm font-black text-[#172B50] truncate">{personName(chat)}</p>
+          <ChatName chat={chat} onSaved={refresh} />
           <p className="text-[11px] text-[#172B50]/60 truncate">{about(chat)}</p>
         </div>
       </div>

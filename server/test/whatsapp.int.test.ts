@@ -208,6 +208,22 @@ describe('WhatsApp Inbox', () => {
     ]);
   });
 
+  it('the Admin can name a number we do not know, and clear it; a known one is changed in Kids or Enquiries', async () => {
+    await webhook(inbound('wamid.N1', '4917675535083', 'Hi', ago(1), 'Gayathri'));
+    const [chat] = (await api('GET', '/whatsapp/chats')).json().items;
+    expect(chat).toMatchObject({ profileName: 'Gayathri', contactName: null });
+    const rename = (name: string, cookie = admin) => api('PUT', `/whatsapp/chats/${chat.id}/name`, { name }, cookie);
+    const named = await rename(' Gayathri - Avira amma ');
+    expect(named.statusCode, named.body).toBe(200);
+    expect((await api('GET', '/whatsapp/chats')).json().items[0].contactName).toBe('Gayathri - Avira amma');
+    expect((await rename('')).json().contactName).toBeNull();
+    expect((await rename('x'.repeat(81))).statusCode).toBe(400);
+    expect((await rename('X', await loginAs(ctx, 'COACH'))).statusCode).toBe(403);
+    await ctx.prisma.lead.create({ data: { code: 'LEAD-N1', parentName: 'Gayathri R', phoneE164: chat.phoneE164, childName: 'Avira', source: 'WALK_IN', lastResponseAt: new Date() } });
+    expect((await rename('Other')).json().code).toBe('CONTACT_KNOWN');
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'whatsapp.contact_name' } })).toBe(2);
+  });
+
   it('shows one conversation in order, a template with its real text, and sends a reply', async () => {
     cloud.templates = [{ metaId: '1', name: 'fee_due', language: 'en', category: 'UTILITY', status: 'APPROVED', body: 'Hi {{1}}, due {{2}}.', rejectedReason: null }];
     await api('POST', '/whatsapp/templates/sync');

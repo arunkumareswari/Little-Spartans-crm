@@ -12,7 +12,7 @@ const NOT_READY = { PENDING: 'Waiting for Meta', REJECTED: 'Rejected by Meta', P
 
 /** What we already know about this kid or enquiry; the rest is typed in. */
 function startValues(template, chat, person) {
-  const known = { parent_name: chat.parentName || chat.leadName || chat.profileName, kid_name: person ? person.name : chat.kidNames.join(', '), academy_name: 'Little Spartans', ...person?.values };
+  const known = { parent_name: chat.parentName || chat.leadName || chat.contactName || chat.profileName, kid_name: person ? person.name : chat.kidNames.join(', '), academy_name: 'Little Spartans', ...person?.values };
   return Array.from({ length: template.paramCount }, (_, i) => {
     const p = template.params?.[i];
     return (p?.source === 'custom' ? p.text : known[p?.source]) || '';
