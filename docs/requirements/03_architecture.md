@@ -1050,7 +1050,7 @@ The Aadhaar Act and UIDAI rules restrict storage of full Aadhaar numbers by enti
 
 - Argon2id password hashing (Better Auth default is scrypt, which is acceptable). Lockout and backoff after failed attempts. Cloudflare Turnstile on public forms and login.
 - **MFA (TOTP) mandatory** for SUPER_ADMIN, ADMIN_*, SUPER_COACH. Optional for coaches and parents.
-- Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, with a 30-day sliding expiry for parents and coaches and 12 h for admins. Admins can revoke sessions.
+- Session cookies are `HttpOnly`, `Secure`, `SameSite=Lax`, with a 30-day sliding expiry for parents and coaches and 7 days for admins. Admins can revoke sessions.
 - Security headers: strict CSP (nonce-based), HSTS, `X-Frame-Options: DENY` (except the Razorpay checkout frame), Referrer-Policy.
 - OWASP ASVS L2 as the checklist. Run a third-party or automated (ZAP) scan before launch. Dependabot + `pnpm audit` in CI.
 
