@@ -10,6 +10,7 @@ let ctx: TestContext;
 let childId: string;
 let programId: string;
 let planId: string;
+let batchId: string;
 
 beforeAll(async () => {
   ctx = await createTestContext({}, { clock, fileStore: files });
@@ -23,7 +24,16 @@ beforeEach(async () => {
   childId = (await ctx.prisma.child.create({ data: { code: 'LS-KID-26001', firstName: 'Aarav', dob: new Date('2022-01-01') } })).id;
   programId = (await ctx.prisma.program.create({ data: { name: 'Movers', family: 'MULTI_SPORTS', minAgeMonths: 42, maxAgeMonths: 60 } })).id;
   planId = (await ctx.prisma.membershipPlan.create({ data: { name: 'Monthly Plan', priceInr: 3000, durationMonths: 1, registrationFeeInr: 1000 } })).id;
+  batchId = await batchAt('KK Nagar');
+  await enrol(childId, batchId, '2026-09-01', '2027-03-31');
 });
+
+async function batchAt(name: string): Promise<string> {
+  const center = await ctx.prisma.center.create({ data: { name, address: 'x' } });
+  return (await ctx.prisma.batch.create({ data: { name: `Evening ${name}`, programId, centerId: center.id, daysOfWeek: [2], startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: new Date('2026-09-01') } })).id;
+}
+const enrol = (cid: string, batch: string, start: string, end: string) =>
+  ctx.prisma.enrolment.create({ data: { childId: cid, batchId: batch, programId, startDate: new Date(start), firstSessionDate: new Date(start), baseEndDate: new Date(end), endDate: new Date(end), sessionsTotal: 24, activatedBy: cid } });
 
 const as = async (role: RoleName) => ({ cookie: await loginAs(ctx, role), origin: WEB_ORIGIN });
 const api = (method: 'GET' | 'POST' | 'PATCH', url: string, headers: Record<string, string>, payload?: object) =>
@@ -60,13 +70,8 @@ describe('payments', () => {
 
   it('summarises: collected vs last month, estimated outstanding and collection rate, renewals and overdue kids', async () => {
     const admin = await as('ADMIN');
-    const center = await ctx.prisma.center.create({ data: { name: 'KK Nagar', address: 'x' } });
-    const batch = await ctx.prisma.batch.create({ data: { name: 'Evening', programId, centerId: center.id, daysOfWeek: [2], startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: new Date('2026-09-01') } });
-    const enrol = async (cid: string, start: string, end: string) =>
-      ctx.prisma.enrolment.create({ data: { childId: cid, batchId: batch.id, programId, startDate: new Date(start), firstSessionDate: new Date(start), baseEndDate: new Date(end), endDate: new Date(end), sessionsTotal: 24, activatedBy: cid } });
     const diya = (await ctx.prisma.child.create({ data: { code: 'LS-KID-26002', firstName: 'Diya', dob: new Date('2022-01-01') } })).id;
-    await enrol(childId, '2026-09-01', '2027-03-31'); // Aarav
-    await enrol(diya, '2026-11-01', '2027-03-31'); // Diya, never paid
+    await enrol(diya, batchId, '2026-11-01', '2027-03-31'); // Diya, never paid
     const summary = async (month = '') => (await api('GET', `/summary${month ? `?month=${month}` : ''}`, admin)).json();
 
     // Aarav: a quarterly plan, Sep to Nov, Rs 7,500 (Rs 2,500 a month). Diya never paid: the Monthly Plan rate.
@@ -95,11 +100,11 @@ describe('payments', () => {
     // Plans to renew: by the plan's end date, soon or just ended, until a later term exists.
     expect(s.planRenewals).toEqual([]);
     const [kabir, meera] = await Promise.all(['Kabir', 'Meera'].map(async (firstName, i) => (await ctx.prisma.child.create({ data: { code: `LS-KID-2601${i}`, firstName, dob: new Date('2022-01-01') } })).id));
-    await enrol(kabir!, '2026-09-01', '2026-11-20');
-    await enrol(meera!, '2026-09-01', '2026-12-20');
+    await enrol(kabir!, batchId, '2026-09-01', '2026-11-20');
+    await enrol(meera!, batchId, '2026-09-01', '2026-12-20');
     s = await summary();
     expect(s.planRenewals).toEqual([expect.objectContaining({ name: 'Kabir', endDate: '2026-11-20', ended: true }), expect.objectContaining({ name: 'Meera', endDate: '2026-12-20', ended: false })]);
-    await enrol(kabir!, '2026-12-01', '2027-03-01');
+    await enrol(kabir!, batchId, '2026-12-01', '2027-03-01');
     expect((await summary()).planRenewals.map((r: { name: string }) => r.name)).toEqual(['Meera']);
   });
 
@@ -170,6 +175,51 @@ describe('financialYear', () => {
       expect(audit).toHaveLength(2);
       expect(audit[1]?.before).toMatchObject({ proofKey: expect.stringMatching(/\.png$/) });
       expect(audit[1]?.after).toMatchObject({ proofKey: expect.stringMatching(/\.pdf$/) });
+    });
+  });
+
+  describe('invoices', () => {
+    it('KK Nagar is billed by VADR and other locations by Active Kids, each with its own number that restarts every month', async () => {
+      const admin = await as('ADMIN');
+      const diya = (await ctx.prisma.child.create({ data: { code: 'LS-KID-26002', firstName: 'Diya', dob: new Date('2022-01-01') } })).id;
+      await enrol(diya, await batchAt('Kilpauk'), '2026-11-01', '2027-03-31');
+      const pay = async (over: object = {}) => (await api('POST', '', admin, { ...body(), ...over })).json();
+      expect(await pay()).toMatchObject({ company: 'VADR', invoiceNo: '001/1226' });
+      expect(await pay({ childId: diya })).toMatchObject({ company: 'ACTIVE_KIDS', invoiceNo: '001/1226', centerName: 'Kilpauk' });
+      expect(await pay()).toMatchObject({ company: 'VADR', invoiceNo: '002/1226' });
+      expect(await pay({ paidOn: '2026-11-30' })).toMatchObject({ company: 'VADR', invoiceNo: '001/1126' });
+    });
+
+    it('follows the location the kid moved to; a kid without a batch cannot be billed', async () => {
+      const admin = await as('ADMIN');
+      await enrol(childId, await batchAt('Anna Nagar'), '2027-01-01', '2027-03-31');
+      expect((await api('POST', '', admin, body())).json()).toMatchObject({ company: 'VADR', centerName: 'KK Nagar' }); // for December, before the move
+      expect((await api('POST', '', admin, { ...body(), periodFrom: '2027-01', periodTo: '2027-03' })).json().company).toBe('ACTIVE_KIDS');
+      const none = (await ctx.prisma.child.create({ data: { code: 'LS-KID-26003', firstName: 'Zoya', dob: new Date('2022-01-01') } })).id;
+      expect((await api('POST', '', admin, { ...body(), childId: none })).json().code).toBe('PAYMENT_NO_BATCH');
+      expect(await ctx.prisma.payment.count()).toBe(2);
+    });
+
+    it('carries the primary parent and the registration fee, which is not part of the monthly fee', async () => {
+      const admin = await as('ADMIN');
+      const user = await ctx.prisma.user.create({ data: { phoneE164: '+919840000001', fullName: 'Priya' } });
+      const parent = await ctx.prisma.parent.create({ data: { userId: user.id, fullName: 'Priya', phoneE164: '+919840000001', relationship: 'MOTHER' } });
+      await ctx.prisma.guardianship.create({ data: { parentId: parent.id, childId, isPrimary: true } });
+      const paid = (await api('POST', '', admin, { ...body(), amountInr: 4000, registrationFeeInr: 1000 })).json();
+      expect(paid).toMatchObject({ parentName: 'Priya', parentPhone: '+919840000001', registrationFeeInr: 1000, amountInr: 4000 });
+      expect((await api('GET', '/summary', admin)).json().expectedInr).toBe(3000);
+      expect((await api('POST', '', admin, { ...body(), registrationFeeInr: 3001 })).json().code).toBe('PAYMENT_REGISTRATION');
+      expect((await api('PATCH', `/${paid.id}`, admin, { amountInr: 900 })).json().code).toBe('PAYMENT_REGISTRATION');
+    });
+
+    it('an edit keeps the number; one that needs another month or company is refused', async () => {
+      const admin = await as('ADMIN');
+      const diya = (await ctx.prisma.child.create({ data: { code: 'LS-KID-26002', firstName: 'Diya', dob: new Date('2022-01-01') } })).id;
+      await enrol(diya, await batchAt('Kilpauk'), '2026-11-01', '2027-03-31');
+      const { id } = (await api('POST', '', admin, body())).json();
+      expect((await api('PATCH', `/${id}`, admin, { paidOn: '2026-12-03' })).json()).toMatchObject({ invoiceNo: '001/1226', paidOn: '2026-12-03' });
+      expect((await api('PATCH', `/${id}`, admin, { paidOn: '2026-11-30' })).json().code).toBe('PAYMENT_INVOICED');
+      expect((await api('PATCH', `/${id}`, admin, { childId: diya })).json().code).toBe('PAYMENT_INVOICED');
     });
   });
 

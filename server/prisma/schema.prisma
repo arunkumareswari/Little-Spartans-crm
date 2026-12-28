@@ -1725,6 +1725,11 @@ enum PaymentStatus {
 }
 
 /// A fee the front desk received from a parent. Never deleted: a wrong entry is voided with a reason.
+enum BillingCompany {
+  VADR
+  ACTIVE_KIDS
+}
+
 model Payment {
   id          String        @id @default(uuid(7)) @db.Uuid
   /// "RCPT-26-0001", yearly counter.
@@ -1741,6 +1746,13 @@ model Payment {
   periodTo    DateTime      @map("period_to") @db.Date
   amountInr   Int           @map("amount_inr")
   discountInr Int           @default(0) @map("discount_inr")
+  /// The part of amount + discount that is the registration fee.
+  registrationFeeInr Int    @default(0) @map("registration_fee_inr")
+  /// Who bills it, and its invoice number ("001/1226"). Set when recorded; empty only on old payments of kids without a batch.
+  company     BillingCompany?
+  invoiceNo   String?       @map("invoice_no")
+  /// Location of the kid's batch when it was recorded; it decides the company.
+  centerName  String?       @map("center_name")
   method      PaymentMethod
   reference   String?
   paidOn      DateTime      @map("paid_on") @db.Date
@@ -1758,6 +1770,7 @@ model Payment {
   plan        MembershipPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
   offer       Offer?        @relation(fields: [offerId], references: [id], onDelete: Restrict)
 
+  @@unique([company, invoiceNo])
   @@index([childId, paidOn])
   @@index([paidOn])
   @@map("payments")

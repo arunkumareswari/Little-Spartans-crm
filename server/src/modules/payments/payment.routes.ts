@@ -21,6 +21,7 @@ const paymentInput = z.object({
   periodTo: month,
   amountInr: z.number().int().min(1).max(10_000_000),
   discountInr: z.number().int().min(0).max(10_000_000).default(0),
+  registrationFeeInr: z.number().int().min(0).max(1_000_000).default(0),
   method,
   reference: z.string().trim().max(80).nullable().default(null),
   paidOn: day,
@@ -38,6 +39,7 @@ const paymentEdit = z.object({
   periodTo: month.optional(),
   amountInr: z.number().int().min(1).max(10_000_000).optional(),
   discountInr: z.number().int().min(0).max(10_000_000).optional(),
+  registrationFeeInr: z.number().int().min(0).max(1_000_000).optional(),
   method: method.optional(),
   reference: z.string().trim().max(80).nullable().optional(),
   paidOn: day.optional(),
@@ -57,6 +59,7 @@ const planRenewal = z.object({
 
 const paymentSchema = z.object({
   id: z.string().uuid(), receiptNo: z.string(), childId: z.string().uuid(), childCode: z.string(), childName: z.string(),
+  parentName: z.string().nullable(), parentPhone: z.string().nullable(), company: z.enum(['VADR', 'ACTIVE_KIDS']).nullable(), invoiceNo: z.string().nullable(), centerName: z.string().nullable(), registrationFeeInr: z.number(),
   programId: z.string().nullable(), programName: z.string().nullable(), planId: z.string().nullable(), planName: z.string().nullable(),
   offerId: z.string().nullable(), offerName: z.string().nullable(), periodFrom: month, periodTo: month, amountInr: z.number(), discountInr: z.number(),
   method, reference: z.string().nullable(), paidOn: day, notes: z.string().nullable(), hasProof: z.boolean(), status: z.enum(['PAID', 'VOID']), voidReason: z.string().nullable(), createdAt: z.date(),

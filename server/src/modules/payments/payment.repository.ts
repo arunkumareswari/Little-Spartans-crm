@@ -1,4 +1,4 @@
-import type { PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
+import type { BillingCompany, PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
 
 /** A payment as the app returns it. Months are "YYYY-MM", dates "YYYY-MM-DD". */
@@ -8,6 +8,13 @@ export interface Payment {
   childId: string;
   childCode: string;
   childName: string;
+  /** The kid's primary parent, for the invoice. */
+  parentName: string | null;
+  parentPhone: string | null;
+  company: BillingCompany | null;
+  /** Location of the kid's batch when it was recorded. */
+  centerName: string | null;
+  invoiceNo: string | null;
   programId: string | null;
   programName: string | null;
   planId: string | null;
@@ -18,6 +25,8 @@ export interface Payment {
   periodTo: string;
   amountInr: number;
   discountInr: number;
+  /** Part of amount + discount; 0 when none was collected. */
+  registrationFeeInr: number;
   method: PaymentMethod;
   reference: string | null;
   paidOn: string;
@@ -41,11 +50,20 @@ export interface NewPayment {
   periodTo: string;
   amountInr: number;
   discountInr: number;
+  /** Part of amount + discount; 0 when none was collected. */
+  registrationFeeInr: number;
   method: PaymentMethod;
   reference: string | null;
   paidOn: string;
   notes: string | null;
   proofKey: string | null;
+  centerName: string | null;
+}
+
+export interface PaymentNumbers {
+  receiptNo: string;
+  company: BillingCompany;
+  invoiceNo: string;
 }
 
 export interface PaymentFilter {
@@ -114,19 +132,24 @@ export interface PaymentRepository {
   summary(month: string, today: string): Promise<PaymentSummary>;
   list(filter: PaymentFilter, page: number, limit: number): Promise<{ items: Payment[]; total: number; collectedInr: number }>;
   findById(id: string): Promise<Payment | null>;
-  create(input: NewPayment, receiptNo: string, createdBy: string): Promise<Payment>;
+  create(input: NewPayment, numbers: PaymentNumbers, createdBy: string): Promise<Payment>;
   markVoid(id: string, reason: string): Promise<Payment>;
   proofKey(id: string): Promise<string | null>;
   /** Changes the fields given; the receipt number never changes. */
   update(id: string, data: Partial<NewPayment>): Promise<Payment>;
   nextReceiptNumber(financialYear: string): Promise<number>;
+  nextInvoiceNumber(company: BillingCompany, month: string): Promise<number>;
+  /** Location of the batch this payment is for: the kid's batch of that program, else the kid's latest one. */
+  centerNameFor(childId: string, programId: string | null, periodTo: string): Promise<string | null>;
   childExists(id: string): Promise<boolean>;
   programName(id: string): Promise<string | null>;
   planName(id: string): Promise<string | null>;
   offerName(id: string): Promise<string | null>;
 }
 
-const include = { child: { select: { code: true, firstName: true, lastName: true } } } as const;
+const include = {
+  child: { select: { code: true, firstName: true, lastName: true, guardianships: { orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 1, select: { parent: { select: { fullName: true, phoneE164: true } } } } } },
+} satisfies Prisma.PaymentInclude;
 const monthDate = (m: string): Date => new Date(`${m}-01T00:00:00.000Z`);
 const dayDate = (d: string): Date => new Date(`${d}T00:00:00.000Z`);
 const ym = (d: Date): string => d.toISOString().slice(0, 7);
@@ -137,19 +160,21 @@ const lastDayOfMonth = (firstOfMonth: Date): Date => addDaysUtc(addMonthsUtc(fir
 
 /**
  * Estimated monthly fee of a kid until the enrolment stores its plan price: the latest payment spread over the months it
- * covers, before any discount (Quarterly Rs 7,500 for 3 months = Rs 2,500 a month).
+ * covers, before any discount and without the registration fee (Quarterly Rs 7,500 for 3 months = Rs 2,500 a month).
  */
-export function monthlyRateInr(p: { periodFrom: Date; periodTo: Date; amountInr: number; discountInr: number }): number {
+export function monthlyRateInr(p: { periodFrom: Date; periodTo: Date; amountInr: number; discountInr: number; registrationFeeInr: number }): number {
   const months = (p.periodTo.getUTCFullYear() - p.periodFrom.getUTCFullYear()) * 12 + p.periodTo.getUTCMonth() - p.periodFrom.getUTCMonth() + 1;
-  return Math.round((p.amountInr + p.discountInr) / Math.max(1, months));
+  return Math.round((p.amountInr + p.discountInr - p.registrationFeeInr) / Math.max(1, months));
 }
 
 type Row = Prisma.PaymentGetPayload<{ include: typeof include }>;
 
 function toPayment(r: Row): Payment {
+  const parent = r.child.guardianships[0]?.parent;
   return {
     id: r.id, receiptNo: r.receiptNo, childId: r.childId, childCode: r.child.code,
     childName: [r.child.firstName, r.child.lastName].filter(Boolean).join(' '),
+    parentName: parent?.fullName ?? null, parentPhone: parent?.phoneE164 ?? null, company: r.company, centerName: r.centerName, invoiceNo: r.invoiceNo, registrationFeeInr: r.registrationFeeInr,
     programId: r.programId, programName: r.programName, planId: r.planId, planName: r.planName, offerId: r.offerId, offerName: r.offerName,
     periodFrom: ym(r.periodFrom), periodTo: ym(r.periodTo), amountInr: r.amountInr, discountInr: r.discountInr, method: r.method,
     reference: r.reference, paidOn: ymd(r.paidOn), notes: r.notes, hasProof: r.proofKey !== null, status: r.status, voidReason: r.voidReason, createdAt: r.createdAt,
@@ -165,7 +190,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       ...(filter.method ? { method: filter.method } : {}),
       ...(filter.month ? { paidOn: { gte: monthDate(filter.month), lt: new Date(Date.UTC(Number(filter.month.slice(0, 4)), Number(filter.month.slice(5, 7)), 1)) } } : {}),
       ...(filter.q
-        ? { OR: [{ receiptNo: { contains: filter.q, mode: 'insensitive' } }, { child: { code: { contains: filter.q, mode: 'insensitive' } } }, { child: { firstName: { contains: filter.q, mode: 'insensitive' } } }, { child: { lastName: { contains: filter.q, mode: 'insensitive' } } }] }
+        ? { OR: [{ receiptNo: { contains: filter.q, mode: 'insensitive' } }, { invoiceNo: { contains: filter.q } }, { child: { code: { contains: filter.q, mode: 'insensitive' } } }, { child: { firstName: { contains: filter.q, mode: 'insensitive' } } }, { child: { lastName: { contains: filter.q, mode: 'insensitive' } } }] }
         : {}),
     };
     const [rows, total, sum] = await Promise.all([
@@ -191,7 +216,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       this.db.enrolment.findMany({ where: { status: 'ACTIVE', startDate: { lte: todayDate }, endDate: { gte: todayDate }, child: { status: 'ACTIVE' } }, select: enrolmentSelect, orderBy: [{ child: { firstName: 'asc' } }, { childId: 'asc' }] }),
       // Which months each kid has paid for: the payments that cover the chosen month, and the last month paid for.
       this.db.payment.findMany({ where: { ...paid, periodTo: { gte: from } , periodFrom: { lte: from } }, select: { childId: true } }),
-      this.db.payment.findMany({ where: paid, orderBy: [{ childId: 'asc' }, { periodTo: 'desc' }, { paidOn: 'desc' }], distinct: ['childId'], select: { childId: true, periodFrom: true, periodTo: true, amountInr: true, discountInr: true } }),
+      this.db.payment.findMany({ where: paid, orderBy: [{ childId: 'asc' }, { periodTo: 'desc' }, { paidOn: 'desc' }], distinct: ['childId'], select: { childId: true, periodFrom: true, periodTo: true, amountInr: true, discountInr: true, registrationFeeInr: true } }),
       this.db.membershipPlan.findFirst({ where: { status: 'ACTIVE', durationMonths: 1 }, orderBy: { sortOrder: 'asc' }, select: { priceInr: true } }),
     ]);
 
@@ -277,10 +302,10 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return row ? toPayment(row) : null;
   }
 
-  async create(input: NewPayment, receiptNo: string, createdBy: string): Promise<Payment> {
+  async create(input: NewPayment, numbers: PaymentNumbers, createdBy: string): Promise<Payment> {
     const { periodFrom, periodTo, paidOn, ...rest } = input;
     const row = await this.db.payment.create({
-      data: { ...rest, receiptNo, createdBy, periodFrom: monthDate(periodFrom), periodTo: monthDate(periodTo), paidOn: dayDate(paidOn) },
+      data: { ...rest, ...numbers, createdBy, periodFrom: monthDate(periodFrom), periodTo: monthDate(periodTo), paidOn: dayDate(paidOn) },
       include,
     });
     return toPayment(row);
@@ -309,9 +334,28 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return toPayment(row);
   }
 
-  async nextReceiptNumber(financialYear: string): Promise<number> {
+  nextReceiptNumber(financialYear: string): Promise<number> {
+    return this.next(`receipt:${financialYear}`);
+  }
+
+  nextInvoiceNumber(company: BillingCompany, month: string): Promise<number> {
+    return this.next(`invoice:${company}:${month}`);
+  }
+
+  async centerNameFor(childId: string, programId: string | null, periodTo: string): Promise<string | null> {
+    const rows = await this.db.enrolment.findMany({
+      where: { childId }, orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
+      select: { status: true, programId: true, startDate: true, batch: { select: { center: { select: { name: true } } } } },
+    });
+    // The same order as the migration: not withdrawn, the same program, already begun in the paid months, the latest.
+    const end = addMonthsUtc(monthDate(periodTo), 1);
+    const rank = (e: (typeof rows)[number]) => (e.status !== 'WITHDRAWN' ? 4 : 0) + (e.programId === programId ? 2 : 0) + (e.startDate < end ? 1 : 0);
+    return [...rows].sort((a, b) => rank(b) - rank(a))[0]?.batch.center.name ?? null;
+  }
+
+  private async next(name: string): Promise<number> {
     const rows = await this.db.$queryRaw<{ value: number }[]>`
-      INSERT INTO id_sequences (name, value) VALUES (${`receipt:${financialYear}`}, 1)
+      INSERT INTO id_sequences (name, value) VALUES (${name}, 1)
       ON CONFLICT (name) DO UPDATE SET value = id_sequences.value + 1
       RETURNING value`;
     return rows[0]!.value;
