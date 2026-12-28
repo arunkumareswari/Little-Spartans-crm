@@ -22,7 +22,7 @@ function addMonths(ym, n) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-const emptyForm = () => ({ programId: '', planId: '', offerId: '', periodFrom: thisMonth(), periodTo: thisMonth(), amountInr: '', discountInr: '', method: 'CASH', reference: '', paidOn: today(), notes: '', proof: null });
+const emptyForm = () => ({ programId: '', planId: '', offerId: '', periodFrom: thisMonth(), periodTo: thisMonth(), amountInr: '', discountInr: '', registrationFeeInr: '', method: 'CASH', reference: '', paidOn: today(), notes: '', proof: null });
 
 function Field({ label, children, hint }) {
   return (
@@ -35,11 +35,11 @@ function Field({ label, children, hint }) {
 }
 
 // The fields Edit compares; only the changed ones are sent (server: PaymentService.edit).
-const EDITABLE = ['childId', 'programId', 'planId', 'offerId', 'periodFrom', 'periodTo', 'amountInr', 'discountInr', 'method', 'paidOn', 'reference', 'notes'];
+const EDITABLE = ['childId', 'programId', 'planId', 'offerId', 'periodFrom', 'periodTo', 'amountInr', 'discountInr', 'registrationFeeInr', 'method', 'paidOn', 'reference', 'notes'];
 
 const formOf = (p) => ({
   programId: p.programId || '', planId: p.planId || '', offerId: p.offerId || '', periodFrom: p.periodFrom, periodTo: p.periodTo,
-  amountInr: String(p.amountInr), discountInr: p.discountInr ? String(p.discountInr) : '', method: p.method, reference: p.reference || '',
+  amountInr: String(p.amountInr), discountInr: p.discountInr ? String(p.discountInr) : '', registrationFeeInr: p.registrationFeeInr ? String(p.registrationFeeInr) : '', method: p.method, reference: p.reference || '',
   paidOn: p.paidOn, notes: p.notes || '', proof: null,
 });
 
@@ -112,16 +112,18 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
 
   // The plan the kid is enrolled on covers the months of its classes (13 weeks from 26 Dec end in March).
   const packEnd = (p, from) => (picked?.periodTo && p.id === picked.planId && from === picked.periodFrom ? picked.periodTo : '');
-  const suggest = (nextPlan, nextOffer, from) => {
+  // Plan price less the offer, plus the registration fee.
+  const suggest = (nextPlan, nextOffer, from, registration = Number(form.registrationFeeInr) || 0) => {
     if (!nextPlan) return {};
     const off = nextOffer ? (nextOffer.discountType === 'PERCENT' ? Math.round((nextPlan.priceInr * nextOffer.discountValue) / 100) : nextOffer.discountValue) : 0;
-    return { discountInr: off ? String(off) : '', amountInr: String(Math.max(0, nextPlan.priceInr - off)), periodTo: packEnd(nextPlan, from) || addMonths(from, nextPlan.durationMonths - 1) };
+    return { discountInr: off ? String(off) : '', amountInr: String(Math.max(0, nextPlan.priceInr - off) + registration), periodTo: packEnd(nextPlan, from) || addMonths(from, nextPlan.durationMonths - 1) };
   };
   const pickPlan = (id) => {
     const p = activePlans.find((x) => x.id === id) || null;
     set({ planId: id, offerId: '', ...suggest(p, null, form.periodFrom) });
   };
   const pickOffer = (id) => set({ offerId: id, ...suggest(plan, runningOffers.find((o) => o.id === id) || null, form.periodFrom) });
+  const setRegistration = (value) => set({ registrationFeeInr: value, ...(plan ? { amountInr: suggest(plan, offer, form.periodFrom, Number(value) || 0).amountInr } : {}) });
   const pickFrom = (from) => set({ periodFrom: from, ...(plan ? { periodTo: packEnd(plan, from) || addMonths(from, plan.durationMonths - 1) } : form.periodTo < from ? { periodTo: from } : {}) });
 
   // The plan the kid is enrolled on is the starting choice for a new payment.
@@ -134,7 +136,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
 
   const current = () => ({
     childId: picked?.id, programId: form.programId || null, planId: form.planId || null, offerId: form.offerId || null,
-    periodFrom: form.periodFrom, periodTo: form.periodTo, amountInr: Number(form.amountInr), discountInr: Number(form.discountInr) || 0,
+    periodFrom: form.periodFrom, periodTo: form.periodTo, amountInr: Number(form.amountInr), discountInr: Number(form.discountInr) || 0, registrationFeeInr: Number(form.registrationFeeInr) || 0,
     method: form.method, reference: form.reference.trim() || null, paidOn: form.paidOn, notes: form.notes.trim() || null,
   });
   // Edit sends only what changed.
@@ -153,6 +155,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
     if (!form.periodFrom || !form.periodTo) return setError('Pick the month(s) this payment is for.');
     if (form.periodTo < form.periodFrom) return setError('The last month cannot be before the first month.');
     if (!amount || amount < 1) return setError('Enter the amount received.');
+    if ((Number(form.registrationFeeInr) || 0) > amount + (Number(form.discountInr) || 0)) return setError('The registration fee cannot be more than the amount received.');
     if (!form.paidOn) return setError('Pick the date it was paid.');
     setBusy(true);
     setError('');
@@ -240,6 +243,9 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
           <Field label="Paid on *">
             <DateInput className={inputCls} value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} />
           </Field>
+          <Field label="Registration fee (Rs)" hint="Included in the amount received">
+            <input className={inputCls} type="number" min="0" value={form.registrationFeeInr} onChange={(e) => setRegistration(e.target.value)} placeholder="Optional" />
+          </Field>
           <Field label="Amount received (Rs) *" hint={offer ? `Offer: ${offer.name}` : undefined}>
             <input className={inputCls} type="number" min="1" value={form.amountInr} onChange={(e) => set({ amountInr: e.target.value })} />
           </Field>
@@ -251,9 +257,6 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
               {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </AppSelect>
           </Field>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Reference / transaction ID" hint="UPI ref, cheque number, etc.">
             <input className={inputCls} value={form.reference} onChange={(e) => set({ reference: e.target.value })} placeholder={payment ? 'Add it when the parent sends it' : 'Optional'} />
           </Field>
@@ -262,9 +265,11 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
             <span className="text-[13px] font-extrabold text-[#172B50]">Payment proof</span>
             <ProofPicker proof={form.proof} onChange={(proof) => { setError(''); set({ proof }); }} onError={setError} existingUrl={payment?.hasProof ? proofUrl(payment.id) : null} />
           </div>
-          <Field label="Notes">
-            <input className={inputCls} value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Optional" />
-          </Field>
+          <div className="sm:col-span-3">
+            <Field label="Notes">
+              <input className={inputCls} value={form.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Optional" />
+            </Field>
+          </div>
         </div>
 
 

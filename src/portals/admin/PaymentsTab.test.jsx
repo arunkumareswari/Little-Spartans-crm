@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PaymentsTab from './PaymentsTab';
+import * as papers from '../../features/plans/receiptPdf';
 import * as paymentsApi from '../../services/payments';
 import * as plansApi from '../../services/membershipPlans';
 import * as offersApi from '../../services/offers';
@@ -11,11 +12,12 @@ import * as catalogue from '../../services/catalogue';
 vi.mock('../../context/CrmContext', () => ({ useCrm: () => ({ addToast: vi.fn() }) }));
 vi.mock('../../services/payments');
 vi.mock('../../services/membershipPlans');
+vi.mock('../../features/plans/receiptPdf', () => ({ downloadReceipt: vi.fn(), downloadInvoice: vi.fn() }));
 vi.mock('../../services/offers');
 vi.mock('../../services/catalogue');
 
 const payment = (over = {}) => ({
-  id: 'pay1', receiptNo: 'LS-RCPT-2627-0001', childId: 'k1', childCode: 'LS-KID-26001', childName: 'Aarav', programId: 'pr1', programName: 'Movers',
+  id: 'pay1', receiptNo: 'LS-RCPT-2627-0001', invoiceNo: '001/1226', company: 'VADR', centerName: 'KK Nagar', registrationFeeInr: 0, childId: 'k1', childCode: 'LS-KID-26001', childName: 'Aarav', programId: 'pr1', programName: 'Movers',
   planId: 'p1', planName: 'Monthly Plan', offerId: null, offerName: null, periodFrom: '2026-12', periodTo: '2026-12', amountInr: 3000, discountInr: 0,
   method: 'UPI', reference: 'UTR123', paidOn: '2026-12-01', notes: null, status: 'PAID', voidReason: null, ...over,
 });
@@ -53,6 +55,20 @@ afterEach(() => {
 });
 
 describe('PaymentsTab', () => {
+  it('shows the location under the program', async () => {
+    renderTab();
+    expect((await screen.findByText('KK Nagar')).closest('td').textContent).toBe('MoversKK Nagar');
+  });
+
+  it('downloads the receipt or the invoice of a payment', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download receipt LS-RCPT-2627-0001' }));
+    expect(papers.downloadReceipt).toHaveBeenCalledWith(expect.objectContaining({ id: 'pay1' }));
+    expect(papers.downloadInvoice).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Download invoice LS-RCPT-2627-0001' }));
+    expect(papers.downloadInvoice).toHaveBeenCalledWith(expect.objectContaining({ id: 'pay1' }));
+  });
+
   it('lists the payments with kid, program, plan, month, method and the total collected', async () => {
     renderTab();
     expect(await screen.findByText('LS-RCPT-2627-0001')).toBeTruthy();
@@ -82,6 +98,25 @@ describe('PaymentsTab', () => {
     fireEvent.click(screen.getByText('Save Payment'));
     await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledTimes(1));
     expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ childId: 'k1', programId: 'pr1', planId: 'p2', offerId: 'o1', amountInr: 6750, discountInr: 750, method: 'CASH' }));
+  });
+
+  it('a registration fee is added to the plan price and sent on its own', async () => {
+    renderTab();
+    await screen.findByText('LS-RCPT-2627-0001');
+    fireEvent.click(screen.getByText('Add Payment'));
+    fireEvent.change(screen.getByPlaceholderText(/Type the kid/), { target: { value: 'aar' } });
+    fireEvent.click(await screen.findByText('LS-KID-26001', { selector: 'span.text-xs' }));
+    await screen.findByText(/Quarterly Plan/);
+    fireEvent.change(screen.getByDisplayValue('No plan (other fee)'), { target: { value: 'p2' } });
+    const registration = screen.getByLabelText(/^Registration fee/);
+    fireEvent.change(registration, { target: { value: '9000' } });
+    fireEvent.change(screen.getByLabelText(/^Amount received/), { target: { value: '8500' } });
+    fireEvent.click(screen.getByText('Save Payment'));
+    expect(await screen.findByText('The registration fee cannot be more than the amount received.')).toBeTruthy();
+    fireEvent.change(registration, { target: { value: '1000' } });
+    expect(screen.getByLabelText(/^Amount received/).value).toBe('8500'); // 7500 + 1000
+    fireEvent.click(screen.getByText('Save Payment'));
+    await waitFor(() => expect(paymentsApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({ amountInr: 8500, registrationFeeInr: 1000 })));
   });
 
   it('the kid list works with the arrow keys and Enter, without submitting the form', async () => {
