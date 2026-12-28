@@ -6,9 +6,9 @@ import Modal from '../../components/common/Modal';
 import AppSelect from '../../components/common/AppSelect';
 import { getChatValues, listTemplates, sendReplyTemplate } from '../../services/whatsapp';
 import { SOURCE_LABEL } from './WhatsAppAutomations';
+import WhatsAppPhonePreview from './WhatsAppPhonePreview';
 
 const NOT_READY = { PENDING: 'Waiting for Meta', REJECTED: 'Rejected by Meta', PAUSED: 'Paused by Meta', DISABLED: 'Turned off by Meta' };
-const fill = (body, values) => body.replace(/\{\{(\d+)\}\}/g, (all, n) => values[Number(n) - 1]?.trim() || all);
 
 /** What we already know about this kid or enquiry; the rest is typed in. */
 function startValues(template, chat, person) {
@@ -61,7 +61,7 @@ export default function WhatsAppSendTemplate({ chat, onClose, onSent }) {
 
   const templates = query.data || [];
   return (
-    <Modal isOpen onClose={onClose} title={picked ? picked.name : 'Send a template'}>
+    <Modal isOpen onClose={onClose} title={picked ? picked.name : 'Send a template'} {...(picked ? { maxWidth: 'max-w-[1080px]', width: 'min(1080px, calc(100vw - 32px))' } : {})}>
       {(query.isLoading || known.isLoading) && <p className="text-xs text-[#172B50]/60">Loading…</p>}
       {query.isError && <p className="text-xs text-rose-700">{query.error.message}</p>}
       {query.isSuccess && templates.length === 0 && <p className="text-xs text-[#172B50]/70">No templates yet. Open the Templates tab and press Sync from Meta.</p>}
@@ -83,36 +83,38 @@ export default function WhatsAppSendTemplate({ chat, onClose, onSent }) {
         </div>
       )}
       {picked && (
-        <form onSubmit={send} className="space-y-3">
-          <div className="w-fit max-w-full rounded-2xl rounded-tr-sm bg-[#DCF8C6] px-3 py-2 text-xs text-[#172B50] whitespace-pre-wrap break-words">{fill(picked.body, values)}</div>
-          {people.length > 1 && (
-            <label className="block">
-              <span className="block text-[11px] font-bold text-[#172B50] mb-1.5">Message about</span>
-              <AppSelect
-                aria-label="Message about"
-                className="w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
-                value={String(person)}
-                onChange={(e) => {
-                  setPerson(Number(e.target.value));
-                  setValues(startValues(picked, chat, people[Number(e.target.value)]));
-                }}
-              >
-                {people.map((p, i) => <option key={i} value={String(i)}>{`${p.name || 'No name'}${p.enquiry ? ' (enquiry)' : ''}`}</option>)}
-              </AppSelect>
-            </label>
-          )}
-          {values.map((v, i) => (
-            <label key={i} className="block">
-              <span className="block text-[11px] font-bold text-[#172B50] mb-1.5">{SOURCE_LABEL[picked.params?.[i]?.source] || 'Value'} {`{{${i + 1}}}`}</span>
-              <input required maxLength={200} value={v} onChange={(e) => setValues(values.map((x, j) => (j === i ? e.target.value : x)))} className="w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#25D366] outline-none" />
-            </label>
-          ))}
-          {error && <p className="text-xs font-bold text-rose-700">{error}</p>}
-          <div className="flex justify-between gap-2 pt-1">
-            <button type="button" onClick={() => setPicked(null)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#172B5025] text-[#172B50] text-xs font-bold cursor-pointer"><ArrowLeft className="w-3.5 h-3.5" /> Templates</button>
-            <button type="submit" disabled={sending || values.some((v) => !v.trim())} className="px-5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">{sending ? 'Sending…' : 'Send'}</button>
-          </div>
-        </form>
+        <div className="grid gap-6 md:grid-cols-[1fr_290px] lg:grid-cols-[1fr_360px]">
+          <form onSubmit={send} className="space-y-3">
+            {people.length > 1 && (
+              <label className="block">
+                <span className="block text-[11px] font-bold text-[#172B50] mb-1.5">Message about</span>
+                <AppSelect
+                  aria-label="Message about"
+                  className="w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl"
+                  value={String(person)}
+                  onChange={(e) => {
+                    setPerson(Number(e.target.value));
+                    setValues(startValues(picked, chat, people[Number(e.target.value)]));
+                  }}
+                >
+                  {people.map((p, i) => <option key={i} value={String(i)}>{`${p.name || 'No name'}${p.enquiry ? ' (enquiry)' : ''}`}</option>)}
+                </AppSelect>
+              </label>
+            )}
+            {values.map((v, i) => (
+              <label key={i} className="block">
+                <span className="block text-[11px] font-bold text-[#172B50] mb-1.5">{SOURCE_LABEL[picked.params?.[i]?.source] || 'Value'} {`{{${i + 1}}}`}</span>
+                <input required maxLength={200} value={v} onChange={(e) => setValues(values.map((x, j) => (j === i ? e.target.value : x)))} className="w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#25D366] outline-none" />
+              </label>
+            ))}
+            {error && <p className="text-xs font-bold text-rose-700">{error}</p>}
+            <div className="flex justify-between gap-2 pt-1">
+              <button type="button" onClick={() => setPicked(null)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#172B5025] text-[#172B50] text-xs font-bold cursor-pointer"><ArrowLeft className="w-3.5 h-3.5" /> Templates</button>
+              <button type="submit" disabled={sending || values.some((v) => !v.trim())} className="px-5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">{sending ? 'Sending…' : 'Send'}</button>
+            </div>
+          </form>
+          <WhatsAppPhonePreview heightCls="h-[min(520px,calc(100dvh-225px))] min-h-[340px]" body={picked.body} values={values.map((v) => v.trim())} />
+        </div>
       )}
     </Modal>
   );
