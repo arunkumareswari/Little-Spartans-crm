@@ -103,6 +103,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Sent on window when the server answers 401 outside the sign-in calls: the session may have ended. */
+export const SIGNED_OUT_EVENT = 'little-spartans:signed-out';
+
 export async function request(method, path, body, { idempotencyKey } = {}) {
   const headers = {
     ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -121,7 +124,10 @@ export async function request(method, path, body, { idempotencyKey } = {}) {
   }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data);
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    throw new ApiError(res.status, data);
+  }
   return data;
 }
 

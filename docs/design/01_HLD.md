@@ -241,7 +241,7 @@ flowchart TB
 | Parent | **WhatsApp/SMS OTP** on the registered mobile, **or** an email invite link to set a password (72 h, single use) | Replaces the PDF's "first 4 letters of the child's name + birth year" password (BA §5.3, guessable). `Mark as Enrolled` sends the invite. |
 | Coach | Email + password (Argon2id). TOTP is optional. | Invite link on creation |
 | Admin, Super Coach | Email + password + **mandatory TOTP** | Access to PII for many children and to coach KYC |
-| Sessions | Opaque session ID in an `HttpOnly; Secure; SameSite=Lax` cookie, stored hashed in `auth_sessions` | 30-day sliding expiry for parents and coaches, 12 h for staff. Revocable. CSRF: SameSite plus a required `X-Requested-With` header on mutating requests. |
+| Sessions | Opaque session ID in an `HttpOnly; Secure; SameSite=Lax` cookie, stored hashed in `auth_sessions` | 30-day sliding expiry for parents and coaches, 7 days for staff. Revocable. CSRF: SameSite plus a required `X-Requested-With` header on mutating requests. |
 | Hardening | Rate limiting and lockout (5 failures → 15 min), Turnstile captcha on public forms and OTP requests, no hard-coded credentials | The demo passwords in the current SPA are removed. |
 
 ### 6.2 RBAC

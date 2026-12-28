@@ -136,7 +136,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const tokenHasher = new TokenHasher(config.authSecret);
   const cipher = new AesGcmFieldCipher(config.fieldEncryptionKey);
   const uow = new PrismaUnitOfWork(prisma);
-  const whatsappService = new WhatsappService(uow, overrides.whatsappCloud ?? new GraphWhatsappCloudApi(config.whatsappGraphVersion), cipher, clock, config.appBaseUrl);
+  const whatsappService = new WhatsappService(uow, overrides.whatsappCloud ?? new GraphWhatsappCloudApi(config.whatsappGraphVersion), cipher, clock, config.appBaseUrl, overrides.fileStore ?? new LocalFileStore(config.uploadDir));
 
   const users = new PrismaUserRepository(prisma);
   const sessions = new PrismaSessionRepository(prisma);

@@ -18,6 +18,11 @@ export const listChats = async () => (await request('GET', '/whatsapp/chats')).i
 /** → { chat, messages (oldest first) } */
 export const getChat = (id) => request('GET', `/whatsapp/chats/${id}`);
 export const sendReply = (id, body) => request('POST', `/whatsapp/chats/${id}/reply`, { body });
+/** Body: { name, data (data URL), caption } — a JPG/PNG photo, MP4 video or PDF */
+export const sendReplyFile = (id, body) => request('POST', `/whatsapp/chats/${id}/media`, body);
+/** Body: { templateName, language, params } */
+export const sendReplyTemplate = (id, body) => request('POST', `/whatsapp/chats/${id}/template`, body);
+export const messageFileUrl = (messageId) => `/api/v1/whatsapp/messages/${messageId}/media`;
 
 /** Our copy of the account's templates. */
 export const listTemplates = async () => (await request('GET', '/whatsapp/templates')).items;

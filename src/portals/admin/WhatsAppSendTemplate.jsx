@@ -1,0 +1,90 @@
+// Sends one of our approved templates to the person of a chat. Everything created in Meta shows here; only approved ones can be picked.
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
+import Modal from '../../components/common/Modal';
+import { listTemplates, sendReplyTemplate } from '../../services/whatsapp';
+import { SOURCE_LABEL } from './WhatsAppAutomations';
+
+const NOT_READY = { PENDING: 'Waiting for Meta', REJECTED: 'Rejected by Meta', PAUSED: 'Paused by Meta', DISABLED: 'Turned off by Meta' };
+const fill = (body, values) => body.replace(/\{\{(\d+)\}\}/g, (all, n) => values[Number(n) - 1]?.trim() || all);
+
+/** What we already know about this person; the rest is typed in. */
+function startValues(template, chat) {
+  const known = { parent_name: chat.parentName || chat.leadName || chat.profileName, kid_name: chat.kidNames.join(', '), academy_name: 'Little Spartans' };
+  return Array.from({ length: template.paramCount }, (_, i) => {
+    const p = template.params?.[i];
+    return (p?.source === 'custom' ? p.text : known[p?.source]) || '';
+  });
+}
+
+export default function WhatsAppSendTemplate({ chat, onClose, onSent }) {
+  const query = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: listTemplates });
+  const [picked, setPicked] = useState(null);
+  const [values, setValues] = useState([]);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  const pick = (t) => {
+    setPicked(t);
+    setValues(startValues(t, chat));
+    setError('');
+  };
+  const send = async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    setSending(true);
+    setError('');
+    try {
+      const sent = await sendReplyTemplate(chat.id, { templateName: picked.name, language: picked.language, params: values.map((v) => v.trim()) });
+      onSent();
+      if (sent.status === 'FAILED') setError(sent.errorText || 'The message was not sent.');
+      else onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const templates = query.data || [];
+  return (
+    <Modal isOpen onClose={onClose} title={picked ? picked.name : 'Send a template'}>
+      {query.isLoading && <p className="text-xs text-[#172B50]/60">Loading…</p>}
+      {query.isError && <p className="text-xs text-rose-700">{query.error.message}</p>}
+      {query.isSuccess && templates.length === 0 && <p className="text-xs text-[#172B50]/70">No templates yet. Open the Templates tab and press Sync from Meta.</p>}
+      {!picked && (
+        <div className="space-y-2">
+          {templates.map((t) => {
+            const why = t.unsupportedReason || (t.status !== 'APPROVED' && (NOT_READY[t.status] || t.status));
+            return (
+              <button key={`${t.name}|${t.language}`} type="button" disabled={!!why} onClick={() => pick(t)} className="w-full text-left rounded-xl border border-[#172B5018] px-3.5 py-2.5 enabled:cursor-pointer enabled:hover:bg-[#F4FBF6] enabled:hover:border-[#25D366] disabled:opacity-60 disabled:cursor-not-allowed">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-[#172B50] truncate">{t.name}</span>
+                  {why && <span className="text-[10px] font-bold text-amber-700 shrink-0 max-w-[60%] text-right">{why}</span>}
+                </span>
+                <span className="block mt-1 text-[11px] text-[#172B50]/70 whitespace-pre-wrap">{t.body}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {picked && (
+        <form onSubmit={send} className="space-y-3">
+          <div className="w-fit max-w-full rounded-2xl rounded-tr-sm bg-[#DCF8C6] px-3 py-2 text-xs text-[#172B50] whitespace-pre-wrap break-words">{fill(picked.body, values)}</div>
+          {values.map((v, i) => (
+            <label key={i} className="block">
+              <span className="block text-[11px] font-bold text-[#172B50] mb-1.5">{SOURCE_LABEL[picked.params?.[i]?.source] || 'Value'} {`{{${i + 1}}}`}</span>
+              <input required maxLength={200} value={v} onChange={(e) => setValues(values.map((x, j) => (j === i ? e.target.value : x)))} className="w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#25D366] outline-none" />
+            </label>
+          ))}
+          {error && <p className="text-xs font-bold text-rose-700">{error}</p>}
+          <div className="flex justify-between gap-2 pt-1">
+            <button type="button" onClick={() => setPicked(null)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#172B5025] text-[#172B50] text-xs font-bold cursor-pointer"><ArrowLeft className="w-3.5 h-3.5" /> Templates</button>
+            <button type="submit" disabled={sending || values.some((v) => !v.trim())} className="px-5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">{sending ? 'Sending…' : 'Send'}</button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
