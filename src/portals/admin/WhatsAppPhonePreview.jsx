@@ -4,7 +4,7 @@ import { ArrowLeft, BadgeCheck, Camera, Lock, Mic, MoreVertical, Paperclip, Phon
 
 const fill = (body, values) => body.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] || `{{${n}}}`);
 
-export default function WhatsAppPhonePreview({ body, values = [], businessName = 'Little Spartans' }) {
+export default function WhatsAppPhonePreview({ body, values = [], businessName = 'Little Spartans', heightCls = 'h-[520px]' }) {
   const text = body ? fill(body, values) : 'Pick a message template to see it here…';
   return (
     <div className="flex flex-col items-center">
@@ -12,7 +12,7 @@ export default function WhatsAppPhonePreview({ body, values = [], businessName =
         <span className="w-1.5 h-1.5 rounded-full bg-[#25D366]" /> Live WhatsApp preview
       </p>
       <div className="w-[290px] rounded-[40px] bg-[#0b0d12] p-2 shadow-2xl ring-2 ring-[#1e293b]">
-        <div className="relative overflow-hidden rounded-[32px] bg-[#ECE5DD] h-[520px] flex flex-col">
+        <div className={`relative overflow-hidden rounded-[32px] bg-[#ECE5DD] ${heightCls} flex flex-col`}>
           <div className="absolute left-1/2 top-1.5 -translate-x-1/2 h-4 w-24 rounded-full bg-black z-10" />
           <div className="bg-[#075E54] text-white pt-7 pb-2.5 px-3">
             <div className="flex items-center justify-between text-[9px] font-bold px-2 -mt-5 mb-2.5">

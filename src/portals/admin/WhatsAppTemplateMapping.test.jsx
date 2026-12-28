@@ -19,4 +19,17 @@ describe('WhatsAppTemplateMapping', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith([]));
     expect(saveTemplateMapping).toHaveBeenCalledWith({ name: 'fee_due', language: 'en', params: template.params });
   });
+
+  it('shows the message on the phone as values are picked, and saves only when all are picked', () => {
+    render(<WhatsAppTemplateMapping template={{ ...template, params: [] }} onClose={() => {}} onSaved={() => {}} />);
+    const save = screen.getByRole('button', { name: 'Save values' });
+    expect(screen.getByText('Hi {{1}}, {{2}}')).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Value for {{1}}', { selector: 'select' }), { target: { value: 'parent_name' } });
+    expect(screen.getByText('Hi Priya, {{2}}')).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Value for {{2}}', { selector: 'select' }), { target: { value: 'kid_name' } });
+    expect(screen.getByText('Hi Priya, Arjun')).toBeTruthy();
+    expect(save.disabled).toBe(false);
+  });
 });

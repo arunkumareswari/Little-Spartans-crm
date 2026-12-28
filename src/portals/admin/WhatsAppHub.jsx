@@ -69,7 +69,7 @@ function Templates() {
       {query.isLoading && <Card className="text-xs text-[#172B50]/60">Loading…</Card>}
       {query.isError && <Card className="text-xs text-rose-700">{query.error.message}</Card>}
       {query.isSuccess && items.length === 0 && <Card className="text-xs text-[#172B50]/65">No templates yet. Connect WhatsApp, then press Sync from Meta.</Card>}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {items.map((t) => <WhatsAppTemplateCard key={`${t.name}-${t.language}`} template={t} badge={<Badge text={word(t.status)} />} onSetValues={() => setMapping(t)} />)}
       </div>
       {mapping && <WhatsAppTemplateMapping template={mapping} onClose={() => setMapping(null)} onSaved={(list) => qc.setQueryData(['whatsapp', 'templates'], list)} />}
