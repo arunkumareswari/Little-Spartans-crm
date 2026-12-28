@@ -1,6 +1,6 @@
 // The Add Enquiry form end to end: the date of birth gives the age, and only programs for that age at that location show.
-import { cleanup, configure, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, configure, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import EnquiryManagement from './EnquiryManagement';
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -18,7 +18,10 @@ vi.mock('../../context/CrmContext', () => ({ useCrm: () => crm }));
 vi.mock('../../components/common/PageHeader', () => ({ default: ({ actions }) => <div>{actions}</div> }));
 vi.mock('../../components/common/AppSelect', () => ({ default: ({ children, ...props }) => <select {...props}>{children}</select> }));
 vi.mock('../../components/common/DateTimeInputs', async (original) => ({ ...(await original()), DateInput: ({ value, onChange }) => <input data-testid="dob" value={value} onChange={onChange} /> }));
-vi.mock('../../features/enquiries/DemoClassPicker', () => ({ default: () => null })); // its own query; tested apart
+// Its own query, tested apart: here it shows what it was given and picks one class.
+vi.mock('../../features/enquiries/DemoClassPicker', () => ({
+  default: ({ date, time, disabled, onChange }) => <button type="button" disabled={disabled} onClick={() => onChange({ demoDate: '2027-01-12', demoTime: '17:00' })}>{`demo ${date} ${time}`}</button>,
+}));
 afterEach(cleanup);
 
 const field = (label) => screen.getByText(label, { selector: 'label' }).parentElement.querySelector('select, input');
@@ -53,4 +56,51 @@ it('opens the details from anywhere on the row, but not from its button', async 
   expect(screen.queryByText('Enrol Kid')).toBeNull(); // kids are converted on the Demo page
   expect(screen.getAllByRole('button', { name: 'Move to Demo' }).length).toBeGreaterThan(1); // on the row and in the details
   api.enquiries = [];
+});
+
+describe('editing an enquiry', () => {
+  const lead = { id: 'e1', code: 'ENQ-0001', childName: 'Sasi', parentName: 'Kaviya', phone: '+91 98400 11199', childAge: 5, dob: '', gender: '', email: '', source: 'Website', center: 'KK Nagar', centerId: 'kk', interestedProgram: 'Gamers', programId: 'g', stage: 'New', enquiryDate: '2026-12-26', notes: '', demoId: null, trialDate: '-', demoTime: '' };
+  const openEdit = async (enquiry, demos = []) => {
+    Object.assign(api, { enquiries: [enquiry], demos, saveEnquiry: vi.fn(async () => enquiry), scheduleDemo: vi.fn(async () => ({ success: true })), reschedule: vi.fn(async () => ({ success: true })) });
+    render(<EnquiryManagement />);
+    fireEvent.click(await screen.findByText('Kaviya'));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Enquiry' }));
+  };
+  const save = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update Enquiry' })); });
+  const demo = { id: 'd1', enquiryId: 'e1', programId: 'g', status: 'Scheduled', demoDate: '2027-01-08', demoTime: '17:50' };
+  const booked = { ...lead, demoId: 'd1', trialDate: '2027-01-08', demoTime: '17:50' };
+  afterEach(() => { api.enquiries = []; api.demos = []; crm.addToast.mockClear(); });
+
+  it('an enquiry without a demo can get one', async () => {
+    await openEdit(lead);
+    fireEvent.click(screen.getByText(/^demo/));
+    await save();
+    expect(api.scheduleDemo).toHaveBeenCalledWith(lead, expect.objectContaining({ demoDate: '2027-01-12', demoTime: '17:00', program: 'Gamers' }));
+    expect(api.reschedule).not.toHaveBeenCalled();
+  });
+
+  it('shows the booked demo and leaves it alone when only other details change', async () => {
+    await openEdit(booked, [demo]);
+    expect(screen.getByText('demo 2027-01-08 17:50')).toBeTruthy();
+    await save();
+    expect(api.saveEnquiry).toHaveBeenCalledTimes(1);
+    expect(api.reschedule).not.toHaveBeenCalled();
+    expect(api.scheduleDemo).not.toHaveBeenCalled();
+  });
+
+  it('moves the booked demo to the new class', async () => {
+    await openEdit(booked, [demo]);
+    fireEvent.click(screen.getByText(/^demo/));
+    await save();
+    expect(api.reschedule).toHaveBeenCalledWith(expect.objectContaining({ id: 'd1', programId: 'g' }), expect.objectContaining({ demoDate: '2027-01-12', demoTime: '17:00' }));
+  });
+
+  it('asks for a new class when the location of a booked demo changes', async () => {
+    await openEdit(booked, [demo]);
+    const location = field('Academy Location *');
+    fireEvent.change(location, { target: { value: [...location.options].find((o) => /mahalingapuram/i.test(o.text)).value } });
+    await save();
+    expect(api.saveEnquiry).not.toHaveBeenCalled();
+    expect(crm.addToast).toHaveBeenCalledWith('A demo is booked for this enquiry. Pick its new program, date and time.', 'error');
+  });
 });

@@ -15,9 +15,10 @@ const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400
 
 /**
  * `date` / `time` are the chosen values ('' when none); `onChange({ demoDate, demoTime })` reports a change.
+ * `saved`: the values are the demo already booked, so its time may have passed.
  * `classes`: [{ date, startTime, endTime, batchName? }], earliest first.
  */
-export default function DemoSlotPicker({ date, time, onChange, classes = null, required = false, disabled = false, fieldClass = defaultField, labelClass = 'text-xs font-bold text-[#172B50] block mb-1' }) {
+export default function DemoSlotPicker({ date, time, onChange, classes = null, required = false, disabled = false, saved = false, fieldClass = defaultField, labelClass = 'text-xs font-bold text-[#172B50] block mb-1' }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
   const dateButtonRef = useRef(null);
@@ -25,7 +26,7 @@ export default function DemoSlotPicker({ date, time, onChange, classes = null, r
   const now = istNow();
   const today = now.slice(0, 10);
   const lastDay = addDays(today, BOOK_AHEAD_DAYS);
-  const timePassed = Boolean(date === today && time && time <= now.slice(11, 16));
+  const timePassed = !saved && Boolean(date === today && time && time <= now.slice(11, 16));
 
   const timesOn = (day) => (classes || []).filter((c) => c.date === day);
   const pickDate = (next) => {

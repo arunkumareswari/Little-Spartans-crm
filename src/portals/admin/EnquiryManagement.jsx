@@ -541,6 +541,8 @@ export default function EnquiryManagement() {
       email: enq.email || '',
       interestedProgram: enq.interestedProgram || '',
       center: enq.center || '',
+      demoDate: enq.demoId ? enq.trialDate : '',
+      demoTime: enq.demoId ? enq.demoTime : '',
       source: enq.source || ENQUIRY_SOURCES.MANUAL,
       enquiryDate: enq.enquiryDate || enq.createdAt || todayYmd,
       lastParentResponse: enq.lastParentResponse || enq.enquiryDate || todayYmd,
@@ -576,6 +578,10 @@ export default function EnquiryManagement() {
       ? ageBandProblem(apiPrograms.find((p) => p.name === demoEditDraft.program), childAgeMonths(demoModalEnquiry, todayYmd))
       : null;
 
+  // Editing: a booked demo can be moved here, and an open enquiry without one can get it.
+  const bookedDemo = editingEnquiry?.demoId ? demos.find((d) => d.id === editingEnquiry.demoId) || null : null;
+  const canPickDemo = !editingEnquiry || Boolean(bookedDemo) || [LEAD_STATUS.NEW, LEAD_STATUS.ACTIVE, LEAD_STATUS.STALE].includes(editingEnquiry.resolvedStatus);
+
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     if (!formState.childName.trim() || !formState.parentName.trim() || !formState.phone.trim()) return;
@@ -584,6 +590,14 @@ export default function EnquiryManagement() {
       return;
     }
     if (isSavingForm) return;
+    // The class picked for a booked demo is cleared when the location or program changes: ask for the new one.
+    if (bookedDemo && (!formState.demoDate || !formState.demoTime)) {
+      addToast('A demo is booked for this enquiry. Pick its new program, date and time.', 'error');
+      return;
+    }
+    const demoMoved =
+      bookedDemo &&
+      ['demoDate', 'demoTime', 'center', 'interestedProgram'].some((k) => formState[k] !== (k === 'demoDate' ? editingEnquiry.trialDate : editingEnquiry[k]));
 
     setIsSavingForm(true);
     const saved = await saveEnquiry(editingEnquiry, {
@@ -598,7 +612,10 @@ export default function EnquiryManagement() {
     if (!saved) return;
 
     addToast(editingEnquiry ? `Enquiry ${saved.code} updated successfully.` : `Enquiry ${saved.code} added.`, 'success');
-    if (!editingEnquiry && formState.interestedProgram && !formAgeProblem && formState.demoDate && formState.demoTime) {
+    if (demoMoved) {
+      const moved = await api.reschedule({ ...bookedDemo, programId: formRefs.programId || bookedDemo.programId }, { demoDate: formState.demoDate, demoTime: formState.demoTime, location: formState.center });
+      if (moved.success) addToast(`Demo moved to ${formState.demoDate} at ${formState.demoTime}.`, 'success');
+    } else if (canPickDemo && !bookedDemo && formState.interestedProgram && !formAgeProblem && formState.demoDate && formState.demoTime) {
       const booked = await scheduleDemo(saved, {
         demoDate: formState.demoDate,
         demoTime: formState.demoTime,
@@ -1897,15 +1914,16 @@ export default function EnquiryManagement() {
               </AppSelect>
             </div>
 
-          {!editingEnquiry && (
+          {canPickDemo && (
             <div>
-              <label className="text-xs font-bold text-[#172B50] block mb-1">Book a demo class (optional)</label>
+              {!bookedDemo && <label className="text-xs font-bold text-[#172B50] block mb-1">Book a demo class (optional)</label>}
               <DemoClassPicker
                 centerId={formRefs.centerId}
                 programId={formRefs.programId}
                 date={noDemoYet ? '' : formState.demoDate}
                 time={noDemoYet ? '' : formState.demoTime}
                 disabled={noDemoYet}
+                saved={Boolean(bookedDemo) && formState.demoDate === editingEnquiry.trialDate && formState.demoTime === editingEnquiry.demoTime}
                 onChange={({ demoDate, demoTime }) => setFormState((prev) => ({ ...prev, demoDate, demoTime }))}
               />
               {!formState.interestedProgram && <p className="mt-1 text-[11px] text-[#172B50]/60">Select a program to book a demo.</p>}
