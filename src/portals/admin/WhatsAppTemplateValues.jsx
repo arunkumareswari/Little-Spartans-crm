@@ -12,7 +12,7 @@ export default function WhatsAppTemplateValues({ rows, options, onChange, inputC
         <div key={i} className="grid grid-cols-[48px_1fr] gap-2 items-start">
           <span className="mt-2.5 text-[11px] font-black text-[#F4510B]">{`{{${i + 1}}}`}</span>
           <div className="space-y-1.5">
-            <AppSelect aria-label={`Value for {{${i + 1}}}`} value={p.source} onChange={(e) => setRow(i, { source: e.target.value })}>
+            <AppSelect className={inputCls} aria-label={`Value for {{${i + 1}}}`} value={p.source} onChange={(e) => setRow(i, { source: e.target.value })}>
               {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </AppSelect>
             {p.source === 'custom' && <input className={inputCls} maxLength={200} value={p.text || ''} onChange={(e) => setRow(i, { text: e.target.value })} placeholder="Same text for everyone" />}

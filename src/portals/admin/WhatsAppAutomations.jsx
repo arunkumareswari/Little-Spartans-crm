@@ -45,7 +45,8 @@ export const SOURCE_LABEL = {
 export const SAMPLE = {
   parent_name: 'Priya', kid_name: 'Arjun', amount_paid: '3,000', receipt_no: 'LS-RCPT-2627-0042', paid_for: 'Monthly Plan', period: 'Jan–Mar 2027',
   paid_on: '5 Jan', program: 'Football', batch: 'Football U10', location: 'KK Nagar', class_days: 'Tue, Thu 5:00 PM', first_class: '7 Jan',
-  due_date: '1 Feb', days_overdue: '9', demo_date: 'Tue 7 Jan', demo_time: '5:00 PM', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
+  due_date: '1 Feb', days_overdue: '9', demo_date: 'Thu 7 Jan', demo_time: '5:00 PM', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
+  offer_name: 'New Year Offer', offer_discount: '10%', offer_ends: '31 Jan', offer_code: 'NEW10',
 };
 const DAYS = { FEE_DUE_REMINDER: { min: 0, max: 30, label: 'Days before the due date' }, FEE_OVERDUE: { min: 8, max: 60, label: 'Days after the due date' } };
 const ONCE_PER = { PAYMENT_RECEIPT: 'payment', PACK_ACTIVATED: 'pack', DEMO_BOOKED: 'demo', DEMO_RESCHEDULED: 'date change' };
