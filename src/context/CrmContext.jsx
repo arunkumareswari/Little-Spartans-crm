@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useMemo 
 import { initialAcademyData } from '../data/mockData';
 import { logoutRequest } from '../services/authApi';
 import { announceKidRoute, KID_ROUTE_CHANGED } from '../features/people/useKidRoute';
+import { goToAddress } from '../utils/screenHistory';
 import {
   DEFAULT_BRAND_PALETTE,
   applyBrandPaletteToDom,
@@ -644,18 +645,13 @@ export function CrmProvider({ children }) {
 
     if (typeof window !== 'undefined' && window.history) {
       try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('view', view);
-        if (resolvedSubTab && (view === 'people' || view === 'students' || view === 'parents' || view === 'coaches' || view === 'kids')) {
-          url.searchParams.set('subTab', resolvedSubTab);
-        } else if (resolvedSubTab) {
-          url.searchParams.set('subTab', resolvedSubTab);
-        } else {
-          url.searchParams.delete('subTab');
-        }
-        url.searchParams.delete('kid'); // another screen: the open kid profile closes
-        url.searchParams.delete('kidTab');
-        window.history.replaceState({}, '', url.toString());
+        goToAddress((url) => {
+          url.searchParams.set('view', view);
+          if (resolvedSubTab) url.searchParams.set('subTab', resolvedSubTab);
+          else url.searchParams.delete('subTab');
+          url.searchParams.delete('kid'); // another screen: the open kid profile closes
+          url.searchParams.delete('kidTab');
+        }, currentView);
         announceKidRoute();
       } catch (e) {}
     }
@@ -668,9 +664,7 @@ export function CrmProvider({ children }) {
     } catch (e) {}
     if (typeof window !== 'undefined' && window.history) {
       try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('subTab', subTab);
-        window.history.replaceState(window.history.state, '', url.toString());
+        goToAddress((url) => url.searchParams.set('subTab', subTab), currentView);
       } catch (e) {}
     }
   };
