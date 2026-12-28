@@ -17,6 +17,8 @@ export const listMessages = (query = {}) => {
 export const listChats = async () => (await request('GET', '/whatsapp/chats')).items;
 /** → { chat, messages (oldest first) } */
 export const getChat = (id) => request('GET', `/whatsapp/chats/${id}`);
+/** What we know for a template sent from this chat → [{ name, enquiry, values: { demo_date: 'Tue 29 Dec', … } }], one per kid or enquiry */
+export const getChatValues = async (id) => (await request('GET', `/whatsapp/chats/${id}/values`)).items;
 export const sendReply = (id, body) => request('POST', `/whatsapp/chats/${id}/reply`, { body });
 /** Body: { name, data (data URL), caption } — a JPG/PNG photo, MP4 video or PDF */
 export const sendReplyFile = (id, body) => request('POST', `/whatsapp/chats/${id}/media`, body);

@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WhatsAppInbox from './WhatsAppInbox';
-import { getChat, listChats, listTemplates, sendReply, sendReplyFile, sendReplyTemplate } from '../../services/whatsapp';
+import { getChat, getChatValues, listChats, listTemplates, sendReply, sendReplyFile, sendReplyTemplate } from '../../services/whatsapp';
 
-vi.mock('../../services/whatsapp', () => ({ listChats: vi.fn(), getChat: vi.fn(), sendReply: vi.fn(), sendReplyFile: vi.fn(), sendReplyTemplate: vi.fn(), listTemplates: vi.fn(), messageFileUrl: (id) => `/file/${id}` }));
+vi.mock('../../services/whatsapp', () => ({ listChats: vi.fn(), getChat: vi.fn(), getChatValues: vi.fn(async () => []), sendReply: vi.fn(), sendReplyFile: vi.fn(), sendReplyTemplate: vi.fn(), listTemplates: vi.fn(), messageFileUrl: (id) => `/file/${id}` }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('../../context/CrmContext', () => ({ useCrm: () => ({ addToast: toast }) }));
 afterEach(cleanup);
@@ -69,6 +69,22 @@ describe('WhatsAppInbox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sendReplyFile).toHaveBeenCalledWith('c1', { name: 'Fees.pdf', caption: 'Fee list', data: expect.stringMatching(/^data:application\/pdf;base64,/) }));
     await waitFor(() => expect(screen.queryByText('Fees.pdf')).toBeNull());
+  });
+
+  it('fills a template with the demo of the right child, and switches when another is picked', async () => {
+    listTemplates.mockResolvedValue([{ name: 'demo', language: 'en', status: 'APPROVED', unsupportedReason: null, body: '{{1}}: {{2}} at {{3}}, {{4}}', paramCount: 4, params: ['kid_name', 'demo_date', 'demo_time', 'location'].map((source) => ({ source })) }]);
+    getChatValues.mockResolvedValueOnce([
+      { name: 'Asha', enquiry: false, values: { kid_name: 'Asha', location: 'KK Nagar' } },
+      { name: 'Sasi', enquiry: true, values: { kid_name: 'Sasi', demo_date: 'Tue 29 Dec', demo_time: '1:00 PM', location: 'Kilpauk' } },
+    ]);
+    show(chat());
+    fireEvent.click(await screen.findByRole('button', { name: 'Attach' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Template' }));
+    fireEvent.click(await screen.findByRole('button', { name: /demo/ }));
+    expect(screen.getByText('Sasi: Tue 29 Dec at 1:00 PM, Kilpauk')).toBeTruthy();
+    const about = document.querySelector('select[aria-label="Message about"]') || screen.getAllByLabelText('Message about').find((x) => x.tagName === 'SELECT');
+    fireEvent.change(about, { target: { value: '0' } });
+    expect(screen.getByText('Asha: {{2}} at {{3}}, KK Nagar')).toBeTruthy();
   });
 
   it('sends a template from the pin: known values are filled in, and one Meta has not approved cannot be picked', async () => {

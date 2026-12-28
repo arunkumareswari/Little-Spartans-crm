@@ -53,3 +53,10 @@ describe('WhatsApp variables', () => {
     expect(academyFrom('not json')).toBeUndefined();
   });
 });
+
+describe('demo date', () => {
+  it('names the weekday, Sunday too', () => {
+    const on = (date: string) => buildValues({ demo: { date, startTime: '13:00' } }).demo_date;
+    expect([on('2026-12-29'), on('2027-01-02'), on('2027-01-03')]).toEqual(['Tue 29 Dec', 'Sat 2 Jan', 'Sun 3 Jan']);
+  });
+});

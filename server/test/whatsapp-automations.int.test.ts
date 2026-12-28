@@ -108,6 +108,36 @@ describe('WhatsApp demo messages', () => {
   });
 });
 
+describe('WhatsApp values for a template sent from the Inbox', () => {
+  const chatWith = async (phone: string) =>
+    (await ctx.prisma.whatsappMessage.create({ data: { direction: 'INBOUND', status: 'RECEIVED', kind: 'TEXT', phoneE164: phone, body: 'Hi' } })).id;
+  const values = async (id: string, cookie = admin) => api('GET', `/whatsapp/chats/${id}/values`, undefined, cookie);
+
+  it('a kid: class, last payment and due date; the parent’s other enquiry with its demo stays apart', async () => {
+    await pay(arjun, '2026-10', '2026-12');
+    const lead = await ctx.prisma.lead.create({ data: { code: 'ENQ-7001', source: 'WALK_IN', parentName: 'Priya S', phoneE164: '+919840000001', childName: 'Isha', childAgeMonths: 96, lastResponseAt: clock.current } });
+    const center = await ctx.prisma.center.findFirstOrThrow();
+    await ctx.prisma.demoBooking.create({ data: { code: 'DEMO-7001', leadId: lead.id, centerId: center.id, programId, demoDate: new Date('2026-12-29'), startTime: '13:00', childName: 'Isha', childAgeMonths: 96 } });
+    const res = await values(await chatWith('+919840000001'));
+    expect(res.statusCode, res.body).toBe(200);
+    const [kidEntry, enquiry, ...rest] = res.json().items;
+    expect(rest).toEqual([]);
+    expect(kidEntry).toMatchObject({ name: 'Arjun', enquiry: false, values: { parent_name: 'Priya S', kid_name: 'Arjun', program: 'Football', location: 'KK Nagar', class_days: 'Tue, Thu 5:00 PM', first_class: '1 Oct', amount_paid: '3,000', paid_on: '5 Dec', due_date: '1 Jan' } });
+    expect(kidEntry.values.receipt_no).toBeTruthy();
+    expect(kidEntry.values).not.toHaveProperty('demo_date');
+    expect(kidEntry.values).not.toHaveProperty('days_overdue');
+    expect(enquiry).toMatchObject({ name: 'Isha', enquiry: true, values: { kid_name: 'Isha', demo_date: 'Tue 29 Dec', demo_time: '1:00 PM', location: 'KK Nagar' } });
+    expect(enquiry.values).not.toHaveProperty('receipt_no');
+  });
+
+  it('never paid: due from the start date; an unknown number has nothing; only the Admin may ask', async () => {
+    const id = await chatWith('+919840000002');
+    expect((await values(id)).json().items[0].values).toMatchObject({ kid_name: 'Kavin', due_date: '1 Dec', days_overdue: '4' });
+    expect((await values(await chatWith('+919840000099'))).json()).toEqual({ items: [] });
+    expect((await values(id, await loginAs(ctx, 'COACH'))).statusCode).toBe(403);
+  });
+});
+
 describe('WhatsApp automations', () => {
   it('all start off: nothing is sent for a payment', async () => {
     const list = (await api('GET', '/whatsapp/automations')).json().items;

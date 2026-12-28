@@ -70,6 +70,21 @@ export interface DemoContext {
   contact: Guardian;
 }
 
+/** One kid or enquiry of a phone number, with the latest facts a message to that person may mention. */
+export interface PersonOfPhone {
+  name: string;
+  enquiry: boolean;
+  parentName: string;
+  programName: string | null;
+  centerName: string | null;
+  enrolment: { batchName: string; daysOfWeek: number[]; startTime: string; startDate: Date; firstSessionDate: Date } | null;
+  /** The latest payment that is not void. */
+  payment: { receiptNo: string; amountInr: number; paidFor: string | null; periodFrom: Date; periodTo: Date; paidOn: Date } | null;
+  /** The last month any payment covers (its first day). */
+  paidTo: Date | null;
+  demo: { demoDate: Date; startTime: string } | null;
+}
+
 export interface AutomationMessage {
   automation: WhatsappAutomationKey;
   dedupeKey: string;
@@ -103,6 +118,8 @@ export interface WhatsappAutomationRepository {
   enrolment(id: string): Promise<EnrolmentContext | null>;
   kids(childIds: string[]): Promise<Map<string, KidContext>>;
   demo(id: string): Promise<DemoContext | null>;
+  /** The kids of this parent, then their enquiries not yet joined, newest first. */
+  peopleOfPhone(phoneE164: string): Promise<PersonOfPhone[]>;
   /**
    * Queues the messages; one already queued under the same dedupe key is skipped. Returns how many new ones will be sent.
    * One with missing values is stored as failed under its own key, so it can still go once the data is there.
@@ -207,6 +224,60 @@ export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRep
       id: d.id, booked: d.status === 'BOOKED', leadId: l.id, kidName: d.childName, programName: d.program.name, centerName: d.center.name, demoDate: d.demoDate, startTime: d.startTime,
       contact: { id: l.id, fullName: l.parentName, phoneE164: l.phoneE164, whatsappOptIn: !!l.whatsappConsentAt, whatsappMarketingOptIn: !!l.whatsappMarketingConsentAt },
     };
+  }
+
+  async peopleOfPhone(phoneE164: string): Promise<PersonOfPhone[]> {
+    const [parent, leads] = await Promise.all([
+      this.db.parent.findUnique({
+        where: { phoneE164 },
+        select: {
+          fullName: true,
+          guardianships: {
+            where: { child: { status: 'ACTIVE' } },
+            orderBy: { child: { firstName: 'asc' } },
+            select: {
+              child: {
+                select: {
+                  firstName: true, lastName: true,
+                  enrolments: {
+                    where: { status: { in: ['ACTIVE', 'PENDING'] } }, orderBy: [{ startDate: 'desc' }, { id: 'desc' }], take: 1,
+                    select: { startDate: true, firstSessionDate: true, program: { select: { name: true } }, batch: { select: { name: true, daysOfWeek: true, startTime: true, center: { select: { name: true } } } } },
+                  },
+                  payments: { where: { status: 'PAID' }, orderBy: [{ paidOn: 'desc' }, { id: 'desc' }], select: { receiptNo: true, amountInr: true, planName: true, programName: true, periodFrom: true, periodTo: true, paidOn: true } },
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.db.lead.findMany({
+        where: { phoneE164, stage: { not: 'CONVERTED' } },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          parentName: true, childName: true, program: { select: { name: true } }, center: { select: { name: true } },
+          demos: { where: { status: 'BOOKED' }, orderBy: { demoDate: 'desc' }, take: 1, select: { demoDate: true, startTime: true, program: { select: { name: true } }, center: { select: { name: true } } } },
+        },
+      }),
+    ]);
+    const kids = (parent?.guardianships ?? []).map(({ child }): PersonOfPhone => {
+      const e = child.enrolments[0];
+      const p = child.payments[0];
+      return {
+        name: kidName(child), enquiry: false, parentName: parent!.fullName, programName: e?.program.name ?? null, centerName: e?.batch.center.name ?? null,
+        enrolment: e ? { batchName: e.batch.name, daysOfWeek: e.batch.daysOfWeek, startTime: e.batch.startTime, startDate: e.startDate, firstSessionDate: e.firstSessionDate } : null,
+        payment: p ? { receiptNo: p.receiptNo, amountInr: p.amountInr, paidFor: p.planName ?? p.programName, periodFrom: p.periodFrom, periodTo: p.periodTo, paidOn: p.paidOn } : null,
+        paidTo: child.payments.reduce<Date | null>((last, x) => (!last || x.periodTo > last ? x.periodTo : last), null),
+        demo: null,
+      };
+    });
+    const enquiries = leads.map((l): PersonOfPhone => {
+      const d = l.demos[0];
+      return {
+        name: l.childName ?? '', enquiry: true, parentName: l.parentName, programName: (d?.program ?? l.program)?.name ?? null, centerName: (d?.center ?? l.center)?.name ?? null,
+        enrolment: null, payment: null, paidTo: null, demo: d ? { demoDate: d.demoDate, startTime: d.startTime } : null,
+      };
+    });
+    return [...kids, ...enquiries];
   }
 
   async enqueue(messages: AutomationMessage[], at: Date): Promise<number> {

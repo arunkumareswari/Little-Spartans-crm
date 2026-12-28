@@ -7,7 +7,7 @@ import type { PaymentRepository } from '../payments/payment.repository.js';
 import type { SettingsRepository } from '../settings/settings.repository.js';
 import { paramCount } from './whatsapp-campaign.service.js';
 import { hasConsent } from './whatsapp-consent.js';
-import { academyFrom, AUTOMATION_SOURCES, buildValues, mappingProblem, resolveParams, type ParamSpec, type VariableContext } from './whatsapp-variables.js';
+import { academyFrom, AUTOMATION_SOURCES, buildValues, mappingProblem, resolveParams, type ParamSpec, type VariableContext, type VariableValues } from './whatsapp-variables.js';
 import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
 import type { AutomationMessage, Guardian, WhatsappAutomation, WhatsappAutomationKey, WhatsappAutomationRepository } from './whatsapp-automation.repository.js';
 
@@ -160,6 +160,33 @@ export class WhatsappAutomationService {
 
   private async academy(repos: Repos): Promise<VariableContext['academy']> {
     return academyFrom(await repos.settings.get('academy_profile'));
+  }
+
+  /**
+   * What a template sent by hand to this number can be filled with: one entry per kid and per enquiry, so two
+   * children's details never mix in one message. A value we do not know is left out. Due dates follow the Payments page.
+   */
+  async valuesFor(phoneE164: string): Promise<{ name: string; enquiry: boolean; values: VariableValues }[]> {
+    const [people, academy] = await Promise.all([this.uow.repos.whatsappAutomations.peopleOfPhone(phoneE164), this.academy(this.uow.repos)]);
+    const today = todayIst(this.clock.now());
+    return people.map(({ name, enquiry, parentName, programName, centerName, enrolment: e, payment: p, paidTo, demo }) => {
+      const due = !e ? null : paidTo ? dateToIso(new Date(Date.UTC(paidTo.getUTCFullYear(), paidTo.getUTCMonth() + 1, 1))) : dateToIso(e.startDate);
+      const late = due ? daysBetween(due, today) : 0;
+      return {
+        name,
+        enquiry,
+        values: buildValues({
+          academy, parentName, kidNames: name ? [name] : [], programs: programName ? [programName] : [], locations: centerName ? [centerName] : [],
+          batches: e ? [e.batchName] : [],
+          classDays: e ? { daysOfWeek: e.daysOfWeek, startTime: e.startTime } : undefined,
+          firstClass: e ? dateToIso(e.firstSessionDate) : undefined,
+          payment: p ? { ...p, periodFrom: dateToIso(p.periodFrom), periodTo: dateToIso(p.periodTo), paidOn: dateToIso(p.paidOn) } : undefined,
+          dueDates: [due],
+          daysOverdue: late > 0 ? late : undefined,
+          demo: demo ? { date: dateToIso(demo.demoDate), startTime: demo.startTime } : undefined,
+        }),
+      };
+    });
   }
 
   /** Receipts, welcome and demo messages for what happened since the automation was turned on. */
