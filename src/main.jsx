@@ -5,7 +5,10 @@ import App from './App.jsx';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CrmProvider } from './context/CrmContext.jsx';
 import PublicEnquiryPage from './components/public/PublicEnquiryPage.jsx';
+import { stopNumberScroll } from './utils/numberScroll.js';
 import './index.css';
+
+stopNumberScroll();
 
 // The parents' enquiry form is a public page: it needs no sign-in and none of the CRM state.
 const isPublicEnquiry = window.location.pathname.replace(/\/+$/, '') === '/enquiry';
