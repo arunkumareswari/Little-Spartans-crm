@@ -19,6 +19,8 @@ export const listChats = async () => (await request('GET', '/whatsapp/chats')).i
 export const getChat = (id) => request('GET', `/whatsapp/chats/${id}`);
 /** What we know for a template sent from this chat → [{ name, enquiry, values: { demo_date: 'Tue 29 Dec', … } }], one per kid or enquiry */
 export const getChatValues = async (id) => (await request('GET', `/whatsapp/chats/${id}/values`)).items;
+/** Our own name for a number not in Kids or Enquiries; '' goes back to their WhatsApp name. */
+export const renameChat = (id, name) => request('PUT', `/whatsapp/chats/${id}/name`, { name });
 export const sendReply = (id, body) => request('POST', `/whatsapp/chats/${id}/reply`, { body });
 /** Body: { name, data (data URL), caption } — a JPG/PNG photo, MP4 video or PDF */
 export const sendReplyFile = (id, body) => request('POST', `/whatsapp/chats/${id}/media`, body);
