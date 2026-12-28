@@ -180,6 +180,12 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     { preHandler: requirePermission('whatsapp:read'), schema: { params: chatParams, response: { 200: z.object({ chat: chatSchema, messages: z.array(messageSchema) }) } } },
     async (request) => whatsappService.chat(request.params.id),
   );
+  // What a template sent from this chat can be filled with, per kid or enquiry of the number.
+  app.get(
+    '/chats/:id/values',
+    { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, response: { 200: z.object({ items: z.array(z.object({ name: z.string(), enquiry: z.boolean(), values: z.record(z.string()) })) }) } } },
+    async (request) => ({ items: await automations.valuesFor(await whatsappService.chatPhone(request.params.id)) }),
+  );
   app.post(
     '/chats/:id/reply',
     { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, body: z.object({ body: z.string().trim().min(1).max(4096) }), response: { 200: messageSchema } } },

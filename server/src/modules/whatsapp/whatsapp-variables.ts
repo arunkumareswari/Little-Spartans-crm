@@ -128,7 +128,7 @@ export function buildValues(c: VariableContext): VariableValues {
     offer_discount: c.offer && (c.offer.percent ? `${c.offer.value}%` : `Rs ${c.offer.value.toLocaleString('en-IN')}`),
     offer_ends: c.offer?.endsOn && shortDate(c.offer.endsOn),
     offer_code: c.offer?.code,
-    demo_date: c.demo && `${weekdayLabel(new Date(`${c.demo.date}T00:00:00Z`).getUTCDay())} ${shortDate(c.demo.date)}`,
+    demo_date: c.demo && `${weekdayLabel(new Date(`${c.demo.date}T00:00:00Z`).getUTCDay() || 7)} ${shortDate(c.demo.date)}`,
     demo_time: c.demo && clock12(c.demo.startTime),
     academy_name: c.academy?.name,
     academy_phone: c.academy?.phone,

@@ -440,6 +440,11 @@ export class WhatsappService {
     return row;
   }
 
+  /** The phone number of a chat. */
+  async chatPhone(id: string): Promise<string> {
+    return (await this.chatRow(id)).phoneE164;
+  }
+
   /** One conversation, oldest first (the latest 100 messages). A template message carries the text the person saw. */
   async chat(id: string): Promise<{ chat: ChatView; messages: MessageView[] }> {
     const row = await this.chatRow(id);
