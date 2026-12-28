@@ -51,6 +51,7 @@ const chatSchema = z.object({
   phoneE164: z.string(),
   parentName: z.string().nullable(),
   leadName: z.string().nullable(),
+  contactName: z.string().nullable(),
   profileName: z.string().nullable(),
   kidNames: z.array(z.string()),
   lastInboundAt: z.date(),
@@ -185,6 +186,11 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     '/chats/:id/values',
     { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, response: { 200: z.object({ items: z.array(z.object({ name: z.string(), enquiry: z.boolean(), values: z.record(z.string()) })) }) } } },
     async (request) => ({ items: await automations.valuesFor(await whatsappService.chatPhone(request.params.id)) }),
+  );
+  app.put(
+    '/chats/:id/name',
+    { preHandler: requirePermission('announcement:send'), schema: { params: chatParams, body: z.object({ name: z.string().trim().max(80) }), response: { 200: chatSchema } } },
+    async (request) => whatsappService.nameChat(getAuth(request), request.params.id, request.body.name),
   );
   app.post(
     '/chats/:id/reply',

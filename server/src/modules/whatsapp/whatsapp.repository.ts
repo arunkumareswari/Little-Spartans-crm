@@ -66,6 +66,8 @@ export interface ChatRow {
   phoneE164: string;
   parentName: string | null;
   leadName: string | null;
+  /** The name the Admin gave this number in the Inbox. */
+  contactName: string | null;
   /** From their latest message that carried one. */
   profileName: string | null;
   kidNames: string[];
@@ -106,6 +108,8 @@ export interface WhatsappRepository {
   list(filter: MessageFilter): Promise<WhatsappMessage[]>;
   /** The numbers that have written to us, latest message first. With `id`, only that conversation. */
   chats(limit: number, id?: string): Promise<ChatRow[]>;
+  /** Our own name for a number; null removes it. */
+  nameContact(phoneE164: string, name: string | null, updatedBy: string): Promise<void>;
 }
 
 const RANK: Record<string, number> = { QUEUED: 0, SENDING: 0, SENT: 1, DELIVERED: 2, READ: 3 };
@@ -240,6 +244,11 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
     }
   }
 
+  async nameContact(phoneE164: string, name: string | null, updatedBy: string): Promise<void> {
+    if (name) await this.db.whatsappContact.upsert({ where: { phoneE164 }, create: { phoneE164, name, updatedBy }, update: { name, updatedBy } });
+    else await this.db.whatsappContact.deleteMany({ where: { phoneE164 } });
+  }
+
   async parentIdByPhone(phoneE164: string): Promise<string | null> {
     const p = await this.db.parent.findUnique({ where: { phoneE164 }, select: { id: true } });
     return p?.id ?? null;
@@ -274,6 +283,7 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
          ORDER BY phone_e164, created_at, id
       )
       SELECT f.id, f.phone_e164 AS "phoneE164", p.full_name AS "parentName", l.parent_name AS "leadName",
+             (SELECT k.name FROM whatsapp_contacts k WHERE k.phone_e164 = f.phone_e164) AS "contactName",
              (SELECT n.profile_name FROM whatsapp_messages n WHERE n.phone_e164 = f.phone_e164 AND n.profile_name IS NOT NULL ORDER BY n.created_at DESC, n.id DESC LIMIT 1) AS "profileName",
              CASE WHEN p.id IS NOT NULL
                   THEN ARRAY(SELECT c.first_name FROM guardianships g JOIN children c ON c.id = g.child_id WHERE g.parent_id = p.id ORDER BY c.first_name)

@@ -1981,6 +1981,16 @@ model WhatsappAutomation {
   @@map("whatsapp_automations")
 }
 
+/// Our own name for a WhatsApp number that belongs to no parent or enquiry.
+model WhatsappContact {
+  phoneE164 String   @id @map("phone_e164")
+  name      String
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("whatsapp_contacts")
+}
+
 /// Domain events the automations have handled, so each is handled once (domain_events itself is append-only).
 model WhatsappAutomationEvent {
   eventId   String   @id @map("event_id") @db.Uuid

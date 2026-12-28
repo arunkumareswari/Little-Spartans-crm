@@ -445,6 +445,17 @@ export class WhatsappService {
     return (await this.chatRow(id)).phoneE164;
   }
 
+  /** Names a number that is not in Kids or Enquiries (theirs is changed there). Blank goes back to the person's own WhatsApp name. */
+  async nameChat(actor: ActorContext, id: string, name: string): Promise<ChatView> {
+    const row = await this.chatRow(id);
+    if (row.parentName || row.leadName) throw new BusinessRuleError('CONTACT_KNOWN', 'This name comes from Kids or Enquiries. Change it there.');
+    await this.uow.run(async (repos) => {
+      await repos.whatsapp.nameContact(row.phoneE164, name || null, actor.userId);
+      await repos.audit.append(auditFrom(actor, { action: 'whatsapp.contact_name', entityType: 'whatsapp_chat', entityId: id, before: { name: row.contactName }, after: { name: name || null } }));
+    });
+    return chatView(await this.chatRow(id));
+  }
+
   /** One conversation, oldest first (the latest 100 messages). A template message carries the text the person saw. */
   async chat(id: string): Promise<{ chat: ChatView; messages: MessageView[] }> {
     const row = await this.chatRow(id);
