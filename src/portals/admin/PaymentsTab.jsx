@@ -6,7 +6,7 @@ import { METHOD_LABEL, monthLabel, periodLabel, usePaymentSummary, usePaymentsAp
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import AddPaymentModal from './AddPaymentModal';
 import { proofUrl } from './PaymentProof';
-import { downloadReceipt } from '../../features/plans/receiptPdf';
+import { downloadInvoice, downloadReceipt } from '../../features/plans/receiptPdf';
 import AppSelect from '../../components/common/AppSelect';
 import { MonthInput } from '../../components/common/DateTimeInputs';
 import { getKid } from '../../services/kids';
@@ -49,10 +49,14 @@ export function PaymentsTable({ payments, showKid = true, onEdit }) {
             <tr key={p.id} className={`hover:bg-[#FFF4E8]/30 ${p.status === 'VOID' ? 'opacity-60' : ''}`}>
               <td className="py-3.5 px-3 whitespace-nowrap font-bold">
                 {p.receiptNo}
-                {p.status === 'PAID' && (
-                  <button type="button" onClick={() => downloadReceipt(p)} aria-label={`Download receipt ${p.receiptNo}`} title="Download receipt (PDF)" className="ml-1.5 align-middle p-1 rounded-lg text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer inline-flex">
-                    <Download className="w-4 h-4" />
-                  </button>
+                {p.status === 'PAID' && p.invoiceNo && (
+                  <span className="flex gap-1.5 mt-1">
+                    {[['Receipt', downloadReceipt], ['Invoice', downloadInvoice]].map(([word, download]) => (
+                      <button key={word} type="button" onClick={() => download(p)} aria-label={`Download ${word.toLowerCase()} ${p.receiptNo}`} title={`Download ${word.toLowerCase()} (PDF)`} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-[#F4510B]/30 text-[10.5px] font-bold text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer">
+                        <Download className="w-3 h-3" /> {word}
+                      </button>
+                    ))}
+                  </span>
                 )}
               </td>
               <td className="py-3.5 px-3 whitespace-nowrap font-medium">{shortDate(p.paidOn)}</td>
@@ -62,7 +66,10 @@ export function PaymentsTable({ payments, showKid = true, onEdit }) {
                   <span className="block text-[10.5px] text-[#F4510B]">{p.childCode}</span>
                 </td>
               )}
-              <td className="py-3.5 px-3 whitespace-nowrap font-medium">{p.programName || '-'}</td>
+              <td className="py-3.5 px-3 whitespace-nowrap font-medium">
+                <span className="block">{p.programName || '-'}</span>
+                {p.centerName && <span className="block text-[10.5px] text-[#172B50]/65">{p.centerName}</span>}
+              </td>
               <td className="py-3.5 px-3 whitespace-nowrap font-medium">
                 {p.planName || '-'}
                 {p.offerName && <span className="ml-1.5 text-[10.5px] font-bold text-[#F4510B]">{p.offerName}</span>}
