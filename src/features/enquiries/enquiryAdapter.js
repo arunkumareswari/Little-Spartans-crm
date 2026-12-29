@@ -127,6 +127,7 @@ export function toUiBatch(batch) {
 /** The conversion stage shown on the Demo page. It is derived, never stored: the lead and the demo already say it. */
 function conversionStageOf(demo, lead) {
   if (lead?.stage === 'CONVERTED') return 'Converted to Kid';
+  if (demo.status === 'NO_SHOW' && lead && (lead.stage === 'LOST' || lead.stage === 'CLOSED')) return 'Not Converted';
   if (demo.status === 'ATTENDED') return lead && (lead.stage === 'LOST' || lead.stage === 'CLOSED') ? 'Not Converted' : 'Demo Attended';
   if (demo.status === 'NO_SHOW') return 'Demo Absent';
   if (demo.status === 'CANCELLED') return 'Not Converted';
