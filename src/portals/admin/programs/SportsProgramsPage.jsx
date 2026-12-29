@@ -45,7 +45,7 @@ const DEFAULT_PROGRAM_FORM = {
   duration: '60 mins / session',
   sessionsPerWeek: 2,
   planIds: [],
-  programType: PROGRAM_TYPES[0] || 'Ongoing Term',
+  programType: PROGRAM_TYPES[0],
   locations: [],
   status: 'Active',
 };
@@ -442,9 +442,9 @@ export default function SportsProgramsPage({ onNavigateModule }) {
                       <span className="px-2.5 py-1 rounded-full bg-white text-[#172B50] text-[11px] font-extrabold shadow-xs">
                         {prog.category}
                       </span>
-                      <span className="px-2.5 py-1 rounded-full bg-[#172B50] text-white text-[11px] font-bold">
+                      {prog.programType && <span className="px-2.5 py-1 rounded-full bg-[#172B50] text-white text-[11px] font-bold">
                         {prog.programType}
-                      </span>
+                      </span>}
                     </div>
                     <span
                       className={`absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-extrabold shadow-xs ${

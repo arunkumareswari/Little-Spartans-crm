@@ -51,7 +51,7 @@ export function toUiStudent(kid) {
     joinDate: current ? current.startDate : '',
     sessionsLeft: current ? current.sessionsLeft : null,
     sessionsTotal: current ? current.sessionsTotal : null,
-    endDate: current ? current.endDate : '',
+    endDate: current ? current.dueDate || current.endDate : '',
     enrolmentId: current ? current.id : null,
     planName: current?.plan?.name || '',
     // The plan is ending or over and no next one is entered yet.

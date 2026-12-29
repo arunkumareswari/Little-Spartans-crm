@@ -17,6 +17,8 @@ export async function listAllKids() {
   }
 }
 
+/** Does this mobile number already belong to a parent? { found, fullName, kids } */
+export const lookupParent = (phone) => request('GET', `/parents/lookup?phone=${encodeURIComponent(phone)}`);
 export const getKid = (id) => request('GET', `/kids/${id}`);
 /** Body: { firstName?, lastName?, dob?, gender?, specialNeeds? } */
 export const updateKid = (id, body) => request('PATCH', `/kids/${id}`, body);

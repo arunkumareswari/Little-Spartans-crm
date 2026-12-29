@@ -237,7 +237,7 @@ export default function AddPaymentModal({ isOpen, onClose, onSave, kid = null, m
           <Field label="Paid for: from month *">
             <MonthInput className={inputCls} value={form.periodFrom} onChange={(e) => pickFrom(e.target.value)} />
           </Field>
-          <Field label="Paid for: to month *" hint={!plan ? undefined : form.periodTo && form.periodTo === packEnd(plan, form.periodFrom) && form.periodTo > addMonths(form.periodFrom, plan.durationMonths - 1)
+          <Field label="Paid for: to month *" hint={!plan ? undefined : form.periodTo && form.periodTo === packEnd(plan, form.periodFrom) && form.periodTo > addMonths(form.periodFrom, plan.durationMonths)
               ? `${plan.name} is ${plan.durationMonths} month${plan.durationMonths > 1 ? 's' : ''}, but this kid's classes run longer`
               : `${plan.name} covers ${plan.durationMonths} month${plan.durationMonths > 1 ? 's' : ''}`}>
             <MonthInput className={inputCls} value={form.periodTo} min={form.periodFrom} onChange={(e) => set({ periodTo: e.target.value })} />

@@ -37,7 +37,7 @@ export function toProgram(p, { centers = [], batches = [] } = {}) {
     defaultSessionsTotal: p.defaultSessionsTotal,
     sessionsPerWeek: p.sessionsPerWeek ?? 2,
     planIds: p.planIds || [],
-    programType: p.programType || 'Ongoing Term',
+    programType: p.programType || '',
     duration: p.durationLabel || '60 mins / session',
     locations,
     /** The branches picked on the program itself; empty means any branch. */

@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CalendarClock, Clock, Download, Paperclip, Plus, SquarePen, Search, Wallet } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { rupees } from '../../features/plans/useMembershipPlansApi';
@@ -9,7 +10,8 @@ import { proofUrl } from './PaymentProof';
 import { downloadInvoice, downloadReceipt } from '../../features/plans/receiptPdf';
 import AppSelect from '../../components/common/AppSelect';
 import { MonthInput } from '../../components/common/DateTimeInputs';
-import { getKid } from '../../services/kids';
+import { getKid, withdrawEnrolment } from '../../services/kids';
+import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import ActivatePackModal from './ActivatePackModal';
 import PackFlow from './PackFlow';
 
@@ -110,27 +112,59 @@ export function PaymentsTable({ payments, showKid = true, onEdit }) {
   );
 }
 
+/** The live plan a payment paid for: same program and plan, starting in the month paid for, else the only one. */
+const planOfPayment = (enrolments, payment) => {
+  const live = enrolments.filter((e) => ['RUNNING', 'UPCOMING', 'PENDING'].includes(e.phase)
+    && (!payment.programId || e.program.id === payment.programId) && (!payment.planId || e.plan?.id === payment.planId));
+  const month = String(payment.periodFrom || '').slice(0, 7);
+  return live.find((e) => e.startDate.slice(0, 7) === month) || (live.length === 1 ? live[0] : null);
+};
+
 /** Void a payment: kept on record with the reason. */
 export function VoidPaymentModal({ payment, onClose, onConfirm }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [withdraw, setWithdraw] = useState(false);
+  const [planError, setPlanError] = useState('');
+  const queryClient = useQueryClient();
+  const kidQuery = useQuery({ queryKey: ['kids', 'detail', payment?.childId], queryFn: () => getKid(payment.childId), enabled: Boolean(payment?.childId) });
+  const plan = payment ? planOfPayment(kidQuery.data?.enrolments || [], payment) : null;
+  const close = () => { setReason(''); setWithdraw(false); setPlanError(''); onClose(); };
   const submit = async (e) => {
     e.preventDefault();
     if (busy || reason.trim().length < 3) return;
     setBusy(true);
     const res = await onConfirm(payment.id, reason.trim());
+    if (!res.success) { setBusy(false); return; }
+    if (withdraw && plan) {
+      try {
+        await withdrawEnrolment(plan.id, { confirm: true, reason: `Payment voided: ${reason.trim()}`.slice(0, 500), effectiveDate: todayLocalIso(), version: plan.version });
+      } catch (err) {
+        setPlanError(`The payment is void, but the plan was not withdrawn: ${err.message}`);
+        setBusy(false);
+        return;
+      }
+      await Promise.all([['kids'], ['attendance'], ['batches']].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+    }
     setBusy(false);
-    if (res.success) { setReason(''); onClose(); }
+    close();
   };
   return (
-    <Modal isOpen={Boolean(payment)} onClose={onClose} title="Void payment" subtitle={payment ? `${payment.receiptNo} (${rupees(payment.amountInr)}) stays on record as void. Use this for a wrong entry.` : ''}>
+    <Modal isOpen={Boolean(payment)} onClose={close} title="Void payment" subtitle={payment ? `${payment.receiptNo} (${rupees(payment.amountInr)}) stays on record as void. Use this for a wrong entry.` : ''}>
       <form onSubmit={submit} className="space-y-4">
         <label className="block space-y-1">
           <span className="text-[13px] font-extrabold text-[#172B50]">Reason *</span>
           <input className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#172B5022] text-[#172B50]" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Entered for the wrong kid" />
         </label>
+        {plan && (
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#172B501A] bg-[#FFF4E8]/50 text-[13px] text-[#172B50] cursor-pointer">
+            <input type="checkbox" checked={withdraw} onChange={(e) => setWithdraw(e.target.checked)} className="mt-0.5 accent-[#F4510B]" />
+            <span><span className="font-extrabold">Also withdraw the plan</span><span className="block text-xs opacity-75">{[plan.program.name, plan.plan?.name].filter(Boolean).join(' · ')}, from {formatDisplayDate(plan.startDate)}. Leave this off if the fee is still coming.</span></span>
+          </label>
+        )}
+        {planError && <p className="text-[13px] font-bold text-rose-700">{planError}</p>}
         <div className="flex justify-end gap-2 pt-3 border-t border-[#172B5014]">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">Cancel</button>
+          <button type="button" onClick={close} className="px-4 py-2 rounded-xl text-xs font-bold text-[#172B50] hover:bg-slate-100 cursor-pointer">{planError ? 'Close' : 'Cancel'}</button>
           <button type="submit" disabled={busy || reason.trim().length < 3} className="px-5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">Void Payment</button>
         </div>
       </form>

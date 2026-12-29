@@ -83,7 +83,7 @@ export function useBatchesPageApi() {
 
   const rosterRows = (id) => rosterQueries[raw.findIndex((b) => b.id === id)]?.data || [];
   const waitRows = (id) => waitlistQueries[raw.findIndex((b) => b.id === id)]?.data || [];
-  const asStudent = (row) => students.find((s) => s.id === row.kidId) || { id: row.kidId, code: row.code, name: row.name, age: years(row.dob) };
+  const asStudent = (row) => students.find((s) => s.id === row.kidId) || { id: row.kidId, unifiedJourneyId: row.code, code: row.code, name: row.name, parentName: row.parentName, age: years(row.dob) };
 
   const getRoster = (batch) => {
     const enrolled = rosterRows(batch.id);

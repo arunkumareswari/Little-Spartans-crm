@@ -34,8 +34,8 @@ const day = (value) => (value ? String(value).slice(0, 10) : '');
 const short = (id) => id.slice(-4).toUpperCase();
 
 /**
- * `role`: 'admin' (everything, fulfils requests), 'super_coach' (all stock, reviews requests; new item types and
- * fulfilment stay with the Admin) or 'coach' (own centre's stock and own requests).
+ * `role`: 'admin' or 'super_coach' (the equipment list, all stock, fulfilling; only the Super Coach reviews requests)
+ * or 'coach' (own centre's stock and own requests).
  */
 export function useEquipmentModuleApi(enabled, role = 'admin') {
   const isCoach = role === 'coach';
@@ -155,7 +155,6 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
         const target = centerId(form.location);
         const name = form.name.trim();
         let item = (itemsQuery.data || []).find((i) => i.name.toLowerCase() === name.toLowerCase());
-        if (!item && isSuperCoach) throw new Error(`${name} is not in the equipment list yet. Ask the Admin to add it first.`);
         if (!item) item = await createEquipmentItem({ name, category: form.category });
         if (data.equipment.some((e) => e.centerId === target && e.itemId === item.id)) {
           throw new Error(`${item.name} is already in this location. Edit that row instead.`);
@@ -168,7 +167,6 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
         if (form.location !== row.location) throw new Error('Stock cannot move between locations here. Remove it and add it at the other location.');
         const body = stockBody(form, reason);
         if (form.name.trim() !== row.name || form.category !== row.category) {
-          if (isSuperCoach) throw new Error('Only the Admin can rename an equipment item or change its category.');
           await updateEquipmentItem(row.itemId, { name: form.name.trim(), category: form.category });
         }
         await setEquipmentStock(row.centerId, row.itemId, body);
@@ -208,7 +206,7 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
       const request = data.equipmentReports.find((r) => r.id === id);
       const decision = { Approved: 'APPROVE', Rejected: 'REJECT' }[review.status];
       if (!decision) {
-        addToast('Choose Approved or Rejected. The Admin marks requests as fulfilled.', 'warning');
+        addToast('Choose Approved or Rejected. Use Fulfill once the equipment reaches the centre.', 'warning');
         return { success: false };
       }
       const note = review.notes?.trim();
@@ -218,10 +216,6 @@ export function useEquipmentModuleApi(enabled, role = 'admin') {
       );
     },
     fulfillEquipmentRequest: (id) => {
-      if (isSuperCoach) {
-        addToast('The Admin marks requests as fulfilled once the equipment reaches the centre.', 'warning');
-        return { success: false };
-      }
       const request = data.equipmentReports.find((r) => r.id === id);
       return run(() => fulfilEquipmentRequest(request.uuid), `${request.equipmentName} fulfilled. Stock at ${request.location} updated.`);
     },
