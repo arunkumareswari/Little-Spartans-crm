@@ -1921,9 +1921,9 @@ export default function ClassSchedulesPage() {
         onClose={() => setIsScheduleModalOpen(false)}
         title={
           isRescheduleMode
-            ? `Reschedule Session: ${editingSchedule?.id || ''}`
+            ? `Reschedule Session: ${editingSchedule?.batch || editingSchedule?.className || ''}`
             : editingSchedule
-            ? `Edit Class Schedule: ${editingSchedule.id}`
+            ? `Edit Class Schedule: ${editingSchedule.batch || editingSchedule.className || ''}`
             : 'Create Class Schedule'
         }
         subtitle={
@@ -2048,7 +2048,8 @@ export default function ClassSchedulesPage() {
             </div>
           </div>
 
-          {/* 5. Location (Venue) */}
+          {/* 5. Location (Venue): only for a centre that has named courts */}
+          {availableVenuesForLocation.length > 0 && (
           <div className="grid grid-cols-1 gap-3">
             <div>
               <label className="block text-xs font-bold text-[#172B50] mb-1">
@@ -2067,6 +2068,7 @@ export default function ClassSchedulesPage() {
               </AppSelect>
             </div>
           </div>
+          )}
 
           {/* 5b. Coach 1 & Coach 2: the batch's regular coaches to start with */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

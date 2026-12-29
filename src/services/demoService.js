@@ -394,8 +394,11 @@ export function calculateDemoMetrics(enquiries = [], demos = [], students = []) 
   ).length;
   const completedDemos = demos.filter(d => d.status === DEMO_STATUSES.COMPLETED || d.status === DEMO_STATUSES.ATTENDED || d.status === 'Attended').length;
 
-  const studentConversions = demos.filter(d => d.convertedToStudent === true).length +
-    enquiries.filter(e => e.stage === 'Enrolled').length;
+  // One enquiry is one conversion, whether it shows on its demo, on the enquiry, or both.
+  const studentConversions = new Set([
+    ...demos.filter(d => d.convertedToStudent === true).map(d => d.enquiryId || d.id),
+    ...enquiries.filter(e => e.stage === 'Enrolled').map(e => e.id)
+  ]).size;
 
   return {
     totalEnquiries,

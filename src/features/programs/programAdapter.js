@@ -40,6 +40,8 @@ export function toProgram(p, { centers = [], batches = [] } = {}) {
     programType: p.programType || 'Ongoing Term',
     duration: p.durationLabel || '60 mins / session',
     locations,
+    /** The branches picked on the program itself; empty means any branch. */
+    chosenLocations: centers.filter((c) => p.centerIds.includes(c.id) && c.status === 'ACTIVE').map((c) => c.name),
     batchCount: mine.length,
     activeBatchCount: mine.filter((b) => b.status === 'ACTIVE').length,
     enrolledCount: mine.reduce((n, b) => n + (b.enrolled || 0), 0),

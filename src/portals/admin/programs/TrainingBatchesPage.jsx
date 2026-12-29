@@ -38,11 +38,10 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
 
   const activeLocations = data.locations.filter((l) => l.status === 'Active');
   const activePrograms = (data.programs || []).filter((p) => (p.status || 'Active') === 'Active');
-  // The branches a program runs at (picked on the program, or where it already has a batch). A program with none
-  // set yet offers every branch, so a batch can still be made.
+  // The branches picked on the program. A program with none picked can be run at every branch.
   const locationsFor = (programName) => {
     const prog = (data.programs || []).find((p) => p.name === programName);
-    const where = prog?.locations || [];
+    const where = prog?.chosenLocations || [];
     return where.length ? activeLocations.filter((l) => where.includes(l.name)) : activeLocations;
   };
   /** The branch to keep after the program changes: the current one if it is still offered, else the only one. */
@@ -863,6 +862,12 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
                 ))}
               </div>
             </div>
+
+            {formProgram && formDays.length > 0 && formDays.length < formProgram.sessionsPerWeek && (
+              <p className="text-[11px] font-semibold text-amber-700">
+                {formProgram.name} is {formProgram.sessionsPerWeek} classes a week. With {formDays.length} class day{formDays.length > 1 ? 's' : ''}, a plan takes longer to finish.
+              </p>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>
