@@ -178,7 +178,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
         if (input.renewalVersion !== undefined && previous.version !== input.renewalVersion) throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.'); // K-62
       }
       const today = todayIst(this.deps.clock.now());
-      const next = previous ? defaultRenewalStart(previous.endDate) : today;
+      const next = previous ? defaultRenewalStart(previous.classesEnd) : today;
       const startDate = input.startDate ?? (next > today ? next : today);
       const plan = await this.plan(repos, { batchId: input.batchId, startDate, planId: input.planId, sessionsTotal: input.sessionsTotal, dob: child.dob, childId });
       this.assertAllowed(plan, input.ageBandOverrideReason);
@@ -214,7 +214,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       const today = todayIst(this.deps.clock.now());
       // A renewal starts after the earlier term, also when holidays moved that term's end.
       const previous = e.renewalOfId ? await repos.enrolments.findById(e.renewalOfId) : null;
-      const free = previous && previous.status !== 'WITHDRAWN' ? addDays(previous.endDate, 1) : today;
+      const free = previous && previous.status !== 'WITHDRAWN' ? addDays(previous.classesEnd, 1) : today;
       const from = firstOpenDay([e.startDate, today, free].sort().at(-1)!, today, nowOf(this.deps.clock.now()).hhmm, batch.endTime);
       const dates = countedDatesFrom(await loadBatchCalendar(repos, batch), from, e.sessionsTotal);
       if (dates.length < e.sessionsTotal) {

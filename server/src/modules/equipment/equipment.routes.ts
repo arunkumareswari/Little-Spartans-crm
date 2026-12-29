@@ -59,13 +59,13 @@ export const equipmentRoutes: FastifyPluginAsyncZod<{ equipmentService: Equipmen
   app.get('/equipment-items', { preHandler: requireEquipmentReader, schema: { querystring: z.object({ status: z.enum(['ACTIVE', 'INACTIVE']).optional() }), response: { 200: z.object({ items: z.array(itemSchema) }) } } },
     async (request) => ({ items: await equipmentService.listItems(request.query.status) }));
 
-  app.post('/equipment-items', { preHandler: requirePermission('master:write'), schema: { body: itemInput, response: { 201: itemSchema } } },
+  app.post('/equipment-items', { preHandler: requirePermission('equipment:master'), schema: { body: itemInput, response: { 201: itemSchema } } },
     async (request, reply) => reply.status(201).send(await equipmentService.createItem(getAuth(request), request.body)));
 
   app.patch(
     '/equipment-items/:id',
     {
-      preHandler: requirePermission('master:write'),
+      preHandler: requirePermission('equipment:master'),
       schema: {
         params: idParams,
         body: itemInput.partial().extend({ status: z.enum(['ACTIVE', 'INACTIVE']).optional() }).refine((b) => Object.keys(b).length > 0, 'Nothing to update'),

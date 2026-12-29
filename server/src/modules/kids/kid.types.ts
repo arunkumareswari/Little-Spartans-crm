@@ -69,6 +69,10 @@ export interface EnrolmentRecord {
 }
 
 export interface EnrolmentWithContext extends EnrolmentRecord {
+  /** The last class, make-ups counted; a renewal starts after it. */
+  classesEnd: string;
+  /** When the plan ends and the next fee is due (due-date.ts). */
+  dueDate: string;
   program: { id: string; name: string; family: ProgramFamily; sessionsPerWeek: number; minAgeMonths: number; maxAgeMonths: number };
   batch: { id: string; name: string; daysOfWeek: number[]; startTime: string; endTime: string; centerId: string; validFrom: string; validTo: string | null; generatedThrough: string | null; capacity: number };
   center: { id: string; name: string };

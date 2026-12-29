@@ -137,7 +137,7 @@ export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounte
   async roster(batchId: string, today: string): Promise<BatchRosterItem[]> {
     const rows = await this.db.enrolment.findMany({
       where: { batchId, status: 'ACTIVE', endDate: { gte: isoToDate(today) } },
-      include: { child: { select: { id: true, code: true, firstName: true, lastName: true, dob: true } } },
+      include: { child: { select: { id: true, code: true, firstName: true, lastName: true, dob: true, guardianships: { where: { isPrimary: true }, take: 1, select: { parent: { select: { fullName: true } } } } } } },
       orderBy: [{ startDate: 'asc' }, { child: { firstName: 'asc' } }],
     });
     return rows
@@ -145,6 +145,7 @@ export class PrismaBatchRepository implements BatchRepository, ActiveBatchCounte
         enrolmentId: e.id, kidId: e.child.id, code: e.child.code, name: [e.child.firstName, e.child.lastName].filter(Boolean).join(' '),
         dob: dateToIso(e.child.dob), startDate: dateToIso(e.startDate), endDate: dateToIso(e.endDate),
         version: e.version,
+        parentName: e.child.guardianships[0]?.parent.fullName ?? null,
         phase: phaseOf({ status: 'ACTIVE', firstSessionDate: dateToIso(e.firstSessionDate), endDate: dateToIso(e.endDate) }, today) as 'UPCOMING' | 'RUNNING',
       }))
       .sort((a, b) => (a.phase === b.phase ? 0 : a.phase === 'RUNNING' ? -1 : 1));

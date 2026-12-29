@@ -1,3 +1,5 @@
+import { compensationStates } from './compensation-state.js';
+import { dueDates, NO_COMPENSATION, type CompensationState } from './due-date.js';
 import { LIVE_MOVE } from '../compensation/class-move.repository.js';
 import type { Mark } from './class-days.js';
 import type { Prisma } from '@prisma/client';
@@ -155,16 +157,22 @@ function toRecord(row: EnrolmentRow): EnrolmentRecord {
   };
 }
 
-function toContext(row: ContextRow): EnrolmentWithContext {
+function toContext(row: ContextRow, comp: CompensationState = NO_COMPENSATION): EnrolmentWithContext {
   const { program, batch, plan, ...rest } = row;
   const { center, ...b } = batch;
   return {
     ...toRecord(rest),
+    ...dueDates(dateToIso(row.endDate), plan?.extraWeeks ?? 0, comp),
     program,
     plan,
     center,
     batch: { ...b, validFrom: dateToIso(b.validFrom), validTo: opt(b.validTo), generatedThrough: opt(b.generatedThrough) },
   };
+}
+
+async function toContexts(db: DbClient, rows: ContextRow[]): Promise<EnrolmentWithContext[]> {
+  const states = await compensationStates(db, rows.map((r) => r.id));
+  return rows.map((r) => toContext(r, states.get(r.id)));
 }
 
 export class PrismaKidRepository implements KidRepository {
@@ -249,10 +257,11 @@ export class PrismaKidRepository implements KidRepository {
       },
       orderBy: [{ firstName: 'asc' }, { code: 'asc' }],
     });
+    const states = await compensationStates(this.db, rows.flatMap((r) => r.enrolments.map((e) => e.id)));
     return rows.map((r) => ({
       child: toChild(r),
       primaryGuardian: r.guardianships[0]?.parent ?? null,
-      enrolments: r.enrolments.map(toContext),
+      enrolments: r.enrolments.map((e) => toContext(e, states.get(e.id))),
     }));
   }
 
@@ -336,12 +345,12 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
 
   async findById(id: string): Promise<EnrolmentWithContext | null> {
     const row = await this.db.enrolment.findUnique({ where: { id }, select: contextSelect });
-    return row ? toContext(row) : null;
+    return row ? (await toContexts(this.db, [row]))[0]! : null;
   }
 
   async forChild(childId: string): Promise<EnrolmentWithContext[]> {
     const rows = await this.db.enrolment.findMany({ where: { childId }, select: contextSelect, orderBy: { startDate: 'desc' } });
-    return rows.map(toContext);
+    return toContexts(this.db, rows);
   }
 
   async spansForBatch(batchId: string, range: { from: string; to: string }): Promise<EnrolmentSpanRow[]> {
@@ -354,10 +363,14 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
 
   async openForBatch(batchId: string, fromDate: string): Promise<EnrolmentWithContext[]> {
     const rows = await this.db.enrolment.findMany({ where: { batchId, status: { in: ['ACTIVE', 'PENDING'] }, endDate: { gte: isoToDate(fromDate) } }, select: contextSelect, orderBy: { startDate: 'asc' } });
-    return rows.map(toContext);
+    return toContexts(this.db, rows);
   }
 
   async updateDates(id: string, dates: { firstSessionDate: string; baseEndDate: string; endDate: string }): Promise<void> {
+    // The last make-up day moves with the plan's end (a holiday, or its removal).
+    await this.db.$executeRaw`UPDATE compensation_credits c SET expires_on = ${dates.endDate}::date + 7 * COALESCE(p.extra_weeks, 0), updated_at = now()
+      FROM enrolments e LEFT JOIN membership_plans p ON p.id = e.plan_id
+      WHERE e.id = ${id}::uuid AND c.enrolment_id = e.id AND c.status IN ('AVAILABLE', 'USED')`;
     await this.db.enrolment.update({
       where: { id },
       data: { firstSessionDate: isoToDate(dates.firstSessionDate), baseEndDate: isoToDate(dates.baseEndDate), endDate: isoToDate(dates.endDate), version: { increment: 1 } },
@@ -376,6 +389,8 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
     // A renewal cancelled before payment lets go of the earlier term, so that term can be renewed again.
     const pending = await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'PENDING' }, data: { ...data, renewalOfId: null } });
     if (pending.count === 1) return true;
+    const unstarted = await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'ACTIVE', firstSessionDate: { gt: isoToDate(details.withdrawnOn) } }, data: { ...data, renewalOfId: null } });
+    if (unstarted.count === 1) return true;
     return (await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'ACTIVE' }, data })).count === 1;
   }
 

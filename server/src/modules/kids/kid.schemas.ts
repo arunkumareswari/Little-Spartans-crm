@@ -129,7 +129,7 @@ export const enrolmentViewSchema = z.object({
   sessionsLeft: z.number().int().nullable(),
   startDate: isoDate,
   firstSessionDate: isoDate,
-  endDate: isoDate,
+  endDate: isoDate, classesEnd: isoDate, dueDate: isoDate,
   endingSoon: z.boolean(),
   /** When it joined the classes: for a renewal, the day it was renewed. */
   activatedAt: z.date(),

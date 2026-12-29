@@ -135,7 +135,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleName, readonly Permission[]> =
     'evaluation:confirm', 'evaluation_skill:write', 'catalog:write', 'progress:read',
     'mobak:request', 'mobak:verify',
     'media:upload', 'media:approve', 'media:view',
-    'equipment:master', 'equipment_request:review',
+    'equipment:master', 'equipment_request:review', 'equipment_request:fulfil', // the equipment list and fulfilment, like the Admin
     'feedback:moderate', 'ticket:handle',
     'bi:read',
   ],

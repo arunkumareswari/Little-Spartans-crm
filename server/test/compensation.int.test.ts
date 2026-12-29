@@ -129,6 +129,38 @@ describe('credits (CP-01, BR-15)', () => {
   });
 });
 
+describe('plan due date', () => {
+  const quarterly = async () => {
+    const plan = await ctx.prisma.membershipPlan.create({ data: { name: 'Quarterly Plan', priceInr: 7500, durationMonths: 3, registrationFeeInr: 1000, paidWeeks: 12, extraWeeks: 1 } });
+    await ctx.prisma.enrolment.updateMany({ where: { childId: aarav }, data: { planId: plan.id } });
+    return plan.id;
+  };
+  const current = async () => (await api('GET', `/kids/${aarav}`, await as('ADMIN'))).json().enrolments[0];
+
+  it('is the last class, or the last make-up day while a class can still be made up; a holiday moves both', async () => {
+    await quarterly();
+    expect(await current()).toMatchObject({ endDate: '2027-03-01', dueDate: '2027-03-01', classesEnd: '2027-03-01' });
+    await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
+    expect(await current()).toMatchObject({ dueDate: '2027-03-08', classesEnd: '2027-03-01' });
+    expect((await api('POST', '/holidays', await as('ADMIN'), { scope: 'GLOBAL', dateFrom: '2026-12-10', dateTo: '2026-12-10', reason: 'PUBLIC' })).statusCode).toBe(201);
+    const e = await current();
+    expect(e.endDate).not.toBe('2027-03-01');
+    expect(new Date(e.dueDate).getTime() - new Date(e.endDate).getTime()).toBe(7 * 86_400_000);
+    expect((await credits())[0].expiresOn).toBe(e.dueDate);
+  });
+
+  it('a renewal that has not started can be withdrawn, and the plan before it renewed again', async () => {
+    const planId = await quarterly();
+    const first = await ctx.prisma.enrolment.findFirstOrThrow({ where: { childId: aarav } });
+    const next = await ctx.prisma.enrolment.create({ data: {
+      childId: aarav, batchId: batchA, programId, planId, renewalOfId: first.id, termNo: 2, startDate: new Date('2027-03-02'), firstSessionDate: new Date('2027-03-02'), baseEndDate: new Date('2027-05-27'), endDate: new Date('2027-05-27'), sessionsTotal: 24, activatedBy: first.activatedBy,
+    } });
+    const res = await api('POST', `/enrolments/${next.id}/withdraw`, await as('ADMIN'), { confirm: true, reason: 'Payment voided', effectiveDate: '2026-12-01', version: next.version });
+    expect(res.statusCode).toBe(200);
+    expect(await ctx.prisma.enrolment.findUniqueOrThrow({ where: { id: next.id } })).toMatchObject({ status: 'WITHDRAWN', renewalOfId: null });
+  });
+});
+
 describe('make-up booking (CP-02..CP-06)', () => {
   beforeEach(async () => {
     await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');

@@ -12,7 +12,7 @@ export interface DemoBooking {
   phoneE164: string;
   coachId: string | null;
   coachName: string | null;
-  /** D-11: the coaches (users) of the class this demo joins, as the class stands now: a replaced coach is already swapped. */
+  /** D-11: the coaches (users) this demo reaches, as the classes stand now: a replaced coach is already swapped. */
   classCoaches: { id: string; fullName: string }[];
   /** Times the booking was moved to another slot (D-03). */
   rescheduleCount: number;
@@ -129,14 +129,30 @@ function toDemo(row: DemoRow, classCoaches: DemoBooking['classCoaches']): DemoBo
 }
 
 /** The class a demo joins: same centre, program, day and start time (IST), and it takes place. */
-const DEMO_CLASS_COACHES = Prisma.sql`
-  demo_bookings d
-  JOIN sessions s ON s.session_date = d.demo_date AND s.status IN ('SCHEDULED', 'COMPLETED')
-    AND to_char(s.start_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') = d.start_time
+const CLASS_OF_DEMO = Prisma.sql`
+  sessions s
   JOIN batches b ON b.id = s.batch_id AND b.center_id = d.center_id AND b.program_id = d.program_id
   JOIN coach_assignments a ON a.session_id = s.id AND a.status = 'ACTIVE'
   JOIN coaches c ON c.id = a.coach_id
-  JOIN users u ON u.id = c.user_id`;
+  JOIN users u ON u.id = c.user_id
+  WHERE s.session_date = d.demo_date AND s.status IN ('SCHEDULED', 'COMPLETED')
+    AND to_char(s.start_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') = d.start_time`;
+
+/**
+ * The coaches a demo reaches: those of its class. When no class with a coach matches it, the coaches who take
+ * classes at that centre within 30 days of the demo day, so it is never left with nobody at the location.
+ */
+const DEMO_COACHES = Prisma.sql`(
+  SELECT d.id AS demo_id, x.id, x.full_name FROM demo_bookings d CROSS JOIN LATERAL (SELECT u.id, u.full_name FROM ${CLASS_OF_DEMO}) x
+  UNION
+  SELECT d.id, u.id, u.full_name FROM demo_bookings d
+  JOIN batches b ON b.center_id = d.center_id
+  JOIN sessions s ON s.batch_id = b.id AND s.status IN ('SCHEDULED', 'COMPLETED') AND s.session_date BETWEEN d.demo_date - 30 AND d.demo_date + 30
+  JOIN coach_assignments a ON a.session_id = s.id AND a.status = 'ACTIVE'
+  JOIN coaches c ON c.id = a.coach_id
+  JOIN users u ON u.id = c.user_id
+  WHERE NOT EXISTS (SELECT 1 FROM ${CLASS_OF_DEMO})
+) AS dc`;
 
 export class PrismaDemoRepository implements DemoRepository {
   constructor(private readonly db: DbClient) {}
@@ -144,8 +160,8 @@ export class PrismaDemoRepository implements DemoRepository {
   private async withCoaches(rows: DemoRow[]): Promise<DemoBooking[]> {
     if (rows.length === 0) return [];
     const found = await this.db.$queryRaw<{ demoId: string; id: string; fullName: string }[]>`
-      SELECT DISTINCT d.id AS "demoId", u.id, u.full_name AS "fullName" FROM ${DEMO_CLASS_COACHES}
-      WHERE d.id IN (${Prisma.join(rows.map((r) => Prisma.sql`${r.id}::uuid`))}) ORDER BY u.full_name`;
+      SELECT dc.demo_id AS "demoId", dc.id, dc.full_name AS "fullName" FROM ${DEMO_COACHES}
+      WHERE dc.demo_id IN (${Prisma.join(rows.map((r) => Prisma.sql`${r.id}::uuid`))}) ORDER BY dc.full_name`;
     return rows.map((row) => toDemo(row, found.filter((f) => f.demoId === row.id).map(({ id, fullName }) => ({ id, fullName }))));
   }
 
@@ -155,7 +171,7 @@ export class PrismaDemoRepository implements DemoRepository {
 
   async list({ page, limit, centerId, programId, status, leadId, coachId, dateFrom, dateTo }: DemoFilter): Promise<Page<DemoBooking>> {
     const inTheirClasses = coachId
-      ? await this.db.$queryRaw<{ id: string }[]>`SELECT DISTINCT d.id FROM ${DEMO_CLASS_COACHES} WHERE u.id = ${coachId}::uuid`
+      ? await this.db.$queryRaw<{ id: string }[]>`SELECT DISTINCT dc.demo_id AS id FROM ${DEMO_COACHES} WHERE dc.id = ${coachId}::uuid`
       : [];
     const where: Prisma.DemoBookingWhereInput = {
       ...(coachId ? { OR: [{ coachId }, { id: { in: inTheirClasses.map((d) => d.id) } }] } : {}),

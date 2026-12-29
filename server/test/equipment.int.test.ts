@@ -54,7 +54,7 @@ describe('equipment master list', () => {
   it('only the Admin writes; staff and coaches read; parents cannot', async () => {
     const body = { name: 'Footballs', category: 'Football' };
     expect((await api('POST', '/equipment-items', await as('ADMIN'), body)).statusCode).toBe(201);
-    expect((await api('POST', '/equipment-items', await as('SUPER_COACH'), { ...body, name: 'Basketballs' })).statusCode).toBe(403);
+    expect((await api('POST', '/equipment-items', await as('SUPER_COACH'), { ...body, name: 'Basketballs' })).statusCode).toBe(201); // the Super Coach keeps the list too
     expect((await api('POST', '/equipment-items', await as('COACH'), { ...body, name: 'Hoops' })).statusCode).toBe(403);
     for (const [role, code] of [['ADMIN', 200], ['SUPER_COACH', 200], ['COACH', 200], ['PARENT', 403]] as const) {
       expect((await api('GET', '/equipment-items', await as(role))).statusCode, role).toBe(code);
@@ -130,13 +130,13 @@ describe('equipment requests', () => {
     expect(mine[0]).toMatchObject({ status: 'APPROVED', qty: 6, approvedQty: 4, coach: { code: 'COACH-0001' } });
   });
 
-  it('E-03 Admin fulfils an approved request and the centre stock moves; others cannot, and it happens once', async () => {
+  it('E-03 Admin fulfils an approved request and the centre stock moves; a coach cannot, and it happens once', async () => {
     const admin = await as('ADMIN');
     await api('PUT', `/centers/${kkNagar}/equipment/${cones}`, admin, { ...confirm, ...stock });
     const id = (await requestAs('COACH', { centerId: kkNagar, itemId: cones, type: 'REPLACEMENT', qty: 5 })).json().id;
     expect((await api('POST', `/equipment-requests/${id}/fulfil`, admin)).json().code).toBe('REQUEST_NOT_APPROVED'); // not reviewed yet
     await api('POST', `/equipment-requests/${id}/review`, await as('SUPER_COACH'), { decision: 'APPROVE', approvedQty: 5 });
-    expect((await api('POST', `/equipment-requests/${id}/fulfil`, await as('SUPER_COACH'))).statusCode).toBe(403);
+    expect((await api('POST', `/equipment-requests/${id}/fulfil`, await as('COACH'))).statusCode).toBe(403);
     expect((await api('POST', `/equipment-requests/${id}/fulfil`, admin)).statusCode).toBe(200);
     expect((await api('POST', `/equipment-requests/${id}/fulfil`, admin)).statusCode).toBe(409);
     // 5 more good; the 2 damaged are replaced (not below zero).

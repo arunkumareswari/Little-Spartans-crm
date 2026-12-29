@@ -787,6 +787,27 @@ describe('the coaches of the class see and mark its demos (D-11)', () => {
   });
 });
 
+describe('a demo whose own class has no coach (D-11)', () => {
+  it('reaches the coaches of that location, and nobody from another', async () => {
+    const admin = await as('ADMIN');
+    const batchAt = async (center: string, name: string, days: number[]) => (await api('POST', '/batches', admin, { programId, centerId: center, name, daysOfWeek: days, startTime: '17:00', endTime: '18:00', capacity: 10, validFrom: '2026-12-01' })).json().batch.id as string;
+    const otherCentre = (await ctx.prisma.center.create({ data: { name: 'Elsewhere', address: '1 Far Road, Chennai' } })).id;
+    await batchAt(centerId, 'Demo class', [6]); // no coach
+    const here = await batchAt(centerId, 'Same place', [1]);
+    const there = await batchAt(otherCentre, 'Other place', [1]);
+    const coachOf = async (name: string, phone: string, batchId: string) => {
+      const res = await api('POST', '/coaches', admin, { fullName: name, email: `${name.toLowerCase()}@test.local`, phone });
+      expect(res.statusCode, res.body).toBe(201);
+      const session = await ctx.prisma.session.findFirstOrThrow({ where: { batchId, sessionDate: new Date('2026-12-07') } });
+      expect((await api('POST', '/coach-assignments', admin, { coachId: res.json().coach.id, role: 'COACH_1', sessionIds: [session.id] })).statusCode).toBe(201);
+    };
+    await coachOf('Local', '98400 44444', here);
+    await coachOf('Faraway', '98400 55555', there);
+    const demo = (await bookDemo(admin, await newLeadViaForm())).json();
+    expect(demo.classCoaches.map((c: { fullName: string }) => c.fullName)).toEqual(['Local']);
+  });
+});
+
 describe('R2-01 a coach reads only their own demo, with the number masked', () => {
   const MASK = /^\+91 ••••• •\d{4}$/;
   async function coachBHeaders() {

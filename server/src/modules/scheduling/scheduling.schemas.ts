@@ -59,7 +59,7 @@ export const waitlistSchema = z.object({
 
 export const batchRosterSchema = z.object({
   items: z.array(z.object({
-    enrolmentId: uuid, kidId: uuid, code: z.string(), name: z.string(), dob: isoDate, startDate: isoDate, endDate: isoDate, phase: z.enum(['UPCOMING', 'RUNNING']), version: z.number().int(),
+    enrolmentId: uuid, kidId: uuid, code: z.string(), name: z.string(), dob: isoDate, startDate: isoDate, endDate: isoDate, phase: z.enum(['UPCOMING', 'RUNNING']), version: z.number().int(), parentName: z.string().nullable(),
   })),
 });
 
