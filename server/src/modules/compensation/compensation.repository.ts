@@ -1,3 +1,4 @@
+import { LIVE_MOVE } from './class-move.repository.js';
 import type { CompBookingStatus, CompCreditStatus, SessionStatus } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
 import { addDays, dateToIso, isoToDate } from '../../lib/time-ist.js';
@@ -250,7 +251,7 @@ export class PrismaCompensationRepository implements CompensationRepository {
 
   async busy(childId: string, from: string, to: string, exceptBookingId?: string) {
     const live = await this.db.enrolment.findMany({ where: { childId, status: { in: ['ACTIVE', 'PENDING'] }, startDate: { lte: isoToDate(to) }, endDate: { gte: isoToDate(from) } }, select: { batchId: true, startDate: true, endDate: true } });
-    const [own, booked] = await Promise.all([
+    const [own, booked, moves] = await Promise.all([
       this.db.session.findMany({
         where: { status: 'SCHEDULED', sessionDate: { gte: isoToDate(from), lte: isoToDate(to) }, OR: live.map((e) => ({ batchId: e.batchId, sessionDate: { gte: e.startDate, lte: e.endDate } })) },
         select: { id: true, startAt: true, endAt: true },
@@ -259,24 +260,28 @@ export class PrismaCompensationRepository implements CompensationRepository {
         where: { childId, status: { not: 'CANCELLED' }, ...(exceptBookingId ? { id: { not: exceptBookingId } } : {}), targetSession: { status: 'SCHEDULED', sessionDate: { gte: isoToDate(from), lte: isoToDate(to) } } },
         select: { targetSession: { select: { id: true, startAt: true, endAt: true } } },
       }),
+      this.db.classMove.findMany({ where: { ...LIVE_MOVE, childId }, select: { fromSessionId: true, toSession: { select: { id: true, startAt: true, endAt: true } } } }),
     ]);
-    return [...own, ...booked.map((b) => b.targetSession)].map((s) => ({ sessionId: s.id, startAt: s.startAt, endAt: s.endAt }));
+    const left = new Set(moves.map((m) => m.fromSessionId));
+    return [...own.filter((s) => !left.has(s.id)), ...booked.map((b) => b.targetSession), ...moves.map((m) => m.toSession)].map((s) => ({ sessionId: s.id, startAt: s.startAt, endAt: s.endAt }));
   }
 
   private async toCandidates(rows: Array<{ id: string; sessionDate: Date; startAt: Date; endAt: Date; assignments: CoachNames; batch: { id: string; name: string; capacity: number; center: { id: string; name: string }; program: { id: string; name: string; minAgeMonths: number; maxAgeMonths: number } } }>): Promise<Candidate[]> {
     if (rows.length === 0) return [];
     const batchIds = [...new Set(rows.map((r) => r.batch.id))];
     const sessionIds = rows.map((r) => r.id);
-    const [enrolments, bookings] = await Promise.all([
+    const [enrolments, bookings, moves] = await Promise.all([
       this.db.enrolment.findMany({ where: { batchId: { in: batchIds }, status: 'ACTIVE' }, select: { batchId: true, startDate: true, endDate: true } }),
       this.db.compensationBooking.groupBy({ by: ['targetSessionId'], where: { targetSessionId: { in: sessionIds }, status: { not: 'CANCELLED' } }, _count: true }),
+      this.db.classMove.findMany({ where: { ...LIVE_MOVE, OR: [{ fromSessionId: { in: sessionIds } }, { toSessionId: { in: sessionIds } }] }, select: { fromSessionId: true, toSessionId: true } }),
     ]);
+    const movedSeats = (id: string) => moves.filter((m) => m.toSessionId === id).length - moves.filter((m) => m.fromSessionId === id).length;
     const booked = new Map(bookings.map((b) => [b.targetSessionId, b._count]));
     return rows.map((r) => ({
       sessionId: r.id, sessionDate: dateToIso(r.sessionDate), startAt: r.startAt, endAt: r.endAt,
       batch: { id: r.batch.id, name: r.batch.name, capacity: r.batch.capacity },
       center: r.batch.center, program: r.batch.program, coaches: coachNames(r.assignments),
-      taken: enrolments.filter((e) => e.batchId === r.batch.id && e.startDate <= r.sessionDate && e.endDate >= r.sessionDate).length + (booked.get(r.id) ?? 0),
+      taken: enrolments.filter((e) => e.batchId === r.batch.id && e.startDate <= r.sessionDate && e.endDate >= r.sessionDate).length + (booked.get(r.id) ?? 0) + movedSeats(r.id),
     }));
   }
 

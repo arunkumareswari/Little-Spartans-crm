@@ -11,7 +11,8 @@ export interface RosterKid {
   code: string;
   name: string;
   /** REGULAR: enrolled in the batch. COMPENSATION: booked into this session with a credit. */
-  kind: 'REGULAR' | 'COMPENSATION';
+  /** MOVED: a kid of another location attending this one class here. */
+  kind: 'REGULAR' | 'COMPENSATION' | 'MOVED';
   /** End of the kid's enrolment (a missed class earns a credit that lasts until then). */
   endDate: string | null;
   /** The make-up booking, for COMPENSATION kids. */

@@ -156,7 +156,7 @@ describe('make-up booking (CP-02..CP-06)', () => {
     await mark(target, aarav, 'PRESENT');
     expect((await summary(centerB)).json()).toMatchObject({ scheduled: 0, completed: 1 });
     for (const role of ['COACH', 'PARENT'] as const) expect((await summary(centerA, role)).statusCode, role).toBe(403);
-    expect((await api('GET', '/compensation-credits', await as('SUPER_COACH'))).statusCode).toBe(403); // the lists stay the Admin's
+    expect((await api('GET', '/compensation-credits', await as('SUPER_COACH'))).statusCode).toBe(200); // the Super Coach books too
   });
 
   it('books a make-up: the credit is used and the kid joins that roster as COMPENSATION', async () => {
@@ -239,7 +239,7 @@ describe('make-up booking (CP-02..CP-06)', () => {
     expect(offered).not.toContain(first);
     expect((await move(id, first)).json().code).toBe('ALREADY_BOOKED');
     expect((await move(id, sessionOn(sessionsA, '2026-12-03'))).json().code).toBe('ALREADY_ENROLLED');
-    expect((await move(id, second, 'SUPER_COACH')).statusCode).toBe(403);
+    expect((await move(id, second, 'COACH')).statusCode).toBe(403);
     const moved = await move(id, second);
     expect(moved.statusCode, moved.body).toBe(201);
     expect((await credits())[0].status).toBe('USED');
@@ -301,8 +301,8 @@ describe('make-up booking (CP-02..CP-06)', () => {
     for (const role of ['COACH', 'PARENT'] as const) expect((await list(role)).statusCode, role).toBe(403);
   });
 
-  it('only the Admin works with compensation', async () => {
-    for (const role of ['SUPER_COACH', 'COACH', 'PARENT'] as const) {
+  it('only the Admin and the Super Coach work with compensation', async () => {
+    for (const role of ['COACH', 'PARENT'] as const) {
       expect((await api('GET', '/compensation-credits', await as(role))).statusCode, role).toBe(403);
     }
     expect((await api('POST', '/compensations', await as('COACH'), { childId: aarav, sessionId: sessionOn(sessionsB, '2026-12-02') })).statusCode).toBe(403);

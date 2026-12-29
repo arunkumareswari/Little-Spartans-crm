@@ -9,6 +9,8 @@ import { useCrm } from '../../context/CrmContext';
 import { bookingStatus, classTime, coachText, timeText } from '../../features/attendance/compensationView';
 import { useWaitingCompensation } from '../../features/attendance/useWaitingCompensation';
 import { formatDay } from '../../features/scheduling/sessionAdapter';
+import { LocationChangeModal, LocationChangeTable } from './LocationChange';
+import { listClassMoves } from '../../services/classMoves';
 import { bookMakeup, cancelBooking, eligibleSessions, listBookings, moveBooking } from '../../services/compensation';
 
 const RULE = 'Compensations can be availed at other centers, at other batches, wherever similar programs or programs for similar age group is available.';
@@ -37,6 +39,9 @@ export default function AdminCompensationPage() {
   // A cancelled booking puts the kid back under Waiting Kids, so it is not listed twice.
   const bookings = useMemo(() => (bookingsQuery.data || []).filter((b) => b.status !== 'CANCELLED'), [bookingsQuery.data]);
 
+  const movesQuery = useQuery({ queryKey: ['class-moves', 'list'], queryFn: listClassMoves });
+  const moves = movesQuery.data || [];
+  const [changing, setChanging] = useState(false);
   const [tab, setTab] = useState('waiting');
   const [search, setSearch] = useState('');
   const [showRule, setShowRule] = useState(false);
@@ -59,7 +64,7 @@ export default function AdminCompensationPage() {
       return false;
     } finally {
       // The kid's profile calendar, the class registers and the counts change with it.
-      await Promise.all([['compensation'], ['kids'], ['attendance']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+      await Promise.all([['compensation'], ['class-moves'], ['kids'], ['attendance']].map((queryKey) => qc.invalidateQueries({ queryKey })));
     }
   };
   const empty = (text) => <tr className={boxed}><td colSpan={5} className="py-12 text-center bg-white text-[#172B50]/60">{text}</td></tr>;
@@ -70,19 +75,25 @@ export default function AdminCompensationPage() {
 
       <div className="bg-white p-4 rounded-2xl border border-[#172B5012] shadow-card flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1 bg-[#FFF4E8] p-1 rounded-xl border border-[#172B5014]">
-          {[['waiting', `Waiting Kids (${waiting.length})`], ['booked', `Booked (${bookings.length})`]].map(([id, label]) => (
+          {[['waiting', `Waiting Kids (${waiting.length})`], ['booked', `Booked (${bookings.length})`], ['location', `Location Change (${moves.length})`]].map(([id, label]) => (
             <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`px-4 py-2 rounded-lg text-[13px] font-bold cursor-pointer ${tab === id ? 'bg-[#F4510B] text-white' : 'text-[#172B50] hover:text-[#F4510B]'}`}>{label}</button>
           ))}
         </div>
+        {tab === 'location' ? (
+          <button type="button" onClick={() => setChanging(true)} className={`${button} ml-auto bg-[#F4510B] hover:bg-[#d84306] text-white !text-[13px] !py-2.5`}><ArrowRightLeft className="w-4 h-4" /> Change Location</button>
+        ) : (<>
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#172B50] opacity-40 absolute left-3 top-1/2 -translate-y-1/2" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search kid or ID..." className="w-full pl-9 pr-3 py-2.5 text-[13px] rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]" />
         </div>
         <button type="button" aria-label="Compensation rule" onClick={() => setShowRule(true)} className="p-2 rounded-xl border border-[#172B501A] text-[#F4510B] hover:bg-[#FFF4E8] cursor-pointer"><Info className="w-4 h-4" /></button>
+        </>)}
       </div>
 
       <div className="overflow-x-auto">
-        {tab === 'waiting' ? (
+        {tab === 'location' ? (
+          <LocationChangeTable moves={moves} loading={movesQuery.isLoading} error={movesQuery.error} run={run} />
+        ) : tab === 'waiting' ? (
           <table className="w-full text-left text-[13px] text-[#172B50] border-separate border-spacing-x-0 border-spacing-y-2">
             <thead className="text-xs font-black uppercase tracking-wider"><tr className={`${boxed} [&>th]:bg-[#FFF4E8]`}><th className={th}>Kid Name</th><th className={th}>Missed class</th><th className={th}>Book before</th><th className={`${th} text-right`}>Action</th></tr></thead>
             <tbody>
@@ -127,6 +138,7 @@ export default function AdminCompensationPage() {
       <Modal isOpen={showRule} onClose={() => setShowRule(false)} title="Compensation classes" maxWidth="max-w-md">
         <p className="text-sm text-[#172B50] leading-relaxed">{RULE}</p>
       </Modal>
+      {changing && <LocationChangeModal run={run} onClose={() => setChanging(false)} onDone={() => setChanging(false)} />}
       {target && (
         <PickClassModal
           target={target}

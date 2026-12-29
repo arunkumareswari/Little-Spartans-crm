@@ -61,7 +61,7 @@ export default function SuperCoachInspectOperations({
       compensationRequests: null,
     };
   }, [onApi, crm.data, dataProp, attendanceApi.data]);
-  // Compensation classes at this centre: view only, the Admin books, moves and cancels them.
+  // Compensation classes at this centre: view only here; booking is under Attendance, Compensation & Location.
   const summaryQuery = useQuery({
     queryKey: ['compensations', 'summary', locationObj?.id],
     queryFn: () => compensationSummary(locationObj.id),

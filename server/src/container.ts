@@ -50,6 +50,8 @@ import { EvaluationService } from './modules/evaluations/evaluation.service.js';
 import { LeaveService } from './modules/leave/leave.service.js';
 import { PrismaLeaveRepository } from './modules/leave/leave.repository.js';
 import { AttendanceService } from './modules/attendance/attendance.service.js';
+import { ClassMoveService } from './modules/compensation/class-move.service.js';
+import { PrismaClassMoveRepository } from './modules/compensation/class-move.repository.js';
 import { PrismaAttendanceRepository } from './modules/attendance/attendance.repository.js';
 import { EquipmentService } from './modules/equipment/equipment.service.js';
 import { PrismaAssignmentRepository } from './modules/assignments/assignment.repository.js';
@@ -109,6 +111,7 @@ export interface Container {
   familyService: FamilyService;
   coachAttendanceService: CoachAttendanceService;
   compensationService: CompensationService;
+  classMoveService: ClassMoveService;
   coachSensitiveService: CoachSensitiveService;
   health: HealthCheck;
 }
@@ -167,7 +170,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     offerService: new OfferService(uow, clock),
     paymentService: new PaymentService(uow, clock, overrides.fileStore ?? new LocalFileStore(config.uploadDir)),
     programService: new ProgramService(uow, clock),
-    batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma)]), clock, enrolments: enrolmentService }),
+    batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma), new PrismaClassMoveRepository(prisma)]), clock, enrolments: enrolmentService }),
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService, sessions: sessionService }),
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),
@@ -195,6 +198,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     observationService: new ObservationService({ uow, clock }),
     familyService: new FamilyService({ uow }),
     coachAttendanceService: new CoachAttendanceService({ uow, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir) }),
+    classMoveService: new ClassMoveService({ uow, clock }),
     compensationService: new CompensationService({ uow, clock, enrolments: enrolmentService }),
     coachSensitiveService: new CoachSensitiveService({ uow, cipher }),
     health: { pingDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) },

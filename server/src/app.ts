@@ -21,6 +21,7 @@ import { authRoutes } from './modules/identity/auth.routes.js';
 import { userRoutes } from './modules/identity/user.routes.js';
 import { legalRoutes } from './modules/legal/legal.routes.js';
 import { assignmentRoutes } from './modules/assignments/assignment.routes.js';
+import { classMoveRoutes } from './modules/compensation/class-move.routes.js';
 import { compensationRoutes } from './modules/compensation/compensation.routes.js';
 import { coachAttendanceRoutes } from './modules/coach-attendance/coach-attendance.routes.js';
 import { coachRatingRoutes } from './modules/coach-ratings/coach-rating.routes.js';
@@ -171,6 +172,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(observationRoutes, { observationService: container.observationService });
       await api.register(familyRoutes, { familyService: container.familyService });
       await api.register(coachAttendanceRoutes, { coachAttendanceService: container.coachAttendanceService });
+      await api.register(classMoveRoutes, { classMoveService: container.classMoveService });
       await api.register(compensationRoutes, { compensationService: container.compensationService });
       await api.register(coachRoutes, { prefix: '/coaches', coachService: container.coachService, coachSensitiveService: container.coachSensitiveService });
       await api.register(kidRoutes, { kidQueryService: container.kidQueryService, kidService: container.kidService, enrolmentService: container.enrolmentService });

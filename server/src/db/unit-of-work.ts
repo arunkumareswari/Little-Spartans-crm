@@ -7,6 +7,7 @@ import { PrismaWhatsappAutomationRepository, type WhatsappAutomationRepository }
 import { PrismaClassPlanRepository, type ClassPlanRepository } from '../modules/scheduling/class-plan.repository.js';
 import type { DbClient } from '../lib/prisma.js';
 import { runIdempotent, type IdempotencyRequest } from './idempotency.js';
+import { PrismaClassMoveRepository } from '../modules/compensation/class-move.repository.js';
 import { PrismaRowLockRepository, type RowLockRepository } from './row-locks.js';
 import { PrismaReportsRepository, type ReportsRepository } from '../modules/reports/reports.repository.js';
 import { PrismaAuditReadRepository, PrismaAuditRepository, type AuditReadRepository, type AuditRepository } from '../modules/audit/audit.repository.js';
@@ -80,6 +81,7 @@ export interface Repositories {
   family: FamilyRepository;
   coachAttendance: CoachAttendanceRepository;
   compensation: CompensationRepository;
+  classMoves: PrismaClassMoveRepository;
   whatsapp: WhatsappRepository;
   whatsappCampaigns: WhatsappCampaignRepository;
   whatsappAutomations: WhatsappAutomationRepository;
@@ -137,6 +139,7 @@ export function createRepositories(db: DbClient): Repositories {
     family: new PrismaFamilyRepository(db),
     coachAttendance: new PrismaCoachAttendanceRepository(db),
     compensation: new PrismaCompensationRepository(db),
+    classMoves: new PrismaClassMoveRepository(db),
     whatsapp: new PrismaWhatsappRepository(db),
     whatsappCampaigns: new PrismaWhatsappCampaignRepository(db),
     whatsappAutomations: new PrismaWhatsappAutomationRepository(db),
