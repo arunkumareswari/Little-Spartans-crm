@@ -208,7 +208,11 @@ export default function AdminDashboard() {
           liveStatus = 'In Progress';
         } else {
           const startMin = parseStartMinutes(cls.startTime);
-          if (startMin !== null && nowMinutes > startMin) {
+          const endMin = parseStartMinutes(cls.endTime);
+          if (endMin !== null && nowMinutes >= endMin) {
+            const marked = (data.attendanceRecords || []).some((r) => r.batchId === cls.batchId && r.date === todayYmd);
+            liveStatus = marked ? 'Completed' : 'Not Marked';
+          } else if (startMin !== null && nowMinutes > startMin) {
             liveStatus = 'Delayed';
           }
         }
@@ -663,7 +667,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* 2. Recent Activities */}
-        <div className="bg-white rounded-2xl border border-[#172B5012] shadow-xs p-4 flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#172B5012] shadow-xs p-4 flex flex-col">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-[#F4510B]" />

@@ -1,3 +1,4 @@
+import { titleWord } from '../../utils/titleWord';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -988,7 +989,7 @@ export default function EnquiryManagement() {
               setSelectedLocation(v);
               setCurrentPage(1);
             }}
-            options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' '))(loc.name) }))]}
+            options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map(titleWord).join(' '))(loc.name) }))]}
           />
 
           {/* Program Selector */}
@@ -1306,7 +1307,7 @@ export default function EnquiryManagement() {
                           <span>
                             {(enq.center || enq.location || '-')
                               .split(' ')
-                              .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                              .map(titleWord)
                               .join(' ')}
                           </span>
                         </span>
@@ -2756,7 +2757,7 @@ export default function EnquiryManagement() {
                   <span className="font-black text-[#F4510B] block mt-0.5">
                     {(detailEnquiry.center || detailEnquiry.location || 'Not selected')
                       .split(' ')
-                      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                      .map(titleWord)
                       .join(' ')}
                   </span>
                 </div>

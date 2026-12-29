@@ -1,3 +1,4 @@
+import { titleWord } from '../../utils/titleWord';
 import React, { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -1130,7 +1131,7 @@ export default function DemoManagementModule({ initialFilterLocation = 'All' }) 
                           <span>
                             {(demo.location || '')
                               .split(' ')
-                              .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                              .map(titleWord)
                               .join(' ')}
                           </span>
                         </span>

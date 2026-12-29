@@ -69,7 +69,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
     description: '',
     level: 'Beginner',
     capacity: '20',
-    availableDays: 'Mon, Wed, Fri',
+    availableDays: '',
     startTime: '16:30',
     endTime: '17:30',
     status: 'Active',
@@ -150,7 +150,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
       description: '',
       level: defaultProgObj?.skillLevel || 'Beginner',
       capacity: '20',
-      availableDays: 'Mon, Wed, Fri',
+      availableDays: '',
       startTime: '16:30',
       endTime: '17:30',
       status: 'Active',
@@ -864,7 +864,7 @@ export default function TrainingBatchesPage({ onNavigateModule, initialProgram =
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="batch-start-time" className="block text-xs font-bold text-[#172B50] mb-1">Start Time *</label>
                 <TimeInput id="batch-start-time" required value={batchForm.startTime} onChange={(e) => setBatchForm({ ...batchForm, startTime: e.target.value })} className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50]" />
