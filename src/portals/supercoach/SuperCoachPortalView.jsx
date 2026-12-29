@@ -59,6 +59,7 @@ import ClassSchedulesPage from '../admin/programs/ClassSchedulesPage';
 import SuperCoachDemosTab from './SuperCoachDemosTab';
 import SuperCoachReportsModule from './SuperCoachReportsModule';
 import CoachManagement from '../admin/CoachManagement';
+import AdminCompensationPage from '../admin/AdminCompensationPage';
 import SuperCoachDashboardView from './SuperCoachDashboardView';
 import CoachAttendanceCalendar from './CoachAttendanceCalendar';
 import { useStudentProgressionApi } from '../../features/attendance/useStudentProgressionApi';
@@ -658,7 +659,21 @@ export default function SuperCoachPortalView() {
             >
               Kid Progression Oversight
             </button>
+
+            <button
+              type="button"
+              onClick={() => setAttendanceSubView('compensation')}
+              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+                attendanceSubView === 'compensation'
+                  ? 'bg-[#F4510B] text-white shadow-xs'
+                  : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+              }`}
+            >
+              Compensation & Location
+            </button>
           </div>
+
+          {attendanceSubView === 'compensation' && <AdminCompensationPage />}
 
           {attendanceSubView === 'attendance_overview' && (
             <SuperCoachAttendanceOverview />
