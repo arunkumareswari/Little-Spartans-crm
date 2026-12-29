@@ -109,7 +109,15 @@ export class KidQueryService {
     const compensation = records.compensations.map((c) => ({
       date: c.date, startTime: istHhmm(c.startAt), endTime: istHhmm(c.endAt), status: 'COMPENSATION' as const, number: null, sessionId: c.sessionId, place: `${c.batchName}, ${c.centerName}`,
     }));
-    const all = [...own.map((d) => ({ ...d, place: null })), ...compensation].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+    // A moved class keeps its number; it shows the date, place and mark of the class attended instead.
+    const here = own.map((d) => {
+      const m = records.moved.find((x) => x.fromSessionId === d.sessionId);
+      if (!m) return { ...d, place: null as string | null };
+      const mark = records.marks.find((x) => x.sessionId === m.sessionId)?.status;
+      const over = m.endAt.getTime() <= this.deps.clock.now().getTime();
+      return { ...d, date: m.date, startTime: istHhmm(m.startAt), endTime: istHhmm(m.endAt), sessionId: m.sessionId, status: mark ?? (over ? ('NOT_MARKED' as const) : ('SCHEDULED' as const)), place: `${m.batchName}, ${m.centerName}` };
+    });
+    const all = [...here, ...compensation].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
     const coaches = await repos.enrolments.coachesOn(all.flatMap((d) => (d.sessionId ? [d.sessionId] : [])));
     return all.map((d) => ({ ...d, coaches: (d.sessionId && coaches.get(d.sessionId)) || [] }));
   }

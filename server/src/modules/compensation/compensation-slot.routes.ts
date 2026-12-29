@@ -14,9 +14,9 @@ const slotSchema = z.object({
   children: z.array(z.object({ childId: uuid, code: z.string(), name: z.string(), note: z.string().nullable(), missedDate: isoDate })),
 });
 
-/** /api/v1/compensation-slots: Admin only (`comp:decide`). */
+/** /api/v1/compensation-slots: Admin only. */
 export const compensationSlotRoutes: FastifyPluginAsyncZod<{ compensationSlotService: CompensationSlotService }> = async (app, { compensationSlotService: slots }) => {
-  const admin = requirePermission('comp:decide');
+  const admin = requirePermission('comp:decide', 'master:write'); // slots stay the Admin's
 
   app.get('/', { preHandler: admin, schema: { response: { 200: z.object({ items: z.array(slotSchema) }) } } }, async () => ({ items: await slots.list() }));
 

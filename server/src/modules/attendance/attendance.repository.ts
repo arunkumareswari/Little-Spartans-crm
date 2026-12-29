@@ -1,6 +1,7 @@
 import type { DbClient } from '../../lib/prisma.js';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
 import { ageInMonths } from '../kids/age.js';
+import { LIVE_MOVE } from '../compensation/class-move.repository.js';
 import type { SessionDependencies } from '../scheduling/session-dependencies.js';
 import type { Approval, AttendanceFilter, AttendanceRecord, AttendanceView, NewMark, RosterKid, RosterProfile, SummaryData } from './attendance.types.js';
 
@@ -98,16 +99,23 @@ export class PrismaAttendanceRepository implements AttendanceRepository {
     });
     const ids = sessions.map((x) => x.id);
     const batchIds = [...new Set(sessions.map((x) => x.batch.id))];
-    const [enrolments, marks, bookings] = await Promise.all([
+    const [enrolments, marks, bookings, moves] = await Promise.all([
       this.db.enrolment.findMany({ where: { batchId: { in: batchIds }, status: 'ACTIVE' }, select: { batchId: true, startDate: true, endDate: true } }),
       this.db.attendance.groupBy({ by: ['sessionId', 'status'], where: { sessionId: { in: ids } }, _count: true }),
       this.db.compensationBooking.groupBy({ by: ['targetSessionId'], where: { targetSessionId: { in: ids }, status: { not: 'CANCELLED' } }, _count: true }),
+      this.db.classMove.findMany({ where: { ...LIVE_MOVE, OR: [{ fromSessionId: { in: ids } }, { toSessionId: { in: ids } }] }, select: { fromSessionId: true, toSessionId: true } }),
     ]);
+    // Make-up kids and kids moved in add to a class; kids moved out leave it.
+    const extra = new Map(bookings.map((b) => [b.targetSessionId, b._count]));
+    for (const m of moves) {
+      extra.set(m.toSessionId, (extra.get(m.toSessionId) ?? 0) + 1);
+      extra.set(m.fromSessionId, (extra.get(m.fromSessionId) ?? 0) - 1);
+    }
     return {
       sessions: sessions.map((x) => ({ id: x.id, date: dateToIso(x.sessionDate), batchId: x.batch.id, batchName: x.batch.name, centerId: x.batch.center.id, centerName: x.batch.center.name })),
       enrolments: enrolments.map((e) => ({ batchId: e.batchId, startDate: dateToIso(e.startDate), endDate: dateToIso(e.endDate) })),
       marks: marks.map((m) => ({ sessionId: m.sessionId, status: m.status, count: m._count })),
-      bookings: bookings.map((b) => ({ sessionId: b.targetSessionId, count: b._count })),
+      bookings: [...extra].map(([sessionId, count]) => ({ sessionId, count })),
     };
   }
 

@@ -1,3 +1,4 @@
+import { LIVE_MOVE } from '../compensation/class-move.repository.js';
 import type { Mark } from './class-days.js';
 import type { Prisma } from '@prisma/client';
 import { dateToIso, isoToDate } from '../../lib/time-ist.js';
@@ -7,6 +8,17 @@ import type {
   NewChild, NewConsent, NewEnrolment, NewParent, ParentRecord,
 } from './kid.types.js';
 import type { Gender, Relationship } from './kid.types.js';
+
+/** A class attended at another location in place of the batch's own. */
+export interface MovedClass {
+  fromSessionId: string;
+  sessionId: string;
+  startAt: Date;
+  endAt: Date;
+  date: string;
+  batchName: string;
+  centerName: string;
+}
 
 export interface ChildPatch {
   firstName?: string;
@@ -96,7 +108,7 @@ export interface EnrolmentRepository {
   /** A PAID payment of the kid recorded since the enrolment was made, or covering its start month. */
   hasPaymentFor(id: string): Promise<boolean>;
   /** The kid's attendance marks in this term, and the compensation classes booked with its credits. */
-  classRecords(id: string): Promise<{ marks: Mark[]; compensations: { sessionId: string; startAt: Date; endAt: Date; date: string; batchName: string; centerName: string }[] }>;
+  classRecords(id: string): Promise<{ marks: Mark[]; compensations: { sessionId: string; startAt: Date; endAt: Date; date: string; batchName: string; centerName: string }[] ; moved: MovedClass[] }>;
   /** Names of the coaches on these sessions, first coach first. */
   coachesOn(sessionIds: string[]): Promise<Map<string, string[]>>;
   /** PENDING -> ACTIVE with the dates counted from the activation. Returns false when it is no longer pending. */
@@ -368,15 +380,20 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
   }
 
   async classRecords(id: string) {
-    const [marks, bookings] = await Promise.all([
+    const [marks, bookings, moves] = await Promise.all([
       this.db.attendance.findMany({ where: { enrolmentId: id }, select: { sessionId: true, status: true } }),
       this.db.compensationBooking.findMany({
         where: { credit: { enrolmentId: id }, status: { not: 'CANCELLED' } },
         select: { targetSession: { select: { id: true, sessionDate: true, startAt: true, endAt: true, batch: { select: { name: true, center: { select: { name: true } } } } } } },
       }),
+      this.db.classMove.findMany({
+        where: { ...LIVE_MOVE, enrolmentId: id },
+        select: { fromSessionId: true, toSession: { select: { id: true, sessionDate: true, startAt: true, endAt: true, batch: { select: { name: true, center: { select: { name: true } } } } } } },
+      }),
     ]);
     return {
       marks,
+      moved: moves.map(({ fromSessionId, toSession: s }) => ({ fromSessionId, sessionId: s.id, startAt: s.startAt, endAt: s.endAt, date: dateToIso(s.sessionDate), batchName: s.batch.name, centerName: s.batch.center.name })),
       compensations: bookings.map(({ targetSession: s }) => ({ sessionId: s.id, startAt: s.startAt, endAt: s.endAt, date: dateToIso(s.sessionDate), batchName: s.batch.name, centerName: s.batch.center.name })),
     };
   }

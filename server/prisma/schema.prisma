@@ -485,6 +485,8 @@ model Batch {
 }
 
 model Session {
+  movesOut ClassMove[] @relation("moveFrom")
+  movesIn  ClassMove[] @relation("moveTo")
   id                     String        @id @default(uuid(7)) @db.Uuid
   batchId                String        @map("batch_id") @db.Uuid
   origin                 SessionOrigin @default(REGULAR)
@@ -754,6 +756,7 @@ model BatchWaitlist {
 }
 
 model Child {
+  classMoves ClassMove[]
   payments                 Payment[]
   compensationSlotBookings CompensationSlotBooking[]
   waitlist                 BatchWaitlist[]
@@ -826,6 +829,7 @@ model Consent {
 }
 
 model Enrolment {
+  classMoves ClassMove[]
   id                    String          @id @default(uuid(7)) @db.Uuid
   childId               String          @map("child_id") @db.Uuid
   batchId               String          @map("batch_id") @db.Uuid
@@ -1356,6 +1360,29 @@ model CompensationCredit {
 }
 
 /// A make-up session booked with a credit. Partial unique indexes (migration): one live booking per credit, one per (child, session).
+/// One class of a kid attended at another location (same program), instead of the class of their own batch.
+model ClassMove {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  childId       String    @map("child_id") @db.Uuid
+  enrolmentId   String    @map("enrolment_id") @db.Uuid
+  fromSessionId String    @map("from_session_id") @db.Uuid
+  toSessionId   String    @map("to_session_id") @db.Uuid
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy   String?   @map("cancelled_by") @db.Uuid
+  createdBy     String    @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  child       Child     @relation(fields: [childId], references: [id])
+  enrolment   Enrolment @relation(fields: [enrolmentId], references: [id])
+  fromSession Session   @relation("moveFrom", fields: [fromSessionId], references: [id])
+  toSession   Session   @relation("moveTo", fields: [toSessionId], references: [id])
+
+  @@index([fromSessionId])
+  @@index([toSessionId])
+  @@index([childId])
+  @@map("class_moves")
+}
+
 model CompensationBooking {
   id              String            @id @default(uuid(7)) @db.Uuid
   creditId        String            @map("credit_id") @db.Uuid

@@ -6,7 +6,7 @@ import { dateToIso, isoToDate, todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
 import type { AttendanceFilter, AttendanceSummary, AttendanceView, Tally, Mark, RosterKid, RosterRow, SessionRoster } from './attendance.types.js';
 
-export type AttendanceRepos = Pick<Repositories, 'attendance' | 'compensation' | 'classSessions' | 'assignments' | 'coaches' | 'audit' | 'events'>;
+export type AttendanceRepos = Pick<Repositories, 'attendance' | 'compensation' | 'classMoves' | 'classSessions' | 'assignments' | 'coaches' | 'audit' | 'events'>;
 
 /** Sessions that can carry attendance: not cancelled, not a holiday, not moved elsewhere. */
 const MARKABLE = new Set(['SCHEDULED', 'COMPLETED']);
@@ -141,7 +141,9 @@ export class AttendanceService {
 
   /** The kids expected at a session: the batch roster plus kids booked in with a compensation credit. */
   private async expectedKids(repos: AttendanceRepos, batchId: string, date: string, sessionId: string): Promise<RosterKid[]> {
-    const regular = await repos.attendance.rosterOf(batchId, date);
+    const moves = await repos.classMoves.forSession(sessionId);
+    const moved = moves.in.map((k) => ({ ...k, kind: 'MOVED' as const, endDate: null, bookingId: null }));
+    const regular = [...(await repos.attendance.rosterOf(batchId, date)).filter((k) => !moves.out.includes(k.childId)), ...moved];
     const comp = (await repos.compensation.forSession(sessionId)).map((b) => ({ enrolmentId: b.enrolmentId, childId: b.childId, code: b.code, name: b.name, kind: 'COMPENSATION' as const, endDate: null, bookingId: b.bookingId }));
     return [...regular, ...comp.filter((c) => !regular.some((r) => r.childId === c.childId))];
   }
