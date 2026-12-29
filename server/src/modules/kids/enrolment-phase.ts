@@ -10,6 +10,8 @@ export interface EnrolmentDates {
   status: 'ACTIVE' | 'WITHDRAWN' | 'PENDING';
   firstSessionDate: string;
   endDate: string;
+  /** Later than endDate while make-up classes remain. */
+  dueDate?: string;
 }
 
 /** K-40 */
@@ -17,13 +19,13 @@ export function phaseOf(e: EnrolmentDates, today: string): EnrolmentPhase {
   if (e.status === 'WITHDRAWN') return 'WITHDRAWN';
   if (e.status === 'PENDING') return 'PENDING'; // waiting for payment and activation
   if (today < e.firstSessionDate) return 'UPCOMING';
-  if (today > e.endDate) return 'ENDED';
+  if (today > (e.dueDate ?? e.endDate)) return 'ENDED';
   return 'RUNNING';
 }
 
 /** K-41 (BR-13) */
 export function isEndingSoon(e: EnrolmentDates, today: string): boolean {
-  return phaseOf(e, today) === 'RUNNING' && e.endDate <= addDays(today, ENDING_SOON_DAYS);
+  return phaseOf(e, today) === 'RUNNING' && (e.dueDate ?? e.endDate) <= addDays(today, ENDING_SOON_DAYS);
 }
 
 const RANK: Record<EnrolmentPhase, number> = { RUNNING: 0, UPCOMING: 1, PENDING: 2, ENDED: 3, WITHDRAWN: 4 };

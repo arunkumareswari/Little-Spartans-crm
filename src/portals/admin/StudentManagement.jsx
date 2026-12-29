@@ -37,6 +37,7 @@ import BatchCell from '../../components/common/BatchCell';
 import { formatDisplayDate } from '../../services/enquiryFunnelService';
 import PackFlow from './PackFlow';
 import PlanPicker from '../../features/plans/PlanPicker';
+import ExistingParent from './ExistingParent';
 import { takeQuickAction } from '../../utils/quickAction';
 
 export default function StudentManagement() {
@@ -818,6 +819,7 @@ export default function StudentManagement() {
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Parent Phone Number *</label>
               <input type="tel" required value={parentPhone} onChange={(e) => setParentPhone(e.target.value)} placeholder="+91 99..." className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+              <ExistingParent phone={parentPhone} />
             </div>
           </div>
 

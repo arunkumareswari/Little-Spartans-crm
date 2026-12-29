@@ -1,3 +1,5 @@
+import { compensationStates } from '../kids/compensation-state.js';
+import { dueDates, NO_COMPENSATION } from '../kids/due-date.js';
 import type { BillingCompany, PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
 import type { DbClient } from '../../lib/prisma.js';
 
@@ -244,19 +246,23 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
     const in30 = addDaysUtc(todayDate, 30);
     const ending = await this.db.enrolment.findMany({
-      where: { status: 'ACTIVE', child: { status: 'ACTIVE' }, renewedBy: null, endDate: { gte: addDaysUtc(todayDate, -60), lte: in30 } },
+      where: { status: 'ACTIVE', child: { status: 'ACTIVE' }, renewedBy: null, endDate: { gte: addDaysUtc(todayDate, -120), lte: in30 } },
       select: {
-        id: true, childId: true, programId: true, startDate: true, endDate: true, program: { select: { name: true } }, plan: { select: { name: true, priceInr: true } },
+        id: true, childId: true, programId: true, startDate: true, endDate: true, program: { select: { name: true } }, plan: { select: { name: true, priceInr: true, extraWeeks: true } },
         child: { select: { code: true, firstName: true, lastName: true, enrolments: { where: { status: { in: ['ACTIVE', 'PENDING'] } }, select: { programId: true, startDate: true } } } },
       },
       orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
     });
+    const states = await compensationStates(this.db, ending.map((e) => e.id));
+    // A plan is due on its due date, which can be later than its last regular class.
+    const due = new Map(ending.map((e) => [e.id, dueDates(ymd(e.endDate), e.plan?.extraWeeks ?? 0, states.get(e.id) ?? NO_COMPENSATION).dueDate]));
     const planRenewals = ending
+      .filter((e) => due.get(e.id)! >= ymd(addDaysUtc(todayDate, -60)) && due.get(e.id)! <= ymd(in30))
       // Already on a later term, though it was not entered as a renewal.
       .filter((e) => !e.child.enrolments.some((o) => o.startDate > e.endDate || (o.programId === e.programId && o.startDate > e.startDate)))
       .map((e): PlanRenewal => ({
         enrolmentId: e.id, childId: e.childId, code: e.child.code, name: [e.child.firstName, e.child.lastName].filter(Boolean).join(' '),
-        programName: e.program.name, planName: e.plan?.name ?? null, planPriceInr: e.plan?.priceInr ?? null, endDate: ymd(e.endDate), ended: e.endDate < todayDate,
+        programName: e.program.name, planName: e.plan?.name ?? null, planPriceInr: e.plan?.priceInr ?? null, endDate: due.get(e.id)!, ended: due.get(e.id)! < ymd(todayDate),
       }));
     const renewals: FollowUpKid[] = [];
     const overdue: FollowUpKid[] = [];

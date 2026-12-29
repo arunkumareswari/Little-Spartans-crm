@@ -19,10 +19,10 @@ export const PROGRAM_CATEGORIES = [
 ];
 
 export const PROGRAM_TYPES = [
-  'Ongoing Term',
-  'Weekend Batch',
-  'After School Program',
-  'Seasonal Camp',
+  'After-school Program',
+  'School Program',
+  'Seasonal Camp/Event',
+  'Workshop',
   'High Performance'
 ];
 
@@ -254,7 +254,7 @@ export function normalizeProgramRecord(prog, { classes = [], locations = [], con
     maxAge,
     ageGroup: prog.ageGroup || `Ages ${minAge} – ${maxAge}`,
     skillLevel: prog.skillLevel || prog.level || 'Beginner to Advanced',
-    programType: prog.programType || 'Ongoing Term',
+    programType: prog.programType || '',
     duration: prog.duration || '60 mins / session',
     availableLocations,
     allBatches: matchingBatches,

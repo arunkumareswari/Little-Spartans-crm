@@ -64,7 +64,7 @@ function RenewModal({ kid, previous, onClose, onSaved }) {
   const [centerId, setCenterId] = useState(previous.center.id);
   const [batchId, setBatchId] = useState(previous.batch.id);
   const [planId, setPlanId] = useState(previous.plan?.id || '');
-  const [startDate, setStartDate] = useState(() => (nextDay(previous.endDate) > today ? nextDay(previous.endDate) : today));
+  const [startDate, setStartDate] = useState(() => (nextDay(previous.classesEnd || previous.endDate) > today ? nextDay(previous.classesEnd || previous.endDate) : today));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { programs: allPrograms, program: chosen, plans } = useProgramPlans(program);
@@ -115,10 +115,10 @@ function RenewModal({ kid, previous, onClose, onSaved }) {
       <form onSubmit={save} className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#172B5014] px-4 py-3">
           <div>
-            <p className="text-xs text-[#172B50]/65">{previous.endDate < today ? 'Last Plan' : 'Current Plan'}</p>
+            <p className="text-xs text-[#172B50]/65">{(previous.dueDate || previous.endDate) < today ? 'Last Plan' : 'Current Plan'}</p>
             <p className="text-[13px] font-extrabold text-[#172B50] mt-0.5">{[previous.program.name, previous.plan?.name].filter(Boolean).join(' · ')}</p>
           </div>
-          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${previous.endDate < today ? 'bg-rose-50 text-rose-700' : 'bg-[#FFF4E8] text-[#C2410C]'}`}>{previous.endDate < today ? 'Ended' : 'Ends'} {formatDisplayDate(previous.endDate)}</span>
+          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${(previous.dueDate || previous.endDate) < today ? 'bg-rose-50 text-rose-700' : 'bg-[#FFF4E8] text-[#C2410C]'}`}>{(previous.dueDate || previous.endDate) < today ? 'Ended' : 'Ends'} {formatDisplayDate(previous.dueDate || previous.endDate)}</span>
         </div>
         {wrongAge && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">

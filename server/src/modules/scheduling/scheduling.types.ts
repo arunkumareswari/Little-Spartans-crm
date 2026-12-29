@@ -65,6 +65,7 @@ export interface BatchRosterItem {
   dob: string;
   startDate: string;
   endDate: string;
+  parentName: string | null;
   phase: 'UPCOMING' | 'RUNNING';
   /** The enrolment's version, needed to withdraw it. */
   version: number;

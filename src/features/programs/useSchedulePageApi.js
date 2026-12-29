@@ -81,7 +81,7 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
     coaches: (coachesQuery.data || []).map((c) => ({ id: c.id, name: c.fullName, center: '' })),
     students: (kidsQuery.data || [])
       .filter((k) => k.current)
-      .map((k) => ({ id: k.id, code: k.code, name: [k.firstName, k.lastName].filter(Boolean).join(' '), batchId: k.current.batch.id, status: 'Active' })),
+      .map((k) => ({ id: k.id, code: k.code, unifiedJourneyId: k.code, parentName: k.primaryGuardian?.name || '', name: [k.firstName, k.lastName].filter(Boolean).join(' '), batchId: k.current.batch.id, status: 'Active' })),
     scheduleDayNotes: Object.fromEntries((planQuery.data?.dayNotes || []).map((n) => [n.date, n.note])),
     coachReplacements: (replacementsQuery.data || []).map((r) => ({
       id: r.id.slice(-6).toUpperCase(),
