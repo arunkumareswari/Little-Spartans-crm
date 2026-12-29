@@ -135,6 +135,7 @@ export const enrolmentViewSchema = z.object({
   activatedAt: z.date(),
   ageBandOverrideReason: z.string().nullable(),
   paymentNote: z.string().nullable(),
+  paid: z.boolean().optional(),
   withdrawnOn: isoDate.nullable(),
   withdrawReason: z.string().nullable(),
   renewalOfId: uuid.nullable(),

@@ -63,6 +63,7 @@ const Fact = ({ label, children }) => (
 /** A plan on the Program tab: what it is, its dates and count, then its classes. `actions` are its buttons. */
 function PlanCard({ enr, actions }) {
   const past = PAST_STATUSES.includes(enr.status);
+  const statusText = enr.paid && enr.status === 'Pending Payment' ? 'Not Activated' : enr.status;
   const total = Number(enr.totalSessions || 0);
   const done = enr.completedSessions; // null when withdrawn: no count to show
   return (
@@ -71,7 +72,7 @@ function PlanCard({ enr, actions }) {
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-extrabold text-[#172B50]">{enr.program}</h2>
-            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>{enr.status}</span>
+            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>{statusText}</span>
           </div>
           <ul className="flex flex-wrap gap-x-5 gap-y-1.5 mt-2.5">
             {[[CreditCard, 'Plan', enr.plan], [Users, 'Batch', enr.batch], [Calendar, 'Days', enr.days], [Clock, 'Time', enr.time], [MapPin, 'Location', enr.center]]
@@ -231,7 +232,7 @@ export default function StudentProfileView({ student, onBack }) {
               <KidAvatar student={student} size="w-12 h-12" />
               <div className="min-w-0">
                 <p className="text-[15px] font-extrabold text-[#F4510B]">{student.id}</p>
-                <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${STATUS_TONE[student.status] || 'bg-slate-100 text-slate-600'}`}>{student.status}</span>
+                <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${STATUS_TONE[student.status] || 'bg-slate-100 text-slate-600'}`}>{student.status === 'Pending Payment' && pendingPack?.paid ? 'Not Activated' : student.status}</span>
               </div>
             </div>
             <dl>
@@ -256,7 +257,7 @@ export default function StudentProfileView({ student, onBack }) {
                     <p className="text-[15px] font-extrabold text-[#172B50]">{enr.program}</p>
                     {enr.plan && <p className="text-[13px] text-[#172B50]/65 mt-0.5">{enr.plan}</p>}
                   </div>
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>{enr.status}</span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${STATUS_TONE[enr.status] || STATUS_TONE.Active}`}>{enr.paid && enr.status === 'Pending Payment' ? 'Not Activated' : enr.status}</span>
                 </div>
                 <dl>
                   <Row label="Batch">{enr.batch}</Row>

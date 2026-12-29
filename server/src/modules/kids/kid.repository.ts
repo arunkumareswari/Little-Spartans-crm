@@ -215,6 +215,8 @@ export class PrismaKidRepository implements KidRepository {
           { firstName: { contains: search, mode: 'insensitive' } },
           { lastName: { contains: search, mode: 'insensitive' } },
           { code: { contains: search, mode: 'insensitive' } },
+          // A full name: every word is in the first or the last name.
+          { AND: search.split(/\s+/).map((word) => ({ OR: [{ firstName: { contains: word, mode: 'insensitive' as const } }, { lastName: { contains: word, mode: 'insensitive' as const } }] })) },
           { guardianships: { some: { parent: { fullName: { contains: search, mode: 'insensitive' } } } } },
           ...(digits.length >= 3 ? [{ guardianships: { some: { parent: { phoneE164: { contains: digits } } } } }] : []),
         ],

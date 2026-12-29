@@ -96,9 +96,10 @@ export function useBatchesPageApi() {
     };
   };
 
-  const run = async (call) => {
+  const run = async (call, done) => {
     try {
       const value = await call();
+      if (done) addToast(done, 'success');
       return { success: true, value };
     } catch (error) {
       addToast(error.message, 'error');
@@ -109,7 +110,7 @@ export function useBatchesPageApi() {
   };
 
   const createBatch = async (form) => {
-    return run(() => postBatch({ ...toBatchBody({ ...form, validFrom: form.validFrom || today }), programId: form.programId, centerId: form.locationId }));
+    return run(() => postBatch({ ...toBatchBody({ ...form, validFrom: form.validFrom || today }), programId: form.programId, centerId: form.locationId }), 'Batch created.');
   };
 
   const updateBatch = async (id, form) => {
@@ -118,7 +119,7 @@ export function useBatchesPageApi() {
       const reason = (form.reason || '').trim();
       if (reason.length < 3) throw new Error('Enter the reason for this change.');
       return patchBatch(id, { ...toBatchBody(form), programId: form.programId, centerId: form.locationId, status, confirm: true, reason });
-    });
+    }, 'Batch saved.');
   };
 
   return {

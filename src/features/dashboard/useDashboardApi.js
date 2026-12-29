@@ -9,11 +9,19 @@ import { recentActivity } from '../../services/academyCalendar';
 import { listAssignments } from '../../services/sessions';
 import { todayLocalIso } from '../scheduling/batchAdapter';
 
-/** "compensation.slot_create" -> "Compensation: slot create" */
+const DONE = {
+  activate: 'activated', add: 'added', assign: 'assigned', book: 'booked', cancel: 'cancelled', close: 'closed', complete: 'completed',
+  create: 'added', deactivate: 'deactivated', declare: 'declared', delete: 'deleted', mark: 'marked', record: 'recorded',
+  remove: 'removed', reschedule: 'moved', update: 'updated', void: 'voided', withdraw: 'withdrawn',
+};
+
+/** "attendance.mark" -> "Attendance marked"; other actions read "Compensation: slot create". */
 const sentence = (action) => {
   const [area, ...rest] = action.split('.');
   const words = (value) => value.replace(/_/g, ' ');
-  return `${words(area).replace(/^./, (c) => c.toUpperCase())}: ${words(rest.join(' '))}`;
+  const name = words(area).replace(/^./, (c) => c.toUpperCase());
+  const verb = rest.join(' ');
+  return DONE[verb] ? `${name} ${DONE[verb]}` : `${name}: ${words(verb)}`;
 };
 
 export function useDashboardApi() {

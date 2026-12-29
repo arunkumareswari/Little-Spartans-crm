@@ -64,6 +64,7 @@ export function useKidProfileApi(kidId) {
       })),
     loading: detail.isLoading,
     enrollments: (detail.data?.enrolments || []).map((e) => ({
+      paid: Boolean(e.paid),
       id: e.id,
       program: e.program.name,
       programId: e.program.id,

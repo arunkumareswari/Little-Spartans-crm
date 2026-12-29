@@ -89,7 +89,10 @@ export class KidQueryService {
       ageMonths: ageInMonths(child.dob, now.today), specialNeeds: child.specialNeeds, flags: row.flags,
       guardians: guardians.map((g) => ({ id: g.parent.id, fullName: g.parent.fullName, phoneE164: g.parent.phoneE164, email: g.parent.email, relationship: g.parent.relationship, isPrimary: g.isPrimary, whatsappOptIn: g.parent.whatsappOptIn, whatsappMarketingOptIn: g.parent.whatsappMarketingOptIn })),
       consents: consents.map(({ id: cid, purpose, method, policyVersion, evidenceNote, grantedAt, withdrawnAt, parentId }) => ({ id: cid, purpose, method, policyVersion, evidenceNote, grantedAt, withdrawnAt, parentId })),
-      enrolments: enrolments.map((e) => toEnrolmentView(e, now, calendars.get(e.batchId))),
+      enrolments: await Promise.all(enrolments.map(async (e) => {
+        const view = toEnrolmentView(e, now, calendars.get(e.batchId));
+        return view.phase === 'PENDING' ? { ...view, paid: await repos.enrolments.hasPaymentFor(e.id) } : view;
+      })),
       lead,
     };
   }

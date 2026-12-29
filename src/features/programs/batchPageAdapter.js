@@ -90,7 +90,7 @@ export function toBatchBody(form) {
   const daysOfWeek = parseDays(form.availableDays);
   const startTime = to24h(form.startTime);
   const endTime = to24h(form.endTime);
-  if (!daysOfWeek.length) throw new Error('Enter the days like "Mon, Wed, Fri".');
+  if (!daysOfWeek.length) throw new Error('Pick at least one class day.');
   if (!startTime || !endTime) throw new Error('Enter the times like "4:30 PM".');
   const whole = (value) => (value === '' || value == null ? null : Number(value));
   return {

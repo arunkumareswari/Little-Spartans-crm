@@ -56,6 +56,11 @@ export function projectCountedDates(
   return dates;
 }
 
+/** A pack that starts today joins from tomorrow once today's class is over: that class is not one of its sessions. */
+export function firstOpenDay(from: string, today: string, nowHhmmIst: string, batchEndTime: string): string {
+  return from === today && batchEndTime <= nowHhmmIst ? addDays(today, 1) : from;
+}
+
 /** Counted sessions already over: earlier dates, plus today's when the class has ended. */
 export function sessionsUsed(countedDates: readonly string[], today: string, nowHhmmIst: string, batchEndTime: string): number {
   return countedDates.filter((d) => d < today || (d === today && batchEndTime <= nowHhmmIst)).length;

@@ -10,6 +10,8 @@ import type { EnrolmentCalendarListener } from '../scheduling/enrolment-listener
 import { planClasses } from '../plans/plan-classes.js';
 import { ageInMonths, inAgeBand, validDob } from './age.js';
 import { countedDatesFrom, loadBatchCalendar } from './batch-calendar.js';
+import { firstOpenDay } from './enrolment-calendar.js';
+import { nowOf } from './kid.views.js';
 import {
   defaultRenewalStart, kidConflict, normaliseGuardians, seatsLeft, startDateInRange,
   type GuardianInput, type KidEnrolmentView,
@@ -213,7 +215,7 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       // A renewal starts after the earlier term, also when holidays moved that term's end.
       const previous = e.renewalOfId ? await repos.enrolments.findById(e.renewalOfId) : null;
       const free = previous && previous.status !== 'WITHDRAWN' ? addDays(previous.endDate, 1) : today;
-      const from = [e.startDate, today, free].sort().at(-1)!;
+      const from = firstOpenDay([e.startDate, today, free].sort().at(-1)!, today, nowOf(this.deps.clock.now()).hhmm, batch.endTime);
       const dates = countedDatesFrom(await loadBatchCalendar(repos, batch), from, e.sessionsTotal);
       if (dates.length < e.sessionsTotal) {
         throw new BusinessRuleError('BATCH_TOO_SHORT', 'This batch does not have enough classes left for the pack. Extend the batch or withdraw this pack and enrol in another batch.');
@@ -274,7 +276,9 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     for (const e of open) {
       const started = e.firstSessionDate <= today;
       const previousEnd = e.renewalOfId && !started ? newEnd.get(e.renewalOfId) : undefined;
-      const from = started ? e.firstSessionDate : previousEnd && previousEnd >= e.startDate ? addDays(previousEnd, 1) : e.startDate;
+      const waitingFrom = previousEnd && previousEnd >= e.startDate ? addDays(previousEnd, 1) : e.startDate;
+      // Not started yet: recounting must not bring back a day that has passed, or today's class once it is over.
+      const from = started ? e.firstSessionDate : firstOpenDay(waitingFrom > today ? waitingFrom : today, today, nowOf(this.deps.clock.now()).hhmm, batch.endTime);
       const dates = countedDatesFrom(calendar, from, e.sessionsTotal);
       if (dates.length < e.sessionsTotal) {
         broken++;
@@ -338,7 +342,8 @@ export class EnrolmentService implements EnrolmentCalendarListener {
     }
 
     const calendar = await loadBatchCalendar(repos, batch);
-    const dates = countedDatesFrom(calendar, input.startDate, sessionsTotal); // K-22, K-30..K-32
+    const from = firstOpenDay(input.startDate, today, nowOf(this.deps.clock.now()).hhmm, batch.endTime);
+    const dates = countedDatesFrom(calendar, from, sessionsTotal); // K-22, K-30..K-32
     const firstSessionDate = dates[0] ?? null;
     const endDate = dates.length === sessionsTotal ? dates[sessionsTotal - 1]! : null;
     if (!endDate) problems.push({ code: 'BATCH_ENDS_TOO_SOON', message: 'This batch ends before the kid could finish all sessions. Pick fewer sessions or another batch.' });

@@ -25,6 +25,8 @@ export interface EnrolmentView {
   activatedAt: Date;
   ageBandOverrideReason: string | null;
   paymentNote: string | null;
+  /** Only on a pack that waits for activation, on the kid's profile: its payment is already recorded. */
+  paid?: boolean;
   withdrawnOn: string | null;
   withdrawReason: string | null;
   renewalOfId: string | null;

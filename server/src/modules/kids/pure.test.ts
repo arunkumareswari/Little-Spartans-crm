@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ageInMonths, formatAge, inAgeBand, validDob } from './age.js';
-import { isCounted, projectCountedDates, sessionsLeft, sessionsUsed, type BatchRuleView, type CalendarSession } from './enrolment-calendar.js';
+import { firstOpenDay, isCounted, projectCountedDates, sessionsLeft, sessionsUsed, type BatchRuleView, type CalendarSession } from './enrolment-calendar.js';
 import { flagsOf, isEndingSoon, phaseOf, pickCurrent } from './enrolment-phase.js';
 import { formatKidCode, kidSequenceName, kidYear } from './kid-code.js';
 import type { HolidayView } from '../scheduling/calendar.js';
@@ -117,5 +117,16 @@ describe('K-40..K-43 phase, current enrolment and flags', () => {
     expect(flagsOf({ specialNeeds: false, dob: '2022-03-10', current: { ...current, termNo: 1, ageBandOverrideReason: 'Coach assessed' } }, '2026-12-05')).toEqual(['outsideAgeBand']);
     expect(flagsOf({ specialNeeds: false, dob: '2018-01-01', current: { ...current, termNo: 1, endDate: '2026-12-10', firstSessionDate: '2026-11-01' } }, '2027-01-05')).toEqual([]);
     expect(flagsOf({ specialNeeds: false, dob: '2022-03-10', current: null }, '2026-12-05')).toEqual([]);
+  });
+});
+
+describe('a pack that starts today', () => {
+  it('counts today while the class is not over, and starts tomorrow once it is', () => {
+    expect(firstOpenDay('2026-12-29', '2026-12-29', '16:00', '17:30')).toBe('2026-12-29');
+    expect(firstOpenDay('2026-12-29', '2026-12-29', '17:30', '17:30')).toBe('2026-12-30');
+  });
+  it('leaves any other start date as it is', () => {
+    expect(firstOpenDay('2026-12-22', '2026-12-29', '21:00', '17:30')).toBe('2026-12-22');
+    expect(firstOpenDay('2027-01-02', '2026-12-29', '21:00', '17:30')).toBe('2027-01-02');
   });
 });
