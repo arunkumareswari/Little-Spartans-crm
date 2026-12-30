@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar as CalendarIcon,
   CalendarDays,
@@ -1211,7 +1212,7 @@ export default function CoachAttendanceCalendar({
       {/* ============================================================ */}
       {/* 4. DETAILED ATTENDANCE MODAL WITH PHOTOS (Requirement 4)      */}
       {/* ============================================================ */}
-      {inspectModalEntry && (
+      {inspectModalEntry && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl border border-[#172B5015] flex flex-col max-h-[90vh]">
             
@@ -1528,13 +1529,14 @@ export default function CoachAttendanceCalendar({
             </div>
 
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ============================================================ */}
       {/* 5. FULL-SCREEN PHOTO PREVIEW LIGHTBOX MODAL                   */}
       {/* ============================================================ */}
-      {lightboxData && (
+      {lightboxData && createPortal(
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
           <div className="relative w-full max-w-4xl max-h-[95vh] flex flex-col items-center">
             
@@ -1597,7 +1599,8 @@ export default function CoachAttendanceCalendar({
               Verified by Little Spartans Camera Verification System
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
     </div>

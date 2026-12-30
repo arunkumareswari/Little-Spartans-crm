@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Clock,
   MapPin,
@@ -336,7 +337,7 @@ export default function CoachTimeTrackerCard({
       />
 
       {/* Full-Resolution Photo Zoom Modal */}
-      {isPhotoZoomOpen && zoomPhotoData && (
+      {isPhotoZoomOpen && zoomPhotoData && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-150">
           <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#172B5020]">
             <div className="px-5 py-3.5 border-b border-[#172B5012] flex items-center justify-between bg-[#F8FAFC]">
@@ -371,7 +372,8 @@ export default function CoachTimeTrackerCard({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
