@@ -1306,6 +1306,8 @@ model CoachAttendance {
   checkOutAt        DateTime?             @map("check_out_at") @db.Timestamptz(3)
   checkInLat        Decimal?              @map("check_in_lat") @db.Decimal(9, 6)
   checkInLng        Decimal?              @map("check_in_lng") @db.Decimal(9, 6)
+  checkOutLat       Decimal?              @map("check_out_lat") @db.Decimal(9, 6)
+  checkOutLng       Decimal?              @map("check_out_lng") @db.Decimal(9, 6)
   /// Keys in the file store. A note replaces the photo when the camera could not be used.
   checkInPhotoKey   String?               @map("check_in_photo_key")
   checkOutPhotoKey  String?               @map("check_out_photo_key")

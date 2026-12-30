@@ -13,6 +13,10 @@ export interface CheckInRecord {
   hasCheckOutPhoto: boolean;
   checkInPhotoNote: string | null;
   checkOutPhotoNote: string | null;
+  checkInLat: number | null;
+  checkInLng: number | null;
+  checkOutLat: number | null;
+  checkOutLng: number | null;
 }
 
 export type PhotoKind = 'check-in' | 'check-out';
@@ -28,16 +32,19 @@ export interface CoachAttendanceRepository {
   find(sessionId: string, coachId: string): Promise<CheckInRecord | null>;
   create(input: { sessionId: string; coachId: string; at: Date; status: CheckInStatus; lat: number | null; lng: number | null; proof: PhotoProof }): Promise<void>;
   /** Sets the check-out time once; false when the coach had already checked out. */
-  checkOut(sessionId: string, coachId: string, at: Date, proof: PhotoProof): Promise<boolean>;
+  checkOut(sessionId: string, coachId: string, at: Date, proof: PhotoProof, geo: { lat: number | null; lng: number | null }): Promise<boolean>;
   /** The stored photo key of a check-in or check-out, or null. */
   photoKey(sessionId: string, coachId: string, kind: PhotoKind): Promise<string | null>;
   /** Check-ins of sessions dated in [from, to], optionally of one coach. */
   inRange(from: string, to: string, coachId?: string): Promise<CheckInRecord[]>;
 }
 
-const toRecord = (r: { sessionId: string; coachId: string; checkInAt: Date; checkOutAt: Date | null; status: CheckInStatus; checkInPhotoKey: string | null; checkOutPhotoKey: string | null; checkInPhotoNote: string | null; checkOutPhotoNote: string | null }): CheckInRecord => ({
+const coordinate = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
+
+const toRecord = (r: { sessionId: string; coachId: string; checkInAt: Date; checkOutAt: Date | null; status: CheckInStatus; checkInPhotoKey: string | null; checkOutPhotoKey: string | null; checkInPhotoNote: string | null; checkOutPhotoNote: string | null; checkInLat: unknown; checkInLng: unknown; checkOutLat: unknown; checkOutLng: unknown }): CheckInRecord => ({
   sessionId: r.sessionId, coachId: r.coachId, checkInAt: r.checkInAt, checkOutAt: r.checkOutAt, status: r.status,
   hasCheckInPhoto: r.checkInPhotoKey !== null, hasCheckOutPhoto: r.checkOutPhotoKey !== null, checkInPhotoNote: r.checkInPhotoNote, checkOutPhotoNote: r.checkOutPhotoNote,
+  checkInLat: coordinate(r.checkInLat), checkInLng: coordinate(r.checkInLng), checkOutLat: coordinate(r.checkOutLat), checkOutLng: coordinate(r.checkOutLng),
 });
 
 export class PrismaCoachAttendanceRepository implements CoachAttendanceRepository {
@@ -54,8 +61,8 @@ export class PrismaCoachAttendanceRepository implements CoachAttendanceRepositor
     });
   }
 
-  async checkOut(sessionId: string, coachId: string, at: Date, proof: PhotoProof): Promise<boolean> {
-    const res = await this.db.coachAttendance.updateMany({ where: { sessionId, coachId, checkOutAt: null }, data: { checkOutAt: at, checkOutPhotoKey: proof.key ?? null, checkOutPhotoNote: proof.note ?? null } });
+  async checkOut(sessionId: string, coachId: string, at: Date, proof: PhotoProof, geo: { lat: number | null; lng: number | null }): Promise<boolean> {
+    const res = await this.db.coachAttendance.updateMany({ where: { sessionId, coachId, checkOutAt: null }, data: { checkOutAt: at, checkOutLat: geo.lat, checkOutLng: geo.lng, checkOutPhotoKey: proof.key ?? null, checkOutPhotoNote: proof.note ?? null } });
     return res.count === 1;
   }
 

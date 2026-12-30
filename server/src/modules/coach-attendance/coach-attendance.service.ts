@@ -28,6 +28,10 @@ export interface CoachDayRow {
   hasCheckOutPhoto: boolean;
   checkInPhotoNote: string | null;
   checkOutPhotoNote: string | null;
+  checkInLat: number | null;
+  checkInLng: number | null;
+  checkOutLat: number | null;
+  checkOutLng: number | null;
 }
 
 /** What the coach sends with a check-in or check-out: a photo (data URL), or why there is none. */
@@ -94,7 +98,7 @@ export class CoachAttendanceService {
   }
 
   /** CA-05. */
-  checkOut(actor: ActorContext, sessionId: string, proof: PhotoInput = {}): Promise<{ checkOutAt: Date }> {
+  checkOut(actor: ActorContext, sessionId: string, geo: { lat?: number | undefined; lng?: number | undefined }, proof: PhotoInput = {}): Promise<{ checkOutAt: Date }> {
     return this.deps.uow.run(async (repos) => {
       const { coach } = await this.assigned(repos, actor, sessionId);
       const record = await repos.coachAttendance.find(sessionId, coach.id);
@@ -102,8 +106,8 @@ export class CoachAttendanceService {
       if (record.checkOutAt) throw new CodedConflictError('ALREADY_CHECKED_OUT', 'You have already checked out of this session.');
       const now = this.deps.clock.now();
       const kept = await this.keep(proof, (ext) => `coach-attendance/${sessionId}/${coach.id}/check-out.${ext}`);
-      if (!(await repos.coachAttendance.checkOut(sessionId, coach.id, now, kept))) throw new CodedConflictError('ALREADY_CHECKED_OUT', 'You have already checked out of this session.');
-      await repos.audit.append(auditFrom(actor, { action: 'coach_attendance.check_out', entityType: 'session', entityId: sessionId, after: { coachId: coach.id, hasPhoto: Boolean(kept.key), photoNote: kept.note ?? null } }));
+      if (!(await repos.coachAttendance.checkOut(sessionId, coach.id, now, kept, { lat: geo.lat ?? null, lng: geo.lng ?? null }))) throw new CodedConflictError('ALREADY_CHECKED_OUT', 'You have already checked out of this session.');
+      await repos.audit.append(auditFrom(actor, { action: 'coach_attendance.check_out', entityType: 'session', entityId: sessionId, after: { coachId: coach.id, hasLocation: geo.lat !== undefined, hasPhoto: Boolean(kept.key), photoNote: kept.note ?? null } }));
       return { checkOutAt: now };
     });
   }
@@ -145,6 +149,7 @@ export class CoachAttendanceService {
           session: { id: a.session.id, sessionDate: a.session.sessionDate, startAt: a.session.startAt, endAt: a.session.endAt, batch: a.session.batch, center: a.session.center },
           coach: a.coach, role: a.role, status, checkInAt: r?.checkInAt ?? null, checkOutAt: r?.checkOutAt ?? null,
           hasCheckInPhoto: r?.hasCheckInPhoto ?? false, hasCheckOutPhoto: r?.hasCheckOutPhoto ?? false, checkInPhotoNote: r?.checkInPhotoNote ?? null, checkOutPhotoNote: r?.checkOutPhotoNote ?? null,
+          checkInLat: r?.checkInLat ?? null, checkInLng: r?.checkInLng ?? null, checkOutLat: r?.checkOutLat ?? null, checkOutLng: r?.checkOutLng ?? null,
         };
       });
   }
