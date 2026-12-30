@@ -10,7 +10,7 @@ export type AttendanceRepos = Pick<Repositories, 'attendance' | 'compensation' |
 
 /** Sessions that can carry attendance: not cancelled, not a holiday, not moved elsewhere. */
 const MARKABLE = new Set(['SCHEDULED', 'COMPLETED']);
-const WINDOW_TEXT = 'Attendance can be marked from the day before to the day after the session.';
+const WINDOW_TEXT = 'Attendance can be marked until the day after the class.';
 
 const shiftDays = (iso: string, days: number): string => dateToIso(new Date(isoToDate(iso).getTime() + days * 86_400_000));
 
@@ -26,6 +26,9 @@ type Access = { ok: true } | { ok: false; code: string; message: string; forbidd
  *  AT-06 A coach's mark is final at once: nobody approves it, and an absence earns its make-up credit right away.
  *  AT-07 A coach can correct a coach's mark while marking is open, but not a mark the Admin made or changed.
  */
+/** How long before the start a coach may take the roll. The Admin is not bound by it. */
+const MARK_EARLY_MINUTES = 15;
+
 export class AttendanceService {
   constructor(private readonly deps: { uow: UnitOfWork<AttendanceRepos>; clock: Clock }) {}
 
@@ -41,15 +44,18 @@ export class AttendanceService {
   }
 
   /** Whether the actor may mark this session right now, and if not, why. */
-  private async access(actor: ActorContext, repos: AttendanceRepos, sessionId: string, date: string, status: string): Promise<Access> {
+  private async access(actor: ActorContext, repos: AttendanceRepos, sessionId: string, date: string, status: string, startAt?: Date): Promise<Access> {
     if (!MARKABLE.has(status)) return { ok: false, code: 'SESSION_NOT_MARKABLE', message: 'This session was cancelled, is a holiday or was moved, so attendance cannot be taken.' };
     if (actor.role === 'ADMIN') return { ok: true };
     if (actor.role !== 'COACH') return { ok: false, code: 'FORBIDDEN', message: 'Only the assigned coach or the Admin can mark attendance.', forbidden: true };
     const coachId = await this.coachIdOf(repos, actor);
     const assigned = (await repos.assignments.liveForSessions([sessionId])).some((a) => a.coachId === coachId);
     if (!assigned) return { ok: false, code: 'FORBIDDEN', message: 'You are not assigned to this session.', forbidden: true };
+    if (startAt && this.deps.clock.now().getTime() < startAt.getTime() - MARK_EARLY_MINUTES * 60_000) {
+      return { ok: false, code: 'CLASS_NOT_STARTED', message: `Attendance opens ${MARK_EARLY_MINUTES} minutes before the class.` };
+    }
     const today = todayIst(this.deps.clock.now());
-    if (today < shiftDays(date, -1) || today > shiftDays(date, 1)) return { ok: false, code: 'OUTSIDE_MARKING_WINDOW', message: WINDOW_TEXT };
+    if (today > shiftDays(date, 1)) return { ok: false, code: 'OUTSIDE_MARKING_WINDOW', message: WINDOW_TEXT };
     return { ok: true };
   }
 
@@ -78,7 +84,7 @@ export class AttendanceService {
         if (k) rows.push({ profile: profiles.get(k.id) ?? null, enrolmentId: m.enrolmentId, childId: k.id, code: k.code, name: k.name, kind: 'REGULAR', endDate: null, bookingId: null, status: m.status, attendanceId: m.id, approvalStatus: m.approvalStatus, markedAt: m.markedAt, overridden: Boolean(m.overrideReason) });
       }
     }
-    const access = await this.access(actor, this.repos, sessionId, session.sessionDate, session.status);
+    const access = await this.access(actor, this.repos, sessionId, session.sessionDate, session.status, session.startAt);
     const present = rows.filter((r) => r.status === 'PRESENT').length;
     const absent = rows.filter((r) => r.status === 'ABSENT').length;
     return {
@@ -95,7 +101,7 @@ export class AttendanceService {
     return this.deps.uow.run(async (repos) => {
       const session = await repos.classSessions.findViewById(sessionId);
       if (!session) throw new NotFoundError('Session', sessionId);
-      const access = await this.access(actor, repos, sessionId, session.sessionDate, session.status);
+      const access = await this.access(actor, repos, sessionId, session.sessionDate, session.status, session.startAt);
       if (!access.ok) {
         if (access.forbidden) throw new ForbiddenError(access.message);
         throw new BusinessRuleError(access.code, access.message);
@@ -144,7 +150,7 @@ export class AttendanceService {
     const moves = await repos.classMoves.forSession(sessionId);
     const moved = moves.in.map((k) => ({ ...k, kind: 'MOVED' as const, endDate: null, bookingId: null }));
     const regular = [...(await repos.attendance.rosterOf(batchId, date)).filter((k) => !moves.out.includes(k.childId)), ...moved];
-    const comp = (await repos.compensation.forSession(sessionId)).map((b) => ({ enrolmentId: b.enrolmentId, childId: b.childId, code: b.code, name: b.name, kind: 'COMPENSATION' as const, endDate: null, bookingId: b.bookingId }));
+    const comp = (await repos.compensation.forSession(sessionId)).map((b) => ({ enrolmentId: b.enrolmentId, childId: b.childId, code: b.code, name: b.name, kind: 'COMPENSATION' as const, endDate: null, bookingId: b.bookingId, fromCenter: b.fromCenter }));
     return [...regular, ...comp.filter((c) => !regular.some((r) => r.childId === c.childId))];
   }
 

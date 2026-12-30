@@ -36,6 +36,7 @@ export function useCoachAttendanceApi(sessionId) {
       center: roster.session.center.name,
       batchName: roster.session.batch.name,
       isMakeup: r.kind === 'COMPENSATION',
+      fromCenter: r.fromCenter,
       age: ageInYears(r.profile?.dob),
       gender: r.profile?.gender ? r.profile.gender[0] + r.profile.gender.slice(1).toLowerCase() : undefined,
       specialNeeds: Boolean(r.profile?.specialNeeds),

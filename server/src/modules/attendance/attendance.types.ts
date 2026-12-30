@@ -15,6 +15,8 @@ export interface RosterKid {
   kind: 'REGULAR' | 'COMPENSATION' | 'MOVED';
   /** End of the kid's enrolment (a missed class earns a credit that lasts until then). */
   endDate: string | null;
+  /** A COMPENSATION kid's own location. */
+  fromCenter?: string | undefined;
   /** The make-up booking, for COMPENSATION kids. */
   bookingId: string | null;
 }
