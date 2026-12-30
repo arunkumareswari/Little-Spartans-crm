@@ -2,6 +2,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { coachPhotoUrl, coachRegister } from '../../services/coachAttendance';
+
+/** Where the coach was, as a map link; nothing when the browser did not share the position. */
+const mapUrl = (lat, lng) => (lat == null || lng == null ? null : `https://www.google.com/maps?q=${lat},${lng}`);
 import { cancelCoachLeave, decideCoachLeave, listCoachLeaves, requestCoachLeave, resubmitCoachLeave, reviewCoachLeave } from '../../services/coachLeaves';
 import { listAllCoaches } from '../../services/coaches';
 import { listAllCenters } from '../../services/masterData';
@@ -149,6 +152,8 @@ export function useCoachCalendarApi(enabled = true) {
           checkInIso: r.checkInAt,
           checkOutTime: clock(r.checkOutAt),
           checkOutIso: r.checkOutAt,
+          checkInMap: mapUrl(r.checkInLat, r.checkInLng),
+          checkOutMap: mapUrl(r.checkOutLat, r.checkOutLng),
           locationName: r.session.center.name,
           late: r.status === 'LATE',
           checkInPhoto: r.hasCheckInPhoto ? coachPhotoUrl(r.session.id, r.coach.id, 'check-in') : undefined,

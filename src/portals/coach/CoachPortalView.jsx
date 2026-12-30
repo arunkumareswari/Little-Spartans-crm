@@ -440,14 +440,6 @@ export default function CoachPortalView() {
 
             {/* Right: Quick Action Round Buttons */}
             <div className="flex items-center gap-2 sm:gap-2.5 self-start sm:self-center shrink-0">
-              <button
-                type="button"
-                onClick={() => addToast('Search my assigned kids')}
-                className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
-                title="Search Kids"
-              >
-                <Search className="w-3.5 h-3.5 text-[#172B50]" />
-              </button>
 
               <button
                 type="button"
@@ -642,28 +634,28 @@ export default function CoachPortalView() {
                     <circle
                       cx="100"
                       cy="100"
-                      r="74"
+                      r="86"
                       fill="none"
                       stroke="#F1F5F9"
-                      strokeWidth="11"
+                      strokeWidth="9"
                     />
                     <circle
                       cx="100"
                       cy="100"
-                      r="74"
+                      r="86"
                       fill="none"
                       stroke="#00D09C"
-                      strokeWidth="11"
+                      strokeWidth="9"
                       strokeLinecap="round"
-                      strokeDasharray="465"
-                      strokeDashoffset={isCoachActuallyCheckedIn ? "115" : "350"}
+                      strokeDasharray="540"
+                      strokeDashoffset={isCoachActuallyCheckedIn ? "134" : "407"}
                       className="transition-all duration-700 ease-out"
                     />
                   </svg>
 
                   {/* Digital Timer & Status in Center */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none select-none">
-                    <div className="flex items-baseline font-black tracking-tight text-xl sm:text-2xl">
+                    <div className="flex items-baseline font-black tracking-tight text-lg sm:text-xl">
                       <span className="text-[#172B50]">{durationHHMM}</span>
                       <span className="text-[#00D09C]">{durationSS}</span>
                     </div>
@@ -1080,18 +1072,18 @@ export default function CoachPortalView() {
                   </span>
                 </button>
 
-                {/* 2. Session Notes */}
+                {/* 2. Complete Session */}
                 <button
                   type="button"
                   onClick={() => setCurrentView('classes')}
                   className="bg-[#FAF5FF] hover:bg-[#F3E8FF] border border-purple-100/80 rounded-xl p-1 sm:p-1.5 flex flex-col items-center justify-center text-center cursor-pointer transition-all hover:scale-102 active:scale-98 group min-h-[52px]"
-                  title="Session Notes"
+                  title="Complete Session"
                 >
                   <div className="w-5 h-5 rounded-md bg-white/90 text-[#9333EA] flex items-center justify-center shadow-2xs group-hover:scale-110 transition-transform">
                     <FileText className="w-3 h-3 text-[#9333EA]" />
                   </div>
                   <span className="text-[9px] sm:text-[9.5px] font-bold text-[#172B50] leading-tight mt-1">
-                    Session Notes
+                    Complete Session
                   </span>
                 </button>
 
@@ -1704,16 +1696,9 @@ export default function CoachPortalView() {
           subtitle={`Batch: ${completeModalSchedule.batch || completeModalSchedule.className} • ${completeModalSchedule.location}`}
         >
           <form onSubmit={handleConfirmCompleteSchedule} className="space-y-4 text-xs font-sans">
-            <div className="bg-[#FFF4E8] border border-[#F4510B]/20 rounded-xl p-3 text-[#172B50]">
-              <div className="font-bold text-xs text-[#F4510B]">Parent Portal Integration</div>
-              <p className="text-[11px] text-[#172B50]/80 mt-0.5">
-                Marking this session completed moves it to the parents&apos; <strong>Last Session Highlights</strong> section and advances the next scheduled session to <strong>Upcoming Session</strong>.
-              </p>
-            </div>
-
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">
-                Coach Highlights &amp; Key Takeaways <span className="text-emerald-600 font-bold">(Displayed in Parent Portal)</span>
+                Coach Highlights &amp; Key Takeaways
               </label>
               <textarea
                 rows={3}

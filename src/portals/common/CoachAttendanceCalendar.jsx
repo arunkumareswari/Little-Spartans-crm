@@ -353,6 +353,8 @@ export default function CoachAttendanceCalendar({
         checkOutTime: rec.checkOutTime || null,
         checkOutIso: rec.checkOutIso,
         checkOutPhoto: rec.checkOutPhoto || null,
+        checkInMap: rec.checkInMap || null,
+        checkOutMap: rec.checkOutMap || null,
         checkOutLocation: rec.checkOutLocation || rec.locationName || 'Main Center',
         totalDuration: rec.totalDurationFormatted || (rec.checkInIso && rec.checkOutIso ? calculateWorkingDuration(rec.checkInIso, rec.checkOutIso).formatted : '--'),
         status: eventStatus,
@@ -1391,6 +1393,14 @@ export default function CoachAttendanceCalendar({
                       <span>Location:</span>
                       <strong className="text-[#172B50] font-black">{inspectModalEntry.checkInLocation}</strong>
                     </div>
+                    <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between">
+                      <span>Check-in GPS:</span>
+                      {inspectModalEntry.checkInMap ? (
+                        <a href={inspectModalEntry.checkInMap} target="_blank" rel="noreferrer" className="font-black text-[#F4510B] underline">View on map</a>
+                      ) : (
+                        <strong className="text-[#172B50]/50 font-bold">Not shared</strong>
+                      )}
+                    </div>
                   </div>
 
                   {/* Card 2: Check-Out Photo */}
@@ -1451,6 +1461,14 @@ export default function CoachAttendanceCalendar({
                     <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between pt-1">
                       <span>Location:</span>
                       <strong className="text-[#172B50] font-black">{inspectModalEntry.checkOutLocation}</strong>
+                    </div>
+                    <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between">
+                      <span>Check-out GPS:</span>
+                      {inspectModalEntry.checkOutMap ? (
+                        <a href={inspectModalEntry.checkOutMap} target="_blank" rel="noreferrer" className="font-black text-[#F4510B] underline">View on map</a>
+                      ) : (
+                        <strong className="text-[#172B50]/50 font-bold">Not shared</strong>
+                      )}
                     </div>
                   </div>
 

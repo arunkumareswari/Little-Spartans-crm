@@ -5,7 +5,6 @@ const pad = (n) => String(n).padStart(2, '0');
 const ymdOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 import {
   Calendar,
-  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -13,8 +12,6 @@ import {
   FileText,
   Layers,
   MapPin,
-  Plus,
-  Shuffle,
   Users,
   Zap,
 } from 'lucide-react';
@@ -25,7 +22,6 @@ export default function CoachClassesOverview({
   myStudents = [],
   coachProfile,
   onNavigateView,
-  onOpenMakeup,
   onOpenSessionNotes,
 }) {
   const [scheduleViewMode, setScheduleViewMode] = useState('Week'); // 'Week' | 'Month' | 'List'
@@ -90,14 +86,6 @@ export default function CoachClassesOverview({
                   My Assigned Batches ({myClasses.length})
                 </h3>
               </div>
-              <button
-                type="button"
-                onClick={() => (onOpenMakeup ? onOpenMakeup() : onNavigateView('compensation'))}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF4E8] border border-[#F4510B]/25 text-[#F4510B] text-[11px] font-bold hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Create Makeup</span>
-              </button>
             </div>
 
             {myClasses.length === 0 ? (
@@ -325,23 +313,7 @@ export default function CoachClassesOverview({
                 className="p-3 rounded-xl bg-purple-50/80 border border-purple-200 hover:bg-purple-100/70 flex flex-col items-center justify-center gap-1.5 text-xs font-extrabold text-[#172B50] cursor-pointer"
               >
                 <FileText className="w-4.5 h-4.5 text-purple-600" />
-                <span>Session Notes</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => (onOpenMakeup ? onOpenMakeup() : onNavigateView('compensation'))}
-                className="p-3 rounded-xl bg-sky-50/80 border border-sky-200 hover:bg-sky-100/70 flex flex-col items-center justify-center gap-1.5 text-xs font-extrabold text-[#172B50] cursor-pointer"
-              >
-                <Shuffle className="w-4.5 h-4.5 text-sky-600" />
-                <span>Create Makeup</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateView('schedules')}
-                className="p-3 rounded-xl bg-[#FFF4E8] border border-[#F4510B]/25 hover:bg-[#FFE8D6] flex flex-col items-center justify-center gap-1.5 text-xs font-extrabold text-[#172B50] cursor-pointer"
-              >
-                <CalendarPlus className="w-4.5 h-4.5 text-[#F4510B]" />
-                <span>Add Session</span>
+                <span>Complete Session</span>
               </button>
             </div>
           </div>
