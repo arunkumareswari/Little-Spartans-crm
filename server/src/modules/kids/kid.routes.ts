@@ -8,7 +8,7 @@ import type { EnrolmentService } from './enrolment.service.js';
 import type { KidQueryService } from './kid-query.service.js';
 import type { KidService } from './kid.service.js';
 import {
-  addEnrolmentBody, addGuardianBody, consentParams, enrolNewKidBody, guardianParams, kidDetailSchema, kidListQuery, kidPageSchema, kidParams,
+  addEnrolmentBody, addGuardianBody, consentParams, enrolNewKidBody, guardianParams, kidDetailSchema, classKidPageSchema, kidListQuery, kidPageSchema, kidParams,
   kidSummaryQuery, kidSummarySchema, lookupQuery, lookupSchema, previewBody, classDaySchema, previewSchema, recordConsentBody, sensitiveBody, sensitiveSchema,
   updateGuardianBody, updateKidBody, whatsappConsentBody, withdrawBody,
 } from './kid.schemas.js';
@@ -30,6 +30,8 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
   const detail = (id: string) => kidQueryService.detail(id);
 
   app.get('/kids', { preHandler: list, schema: { querystring: kidListQuery, response: { 200: kidPageSchema } } }, async (request) => kidQueryService.list(request.query));
+  // The Super Coach needs the class lists but not the parents (`coach_assignment:write`: Admin and Super Coach).
+  app.get('/kids/class-list', { preHandler: requirePermission('attendance:read', 'coach_assignment:write'), schema: { querystring: kidListQuery, response: { 200: classKidPageSchema } } }, async (request) => kidQueryService.list(request.query));
   app.get('/kids/summary', { preHandler: list, schema: { querystring: kidSummaryQuery, response: { 200: kidSummarySchema } } }, async (request) => kidQueryService.summary(request.query));
   app.get('/kids/:id', { preHandler: list, schema: { params: kidParams, response: { 200: kidDetailSchema } } }, async (request) => detail(request.params.id));
 

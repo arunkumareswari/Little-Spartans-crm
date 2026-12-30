@@ -72,6 +72,18 @@ describe('batch roster and seats', () => {
   });
 });
 
+describe('the class list for the Super Coach', () => {
+  it('names the kid and the class, never the parent', async () => {
+    const kid = await enrolKid();
+    const res = await call('GET', '/kids/class-list?limit=100', 'SUPER_COACH');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().items).toEqual([expect.objectContaining({ code: kid.code, firstName: 'Aarav', current: expect.objectContaining({ phase: 'UPCOMING', batch: expect.objectContaining({ id: batchId }) }) })]);
+    expect(res.body).not.toMatch(/Priya|9840012345|paymentNote|primaryGuardian/);
+    expect((await call('GET', '/kids/class-list', 'COACH')).statusCode).toBe(403);
+    expect((await call('GET', '/kids', 'SUPER_COACH')).statusCode).toBe(403);
+  });
+});
+
 describe('a pack that waits for payment', () => {
   it('holds the seat but stays off the class list until paid and activated', async () => {
     const kid = await enrolKid({ enrolment: { pending: true } });
