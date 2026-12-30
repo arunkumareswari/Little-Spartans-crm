@@ -105,7 +105,9 @@ describe('check-out', () => {
     expect((await checkOut(tue)).json().code).toBe('NOT_CHECKED_IN');
     await checkIn(tue);
     at('2026-12-01T12:30:00Z');
-    expect((await checkOut(tue)).statusCode).toBe(200);
+    expect((await checkOut(tue, { lat: 13.05, lng: 80.21 })).statusCode).toBe(200);
+    const items = (await api('GET', '/coach-attendance?from=2026-12-01&to=2026-12-01', await as('ADMIN'))).json().items;
+    expect(items[0]).toMatchObject({ checkInLat: null, checkOutLat: 13.05, checkOutLng: 80.21 });
     const again = await checkOut(tue);
     expect(again.statusCode).toBe(409);
     expect(again.json().code).toBe('ALREADY_CHECKED_OUT');
