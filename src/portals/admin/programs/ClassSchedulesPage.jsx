@@ -2138,6 +2138,7 @@ export default function ClassSchedulesPage() {
           </div>
 
           {/* 6. Weekdays repeat (Optional) */}
+          {!coachOnly && (
           <div className="p-3 rounded-xl bg-[#FFF4E8]/60 border border-[#F4510B20] space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="text-xs font-bold text-[#172B50]">
@@ -2178,6 +2179,7 @@ export default function ClassSchedulesPage() {
               })}
             </div>
           </div>
+          )}
 
           {/* 7. Special Notes */}
           <div>
