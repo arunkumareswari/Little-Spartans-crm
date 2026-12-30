@@ -18,6 +18,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import { isActiveKid } from '../../features/attendance/dayRegister';
 import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useQuery } from '@tanstack/react-query';
@@ -89,7 +90,7 @@ export default function SuperCoachInspectOperations({
   );
 
   const locStudents = useMemo(
-    () => (data.students || []).filter((s) => normLoc(s.center) === targetLoc && s.status !== 'Inactive'),
+    () => (data.students || []).filter((s) => normLoc(s.center) === targetLoc && isActiveKid(s)),
     [data.students, targetLoc]
   );
 

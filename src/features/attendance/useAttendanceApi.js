@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { listAttendance, markAttendance } from '../../services/attendance';
 import { listAllBatches } from '../../services/batches';
-import { listAllKids } from '../../services/kids';
+import { listClassKids, listAllKids } from '../../services/kids';
 import { listAllCenters, listAllPrograms } from '../../services/masterData';
 import { listSessions } from '../../services/sessions';
 import { todayLocalIso } from '../scheduling/batchAdapter';
@@ -17,8 +17,8 @@ const APPROVAL = { PENDING: 'Pending Admin Approval', APPROVED: 'Approved', REJE
 const MARK = { PRESENT: 'Present', ABSENT: 'Absent' };
 
 /**
- * `viewOnly` (Super Coach): no kid list (it carries parent contacts and needs `customer:list`); the students come
- * from the marks themselves, and only the Admin edits.
+ * `viewOnly` (Super Coach): the kid list comes without parent details (those need `customer:list`), and only the
+ * Admin edits.
  */
 const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
@@ -33,7 +33,7 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
   const marksQuery = useQuery({ queryKey: ['attendance', 'marks', from, to], queryFn: () => listAttendance({ from, to }), enabled });
   const sessionsQuery = useQuery({ queryKey: ['sessions', from, to], queryFn: () => listSessions(from, to), enabled });
   const batchesQuery = useQuery({ queryKey: ['batches', 'all'], queryFn: listAllBatches, enabled });
-  const kidsQuery = useQuery({ queryKey: ['kids', 'all'], queryFn: listAllKids, enabled: enabled && !viewOnly });
+  const kidsQuery = useQuery({ queryKey: ['kids', viewOnly ? 'class-list' : 'all'], queryFn: viewOnly ? listClassKids : listAllKids, enabled });
   const centersQuery = useQuery({ queryKey: ['centers', 'all'], queryFn: listAllCenters, enabled });
   const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms, enabled });
 
@@ -64,29 +64,6 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
         parentPhone: k.primaryGuardian?.phoneE164 || '',
         status: 'Active',
       }));
-    if (viewOnly) {
-      // Newest mark first, so each kid shows their current batch.
-      const seen = new Map();
-      (marksQuery.data || []).forEach((a) => {
-        if (seen.has(a.child.id)) return;
-        seen.set(a.child.id, {
-          id: a.child.code,
-          uuid: a.child.id,
-          name: a.child.name,
-          center: a.session.center.name,
-          age: Math.floor(a.child.ageMonths / 12),
-          gender: a.child.gender === 'MALE' ? 'Male' : a.child.gender === 'FEMALE' ? 'Female' : '',
-          program: a.session.program.name,
-          batch: a.session.batch.name,
-          batchId: a.session.batch.id,
-          enrolledClasses: [a.session.batch.id],
-          parentName: '',
-          parentPhone: '',
-          status: 'Active',
-        });
-      });
-      students.push(...seen.values());
-    }
     const studentOf = new Map(students.map((s) => [s.uuid, s]));
     const attendanceRecords = (marksQuery.data || []).map((a) => {
       const student = studentOf.get(a.child.id);

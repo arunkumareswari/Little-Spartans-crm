@@ -28,10 +28,7 @@ import { calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
 import { getTimeBasedGreeting } from '../../utils/greeting';
 import WhatsAppButton from '../../components/common/WhatsAppButton';
-import { batchesOnDay, expectedOnDay } from '../../features/attendance/dayRegister';
-
-// The same kids the Kids page counts as Active: not withdrawn, ended or awaiting payment.
-const isActiveKid = (s) => (s.phase ? s.phase === 'RUNNING' || s.phase === 'UPCOMING' : (s.status || 'Active') !== 'Inactive');
+import { batchesOnDay, expectedOnDay, isActiveKid } from '../../features/attendance/dayRegister';
 
 function formatRelativeTime(isoStr) {
   if (!isoStr) return 'Just now';
