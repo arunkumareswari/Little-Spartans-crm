@@ -28,6 +28,10 @@ import { calculateDemoMetrics } from '../../services/demoService';
 import { formatClockTime } from '../../services/attendanceService';
 import { getTimeBasedGreeting } from '../../utils/greeting';
 import WhatsAppButton from '../../components/common/WhatsAppButton';
+import { batchesOnDay, expectedOnDay } from '../../features/attendance/dayRegister';
+
+// The same kids the Kids page counts as Active: not withdrawn, ended or awaiting payment.
+const isActiveKid = (s) => (s.phase ? s.phase === 'RUNNING' || s.phase === 'UPCOMING' : (s.status || 'Active') !== 'Inactive');
 
 function formatRelativeTime(isoStr) {
   if (!isoStr) return 'Just now';
@@ -93,14 +97,14 @@ export default function AdminDashboard() {
 
   // 1. Top 4 KPI Counts (Live Data)
   const activeStudentsCount = useMemo(
-    () => allStudents.filter((s) => (s.status || 'Active') !== 'Inactive').length,
+    () => allStudents.filter(isActiveKid).length,
     [allStudents]
   );
 
   const enrollmentsCount = useMemo(() => {
     const confirmed = (data.programEnrollments || []).filter((e) => e.status === 'Enrolled').length;
     if (confirmed > 0) return confirmed;
-    return allStudents.filter((s) => (s.enrolledClasses || []).length > 0 || Boolean(s.program)).length;
+    return allStudents.filter((s) => isActiveKid(s) && ((s.enrolledClasses || []).length > 0 || Boolean(s.program))).length;
   }, [data.programEnrollments, allStudents]);
 
   const demosCount = allDemos.length;
@@ -112,10 +116,11 @@ export default function AdminDashboard() {
   // 3. Attendance Today (By Location — never combined)
   const attendanceByLocation = useMemo(() => {
     const records = data.attendanceRecords || [];
+    const heldToday = batchesOnDay(data.classSchedules, todayYmd);
     return commonLocations.map((loc) => {
       const locName = loc.name;
       const locStudents = allStudents.filter(
-        (s) => (s.status || 'Active') !== 'Inactive' && s.center?.toLowerCase() === locName.toLowerCase()
+        (s) => (s.status || 'Active') !== 'Inactive' && s.center?.toLowerCase() === locName.toLowerCase() && expectedOnDay(s, todayYmd, heldToday)
       );
       const todayRecs = records.filter(
         (r) =>
@@ -134,7 +139,7 @@ export default function AdminDashboard() {
         pct,
       };
     });
-  }, [commonLocations, allStudents, data.attendanceRecords, todayYmd]);
+  }, [commonLocations, allStudents, data.attendanceRecords, data.classSchedules, todayYmd]);
 
   // 4. Pending Approvals Counts
   const pendingLeaveCount = useMemo(() => {

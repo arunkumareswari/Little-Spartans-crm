@@ -308,8 +308,8 @@ export default function StudentProfileView({ student, onBack }) {
                 enr={enr}
                 actions={
                   <div className="flex flex-wrap gap-2">
-                    {enr.canRenew && (
-                      <button type="button" onClick={() => setPackTarget({ kidId: student.uuid, renew: enr.id })} className={outlineBtn}>Renew Plan</button>
+                    {(enr.canRenew || enr.canEnrolAgain) && (
+                      <button type="button" onClick={() => setPackTarget({ kidId: student.uuid, renew: enr.id })} className={outlineBtn}>{enr.canEnrolAgain ? 'Enrol Again' : 'Renew Plan'}</button>
                     )}
                     {enr.status === 'Pending Payment' && (
                       <>

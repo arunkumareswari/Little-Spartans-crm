@@ -576,8 +576,10 @@ export default function EnquiryManagement() {
   const noDemoYet = !formState.interestedProgram || Boolean(formAgeProblem);
   const draftAgeProblem =
     demoEditDraft && demoModalEnquiry
-      ? ageBandProblem(apiPrograms.find((p) => p.name === demoEditDraft.program), childAgeMonths(demoModalEnquiry, todayYmd))
+      ? ageBandProblem(apiPrograms.find((p) => p.name === demoEditDraft.program), childAgeMonths(demoModalEnquiry, todayYmd) ?? childAgeMonths({ childAge: demoEditDraft.childAge }, todayYmd))
       : null;
+  // An enquiry without an age cannot be booked: the popup asks for it.
+  const demoNeedsAge = Boolean(demoModalEnquiry) && childAgeMonths(demoModalEnquiry, todayYmd) === null;
 
   // Editing: a booked demo can be moved here, and an open enquiry without one can get it.
   const bookedDemo = editingEnquiry?.demoId ? demos.find((d) => d.id === editingEnquiry.demoId) || null : null;
@@ -2145,6 +2147,7 @@ export default function EnquiryManagement() {
                         demoDate: demoModalForm.demoDate,
                         demoTime: demoModalForm.demoTime,
                         notes: demoModalForm.notes || '',
+                        childAge: demoModalForm.childAge,
                       });
                       setIsDemoEditMode(true);
                     }}
@@ -2225,6 +2228,22 @@ export default function EnquiryManagement() {
                   />
                 </div>
 
+                {demoNeedsAge && (
+                  <div>
+                    <label className="text-xs font-bold text-[#172B50] block mb-1">Kid's Age (years) *</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="14"
+                      required
+                      aria-label="Kid's Age"
+                      value={demoEditDraft?.childAge || ''}
+                      onChange={(e) => setDemoEditDraft({ ...demoEditDraft, childAge: e.target.value })}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white"
+                    />
+                  </div>
+                )}
+
                 <DemoClassPicker
                   centerId={draftRefs.centerId}
                   programId={draftRefs.programId}
@@ -2261,7 +2280,7 @@ export default function EnquiryManagement() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (draftAgeProblem || !demoEditDraft?.demoDate || !demoEditDraft?.demoTime) return;
+                      if (draftAgeProblem || (demoNeedsAge && !demoEditDraft?.childAge) || !demoEditDraft?.demoDate || !demoEditDraft?.demoTime) return;
                       setDemoModalForm({
                         location: demoEditDraft.location,
                         program: demoEditDraft.program,
@@ -2269,6 +2288,7 @@ export default function EnquiryManagement() {
                         demoDate: demoEditDraft.demoDate,
                         demoTime: demoEditDraft.demoTime,
                         notes: demoEditDraft.notes,
+                        childAge: demoEditDraft.childAge,
                       });
                       setDemoEditDraft(null);
                       setIsDemoEditMode(false);
