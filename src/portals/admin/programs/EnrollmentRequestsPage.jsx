@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   XCircle,
@@ -652,7 +653,7 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
       )}
 
       {/* VIEW REQUEST DETAIL MODAL */}
-      {inspectRequest && (
+      {inspectRequest && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-md p-4">
           <div className="bg-white rounded-2xl border border-[#F5D5B8] max-w-xl w-full shadow-2xl overflow-hidden">
             <div className="bg-[#172B50] text-white px-6 py-4 flex items-center justify-between">
@@ -774,11 +775,12 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* APPROVE / REJECT / CHANGE BATCH ACTION MODAL */}
-      {actionModal && (
+      {actionModal && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-md p-4">
           <form
             onSubmit={handleConfirmModal}
@@ -899,7 +901,8 @@ const EnrollmentRequestsPage = ({ onNavigateModule }) => {
               </button>
             </div>
           </form>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

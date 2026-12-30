@@ -2282,7 +2282,7 @@ export default function ClassSchedulesPage() {
       </Modal>
 
       {/* Slide-over Drawer: Assign Replacement Coach (Matches Reference 1) */}
-      {replacementDrawerSchedule && (
+      {replacementDrawerSchedule && createPortal(
         <div className="fixed inset-0 z-50 flex justify-end animate-in fade-in duration-200">
           <div
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-md transition-opacity"
@@ -2480,7 +2480,8 @@ export default function ClassSchedulesPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* View Class Details Modal */}
