@@ -6,5 +6,8 @@ const NOT_HELD = ['Cancelled', 'Holiday', 'Rescheduled'];
 export const batchesOnDay = (classSchedules, date) =>
   new Set((classSchedules || []).filter((s) => s.date === date && !NOT_HELD.includes(s.status)).map((s) => s.batchId));
 
+/** Counted as Active, like the Kids page: not withdrawn, ended or awaiting payment. */
+export const isActiveKid = (s) => (s.phase ? s.phase === 'RUNNING' || s.phase === 'UPCOMING' : (s.status || 'Active') !== 'Inactive');
+
 export const expectedOnDay = (student, date, batchIds) =>
   batchIds.has(student.batchId) && (!student.planFrom || student.planFrom <= date) && (!student.planTo || student.planTo >= date);

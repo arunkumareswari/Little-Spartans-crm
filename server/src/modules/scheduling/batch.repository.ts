@@ -88,20 +88,21 @@ const viewSelect = (today: string) =>
     program: { select: { id: true, name: true, minAgeMonths: true, maxAgeMonths: true } },
     defaultCoach: coachName,
     defaultCoach2: coachName,
+    // One row per kid: a renewed kid has two plans and is still one kid. A pending pack holds its seat.
+    enrolments: { where: { status: { in: ['ACTIVE' as const, 'PENDING' as const] }, endDate: { gte: isoToDate(today) } }, distinct: ['childId' as const], select: { childId: true } },
     _count: {
       select: {
         sessions: { where: { sessionDate: { gte: isoToDate(today) }, status: 'SCHEDULED' as const } },
-        enrolments: { where: { status: { in: ['ACTIVE' as const, 'PENDING' as const] }, endDate: { gte: isoToDate(today) } } }, // a pending pack holds its seat
         waitlist: true,
       },
     },
   }) satisfies Prisma.BatchSelect;
 
 function toBatchView(row: Prisma.BatchGetPayload<{ select: ReturnType<typeof viewSelect> }>): BatchView {
-  const { center, program, defaultCoach, defaultCoach2, _count, ...rest } = row;
+  const { center, program, defaultCoach, defaultCoach2, _count, enrolments, ...rest } = row;
   return {
     ...toBatchRecord(rest), center, program, defaultCoach: toCoachRef(defaultCoach), defaultCoach2: toCoachRef(defaultCoach2),
-    upcomingSessions: _count.sessions, enrolled: _count.enrolments, waitlisted: _count.waitlist,
+    upcomingSessions: _count.sessions, enrolled: enrolments.length, waitlisted: _count.waitlist,
   };
 }
 

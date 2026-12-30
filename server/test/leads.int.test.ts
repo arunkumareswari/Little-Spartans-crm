@@ -805,6 +805,12 @@ describe('a demo whose own class has no coach (D-11)', () => {
     await coachOf('Faraway', '98400 55555', there);
     const demo = (await bookDemo(admin, await newLeadViaForm())).json();
     expect(demo.classCoaches.map((c: { fullName: string }) => c.fullName)).toEqual(['Local']);
+
+    // On approved leave that day, the coach is not coming.
+    const local = await ctx.prisma.coach.findFirstOrThrow({ where: { user: { fullName: 'Local' } } });
+    const day = new Date(`${demo.demoDate}T00:00:00Z`);
+    await ctx.prisma.coachLeave.create({ data: { coachId: local.id, dateFrom: day, dateTo: day, reason: 'Away', status: 'APPROVED' } });
+    expect((await api('GET', `/demos/${demo.id}`, admin)).json().classCoaches).toEqual([]);
   });
 });
 

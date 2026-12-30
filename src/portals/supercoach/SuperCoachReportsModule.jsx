@@ -17,6 +17,7 @@ import {
 import { useCrm } from '../../context/CrmContext';
 import Modal from '../../components/common/Modal';
 import { ATTENDANCE_APPROVAL_STATUSES, ATTENDANCE_STATUSES } from '../../services/attendanceService';
+import { isActiveKid } from '../../features/attendance/dayRegister';
 import { useAttendanceApi } from '../../features/attendance/useAttendanceApi';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { addDaysIso, mondayOf } from '../../features/scheduling/sessionAdapter';
@@ -76,7 +77,7 @@ export default function SuperCoachReportsModule({
   );
 
   const scopedStudents = useMemo(
-    () => (data.students || []).filter((s) => s.status !== 'Inactive' && isAuthorizedLoc(s.center)),
+    () => (data.students || []).filter((s) => isActiveKid(s) && isAuthorizedLoc(s.center)),
     [data.students, assignedLocations]
   );
 

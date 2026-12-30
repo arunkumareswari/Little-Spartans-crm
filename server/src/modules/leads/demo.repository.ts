@@ -129,6 +129,10 @@ function toDemo(row: DemoRow, classCoaches: DemoBooking['classCoaches']): DemoBo
 }
 
 /** The class a demo joins: same centre, program, day and start time (IST), and it takes place. */
+// A coach on approved leave at the demo time is not coming (a half day covers the morning or the rest).
+const NOT_ON_LEAVE = Prisma.sql`NOT EXISTS (SELECT 1 FROM coach_leaves l WHERE l.coach_id = c.id AND l.status = 'APPROVED'
+  AND d.demo_date BETWEEN l.date_from AND l.date_to AND (l.leave_type = 'FULL_DAY' OR (l.half = 'MORNING') = (d.start_time < '12:00')))`;
+
 const CLASS_OF_DEMO = Prisma.sql`
   sessions s
   JOIN batches b ON b.id = s.batch_id AND b.center_id = d.center_id AND b.program_id = d.program_id
@@ -136,7 +140,8 @@ const CLASS_OF_DEMO = Prisma.sql`
   JOIN coaches c ON c.id = a.coach_id
   JOIN users u ON u.id = c.user_id
   WHERE s.session_date = d.demo_date AND s.status IN ('SCHEDULED', 'COMPLETED')
-    AND to_char(s.start_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') = d.start_time`;
+    AND to_char(s.start_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') = d.start_time
+    AND ${NOT_ON_LEAVE}`;
 
 /**
  * The coaches a demo reaches: those of its class. When no class with a coach matches it, the coaches who take
@@ -151,7 +156,7 @@ const DEMO_COACHES = Prisma.sql`(
   JOIN coach_assignments a ON a.session_id = s.id AND a.status = 'ACTIVE'
   JOIN coaches c ON c.id = a.coach_id
   JOIN users u ON u.id = c.user_id
-  WHERE NOT EXISTS (SELECT 1 FROM ${CLASS_OF_DEMO})
+  WHERE NOT EXISTS (SELECT 1 FROM ${CLASS_OF_DEMO}) AND ${NOT_ON_LEAVE}
 ) AS dc`;
 
 export class PrismaDemoRepository implements DemoRepository {

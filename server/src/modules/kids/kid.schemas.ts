@@ -156,6 +156,11 @@ export const kidRowSchema = z.object({
   current: enrolmentViewSchema.nullable(),
 });
 export const kidPageSchema = pageSchema(kidRowSchema);
+/** Who is in which class, for staff who may not see parents: no contacts, fees or notes. */
+const named = z.object({ id: uuid, name: z.string() });
+export const classKidPageSchema = pageSchema(kidRowSchema.pick({ id: true, code: true, firstName: true, lastName: true, gender: true, ageMonths: true }).extend({
+  current: z.object({ phase: z.enum(PHASES), startDate: isoDate, endDate: isoDate, withdrawnOn: isoDate.nullable(), renewalOfId: uuid.nullable(), center: named, program: named, batch: named }).nullable(),
+}));
 export const kidSummarySchema = z.object({ running: z.number().int(), endingSoon: z.number().int(), upcoming: z.number().int() });
 
 export const kidDetailSchema = z.object({

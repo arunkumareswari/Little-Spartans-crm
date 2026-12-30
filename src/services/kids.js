@@ -8,10 +8,14 @@ const PAGE_SIZE = 5000;
 export const enrolNewKid = idempotentPost('/kids'); // F-11: one kid per submit, even on retry
 
 /** Every kid, one row each (the list pages are followed until the total is reached). */
-export async function listAllKids() {
+export const listAllKids = () => allPages('/kids');
+/** The class lists without parent details, for the Super Coach. */
+export const listClassKids = () => allPages('/kids/class-list');
+
+async function allPages(path) {
   const items = [];
   for (let page = 1; ; page += 1) {
-    const res = await request('GET', `/kids?page=${page}&limit=${PAGE_SIZE}`);
+    const res = await request('GET', `${path}?page=${page}&limit=${PAGE_SIZE}`);
     items.push(...res.items);
     if (items.length >= res.total || res.items.length === 0) return items;
   }

@@ -115,7 +115,9 @@ const INITIAL_FORM_STATE = {
 };
 
 export default function CoachManagement() {
-  const { addToast } = useCrm();
+  const { addToast, currentUser } = useCrm();
+  // The Super Coach shares this page: hide what only the Admin may do.
+  const may = (permission) => !currentUser?.permissions || currentUser.permissions.includes(permission);
   const api = useCoachesApi();
   const coaches = api.coaches;
   // Specializations are the academy's own programs.
@@ -1615,7 +1617,7 @@ export default function CoachManagement() {
                 { id: 'professional', label: 'Professional Info', icon: Award },
                 { id: 'documents', label: 'Documents', icon: UploadCloud },
                 { id: 'salary', label: 'Salary & Bank Details', icon: CreditCard },
-                { id: 'audit', label: 'Audit History', icon: RotateCcw },
+                ...(may('audit:read') ? [{ id: 'audit', label: 'Audit History', icon: RotateCcw }] : []),
               ].map(t => {
                 const TabIcon = t.icon;
                 const isActive = viewTab === t.id;
@@ -1788,7 +1790,7 @@ export default function CoachManagement() {
                     Login link
                   </button>
                 )}
-                {!viewingCoach.roles?.includes('ADMIN') && (
+                {may('user:manage') && !viewingCoach.roles?.includes('ADMIN') && (
                   <button
                     type="button"
                     onClick={() => handleToggleSuperCoach(viewingCoach)}

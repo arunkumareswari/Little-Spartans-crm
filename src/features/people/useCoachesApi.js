@@ -17,6 +17,9 @@ import {
   putCoachPhoto,
 } from '../../services/coaches';
 import { loginLink, updateUser } from '../../services/access';
+import { getAssignmentSummary } from '../../services/assignments';
+import { todayLocalIso } from '../scheduling/batchAdapter';
+import { addDaysIso } from '../scheduling/sessionAdapter';
 import { listCoachRatings } from '../../services/coachRatings';
 import { formatRating, latestByCoach } from './coachRatings';
 import { toBankBody, toCreateBody, toUiAudit, toUiBank, toUiCoach, toUpdateBody } from './coachAdapter';
@@ -30,10 +33,15 @@ export function useCoachesApi() {
 
   const coachesQuery = useQuery({ queryKey: ['coaches'], queryFn: listAllCoaches });
   const ratingsQuery = useQuery({ queryKey: ['coach-ratings'], queryFn: () => listCoachRatings() });
+  // A coach's active batches: those with a coming class of theirs in the next 30 days.
+  const from = todayLocalIso();
+  const to = addDaysIso(from, 30);
+  const loadQuery = useQuery({ queryKey: ['assignments', 'summary', from, to], queryFn: () => getAssignmentSummary(from, to) });
   const coaches = useMemo(() => {
     const latest = latestByCoach(ratingsQuery.data);
-    return (coachesQuery.data || []).map((c) => ({ ...toUiCoach(c), rating: formatRating(latest.get(c.id)) }));
-  }, [coachesQuery.data, ratingsQuery.data]);
+    const load = loadQuery.data ? new Map(loadQuery.data.coaches.map((k) => [k.coachId, k.batches.length])) : null;
+    return (coachesQuery.data || []).map((c) => ({ ...toUiCoach(c), rating: formatRating(latest.get(c.id)), activeBatches: load ? load.get(c.id) || 0 : null }));
+  }, [coachesQuery.data, ratingsQuery.data, loadQuery.data]);
 
   const attempt = useCallback(
     async (call) => {
