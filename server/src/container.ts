@@ -11,6 +11,7 @@ import type { AppConfig } from './config/env.js';
 import { systemClock, type Clock } from './core/context.js';
 import { PrismaUnitOfWork } from './db/unit-of-work.js';
 import type { Notifier } from './integrations/notifier.js';
+import { OpenStreetMapPlaceLookup, type PlaceLookup } from './integrations/place-lookup.js';
 import { AesGcmFieldCipher } from './lib/field-crypto.js';
 import { Argon2PasswordHasher, type PasswordHasher } from './lib/password-hasher.js';
 import { TokenHasher } from './lib/token-hasher.js';
@@ -127,6 +128,8 @@ export interface ContainerOverrides {
   fileStore?: FileStore;
   /** Meta's WhatsApp Cloud API. Tests pass the memory fake. */
   whatsappCloud?: WhatsappCloudApi;
+  /** Area name of a coach's position. Tests pass one that stays offline. */
+  placeLookup?: PlaceLookup;
 }
 
 /**
@@ -198,7 +201,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     achievementService: new AchievementService({ uow, clock }),
     observationService: new ObservationService({ uow, clock }),
     familyService: new FamilyService({ uow }),
-    coachAttendanceService: new CoachAttendanceService({ uow, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir) }),
+    coachAttendanceService: new CoachAttendanceService({ uow, clock, files: overrides.fileStore ?? new LocalFileStore(config.uploadDir), places: overrides.placeLookup ?? new OpenStreetMapPlaceLookup() }),
     classMoveService: new ClassMoveService({ uow, clock }),
     compensationService: new CompensationService({ uow, clock, enrolments: enrolmentService }),
     coachSensitiveService: new CoachSensitiveService({ uow, cipher }),

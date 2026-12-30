@@ -19,6 +19,8 @@ const rowSchema = z.object({
   checkInLng: z.number().nullable(),
   checkOutLat: z.number().nullable(),
   checkOutLng: z.number().nullable(),
+  checkInPlace: z.string().nullable(),
+  checkOutPlace: z.string().nullable(),
 });
 
 // A photo comes as a data URL; the base64 text of a 2 MB image is about 2.8 MB.
