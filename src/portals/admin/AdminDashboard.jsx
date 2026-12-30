@@ -247,7 +247,7 @@ export default function AdminDashboard() {
     {
       title: 'Enrollments',
       value: enrollmentsCount,
-      pctLabel: `${allStudents.length} enrolled`,
+      pctLabel: `${enrollmentsCount} enrolled`,
       icon: GraduationCap,
       cardBg: 'bg-[#F3EAFE]',
       iconBg: 'bg-[#E5D3FD]',
