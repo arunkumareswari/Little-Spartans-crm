@@ -167,7 +167,11 @@ export function useSchedulePageApi(focusDate, replacementSessionId = null) {
   const update = (id, payload) => {
     const current = classSchedules.find((s) => s.id === id);
     return run(async () => {
-      if (isSuperCoach) return setCoach(current, payload.coachId, payload.reason);
+      if (isSuperCoach) {
+        if (payload.coachId && payload.coachId !== current.coachId) await setCoach(current, payload.coachId, payload.reason);
+        await setCoach2(current, payload.coach2Id, payload.reason);
+        return undefined;
+      }
       if (payload.batch !== current.batch || payload.location !== current.location) {
         throw new Error('A class cannot move to another batch or location. Cancel it and add a new class.');
       }
