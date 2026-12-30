@@ -107,6 +107,8 @@ export interface EnrolmentRepository {
   setAgeBandOverride(id: string, reason: string): Promise<void>;
   /** Returns false when `version` is stale (K-62). */
   withdraw(id: string, details: { withdrawnOn: string; reason: string; version: number }): Promise<boolean>;
+  /** A withdrawn plan's coming compensation classes are cancelled and its unused ones closed. Returns how many classes were cancelled. */
+  closeCompensation(id: string, details: { from: string; now: Date; reason: string }): Promise<number>;
   /** A PAID payment of the kid recorded since the enrolment was made, or covering its start month. */
   hasPaymentFor(id: string): Promise<boolean>;
   /** The kid's attendance marks in this term, and the compensation classes booked with its credits. */
@@ -392,6 +394,19 @@ export class PrismaEnrolmentRepository implements EnrolmentRepository {
     const unstarted = await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'ACTIVE', firstSessionDate: { gt: isoToDate(details.withdrawnOn) } }, data: { ...data, renewalOfId: null } });
     if (unstarted.count === 1) return true;
     return (await this.db.enrolment.updateMany({ where: { id, version: details.version, status: 'ACTIVE' }, data })).count === 1;
+  }
+
+  async closeCompensation(id: string, { from, now, reason }: { from: string; now: Date; reason: string }): Promise<number> {
+    const day = isoToDate(from);
+    const coming = { startAt: { gt: now }, sessionDate: { gte: day } };
+    const bookings = await this.db.compensationBooking.updateMany({ where: { status: 'CONFIRMED', credit: { enrolmentId: id }, targetSession: coming }, data: { status: 'CANCELLED', cancelReason: reason } });
+    const slots = await this.db.compensationSlotBooking.updateMany({ where: { releasedAt: null, credit: { enrolmentId: id }, slot: { slotDate: { gte: day } } }, data: { releasedAt: now } });
+    // Credits of a class already attended (or not yet marked) stay USED; every other one of this plan is closed.
+    await this.db.compensationCredit.updateMany({
+      where: { enrolmentId: id, status: { in: ['AVAILABLE', 'USED'] }, bookings: { none: { status: { not: 'CANCELLED' } } }, slotBookings: { none: { releasedAt: null } } },
+      data: { status: 'EXPIRED' },
+    });
+    return bookings.count + slots.count;
   }
 
   async classRecords(id: string) {

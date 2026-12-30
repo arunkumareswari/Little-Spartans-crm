@@ -245,7 +245,8 @@ export class EnrolmentService implements EnrolmentCalendarListener {
       if (!(await repos.enrolments.withdraw(enrolmentId, { withdrawnOn: input.effectiveDate, reason: input.reason, version: input.version }))) {
         throw new CodedConflictError('STALE', 'This enrolment changed while you were looking at it. Reload and try again.');
       }
-      await repos.audit.append(auditFrom(actor, { action: 'enrolment.withdraw', entityType: 'enrolment', entityId: enrolmentId, before: { status: e.status, endDate: e.endDate }, after: { status: 'WITHDRAWN', withdrawnOn: input.effectiveDate }, reason: input.reason }));
+      const cancelledClasses = await repos.enrolments.closeCompensation(enrolmentId, { from: input.effectiveDate, now: this.deps.clock.now(), reason: 'Plan withdrawn' });
+      await repos.audit.append(auditFrom(actor, { action: 'enrolment.withdraw', entityType: 'enrolment', entityId: enrolmentId, before: { status: e.status, endDate: e.endDate }, after: { status: 'WITHDRAWN', withdrawnOn: input.effectiveDate, cancelledClasses }, reason: input.reason }));
       const parentIds = (await repos.kids.guardiansOf(e.childId)).map((g) => g.parent.id);
       await repos.events.append('ENROLMENT_WITHDRAWN', { enrolmentId, childId: e.childId, parentIds, effectiveDate: input.effectiveDate });
       return { childId: e.childId };

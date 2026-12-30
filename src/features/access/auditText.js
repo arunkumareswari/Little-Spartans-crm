@@ -22,7 +22,7 @@ const SPECIAL = {
   'consent.record': "Saved a parent's consent", 'consent.withdraw': "Removed a parent's consent", 'data.export': 'Downloaded data', 'demo.coach': "Changed the demo's coach", 'demo.override': 'Changed the demo result',
   'enrolment.create': 'Added a kid to a program', 'enrolment.end_date_recalculated': 'Due Date moved', 'guardian.set_primary': 'Changed the main parent', 'lead.activity': 'Added an enquiry note',
   'lead.auto_lost': 'Enquiry closed automatically', 'lead.convert': 'Enrolled a kid from an enquiry', 'lead.stage': "Changed the enquiry's stage", 'legal.accept': 'Accepted the terms', 'legal.draft_saved': 'Changed the terms',
-  'legal.publish': 'Published the terms', 'parent.phone_change': "Changed a parent's phone number", 'session.copy_day': 'Copied classes to another day', 'session.details': 'Changed class details',
+  'legal.publish': 'Published the terms', 'parent.phone_change': "Changed a parent's phone number", 'session.copy_day': 'Copied classes to another day', 'session.details': 'Changed class details', 'session.restore': 'Put a moved class back',
   'settings.academic_year': 'Changed the academic year', 'settings.academy_profile': 'Changed the academy details', 'settings.brand_palette': 'Changed the brand colours', 'user.invite_resent': 'Sent the login link again',
   'user.reset_link': 'Made a password reset link', 'user.update_reset_mfa': 'Reset a login code', 'whatsapp.automation_update': 'Changed a WhatsApp automation', 'whatsapp.campaign_cancel': 'Cancelled a WhatsApp campaign',
   'whatsapp.campaign_create': 'Added a WhatsApp campaign', 'whatsapp.campaign_resume': 'Resumed a WhatsApp campaign', 'whatsapp.connect': 'Connected WhatsApp', 'whatsapp.disconnect': 'Disconnected WhatsApp',

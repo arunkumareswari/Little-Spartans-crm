@@ -4,6 +4,7 @@ import { NotFoundError, ValidationError } from '../../core/errors.js';
 import { BatchService } from './batch.service.js';
 import { HolidayService, type DeclareHolidayInput } from './holiday.service.js';
 import { SessionGenerator } from './session-generator.js';
+import { SessionService } from './session.service.js';
 
 const CONFIRM = { confirm: true as const, reason: 'Declared in error' };
 const declare = (over: Partial<DeclareHolidayInput> = {}): DeclareHolidayInput => ({
@@ -135,6 +136,18 @@ describe('HolidayService', () => {
       await holidays.remove(w.admin, declared.holiday.id, CONFIRM);
       expect(session('2026-12-01').status).toBe('HOLIDAY'); // past: stays as it was
       expect(session('2026-12-10').status).toBe('SCHEDULED');
+    });
+
+    it('S-47: a class the holiday moved to another date comes back, and the new date is dropped', async () => {
+      const sessions = new SessionService({ uow: w.uow, clock: w.clock });
+      holidays = new HolidayService({ uow: w.uow, clock: w.clock, sessions });
+      const original = session('2026-12-24');
+      const declared = await holidays.declare(w.admin, declare({ scope: 'BATCH', batchId: kkBatchId, dateFrom: '2026-12-24', moves: [{ sessionId: original.id, date: '2026-12-26', startTime: '16:00' }] }));
+      if (declared.dryRun) throw new Error();
+      expect(session('2026-12-26').status).toBe('SCHEDULED');
+      await holidays.remove(w.admin, declared.holiday.id, CONFIRM);
+      expect(session('2026-12-24')).toMatchObject({ status: 'SCHEDULED', holidayId: null, rescheduledToSessionId: null });
+      expect(session('2026-12-26')).toBeUndefined();
     });
 
     it('unknown or already removed holidays → 404', async () => {

@@ -181,6 +181,15 @@ export class InMemorySessions implements SessionRepository {
   async clearHoliday(ids: string[]) {
     for (const s of this.sessions) if (ids.includes(s.id)) Object.assign(s, { status: 'SCHEDULED', holidayId: null });
   }
+  async tagHoliday(ids: string[], holidayId: string) {
+    for (const s of this.sessions) if (ids.includes(s.id)) Object.assign(s, { holidayId });
+  }
+  async movedByHoliday(holidayId: string) {
+    return this.sessions.filter((s) => s.holidayId === holidayId && s.status === 'RESCHEDULED').map((s) => this.withCentre(s));
+  }
+  async restoreMoved(id: string) {
+    Object.assign(this.sessions.find((s) => s.id === id)!, { status: 'SCHEDULED', rescheduledToSessionId: null, holidayId: null });
+  }
   async overlapsInBatch(batchId: string, startAt: Date, endAt: Date, excludeId?: string) {
     return this.sessions.some((s) => s.batchId === batchId && s.status === 'SCHEDULED' && s.id !== excludeId && s.startAt < endAt && s.endAt > startAt);
   }

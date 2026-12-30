@@ -54,7 +54,7 @@ export const MAX_NOTE_LENGTH = 200;
 const NO_LISTENER = new NoEnrolmentListener();
 
 export class HolidayService {
-  constructor(private readonly deps: { uow: UnitOfWork<HolidayRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener; sessions?: Pick<SessionService, 'rescheduleIn'> }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<HolidayRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener; sessions?: Pick<SessionService, 'rescheduleIn' | 'restoreIn'> }) {}
 
   private get listener(): EnrolmentCalendarListener {
     return this.deps.enrolments ?? NO_LISTENER;
@@ -95,6 +95,7 @@ export class HolidayService {
       if (moves.some((m) => !ids.delete(m.sessionId))) throw new ValidationError('Please fix the highlighted fields', [{ path: 'moves', message: 'One of the classes to move is not on these days. Reload and try again.' }]);
       const reason = `Holiday: ${input.note?.trim() || input.dateFrom}`;
       for (const m of moves) await this.deps.sessions!.rescheduleIn(repos, actor, m.sessionId, { confirm: true, reason }, { date: m.date, startTime: m.startTime });
+      await classSessions.tagHoliday(moves.map((m) => m.sessionId), holiday.id); // removing the holiday brings them back
       const sessionIds = [...ids];
       await classSessions.setHoliday(sessionIds, holiday.id);
       await events.append('HOLIDAY_DECLARED', { holidayId: holiday.id, sessionIds }); // S-45
@@ -125,6 +126,11 @@ export class HolidayService {
       }
       for (const [holidayId, ids] of repoint) await classSessions.setHoliday(ids, holidayId);
       await classSessions.clearHoliday(restore);
+
+      for (const s of await classSessions.movedByHoliday(id)) {
+        if (coveringHoliday(others, { date: s.sessionDate, batchId: s.batchId, centerId: s.centerId })) continue; // still a holiday: keep the new date
+        await this.deps.sessions?.restoreIn(repos, actor, s.id, change);
+      }
 
       await this.listener.scopeCalendarChanged(repos, actor, { batchId: holiday.batchId, centerId: holiday.centerId }); // K-33
       await events.append('HOLIDAY_REMOVED', { holidayId: id, sessionIds: sessions.map((s) => s.id) }); // S-45

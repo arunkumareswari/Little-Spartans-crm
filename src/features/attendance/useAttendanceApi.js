@@ -20,6 +20,8 @@ const MARK = { PRESENT: 'Present', ABSENT: 'Absent' };
  * `viewOnly` (Super Coach): no kid list (it carries parent contacts and needs `customer:list`); the students come
  * from the marks themselves, and only the Admin edits.
  */
+const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
   const qc = useQueryClient();
   const crm = useCrm();
@@ -55,7 +57,9 @@ export function useAttendanceApi(enabled = true, { viewOnly = false } = {}) {
         enrolledClasses: [k.current.batch.id],
         // The days the plan covers. A renewed kid was here before this term too.
         planFrom: k.current.renewalOfId ? '' : k.current.startDate,
-        planTo: k.current.endDate,
+        // A withdrawn kid is not expected from the day they left.
+        planTo: k.current.withdrawnOn ? dayBefore(k.current.withdrawnOn) : k.current.endDate,
+        phase: k.current.phase,
         parentName: k.primaryGuardian?.name || '',
         parentPhone: k.primaryGuardian?.phoneE164 || '',
         status: 'Active',

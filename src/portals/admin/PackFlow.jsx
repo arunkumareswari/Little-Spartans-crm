@@ -58,13 +58,15 @@ function ageLabel(months) {
 function RenewModal({ kid, previous, onClose, onSaved }) {
   const { addToast } = useCrm();
   const today = todayLocalIso();
+  // A withdrawn plan is not renewed: the kid starts a new one.
+  const again = previous.phase === 'WITHDRAWN';
   const batchesQuery = useQuery({ queryKey: ['batches', 'active'], queryFn: listActiveBatches });
   const batches = useMemo(() => batchesQuery.data || [], [batchesQuery.data]);
   const [program, setProgram] = useState(previous.program.id);
   const [centerId, setCenterId] = useState(previous.center.id);
   const [batchId, setBatchId] = useState(previous.batch.id);
   const [planId, setPlanId] = useState(previous.plan?.id || '');
-  const [startDate, setStartDate] = useState(() => (nextDay(previous.classesEnd || previous.endDate) > today ? nextDay(previous.classesEnd || previous.endDate) : today));
+  const [startDate, setStartDate] = useState(() => (!again && nextDay(previous.classesEnd || previous.endDate) > today ? nextDay(previous.classesEnd || previous.endDate) : today));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const { programs: allPrograms, program: chosen, plans } = useProgramPlans(program);
@@ -100,7 +102,7 @@ function RenewModal({ kid, previous, onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      const detail = await addEnrolment(kid.id, { batchId, startDate, ...(planId ? { planId } : {}), renewalOfId: previous.id, renewalVersion: previous.version, pending: true });
+      const detail = await addEnrolment(kid.id, { batchId, startDate, ...(planId ? { planId } : {}), ...(again ? {} : { renewalOfId: previous.id, renewalVersion: previous.version }), pending: true });
       const known = new Set(kid.enrolments.map((x) => x.id));
       onSaved(detail, detail.enrolments.find((x) => x.phase === 'PENDING' && !known.has(x.id)));
     } catch (err) {
@@ -111,14 +113,14 @@ function RenewModal({ kid, previous, onClose, onSaved }) {
   };
 
   return (
-    <Modal isOpen onClose={onClose} title="Renew Plan" subtitle={`${nameOf(kid)} · ${kid.code}`}>
+    <Modal isOpen onClose={onClose} title={again ? 'Enrol Again' : 'Renew Plan'} subtitle={`${nameOf(kid)} · ${kid.code}`}>
       <form onSubmit={save} className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#172B5014] px-4 py-3">
           <div>
-            <p className="text-xs text-[#172B50]/65">{(previous.dueDate || previous.endDate) < today ? 'Last Plan' : 'Current Plan'}</p>
+            <p className="text-xs text-[#172B50]/65">{again || (previous.dueDate || previous.endDate) < today ? 'Last Plan' : 'Current Plan'}</p>
             <p className="text-[13px] font-extrabold text-[#172B50] mt-0.5">{[previous.program.name, previous.plan?.name].filter(Boolean).join(' · ')}</p>
           </div>
-          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${(previous.dueDate || previous.endDate) < today ? 'bg-rose-50 text-rose-700' : 'bg-[#FFF4E8] text-[#C2410C]'}`}>{(previous.dueDate || previous.endDate) < today ? 'Ended' : 'Ends'} {formatDisplayDate(previous.dueDate || previous.endDate)}</span>
+          <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${again || (previous.dueDate || previous.endDate) < today ? 'bg-rose-50 text-rose-700' : 'bg-[#FFF4E8] text-[#C2410C]'}`}>{again ? 'Withdrawn' : (previous.dueDate || previous.endDate) < today ? 'Ended' : 'Ends'} {formatDisplayDate(again ? previous.withdrawnOn : previous.dueDate || previous.endDate)}</span>
         </div>
         {wrongAge && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">

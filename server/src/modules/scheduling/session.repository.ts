@@ -38,6 +38,11 @@ export interface SessionRepository {
   withHoliday(holidayId: string, fromDate: string): Promise<SessionWithCentre[]>;
   setHoliday(ids: string[], holidayId: string): Promise<void>;
   clearHoliday(ids: string[]): Promise<void>;
+  /** Remembers which holiday moved these classes to another date (they stay RESCHEDULED). */
+  tagHoliday(ids: string[], holidayId: string): Promise<void>;
+  movedByHoliday(holidayId: string): Promise<SessionWithCentre[]>;
+  /** Undoes a move: the class is held on its own date again. */
+  restoreMoved(id: string): Promise<void>;
   /** True when another SCHEDULED session of the batch overlaps the interval (S-52). */
   overlapsInBatch(batchId: string, startAt: Date, endAt: Date, excludeId?: string): Promise<boolean>;
 }
@@ -200,6 +205,19 @@ export class PrismaSessionRepository implements SessionRepository {
 
   async clearHoliday(ids: string[]): Promise<void> {
     if (ids.length > 0) await this.db.session.updateMany({ where: { id: { in: ids } }, data: { status: 'SCHEDULED', holidayId: null } });
+  }
+
+  async tagHoliday(ids: string[], holidayId: string): Promise<void> {
+    if (ids.length > 0) await this.db.session.updateMany({ where: { id: { in: ids } }, data: { holidayId } });
+  }
+
+  async movedByHoliday(holidayId: string): Promise<SessionWithCentre[]> {
+    const rows = await this.db.session.findMany({ where: { holidayId, status: 'RESCHEDULED' }, select: withCentreSelect, orderBy: { startAt: 'asc' } });
+    return rows.map(toWithCentre);
+  }
+
+  async restoreMoved(id: string): Promise<void> {
+    await this.db.session.update({ where: { id }, data: { status: 'SCHEDULED', rescheduledToSessionId: null, holidayId: null } });
   }
 
   async overlapsInBatch(batchId: string, startAt: Date, endAt: Date, excludeId?: string): Promise<boolean> {

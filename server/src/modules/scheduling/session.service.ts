@@ -10,6 +10,7 @@ import type { BatchRepository } from './batch.repository.js';
 import { addMinutesToTime, coveringHoliday, minutesOf, validateTimes, type FieldProblem } from './calendar.js';
 import type { HolidayRepository } from './holiday.repository.js';
 import type { SessionMoveListener } from './enrolment-listener.js';
+import type { SessionDependencies } from './session-dependencies.js';
 import type { SessionRecord, SessionView } from './scheduling.types.js';
 import type { SessionListFilter, SessionRepository } from './session.repository.js';
 
@@ -42,6 +43,7 @@ export interface RescheduleTarget {
 }
 
 export const MAX_LIST_RANGE_DAYS = 62;
+const HOLIDAY_REMOVED_REASON = 'Holiday removed';
 
 const toLink = (s: SessionRecord): SessionLink => ({ id: s.id, sessionDate: s.sessionDate, startAt: s.startAt, endAt: s.endAt, status: s.status });
 
@@ -49,7 +51,7 @@ const toLink = (s: SessionRecord): SessionLink => ({ id: s.id, sessionDate: s.se
 const NO_LISTENER = new NoEnrolmentListener();
 
 export class SessionService {
-  constructor(private readonly deps: { uow: UnitOfWork<SessionRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener; moves?: SessionMoveListener }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<SessionRepos>; clock: Clock; enrolments?: EnrolmentCalendarListener; moves?: SessionMoveListener; dependencies?: SessionDependencies }) {}
 
   private get listener(): EnrolmentCalendarListener {
     return this.deps.enrolments ?? NO_LISTENER;
@@ -141,5 +143,28 @@ export class SessionService {
     await events.append('SESSION_RESCHEDULED', { fromSessionId: id, toSessionId: created.id }); // S-54
     await audit.append(auditFrom(actor, { action: 'session.reschedule', entityType: 'session', entityId: id, before: session, after: { ...created, ...(moved ? { coachesCarried: moved.carried, coachesDropped: moved.dropped } : {}) }, reason: change.reason }));
     return { from: { ...session, status: 'RESCHEDULED', rescheduledToSessionId: created.id }, to: created };
+  }
+
+  /**
+   * The holiday that moved this class is gone: the class is held on its own date again and the new date is
+   * dropped. Left as it is when either date is over, or the class has been changed again since (S-47).
+   */
+  async restoreIn(repos: SessionRepos, actor: ActorContext, id: string, change: ConfirmedChange): Promise<boolean> {
+    const { classSessions, events, audit } = repos;
+    const now = this.deps.clock.now();
+    const session = await classSessions.findById(id);
+    if (!session || session.status !== 'RESCHEDULED' || !session.rescheduledToSessionId || session.startAt <= now) return false;
+    const moved = await classSessions.findById(session.rescheduledToSessionId);
+    if (!moved || moved.status !== 'SCHEDULED' || moved.startAt <= now) return false;
+
+    await classSessions.restoreMoved(id);
+    await this.deps.moves?.sessionRescheduled(repos, actor, { fromSessionId: moved.id, toSessionId: id, startAt: session.startAt, endAt: session.endAt }); // coaches come back
+    const withData = await this.deps.dependencies?.hasDependents([moved.id]);
+    if (withData?.has(moved.id)) await classSessions.cancel(moved.id, { reason: HOLIDAY_REMOVED_REASON, at: now, by: actor.userId, compCreditGranted: false });
+    else await classSessions.deleteMany([moved.id]);
+    await this.listener.batchCalendarChanged(repos, actor, session.batchId);
+    await events.append('SESSION_RESCHEDULED', { fromSessionId: moved.id, toSessionId: id });
+    await audit.append(auditFrom(actor, { action: 'session.restore', entityType: 'session', entityId: id, before: moved, after: session, reason: change.reason }));
+    return true;
   }
 }

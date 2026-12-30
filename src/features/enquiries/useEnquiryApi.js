@@ -109,7 +109,7 @@ export function useEnquiryApi() {
 
   /** Book a demo for the enquiry. Resolves to `{ success, demo?, error? }`. */
   const scheduleDemo = useCallback(
-    async (enquiry, { demoDate, demoTime, location, program }) => {
+    async (enquiry, { demoDate, demoTime, location, program, childAge }) => {
       // The popup may have picked another centre or program for this demo; otherwise the lead's own are used.
       const picked = resolveRefs({ center: location, interestedProgram: program }, { centers, programs });
       const centerId = picked.centerId || enquiry.centerId;
@@ -118,6 +118,8 @@ export function useEnquiryApi() {
         return { success: false, error: 'Pick a centre and a program on this enquiry (Edit) before scheduling a demo.' };
       }
       try {
+        // Age typed in the popup: keep it on the enquiry first, the demo is checked against it.
+        if (childAge) await updateLead(enquiry.id, { version: enquiry.version, childAgeMonths: parseInt(childAge, 10) * 12 });
         const demo = await bookOrReschedule(demosQuery.data || [], enquiry.id, {
           centerId,
           programId,
