@@ -679,6 +679,11 @@ export default function CoachPortalView() {
                 </div>
               </div>
 
+              {(todayCoachAttendance?.checkOutPlace || todayCoachAttendance?.checkInPlace) && (
+                <p className="text-center text-[11px] font-bold text-[#172B50]">
+                  {todayCoachAttendance.checkOutPlace || todayCoachAttendance.checkInPlace}
+                </p>
+              )}
               {(todayCoachAttendance?.checkInMap || todayCoachAttendance?.checkOutMap) && (
                 <a
                   href={todayCoachAttendance.checkOutMap || todayCoachAttendance.checkInMap}

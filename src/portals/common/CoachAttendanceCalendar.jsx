@@ -355,6 +355,8 @@ export default function CoachAttendanceCalendar({
         checkOutPhoto: rec.checkOutPhoto || null,
         checkInMap: rec.checkInMap || null,
         checkOutMap: rec.checkOutMap || null,
+        checkInPlace: rec.checkInPlace || null,
+        checkOutPlace: rec.checkOutPlace || null,
         checkOutLocation: rec.checkOutLocation || rec.locationName || 'Main Center',
         totalDuration: rec.totalDurationFormatted || (rec.checkInIso && rec.checkOutIso ? calculateWorkingDuration(rec.checkInIso, rec.checkOutIso).formatted : '--'),
         status: eventStatus,
@@ -1390,9 +1392,15 @@ export default function CoachAttendanceCalendar({
                     </div>
 
                     <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between pt-1">
-                      <span>Location:</span>
+                      <span>Class centre:</span>
                       <strong className="text-[#172B50] font-black">{inspectModalEntry.checkInLocation}</strong>
                     </div>
+                    {inspectModalEntry.checkInPlace && (
+                      <div className="text-[11px] text-[#172B50]/70 flex items-start justify-between gap-3">
+                        <span className="shrink-0">Check-in area:</span>
+                        <strong className="text-[#172B50] font-black text-right">{inspectModalEntry.checkInPlace}</strong>
+                      </div>
+                    )}
                     <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between">
                       <span>Check-in GPS:</span>
                       {inspectModalEntry.checkInMap ? (
@@ -1459,9 +1467,15 @@ export default function CoachAttendanceCalendar({
                     </div>
 
                     <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between pt-1">
-                      <span>Location:</span>
+                      <span>Class centre:</span>
                       <strong className="text-[#172B50] font-black">{inspectModalEntry.checkOutLocation}</strong>
                     </div>
+                    {inspectModalEntry.checkOutPlace && (
+                      <div className="text-[11px] text-[#172B50]/70 flex items-start justify-between gap-3">
+                        <span className="shrink-0">Check-out area:</span>
+                        <strong className="text-[#172B50] font-black text-right">{inspectModalEntry.checkOutPlace}</strong>
+                      </div>
+                    )}
                     <div className="text-[11px] text-[#172B50]/70 flex items-center justify-between">
                       <span>Check-out GPS:</span>
                       {inspectModalEntry.checkOutMap ? (

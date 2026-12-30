@@ -77,6 +77,8 @@ export function useCoachClockApi(mySchedules) {
       checkOutIso: row.checkOutAt,
       checkInMap: mapUrl(row.checkInLat, row.checkInLng),
       checkOutMap: mapUrl(row.checkOutLat, row.checkOutLng),
+      checkInPlace: row.checkInPlace || null,
+      checkOutPlace: row.checkOutPlace || null,
       totalDurationFormatted: row.checkOutAt ? `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}` : undefined,
     };
   }, [registerQuery.data, mySchedules, today, minute]);

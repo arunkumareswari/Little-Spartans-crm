@@ -154,6 +154,8 @@ export function useCoachCalendarApi(enabled = true) {
           checkOutIso: r.checkOutAt,
           checkInMap: mapUrl(r.checkInLat, r.checkInLng),
           checkOutMap: mapUrl(r.checkOutLat, r.checkOutLng),
+          checkInPlace: r.checkInPlace || null,
+          checkOutPlace: r.checkOutPlace || null,
           locationName: r.session.center.name,
           late: r.status === 'LATE',
           checkInPhoto: r.hasCheckInPhoto ? coachPhotoUrl(r.session.id, r.coach.id, 'check-in') : undefined,
