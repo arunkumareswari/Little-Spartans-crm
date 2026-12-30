@@ -548,6 +548,9 @@ export default function ClassSchedulesPage() {
         (editingSchedule.additionalCoaches?.[0]?.assignmentId && scheduleForm.coach2Id && scheduleForm.coach2Id !== editingSchedule.additionalCoaches[0].coachId))
   );
 
+  // The Super Coach may change who takes a class, not when or where it is held.
+  const coachOnly = isSuperCoach && Boolean(editingSchedule);
+
   const handleSaveSchedule = async (e) => {
     e.preventDefault();
 
@@ -1122,7 +1125,7 @@ export default function ClassSchedulesPage() {
                                       <span>Edit Schedule</span>
                                     </button>
 
-                                    {sch.status !== 'Cancelled' && (
+                                    {!isSuperCoach && sch.status !== 'Cancelled' && (
                                       <button
                                         type="button"
                                         onClick={(e) => {
@@ -1137,7 +1140,7 @@ export default function ClassSchedulesPage() {
                                       </button>
                                     )}
 
-                                    {sch.status !== 'Cancelled' && sch.status !== 'Completed' && (
+                                    {!isSuperCoach && sch.status !== 'Cancelled' && sch.status !== 'Completed' && (
                                       <button
                                         type="button"
                                         onClick={(e) => {
@@ -1220,7 +1223,7 @@ export default function ClassSchedulesPage() {
                             >
                               <Edit3 className="w-3 h-3" /> Edit
                             </button>
-                            {sch.status !== 'Completed' && sch.status !== 'Cancelled' && (
+                            {!isSuperCoach && sch.status !== 'Completed' && sch.status !== 'Cancelled' && (
                               <button
                                 type="button"
                                 onClick={() => completeClassSchedule(sch.id)}
@@ -1516,7 +1519,7 @@ export default function ClassSchedulesPage() {
                                       <span>Edit Schedule</span>
                                     </button>
 
-                                    {sch.status !== 'Cancelled' && (
+                                    {!isSuperCoach && sch.status !== 'Cancelled' && (
                                       <button
                                         type="button"
                                         onClick={(e) => {
@@ -1531,7 +1534,7 @@ export default function ClassSchedulesPage() {
                                       </button>
                                     )}
 
-                                    {sch.status !== 'Cancelled' && sch.status !== 'Completed' && (
+                                    {!isSuperCoach && sch.status !== 'Cancelled' && sch.status !== 'Completed' && (
                                       <button
                                         type="button"
                                         onClick={(e) => {
@@ -1950,6 +1953,7 @@ export default function ClassSchedulesPage() {
               <AppSelect
                 required
                 value={scheduleForm.location}
+                disabled={coachOnly}
                 onChange={(e) => handleLocationChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
@@ -1973,6 +1977,7 @@ export default function ClassSchedulesPage() {
               <AppSelect
                 required
                 value={scheduleForm.program}
+                disabled={coachOnly}
                 onChange={(e) => handleProgramChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
@@ -1992,6 +1997,7 @@ export default function ClassSchedulesPage() {
               <AppSelect
                 required
                 value={scheduleForm.batchId}
+                disabled={coachOnly}
                 onChange={(e) => handleBatchChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
@@ -2018,6 +2024,7 @@ export default function ClassSchedulesPage() {
               <DateInput
                 required
                 value={scheduleForm.date}
+                disabled={coachOnly}
                 onChange={(e) => handleDateChange(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               />
@@ -2030,6 +2037,7 @@ export default function ClassSchedulesPage() {
               <TimeInput
                 required
                 value={scheduleForm.startTime}
+                disabled={coachOnly}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, startTime: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               />
@@ -2042,6 +2050,7 @@ export default function ClassSchedulesPage() {
               <TimeInput
                 required
                 value={scheduleForm.endTime}
+                disabled={coachOnly}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, endTime: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               />
@@ -2057,6 +2066,7 @@ export default function ClassSchedulesPage() {
               </label>
               <AppSelect
                 value={scheduleForm.venue}
+                disabled={coachOnly}
                 onChange={(e) => setScheduleForm({ ...scheduleForm, venue: e.target.value })}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-semibold focus:outline-none focus:border-[#F4510B]"
               >
@@ -2177,6 +2187,7 @@ export default function ClassSchedulesPage() {
             <input
               type="text"
               value={scheduleForm.notes}
+              disabled={coachOnly}
               onChange={(e) => setScheduleForm({ ...scheduleForm, notes: e.target.value })}
               placeholder="e.g. Focus on warm-up drills, agility cones..."
               className="w-full px-3 py-2 text-xs rounded-xl border border-[#172B5022] text-[#172B50] bg-white font-medium focus:outline-none focus:border-[#F4510B]"
