@@ -8,7 +8,7 @@ const save = src.slice(src.indexOf('const handleSaveRequest'), src.indexOf('cons
 
 describe('equipment request form', () => {
   it('opens on existing equipment when the centre has any', () => {
-    expect(src).toContain("equipmentMode: first ? 'existing' : 'new'");
+    expect(src).not.toContain('New Item Name');
   });
 
   it('waits for the result and stays open when it fails', () => {

@@ -1,6 +1,6 @@
 // The Super Coach and Coach portal menus (flat lists): the sidebar draws them, and every page header takes
 // its breadcrumb, icon and title from them.
-import { BarChart2, Calendar, CalendarCheck, ClipboardCheck, Layers, MapPin, Package, PlayCircle, ShieldCheck, User, UserCheck, Users } from 'lucide-react';
+import { BarChart2, Calendar, CalendarCheck, ClipboardCheck, Layers, MapPin, Package, PlayCircle, ShieldCheck, Shuffle, User, UserCheck, Users } from 'lucide-react';
 
 export const SUPER_COACH_NAV = [
   { id: 'evaluations', label: 'Evaluation Review', icon: ShieldCheck },
@@ -26,6 +26,7 @@ export const COACH_NAV = [
   { id: 'batches', label: 'My Batches', icon: Layers },
   { id: 'attendance', label: 'My Attendance', icon: CalendarCheck },
   { id: 'kids_attendance', label: 'Kids Attendance', icon: Users },
+  { id: 'compensation', label: 'Compensation Classes', icon: Shuffle },
   { id: 'evaluations', label: 'Evaluations', icon: ClipboardCheck },
   { id: 'equipment', label: 'Equipment Check', icon: Package },
   { id: 'profile', label: 'My Profile', icon: User },
@@ -41,7 +42,7 @@ export function isFlatNavActive(item, currentView, activeSubTab) {
   return (
     currentView === item.id ||
     (item.id === 'batches' && (currentView === 'batches' || currentView === 'classes' || currentView === 'schedule' || currentView === 'schedules')) ||
-    (item.id === 'attendance' && (currentView === 'attendance' || currentView === 'attendance_leave' || currentView === 'leave_requests' || currentView === 'compensation_class' || currentView === 'leaves' || currentView === 'compensation' || currentView === 'attendance_compensation')) ||
+    (item.id === 'attendance' && (currentView === 'attendance' || currentView === 'attendance_leave' || currentView === 'leave_requests' || currentView === 'compensation_class' || currentView === 'leaves' || currentView === 'attendance_compensation')) ||
     (item.id === 'evaluations' && (currentView === 'evaluations' || currentView === 'child_evaluations' || currentView === 'evaluation_history' || currentView === 'returned_evaluations')) ||
     (item.id === 'child_evaluations' && currentView === 'evaluations') ||
     (item.id === 'programs' && (currentView === 'programs' || (currentView === 'programs_achievements' && activeSubTab === 'explore'))) ||

@@ -9,6 +9,7 @@ import { istTime } from '../scheduling/sessionAdapter';
 import { to12h } from '../programs/batchPageAdapter';
 
 const EARLY_MINUTES = 60; // CA-02: check-in opens 60 minutes before the class
+const mapUrl = (lat, lng) => (lat == null || lng == null ? null : `https://www.google.com/maps?q=${lat},${lng}`);
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (value) => (value ? to12h(istTime(value)) : '');
 
@@ -74,6 +75,8 @@ export function useCoachClockApi(mySchedules) {
       checkOutPhoto: row.hasCheckOutPhoto ? coachPhotoUrl(row.session.id, row.coach.id, 'check-out') : undefined,
       checkOutTime: clock(row.checkOutAt),
       checkOutIso: row.checkOutAt,
+      checkInMap: mapUrl(row.checkInLat, row.checkInLng),
+      checkOutMap: mapUrl(row.checkOutLat, row.checkOutLng),
       totalDurationFormatted: row.checkOutAt ? `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}` : undefined,
     };
   }, [registerQuery.data, mySchedules, today, minute]);

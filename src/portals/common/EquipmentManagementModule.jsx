@@ -377,7 +377,7 @@ export default function EquipmentManagementModule({
       // Only listed equipment can be requested, so start from the centre's list when it has any.
       const first = scopedEquipmentList[0];
       setRequestForm({
-        equipmentMode: first ? 'existing' : 'new',
+        equipmentMode: 'existing',
         equipmentId: first?.id || '',
         equipmentName: first?.name || '',
         category: first?.category || EQUIPMENT_CATEGORIES[0],
@@ -1848,7 +1848,7 @@ export default function EquipmentManagementModule({
                 setRequestForm({
                   ...requestForm,
                   requestType: reqType,
-                  equipmentMode: (reqType === 'New Equipment Required' || reqType === 'Additional Quantity Required') ? 'new' : 'existing'
+                  equipmentMode: 'existing'
                 });
               }}
               className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020] focus:ring-2 focus:ring-[#F4510B]"
@@ -1859,32 +1859,6 @@ export default function EquipmentManagementModule({
                 </option>
               ))}
             </AppSelect>
-          </div>
-
-          {/* Mode toggle: Existing vs New equipment */}
-          <div className="flex items-center gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() => setRequestForm({ ...requestForm, equipmentMode: 'existing' })}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                requestForm.equipmentMode === 'existing'
-                  ? 'bg-[#172B50] text-white'
-                  : 'bg-[#FFF4E8] text-[#172B50] border border-[#172B5015]'
-              }`}
-            >
-              Select Existing Item
-            </button>
-            <button
-              type="button"
-              onClick={() => setRequestForm({ ...requestForm, equipmentMode: 'new', equipmentId: '' })}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                requestForm.equipmentMode === 'new'
-                  ? 'bg-[#172B50] text-white'
-                  : 'bg-[#FFF4E8] text-[#172B50] border border-[#172B5015]'
-              }`}
-            >
-              New Item Name
-            </button>
           </div>
 
           {requestForm.equipmentMode === 'existing' ? (
@@ -1911,35 +1885,7 @@ export default function EquipmentManagementModule({
                 ))}
               </AppSelect>
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Equipment Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Junior Gymnastics Beam"
-                  value={requestForm.equipmentName}
-                  onChange={(e) => setRequestForm({ ...requestForm, equipmentName: e.target.value })}
-                  className="w-full px-3 py-2 text-xs bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-[#172B50] block mb-1">Equipment Category *</label>
-                <AppSelect
-                  value={requestForm.category}
-                  onChange={(e) => setRequestForm({ ...requestForm, category: e.target.value })}
-                  className="w-full px-3 py-2 text-xs font-bold bg-[#FFF4E8] text-[#172B50] rounded-xl border border-[#172B5020]"
-                >
-                  {EQUIPMENT_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </AppSelect>
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {/* Quantities */}
           <div className="grid grid-cols-2 gap-3">

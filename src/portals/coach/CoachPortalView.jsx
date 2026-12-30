@@ -534,9 +534,9 @@ export default function CoachPortalView() {
               </div>
             </div>
 
-            {/* 3. Makeups */}
+            {/* 3. Attendance */}
             <div 
-              onClick={() => setCurrentView('compensation')}
+              onClick={() => setCurrentView('kids_attendance')}
               className="relative overflow-hidden bg-[#F0FDF4] border border-[#DCFCE7] shadow-[0_4px_16px_rgba(22,163,74,0.04)] hover:shadow-[0_6px_20px_rgba(22,163,74,0.08)] transition-all cursor-pointer group flex items-center gap-3 rounded-2xl p-4 h-[98px] overflow-hidden"
             >
               <div className="absolute -bottom-6 -right-6 w-16 h-16 rounded-full bg-[#BBF7D0]/40 blur-lg pointer-events-none" />
@@ -678,6 +678,18 @@ export default function CoachPortalView() {
                   </div>
                 </div>
               </div>
+
+              {(todayCoachAttendance?.checkInMap || todayCoachAttendance?.checkOutMap) && (
+                <a
+                  href={todayCoachAttendance.checkOutMap || todayCoachAttendance.checkInMap}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#F4510B] underline"
+                >
+                  <MapPin className="w-3 h-3" />
+                  View my location
+                </a>
+              )}
 
               {/* Check In & Check Out Action Buttons */}
               <div className="grid grid-cols-2 gap-2 pt-1.5">
@@ -1577,13 +1589,13 @@ export default function CoachPortalView() {
         isOpen={isLeaveOpen}
         onClose={() => setIsLeaveOpen(false)}
         title="Apply Coach Leave"
-        subtitle="Request planned leave for Super Coach & Admin sequential review"
+        subtitle="Request planned leave. The Super Coach or the Admin approves it."
       >
         <form onSubmit={handleApplyCoachLeave} className="space-y-3.5 text-xs">
           {/* Status notice */}
           <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
             <span className="font-bold block">Approval Process:</span>
-            On submission, status will be <strong>"Pending Super Coach Review"</strong>. Once recommended by Super Coach, it moves to <strong>"Pending Admin Final Approval"</strong>.
+            Your request waits for approval. The <strong>Super Coach</strong> or the <strong>Admin</strong> approves it.
           </div>
 
           {/* Leave Type */}

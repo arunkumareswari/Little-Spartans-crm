@@ -1226,6 +1226,11 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                           <div>
                             <div className="font-extrabold text-[#172B50] text-xs sm:text-[13px] leading-tight">
                               {student.name}
+                              {student.isMakeup && (
+                                <span className="ml-2 inline-block px-1.5 py-0.5 rounded-md bg-[#FFF4E8] border border-[#F4510B]/25 text-[#F4510B] text-[10px] font-bold align-middle">
+                                  Compensation{student.fromCenter ? ` · ${student.fromCenter}` : ''}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] font-bold text-[#F4510B]/80 mt-0.5">
                               {student.unifiedJourneyId || student.rollNo || student.id}

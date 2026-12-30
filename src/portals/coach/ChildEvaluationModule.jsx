@@ -79,6 +79,17 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
   const [isProgDropdownOpen, setIsProgDropdownOpen] = useState(false);
   const [isBatchDropdownOpen, setIsBatchDropdownOpen] = useState(false);
   const [isCycleDropdownOpen, setIsCycleDropdownOpen] = useState(false);
+  useEffect(() => {
+    const away = (e) => {
+      const inside = e.target.closest?.('[data-eval-filter]')?.getAttribute('data-eval-filter');
+      if (inside !== 'location') setIsLocDropdownOpen(false);
+      if (inside !== 'program') setIsProgDropdownOpen(false);
+      if (inside !== 'batch') setIsBatchDropdownOpen(false);
+      if (inside !== 'cycle') setIsCycleDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, []);
 
   // Search & Filter state in child list
   const [childSearchQuery, setChildSearchQuery] = useState('');
@@ -389,7 +400,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
         {/* 1. Location */}
         <div className="relative">
           <label className="text-[11px] font-bold text-[#172B50]/70 block mb-1">Location</label>
-          <div className="relative">
+          <div className="relative" data-eval-filter="location">
             <button
               type="button"
               onClick={() => setIsLocDropdownOpen(!isLocDropdownOpen)}
@@ -425,7 +436,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
         {/* 2. Program */}
         <div className="relative">
           <label className="text-[11px] font-bold text-[#172B50]/70 block mb-1">Program</label>
-          <div className="relative">
+          <div className="relative" data-eval-filter="program">
             <button
               type="button"
               onClick={() => setIsProgDropdownOpen(!isProgDropdownOpen)}
@@ -461,7 +472,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
         {/* 3. Batch */}
         <div className="relative">
           <label className="text-[11px] font-bold text-[#172B50]/70 block mb-1">Batch</label>
-          <div className="relative">
+          <div className="relative" data-eval-filter="batch">
             <button
               type="button"
               onClick={() => setIsBatchDropdownOpen(!isBatchDropdownOpen)}
@@ -497,7 +508,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
         {/* 4. Evaluation Cycle */}
         <div className="relative">
           <label className="text-[11px] font-bold text-[#172B50]/70 block mb-1">Evaluation Cycle</label>
-          <div className="relative">
+          <div className="relative" data-eval-filter="cycle">
             <button
               type="button"
               onClick={() => setIsCycleDropdownOpen(!isCycleDropdownOpen)}
@@ -712,7 +723,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('badges')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'badges'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -725,7 +736,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('skills')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'skills'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -738,7 +749,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('observations')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'observations'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -751,7 +762,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('submissions')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'submissions'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -764,7 +775,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('plan')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'plan'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -777,7 +788,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('previous')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'previous'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
