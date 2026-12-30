@@ -81,6 +81,8 @@ export interface SessionBooking {
   code: string;
   name: string;
   enrolmentId: string;
+  /** The location of the kid's own batch. */
+  fromCenter?: string;
 }
 
 /** Persistence of compensation credits and bookings. Services depend on this interface, not on Prisma. */
@@ -362,7 +364,9 @@ export class PrismaCompensationRepository implements CompensationRepository {
       include: { child: { select: { id: true, code: true, firstName: true, lastName: true } }, credit: { select: { enrolmentId: true } } },
       orderBy: { createdAt: 'asc' },
     });
-    return rows.map((b) => ({ bookingId: b.id, status: b.status, childId: b.child.id, code: b.child.code, name: fullName(b.child), enrolmentId: b.credit.enrolmentId }));
+    const packs = await this.db.enrolment.findMany({ where: { id: { in: rows.map((b) => b.credit.enrolmentId) } }, select: { id: true, batch: { select: { center: { select: { name: true } } } } } });
+    const home = new Map(packs.map((e) => [e.id, e.batch.center.name]));
+    return rows.map((b) => ({ bookingId: b.id, status: b.status, childId: b.child.id, code: b.child.code, name: fullName(b.child), enrolmentId: b.credit.enrolmentId, fromCenter: home.get(b.credit.enrolmentId) }));
   }
 
   async bookingOf(childId: string, sessionId: string) {

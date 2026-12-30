@@ -64,6 +64,7 @@ beforeEach(async () => {
   }
   aarav = await kid('LS-2026-0001', 'Aarav', '2026-12-01', '2027-03-01');
   diya = await kid('LS-2026-0002', 'Diya', '2026-12-08', '2027-03-01'); // starts after the first Thursday
+  clock.current = new Date('2026-12-01T11:30:00Z'); // Tuesday 17:00 IST: the class is starting
 });
 
 describe('roster', () => {
@@ -108,12 +109,13 @@ describe('marking', () => {
     expect(roster.summary).toEqual({ total: 1, present: 1, absent: 0, unmarked: 0 });
   });
 
-  it('AT-02 the day before and the day after are allowed; two days away is not', async () => {
-    // Thursday 3 Dec session: Tue 1 Dec is two days before.
+  it('AT-02 a coach marks from 15 minutes before the class to the day after', async () => {
+    // Thursday 3 Dec 17:00 IST is 11:30Z.
+    clock.current = new Date('2026-12-03T11:14:00Z'); // 16 minutes early
     const early = await mark('COACH', thu, [{ childId: aarav, status: 'PRESENT' }]);
     expect(early.statusCode).toBe(422);
-    expect(early.json().code).toBe('OUTSIDE_MARKING_WINDOW');
-    clock.current = new Date('2026-12-02T04:30:00Z'); // Wed: the day before
+    expect(early.json().code).toBe('CLASS_NOT_STARTED');
+    clock.current = new Date('2026-12-03T11:15:00Z');
     expect((await mark('COACH', thu, [{ childId: aarav, status: 'PRESENT' }])).statusCode).toBe(200);
     clock.current = new Date('2026-12-05T04:30:00Z'); // Sat: two days after
     expect((await mark('COACH', thu, [{ childId: aarav, status: 'ABSENT' }])).statusCode).toBe(422);
