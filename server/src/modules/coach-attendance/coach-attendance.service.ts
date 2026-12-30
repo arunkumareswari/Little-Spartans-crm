@@ -2,6 +2,7 @@ import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, CodedConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../core/errors.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import type { FileStore } from '../../integrations/file-store.js';
+import type { PlaceLookup } from '../../integrations/place-lookup.js';
 import { parseImageDataUrl } from '../../lib/image-upload.js';
 import { isoToDate } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
@@ -32,6 +33,8 @@ export interface CoachDayRow {
   checkInLng: number | null;
   checkOutLat: number | null;
   checkOutLng: number | null;
+  checkInPlace: string | null;
+  checkOutPlace: string | null;
 }
 
 /** What the coach sends with a check-in or check-out: a photo (data URL), or why there is none. */
@@ -52,7 +55,12 @@ export interface PhotoInput {
  *  A session that ended without a check-in is MISSED in the register; an upcoming or running one is UPCOMING.
  */
 export class CoachAttendanceService {
-  constructor(private readonly deps: { uow: UnitOfWork<CoachAttendanceRepos>; clock: Clock; files: FileStore }) {}
+  constructor(private readonly deps: { uow: UnitOfWork<CoachAttendanceRepos>; clock: Clock; files: FileStore; places: PlaceLookup }) {}
+
+  /** Looked up before the transaction opens, so a slow answer never holds the database. */
+  private async placeOf(geo: { lat?: number | undefined; lng?: number | undefined }): Promise<string | null> {
+    return geo.lat === undefined || geo.lng === undefined ? null : this.deps.places.find(geo.lat, geo.lng);
+  }
 
   /** CA-06: validates the photo and stores it under `key`; the returned proof goes on the row. */
   private async keep(input: PhotoInput, key: (ext: string) => string): Promise<PhotoProof> {
@@ -80,7 +88,8 @@ export class CoachAttendanceService {
   }
 
   /** CA-01..CA-04. */
-  checkIn(actor: ActorContext, sessionId: string, geo: { lat?: number | undefined; lng?: number | undefined }, proof: PhotoInput = {}): Promise<{ status: CheckInStatus; checkInAt: Date }> {
+  async checkIn(actor: ActorContext, sessionId: string, geo: { lat?: number | undefined; lng?: number | undefined }, proof: PhotoInput = {}): Promise<{ status: CheckInStatus; checkInAt: Date }> {
+    const place = await this.placeOf(geo);
     return this.deps.uow.run(async (repos) => {
       const { coach, session } = await this.assigned(repos, actor, sessionId);
       if (!['SCHEDULED', 'COMPLETED'].includes(session.status)) throw new BusinessRuleError('SESSION_NOT_ACTIVE', 'This session was cancelled, is a holiday or was moved.');
@@ -90,7 +99,7 @@ export class CoachAttendanceService {
       if (await repos.coachAttendance.find(sessionId, coach.id)) throw new CodedConflictError('ALREADY_CHECKED_IN', 'You have already checked in to this session.');
       const status: CheckInStatus = now.getTime() > session.startAt.getTime() + GRACE_MINUTES * MINUTE ? 'LATE' : 'PRESENT';
       const kept = await this.keep(proof, (ext) => `coach-attendance/${sessionId}/${coach.id}/check-in.${ext}`);
-      await repos.coachAttendance.create({ sessionId, coachId: coach.id, at: now, status, lat: geo.lat ?? null, lng: geo.lng ?? null, proof: kept });
+      await repos.coachAttendance.create({ sessionId, coachId: coach.id, at: now, status, lat: geo.lat ?? null, lng: geo.lng ?? null, place, proof: kept });
       await repos.audit.append(auditFrom(actor, { action: 'coach_attendance.check_in', entityType: 'session', entityId: sessionId, after: { coachId: coach.id, status, hasLocation: geo.lat !== undefined, hasPhoto: Boolean(kept.key), photoNote: kept.note ?? null } }));
       await repos.events.append('COACH_CHECKED_IN', { sessionId, coachId: coach.id, status });
       return { status, checkInAt: now };
@@ -98,7 +107,8 @@ export class CoachAttendanceService {
   }
 
   /** CA-05. */
-  checkOut(actor: ActorContext, sessionId: string, geo: { lat?: number | undefined; lng?: number | undefined }, proof: PhotoInput = {}): Promise<{ checkOutAt: Date }> {
+  async checkOut(actor: ActorContext, sessionId: string, geo: { lat?: number | undefined; lng?: number | undefined }, proof: PhotoInput = {}): Promise<{ checkOutAt: Date }> {
+    const place = await this.placeOf(geo);
     return this.deps.uow.run(async (repos) => {
       const { coach } = await this.assigned(repos, actor, sessionId);
       const record = await repos.coachAttendance.find(sessionId, coach.id);
@@ -106,7 +116,7 @@ export class CoachAttendanceService {
       if (record.checkOutAt) throw new CodedConflictError('ALREADY_CHECKED_OUT', 'You have already checked out of this session.');
       const now = this.deps.clock.now();
       const kept = await this.keep(proof, (ext) => `coach-attendance/${sessionId}/${coach.id}/check-out.${ext}`);
-      if (!(await repos.coachAttendance.checkOut(sessionId, coach.id, now, kept, { lat: geo.lat ?? null, lng: geo.lng ?? null }))) throw new CodedConflictError('ALREADY_CHECKED_OUT', 'You have already checked out of this session.');
+      if (!(await repos.coachAttendance.checkOut(sessionId, coach.id, now, kept, { lat: geo.lat ?? null, lng: geo.lng ?? null, place }))) throw new CodedConflictError('ALREADY_CHECKED_OUT', 'You have already checked out of this session.');
       await repos.audit.append(auditFrom(actor, { action: 'coach_attendance.check_out', entityType: 'session', entityId: sessionId, after: { coachId: coach.id, hasLocation: geo.lat !== undefined, hasPhoto: Boolean(kept.key), photoNote: kept.note ?? null } }));
       return { checkOutAt: now };
     });
@@ -150,6 +160,7 @@ export class CoachAttendanceService {
           coach: a.coach, role: a.role, status, checkInAt: r?.checkInAt ?? null, checkOutAt: r?.checkOutAt ?? null,
           hasCheckInPhoto: r?.hasCheckInPhoto ?? false, hasCheckOutPhoto: r?.hasCheckOutPhoto ?? false, checkInPhotoNote: r?.checkInPhotoNote ?? null, checkOutPhotoNote: r?.checkOutPhotoNote ?? null,
           checkInLat: r?.checkInLat ?? null, checkInLng: r?.checkInLng ?? null, checkOutLat: r?.checkOutLat ?? null, checkOutLng: r?.checkOutLng ?? null,
+          checkInPlace: r?.checkInPlace ?? null, checkOutPlace: r?.checkOutPlace ?? null,
         };
       });
   }

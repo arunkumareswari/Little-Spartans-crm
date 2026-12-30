@@ -6,6 +6,7 @@ import { createContainer, type Container, type ContainerOverrides } from '../src
 import { DEFAULT_ROLE_PERMISSIONS, ROLES, type RoleName } from '../src/core/permissions.js';
 import { createPrismaClient } from '../src/lib/prisma.js';
 import { MemoryNotifier } from '../src/integrations/notifier.js';
+import { noPlaceLookup } from '../src/integrations/place-lookup.js';
 import { PlainTextHasher, TEST_AUTH_SECRET, TEST_FIELD_KEY } from './fakes.js';
 
 export const WEB_ORIGIN = 'http://localhost:5173';
@@ -48,7 +49,7 @@ export async function createTestContext(env: Record<string, string> = {}, overri
   const appPrisma = createPrismaClient(appDatabaseUrl());
   // Fast hasher keeps the suite quick; argon2 itself is covered by its own library.
   const notifier = new MemoryNotifier();
-  const container = createContainer(config, appPrisma, notifier, { hasher: new PlainTextHasher(), ...overrides });
+  const container = createContainer(config, appPrisma, notifier, { hasher: new PlainTextHasher(), placeLookup: noPlaceLookup, ...overrides });
   const app = await buildApp(config, container);
   app.addHook('onClose', async () => { await appPrisma.$disconnect(); });
   await app.ready();
