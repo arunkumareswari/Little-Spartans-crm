@@ -157,7 +157,8 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const coachLeave = overrides.coachLeave ?? new PrismaLeaveRepository(prisma);
   const assignmentService = new AssignmentService({ uow, clock, leave: coachLeave });
 
-  const sessionService = new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService });
+  const sessionDependencies = new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma), new PrismaClassMoveRepository(prisma)]);
+  const sessionService = new SessionService({ uow, clock, enrolments: enrolmentService, moves: assignmentService, dependencies: sessionDependencies });
   return {
     authService: new AuthService({ users, sessions, tokens, permissions, audit, hasher, tokenHasher, cipher, guard, issuer, gates, clock }),
     otpLoginService: new OtpLoginService({ users, tokens, audit, tokenHasher, notifier, guard, issuer, clock }),
@@ -170,7 +171,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     offerService: new OfferService(uow, clock),
     paymentService: new PaymentService(uow, clock, overrides.fileStore ?? new LocalFileStore(config.uploadDir)),
     programService: new ProgramService(uow, clock),
-    batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: new CompositeDependencies([overrides.sessionDependencies ?? new NoDependencies(), new PrismaAssignmentRepository(prisma), new PrismaAttendanceRepository(prisma), new PrismaClassMoveRepository(prisma)]), clock, enrolments: enrolmentService }),
+    batchService: new BatchService({ uow, generator: new SessionGenerator(clock, coachLeave), leave: coachLeave, dependencies: sessionDependencies, clock, enrolments: enrolmentService }),
     holidayService: new HolidayService({ uow, clock, enrolments: enrolmentService, sessions: sessionService }),
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),

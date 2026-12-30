@@ -161,6 +161,20 @@ describe('plan due date', () => {
   });
 });
 
+describe('withdrawing a plan', () => {
+  it('cancels the compensation class booked for later and closes the credit', async () => {
+    await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
+    const [target] = (await api('GET', `/compensations/eligible-sessions?childId=${aarav}`, await as('ADMIN'))).json().sessions;
+    const booked = await api('POST', '/compensations', await as('ADMIN'), { childId: aarav, sessionId: target.sessionId });
+    expect(booked.statusCode, booked.body).toBe(201);
+    const enrolment = await ctx.prisma.enrolment.findFirstOrThrow({ where: { childId: aarav } });
+    const res = await api('POST', `/enrolments/${enrolment.id}/withdraw`, await as('ADMIN'), { confirm: true, reason: 'Moved away', effectiveDate: '2026-12-02', version: enrolment.version });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await ctx.prisma.compensationBooking.findFirstOrThrow({ where: { childId: aarav } })).toMatchObject({ status: 'CANCELLED', cancelReason: 'Plan withdrawn' });
+    expect(await ctx.prisma.compensationCredit.findFirstOrThrow({ where: { childId: aarav } })).toMatchObject({ status: 'EXPIRED' });
+  });
+});
+
 describe('make-up booking (CP-02..CP-06)', () => {
   beforeEach(async () => {
     await mark(sessionOn(sessionsA, '2026-12-01'), aarav, 'ABSENT');
