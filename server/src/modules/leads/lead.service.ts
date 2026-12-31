@@ -312,7 +312,8 @@ export class LeadService {
   }
 
   private consentDates(input: WebEnquiryInput, now: Date) {
-    return { whatsappConsentAt: input.whatsappConsent ? now : null, whatsappMarketingConsentAt: input.whatsappMarketingConsent ? now : null };
+    // Every enquiry gets the class messages (demo booked, date changed); offers only when asked for.
+    return { whatsappConsentAt: now, whatsappMarketingConsentAt: input.whatsappMarketingConsent ? now : null };
   }
 
   /** What was ticked and where, for the audit log. */
