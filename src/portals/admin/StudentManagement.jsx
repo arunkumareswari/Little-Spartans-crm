@@ -23,6 +23,7 @@ import {
   X,
   Check,
   ArrowLeftRight,
+  MoreVertical,
   MoreHorizontal
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
@@ -41,6 +42,14 @@ import ExistingParent from './ExistingParent';
 import { takeQuickAction } from '../../utils/quickAction';
 
 export default function StudentManagement() {
+  const [isMobileView, setIsMobileView] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  useEffect(() => {
+    const onResize = () => setIsMobileView(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const { focusedRecord, setFocusedRecord } = useCrm();
   const api = useKidsApi();
   const students = api.students; // from the server: one row per kid
@@ -432,7 +441,7 @@ export default function StudentManagement() {
 
       {/* 2. Students Table Container */}
       <div className="bg-white rounded-3xl border border-[#172B5015] shadow-sm overflow-hidden relative">
-        {/* Mobile-only Student List (< 640px) */}
+        {isMobileView ? (
         <div className="sm:hidden">
           <div className="bg-[#FFF9F5] border-b border-[#172B5010] px-3 py-2.5 grid grid-cols-12 items-center text-[10px] font-black uppercase tracking-wider text-[#172B50]">
             <div className="col-span-6">KID NAME</div>
@@ -499,8 +508,7 @@ export default function StudentManagement() {
             </div>
           )}
         </div>
-
-        {/* Desktop Table (>= 640px) */}
+        ) : (
         <div className={`hidden sm:block overflow-x-auto ${filteredStudents.length === 0 ? '' : 'min-h-[360px] pb-28'}`}>
           <table className="w-full min-w-[820px] sm:min-w-full text-left text-xs">
             <thead>
@@ -771,6 +779,7 @@ export default function StudentManagement() {
             </tbody>
           </table>
         </div>
+        )}
         {filteredStudents.length === 0 && (
           <div className="py-12 px-4 text-center border-t border-[#172B500C]">
             <div className="max-w-md mx-auto flex flex-col items-center">
