@@ -51,6 +51,8 @@ import {
 } from '../../services/coachLeaveService';
 import { DateInput } from '../../components/common/DateTimeInputs';
 import AppSelect from '../../components/common/AppSelect';
+import CoachRowMenu from '../admin/CoachRowMenu';
+import AffectedClasses from './AffectedClasses';
 
 export default function CoachLeaveRequestsManager({
   mode = 'coach', // 'coach' | 'admin' | 'super_coach' | 'super_admin'
@@ -434,7 +436,9 @@ export default function CoachLeaveRequestsManager({
         (req.location || '').toLowerCase().includes(q);
 
       let matchTab = true;
-      if (activeTab === 'PENDING_SC') {
+      if (activeTab === 'PENDING') {
+        matchTab = isPendingSuperCoach(req.status) || isPendingAdmin(req.status);
+      } else if (activeTab === 'PENDING_SC') {
         matchTab = isPendingSuperCoach(req.status);
       } else if (activeTab === 'PENDING_ADMIN') {
         matchTab = isPendingAdmin(req.status);
@@ -467,7 +471,7 @@ export default function CoachLeaveRequestsManager({
             <span>Apply for Leave</span>
           </button>
         </div>
-      ) : (
+      ) : mode === 'admin' ? null : (
         <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B501A] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
@@ -581,8 +585,8 @@ export default function CoachLeaveRequestsManager({
             </div>
           </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      ) : mode === 'admin' ? null : (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* Total Requests */}
         <div className="bg-white border border-[#172B5015] shadow-2xs rounded-2xl p-4 h-[98px] overflow-hidden">
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#172B50]/65 block">
@@ -620,21 +624,6 @@ export default function CoachLeaveRequestsManager({
           </span>
           <p className="text-2xl font-black text-blue-700 mt-1">{metrics.pendingAdmin}</p>
           <span className="text-[10px] text-blue-800/80 font-medium">Stage 2: Final Signoff</span>
-        </div>
-
-        {/* Returned for Correction */}
-        <div
-          onClick={() => setActiveTab('RETURNED')}
-          className={`border shadow-2xs cursor-pointer transition-all ${
- activeTab === 'RETURNED' ? 'ring-2 ring-orange-500 bg-[#FFF5ED] border-orange-300' : 'bg-[#FFF5ED]/70 border-orange-200 hover:bg-[#FFF5ED]'
- } rounded-2xl p-4 h-[98px] overflow-hidden`}
-        >
-          <span className="text-[10.5px] font-bold uppercase tracking-wider text-orange-900 block flex items-center justify-between">
-            <span>Needs Correction</span>
-            <RotateCcw className="w-3.5 h-3.5 text-orange-600" />
-          </span>
-          <p className="text-2xl font-black text-orange-700 mt-1">{metrics.returned}</p>
-          <span className="text-[10px] text-orange-800/80 font-medium">Sent back to coach</span>
         </div>
 
         {/* Final Approved */}
@@ -701,9 +690,14 @@ export default function CoachLeaveRequestsManager({
           </div>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl p-4 border border-[#172B5015] shadow-2xs space-y-3">
+        <div className={mode === 'admin' ? 'flex flex-wrap items-center gap-3' : 'bg-white rounded-2xl p-4 border border-[#172B5015] shadow-2xs space-y-3'}>
         <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          {[
+          {(mode === 'admin' ? [
+            { key: 'ALL', label: 'All', count: metrics.total },
+            { key: 'PENDING', label: 'Pending', count: metrics.pendingSuperCoach + metrics.pendingAdmin, highlight: metrics.pendingSuperCoach + metrics.pendingAdmin > 0 },
+            { key: 'APPROVED', label: 'Approved', count: metrics.approved },
+            { key: 'REJECTED', label: 'Rejected', count: metrics.rejected },
+          ] : [
             { key: 'ALL', label: 'All Requests', count: metrics.total },
             {
               key: 'PENDING_SC',
@@ -717,10 +711,9 @@ export default function CoachLeaveRequestsManager({
               count: metrics.pendingAdmin,
               highlight: isAdmin && metrics.pendingAdmin > 0,
             },
-            { key: 'RETURNED', label: 'Returned for Correction', count: metrics.returned },
             { key: 'APPROVED', label: 'Final Approved', count: metrics.approved },
             { key: 'REJECTED', label: 'Rejected', count: metrics.rejected },
-          ].map((tab) => {
+          ]).map((tab) => {
             const isActive = activeTab === tab.key;
             return (
               <button
@@ -732,7 +725,7 @@ export default function CoachLeaveRequestsManager({
                     ? 'bg-[#172B50] text-white shadow-xs'
                     : tab.highlight
                     ? 'bg-amber-100 text-amber-900 border border-amber-300 font-extrabold hover:bg-amber-200'
-                    : 'bg-[#F8F9FA] text-[#172B50]/75 hover:bg-[#FFF4E8] hover:text-[#F4510B]'
+                    : `${mode === 'admin' ? 'bg-white border border-[#172B5012]' : 'bg-[#F8F9FA]'} text-[#172B50]/75 hover:bg-[#FFF4E8] hover:text-[#F4510B]`
                 }`}
               >
                 <span>{tab.label}</span>
@@ -748,7 +741,7 @@ export default function CoachLeaveRequestsManager({
           })}
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-[#172B500C]">
+        <div className={mode === 'admin' ? 'flex flex-1 flex-wrap items-center justify-end gap-2 min-w-0' : 'flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-[#172B500C]'}>
           {/* Search Input */}
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-[#172B50]/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -759,6 +752,8 @@ export default function CoachLeaveRequestsManager({
               placeholder={
                 mode === 'coach'
                   ? 'Search by request ID, dates, or reason...'
+                  : mode === 'admin'
+                  ? 'Search by coach or employee ID...'
                   : 'Search by coach name, coach ID, location, or request ID...'
               }
               className="w-full pl-9 pr-4 py-2 text-xs bg-[#F8F9FA] rounded-xl border border-[#172B5018] text-[#172B50] font-medium outline-none focus:border-[#F4510B] focus:bg-white transition-all"
@@ -767,7 +762,7 @@ export default function CoachLeaveRequestsManager({
 
           {/* Location & Leave Type Dropdowns */}
           <div className="flex flex-wrap items-center gap-2">
-            {mode !== 'coach' && (
+            {mode !== 'coach' && mode !== 'admin' && (
               <AppSelect
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
@@ -986,13 +981,14 @@ export default function CoachLeaveRequestsManager({
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-[#F8F9FA] border-b border-[#172B5015] text-[10.5px] font-black uppercase tracking-wider text-[#172B50]/65">
-                <th className="py-3.5 px-4">Request ID</th>
+                {mode !== 'admin' && <th className="py-3.5 px-4">Request ID</th>}
                 <th className="py-3.5 px-4">Coach</th>
-                <th className="py-3.5 px-4">Location</th>
+                {mode !== 'admin' && <th className="py-3.5 px-4">Location</th>}
                 <th className="py-3.5 px-4">Leave Type</th>
-                <th className="py-3.5 px-4">Dates &amp; Duration</th>
-                <th className="py-3.5 px-4">Reason &amp; Attachment</th>
-                <th className="py-3.5 px-4">Super Coach Review</th>
+                <th className="py-3.5 px-4">{mode === 'admin' ? 'Dates' : 'Dates & Duration'}</th>
+                {mode === 'admin' && <th className="py-3.5 px-4">Duration</th>}
+                <th className="py-3.5 px-4">{mode === 'admin' ? 'Reason' : 'Reason & Attachment'}</th>
+                {mode !== 'admin' && <th className="py-3.5 px-4">Super Coach Review</th>}
                 <th className="py-3.5 px-4">Current Status</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
@@ -1022,11 +1018,13 @@ export default function CoachLeaveRequestsManager({
                   return (
                     <tr key={req.id} className="hover:bg-[#FFF4E8]/20 transition-colors">
                       {/* Request ID */}
+                      {mode !== 'admin' && (
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span className="text-xs font-black text-[#F4510B] bg-[#FFF5ED] px-2 py-0.5 rounded-md border border-[#F4510B25]">
                           {req.code || req.id}
                         </span>
                       </td>
+                      )}
 
                       {/* Coach Name & ID */}
                       <td className="py-3 px-4">
@@ -1035,8 +1033,8 @@ export default function CoachLeaveRequestsManager({
                             {(req.coachName || 'C').charAt(0)}
                           </div>
                           <div>
-                            <span className="font-extrabold text-[#172B50] block">{req.coachName}</span>
-                            <span className="text-[10px] text-[#172B50]/50 font-bold block">
+                            <span className="font-extrabold text-[#172B50] block whitespace-nowrap">{req.coachName}</span>
+                            <span className="text-[10px] text-[#172B50]/50 font-bold block whitespace-nowrap">
                               {req.coachCode || req.coachId}
                             </span>
                           </div>
@@ -1044,12 +1042,14 @@ export default function CoachLeaveRequestsManager({
                       </td>
 
                       {/* Location */}
+                      {mode !== 'admin' && (
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-[#172B50]">
                           <MapPin className="w-3.5 h-3.5 text-[#F4510B]" />
                           <span>{req.location || req.center || 'All'}</span>
                         </span>
                       </td>
+                      )}
 
                       {/* Leave Type */}
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -1072,12 +1072,22 @@ export default function CoachLeaveRequestsManager({
                       {/* Dates & Duration */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="text-xs font-extrabold text-[#172B50]">
-                          {formatLeaveDateRange(req.startDate, req.endDate, req.leaveType)}
+                          {mode === 'admin'
+                            ? [...new Set([req.startDate, req.endDate || req.startDate])].map((d) => d.split('-').reverse().join('-')).join(' to ')
+                            : formatLeaveDateRange(req.startDate, req.endDate, req.leaveType)}
                         </div>
+                        {mode !== 'admin' && (
                         <span className="text-[10px] text-[#172B50]/50 font-semibold block">
                           {durationDays === 0.5 ? 'Half Day' : `${durationDays} Day${durationDays > 1 ? 's' : ''}`}
                         </span>
+                        )}
                       </td>
+
+                      {mode === 'admin' && (
+                        <td className="py-3 px-4 whitespace-nowrap text-xs font-extrabold text-[#172B50]">
+                          {durationDays === 0.5 ? 'Half Day' : `${durationDays} Day${durationDays > 1 ? 's' : ''}`}
+                        </td>
+                      )}
 
                       {/* Reason & Attachment */}
                       <td className="py-3 px-4 max-w-xs">
@@ -1096,6 +1106,7 @@ export default function CoachLeaveRequestsManager({
                       </td>
 
                       {/* Super Coach Review Callout */}
+                      {mode !== 'admin' && (
                       <td className="py-3 px-4 max-w-xs">
                         {req.superCoachReview ? (
                           <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[10.5px]">
@@ -1124,6 +1135,7 @@ export default function CoachLeaveRequestsManager({
                           <span className="text-[10.5px] text-[#172B50]/40">--</span>
                         )}
                       </td>
+                      )}
 
                       {/* Current Status Badge */}
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -1147,6 +1159,18 @@ export default function CoachLeaveRequestsManager({
 
                       {/* Actions */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {mode === 'admin' ? (
+                          <CoachRowMenu
+                            label={`Actions for ${req.coachName}`}
+                            items={[
+                              { text: 'View', icon: Eye, onClick: () => setSelectedDetailRequest(req) },
+                              ...(canAdminAct ? [
+                                { text: 'Approve', icon: Check, onClick: () => { setAdminActionTarget(req); setAdminActionType('APPROVE'); setAdminNotes(''); } },
+                                { text: 'Reject', icon: X, danger: true, onClick: () => { setAdminActionTarget(req); setAdminActionType('REJECT'); setAdminNotes(''); } },
+                              ] : []),
+                            ]}
+                          />
+                        ) : (
                         <div className="flex items-center justify-end gap-1.5">
                           {/* View Full History & Details */}
                           <button
@@ -1186,19 +1210,6 @@ export default function CoachLeaveRequestsManager({
                               >
                                 <Check className="w-3 h-3 stroke-[2.5]" />
                                 <span>Recommend</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSuperCoachActionTarget(req);
-                                  setSuperCoachActionType('RETURN');
-                                  setSuperCoachNotes('');
-                                }}
-                                className="p-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white shadow-2xs transition-all cursor-pointer"
-                                title="Send Back for Correction"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
                               </button>
 
                               <button
@@ -1264,6 +1275,7 @@ export default function CoachLeaveRequestsManager({
                             </button>
                           )}
                         </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1779,20 +1791,6 @@ export default function CoachLeaveRequestsManager({
 
               <button
                 type="button"
-                onClick={() => setSuperCoachActionType('RETURN')}
-                className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                  superCoachActionType === 'RETURN'
-                    ? 'bg-amber-50 border-amber-500 text-amber-900 font-black ring-1 ring-amber-500'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <RotateCcw className="w-4 h-4 text-amber-600 mx-auto mb-1" />
-                <span className="block text-[11px]">Return to Coach</span>
-                <span className="text-[9.5px] opacity-75">Request Correction</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setSuperCoachActionType('REJECT')}
                 className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
                   superCoachActionType === 'REJECT'
@@ -1910,6 +1908,8 @@ export default function CoachLeaveRequestsManager({
                 Note: This request has been routed directly for administrative determination.
               </div>
             )}
+
+            {isApi && <AffectedClasses coachId={adminActionTarget.coachId} from={adminActionTarget.startDate} to={adminActionTarget.endDate} />}
 
             {/* Decision Toggle */}
             <div className="grid grid-cols-2 gap-3">

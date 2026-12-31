@@ -88,6 +88,7 @@ export function toCreateBody(form) {
     fullName: form.name.trim(),
     email: form.email.trim().toLowerCase(),
     roles: [form.superCoach ? 'SUPER_COACH' : 'COACH'],
+    ...(form.code?.trim() ? { code: form.code.trim().toUpperCase() } : {}),
     phone: form.phone.trim(),
     dob: blankToNull(form.dob),
     gender: GENDER_TO_API[form.gender] || null,
@@ -105,6 +106,8 @@ export function toCreateBody(form) {
 export function toUpdateBody(original, form) {
   const body = {};
   if (form.name.trim() !== original.name) body.fullName = form.name.trim();
+  const code = form.code?.trim().toUpperCase();
+  if (code && code !== original.id) body.code = code;
   if (form.phone.trim() !== original.phone) body.phone = form.phone.trim();
   if (form.dob !== original.dob) body.dob = blankToNull(form.dob);
   if (form.gender !== original.gender) body.gender = GENDER_TO_API[form.gender] || null;

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   UserCheck,
@@ -38,9 +38,15 @@ import {
   Shield,
   AlertTriangle,
   RotateCcw,
-  Trash2
+  Users,
+  Crown,
+  Dumbbell,
+  UserX,
+  Trash2,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
+import CoachRowMenu from './CoachRowMenu';
+import CoachProfileView from './CoachProfileView';
 import { useCoachesApi } from '../../features/people/useCoachesApi';
 import { useQuery } from '@tanstack/react-query';
 import { listAllPrograms } from '../../services/masterData';
@@ -73,19 +79,8 @@ const DOCUMENT_DEFINITIONS = [
   { key: 'bankProof', label: 'Bank Proof / Cancelled Cheque', required: false, icon: Landmark, hint: 'Passbook or Cancelled Cheque' },
 ];
 
-const BANK_OPTIONS = [
-  'HDFC Bank',
-  'State Bank of India',
-  'ICICI Bank',
-  'Axis Bank',
-  'Kotak Mahindra Bank',
-  'Punjab National Bank',
-  'Bank of Baroda',
-  'Canara Bank',
-  'Other Scheduled Bank'
-];
-
 const INITIAL_FORM_STATE = {
+  code: '',
   // Step 1: Personal Information
   photo: null,
   name: '',
@@ -114,12 +109,14 @@ const INITIAL_FORM_STATE = {
   branchName: ''
 };
 
-export default function CoachManagement() {
+export default function CoachManagement({ onProfileChange }) {
   const { addToast, currentUser } = useCrm();
   // The Super Coach shares this page: hide what only the Admin may do.
   const may = (permission) => !currentUser?.permissions || currentUser.permissions.includes(permission);
   const api = useCoachesApi();
   const coaches = api.coaches;
+  const superCoachCount = (coaches || []).filter((c) => c.roles?.includes('SUPER_COACH')).length;
+  const activeCount = (coaches || []).filter((c) => c.status === 'Active').length;
   // Specializations are the academy's own programs.
   const programsQuery = useQuery({ queryKey: ['programs', 'all'], queryFn: listAllPrograms });
   const programOptions = useMemo(() => (programsQuery.data || []).map((p) => p.name).concat('Other Specialization'), [programsQuery.data]);
@@ -138,8 +135,14 @@ export default function CoachManagement() {
   const [uploadProgress, setUploadProgress] = useState({});
 
   // View / Edit / Delete modals
+  const [deleteDialog, setDeleteDialog] = useState(null); // { coach, reason }
   const [viewingCoach, setViewingCoach] = useState(null);
-  const [viewTab, setViewTab] = useState('personal'); // 'personal' | 'professional' | 'documents' | 'salary' | 'audit'
+  // An open profile has its own header with the coach's name, so the page around it hides its header.
+  const profileOpen = Boolean(viewingCoach);
+  useEffect(() => {
+    onProfileChange?.(profileOpen);
+    return () => onProfileChange?.(false);
+  }, [profileOpen, onProfileChange]);
   const [showSensitiveBankDetails, setShowSensitiveBankDetails] = useState(false);
 
   const [editingCoach, setEditingCoach] = useState(null);
@@ -175,11 +178,6 @@ export default function CoachManagement() {
   }, [coaches, searchQuery, selectedSpecialization, selectedStatus]);
 
   // KPIs
-  const totalCoaches = (coaches || []).length;
-  const activeCoaches = (coaches || []).filter(c => c.status === 'Active').length;
-  const certifiedSpecialists = (coaches || []).filter(c => c.certification).length;
-  const rated = (coaches || []).filter((c) => c.rating).map((c) => Number(c.rating));
-  const averageRating = rated.length ? (rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1) : '—';
 
   // Handle Photo Upload
   const handlePhotoSelect = (e, isEdit = false) => {
@@ -267,6 +265,14 @@ export default function CoachManagement() {
   // Validate step before advancing
   const handleNextStep = () => {
     if (currentStep === 1) {
+      if (!formData.code.trim()) {
+        addToast('Please enter the Employee ID *', 'error');
+        return;
+      }
+      if ((coaches || []).some((c) => c.id === formData.code.trim().toUpperCase())) {
+        addToast('This Employee ID is already given to another coach', 'error');
+        return;
+      }
       if (!formData.name.trim()) {
         addToast('Please enter Coach Full Name *', 'error');
         return;
@@ -314,7 +320,6 @@ export default function CoachManagement() {
   const [busy, setBusy] = useState(false);
   const [inviteInfo, setInviteInfo] = useState(null); // { name, url }
   const [statusDialog, setStatusDialog] = useState(null); // { coach, activate, reason }
-  const [deleteDialog, setDeleteDialog] = useState(null); // { coach, reason }
   const [originalBank, setOriginalBank] = useState(null);
 
   const latestOf = (coach) => coaches.find((c) => c.uuid === coach.uuid) || coach;
@@ -337,7 +342,6 @@ export default function CoachManagement() {
   const handleOpenViewProfile = async (coach) => {
     const row = latestOf(coach);
     setViewingCoach(row);
-    setViewTab('personal');
     setShowSensitiveBankDetails(false);
     const full = await api.loadProfile(row);
     setViewingCoach((current) => (current && current.uuid === row.uuid ? full : current));
@@ -361,12 +365,12 @@ export default function CoachManagement() {
   // Open Edit Coach Profile
   const handleOpenEditProfile = async (coach) => {
     const row = latestOf(coach);
-    if (viewingCoach) setViewingCoach(null);
     const full = await api.loadProfile(row);
     const bank = full.bankDetails;
     setOriginalBank(bank);
     setEditingCoach(full);
     setEditFormData({
+      code: row.id,
       name: row.name,
       dob: row.dob,
       gender: row.gender,
@@ -453,79 +457,41 @@ export default function CoachManagement() {
 
   return (
     <div className="space-y-6">
+      {viewingCoach ? (
+        <CoachProfileView
+          key={viewingCoach.uuid}
+          coach={{ ...viewingCoach, ...latestOf(viewingCoach), bankDetails: viewingCoach.bankDetails, auditLog: viewingCoach.auditLog }}
+          onBack={() => setViewingCoach(null)}
+          onEdit={() => handleOpenEditProfile(viewingCoach)}
+          onLoginLink={latestOf(viewingCoach).userStatus !== 'SUSPENDED' ? () => handleLoginLink(latestOf(viewingCoach)) : null}
+          onToggleSuper={may('user:manage') && !viewingCoach.roles?.includes('ADMIN') ? () => handleToggleSuperCoach(latestOf(viewingCoach)) : null}
+          onToggleStatus={() => handleToggleStatus(viewingCoach)}
+          canAudit={may('audit:read')}
+          bankShown={showSensitiveBankDetails}
+          onToggleBank={handleToggleReveal}
+        />
+      ) : (
+        <>
 
-      {/* ======================================================== */}
-      {/* 1. Header with Spartan Helmet Badge & Add New Coach CTA   */}
-      {/* ======================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div />
-
-        {/* Action Button: Matches reference image media_1795356270472_d6b08c80.png */}
-        <button
-          type="button"
-          onClick={() => {
-            setFormData(INITIAL_FORM_STATE);
-            setCurrentStep(1);
-            setIsAddOpen(true);
-          }}
-          className="flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold bg-[#F4510B] text-white rounded-full shadow-sm hover:brightness-110 active:scale-95 transition-all self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4 text-white stroke-[2.5]" />
-          <span>Add New Coach</span>
-        </button>
-      </div>
-
-      {/* ======================================================== */}
-      {/* 2. Top 4 KPI Cards                                       */}
-      {/* ======================================================== */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        {/* KPI 1: Total Faculty */}
-        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
-          <div className="flex items-center justify-between">
-            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Total Faculty</span>
-            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
-              <UserCheck className="w-4 h-4 text-[#F4510B]" />
+      {/* Coach counts */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
+        {[
+          { label: 'Total Coaches', count: (coaches || []).length, Icon: Users, tone: 'bg-[#FFF4E8] text-[#F4510B]' },
+          { label: 'Super Coaches', count: superCoachCount, Icon: Crown, tone: 'bg-amber-50 text-amber-600' },
+          { label: 'Coaches', count: (coaches || []).length - superCoachCount, Icon: Dumbbell, tone: 'bg-[#EFF4FF] text-[#172B50]' },
+          { label: 'Active', count: activeCount, Icon: UserCheck, tone: 'bg-[#F0FDF4] text-[#16A34A]' },
+          { label: 'Inactive', count: (coaches || []).length - activeCount, Icon: UserX, tone: 'bg-gray-100 text-gray-500' },
+        ].map(({ label, count, Icon, tone }) => (
+          <div key={label} className="bg-white border border-[#172B5018] shadow-2xs rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-bold text-[#172B50]/70 block">{label}</span>
+              <span className="text-2xl font-black text-[#172B50] mt-1 block">{count}</span>
+            </div>
+            <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
+              <Icon className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-2xl font-black text-[#172B50] mt-2">{totalCoaches}</div>
-          <p className="text-[11px] font-semibold text-[#172B50]/60 mt-0.5">Official Roster</p>
-        </div>
-
-        {/* KPI 2: Active Faculty */}
-        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
-          <div className="flex items-center justify-between">
-            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Active Coaches</span>
-            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#F0FDF4] text-[#16A34A] flex items-center justify-center">
-              <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-[#16A34A] mt-2">{activeCoaches}</div>
-          <p className="text-[11px] font-semibold text-[#172B50]/60 mt-0.5">On Active Rotations</p>
-        </div>
-
-        {/* KPI 3: Certified Specialists */}
-        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
-          <div className="flex items-center justify-between">
-            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Certified Faculty</span>
-            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
-              <Award className="w-4 h-4 text-[#F4510B]" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-[#172B50] mt-2">{certifiedSpecialists}</div>
-          <p className="text-[11px] font-semibold text-[#172B50]/60 mt-0.5">National / Federation Lic.</p>
-        </div>
-
-        {/* KPI 4: Faculty Rating */}
-        <div className="bg-white border border-[#172B5018] shadow-2xs hover:shadow-sm transition-shadow rounded-2xl p-4 h-[98px] overflow-hidden relative">
-          <div className="flex items-center justify-between">
-            <span className="pr-12 text-xs font-bold text-[#172B50]/70">Avg. Rating</span>
-            <div className="absolute top-4 right-4 w-11 h-11 rounded-xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center">
-              <Star className="w-4 h-4 text-[#F4510B] fill-[#F4510B]" />
-            </div>
-          </div>
-          <div className="text-2xl font-black text-[#F4510B] mt-2">{averageRating} <span className="text-xs font-bold text-[#172B50]/60">/ 5.0</span></div>
-          <p className="text-[11px] font-semibold text-[#172B50]/60 mt-0.5">Parent & Kid Feedback</p>
-        </div>
+        ))}
       </div>
 
       {/* ======================================================== */}
@@ -600,6 +566,19 @@ export default function CoachManagement() {
               <List className="w-3.5 h-3.5" />
             </button>
           </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFormData(INITIAL_FORM_STATE);
+            setCurrentStep(1);
+            setIsAddOpen(true);
+          }}
+          className="flex items-center gap-2 justify-center px-4 py-2 text-xs font-bold bg-[#F4510B] text-white rounded-full shadow-sm hover:brightness-110 active:scale-95 transition-all shrink-0 cursor-pointer"
+        >
+          <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+          <span>Add New Coach</span>
+        </button>
         </div>
       </div>
 
@@ -679,19 +658,23 @@ export default function CoachManagement() {
                     </div>
 
                     {/* Rating badge */}
-                    <div className="flex items-center gap-1 bg-[#FFF4E8] px-2 py-1 rounded-xl border border-[#F4510B20] shrink-0">
-                      <Star className="w-3.5 h-3.5 text-[#F4510B] fill-[#F4510B]" />
-                      <span className="text-xs font-black text-[#172B50]">{coach.rating || '—'}</span>
-                    </div>
+                    {coach.rating ? (
+                      <div className="flex items-center gap-1 bg-[#FFF4E8] px-2 py-1 rounded-xl border border-[#F4510B20] shrink-0">
+                        <Star className="w-3.5 h-3.5 text-[#F4510B] fill-[#F4510B]" />
+                        <span className="text-xs font-black text-[#172B50]">{coach.rating}</span>
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Certification highlight */}
-                  <div className="mt-3.5 p-2.5 rounded-xl bg-[#FFF4E8]/70 border border-[#F4510B18] flex items-center gap-2">
-                    <Award className="w-4 h-4 text-[#F4510B] shrink-0" />
-                    <span className="text-[11px] font-bold text-[#172B50] truncate">
-                      {coach.certification || '—'}
-                    </span>
-                  </div>
+                  {coach.certification ? (
+                    <div className="mt-3.5 p-2.5 rounded-xl bg-[#FFF4E8]/70 border border-[#F4510B18] flex items-center gap-2">
+                      <Award className="w-4 h-4 text-[#F4510B] shrink-0" />
+                      <span className="text-[11px] font-bold text-[#172B50] truncate">
+                        {coach.certification}
+                      </span>
+                    </div>
+                  ) : null}
 
                   {/* Experience & stats */}
                   <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-[#172B5010] text-xs">
@@ -701,15 +684,21 @@ export default function CoachManagement() {
                     </div>
                     <div className="p-2 rounded-xl bg-gray-50/60 border border-[#172B5010]">
                       <span className="text-[10px] font-semibold text-[#172B50]/60 block">Active Batches</span>
-                      <span className="font-extrabold text-[#F4510B] text-xs">{coach.activeBatches ?? '—'}</span>
+                      <span className="font-extrabold text-[#F4510B] text-xs">{coach.activeBatches ?? 'None'}</span>
                     </div>
                   </div>
 
                   {/* Contact Info */}
                   <div className="mt-3 space-y-1.5 text-xs text-[#172B50]">
-                    <div className="flex items-center gap-2">
-                      <Phone className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-                      <span className="font-semibold">{coach.phone || '—'}</span>
+                    <div className="grid grid-cols-2 gap-4">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Phone className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
+                        <span className="font-semibold whitespace-nowrap">{coach.phone || 'None'}</span>
+                      </span>
+                      <span className="flex items-center gap-2 min-w-0" title={coach.address || undefined}>
+                        <MapPin className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
+                        <span className="truncate">{coach.address || 'None'}</span>
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Mail className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
@@ -742,7 +731,8 @@ export default function CoachManagement() {
                     </button>
                   </div>
 
-                  <button
+                  <div className="flex items-center gap-1">
+                    <button
                     type="button"
                     onClick={() => handleToggleStatus(coach)}
                     className={`text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer ${
@@ -753,7 +743,7 @@ export default function CoachManagement() {
                   >
                     {coach.status === 'Active' ? 'Deactivate' : 'Activate'}
                   </button>
-                  <button
+                    <button
                     type="button"
                     onClick={() => setDeleteDialog({ coach: latestOf(coach), reason: '' })}
                     title="Delete permanently"
@@ -762,6 +752,7 @@ export default function CoachManagement() {
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                  </div>
                 </div>
               </div>
             );
@@ -778,7 +769,8 @@ export default function CoachManagement() {
                   <th className="py-3 px-4">Specialization</th>
                   <th className="py-3 px-4">Experience</th>
                   <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Rating</th>
+                  <th className="py-3 px-4">Location</th>
+                  <th className="py-3 px-4">Active Batches</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
@@ -811,22 +803,20 @@ export default function CoachManagement() {
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-[#172B50]">{coach.specialization}</div>
+                        <div className="font-semibold text-[#172B50]">{coach.specialization || 'None'}</div>
                         <div className="text-[10px] text-[#172B50]/60 truncate max-w-xs">{coach.certification}</div>
                       </td>
                       <td className="py-3 px-4 font-bold text-[#172B50]">
                         {coach.experience || '5 Yrs'}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-[#172B50]">{coach.phone}</div>
+                        <div className="font-semibold text-[#172B50]">{coach.phone || 'None'}</div>
                         <div className="text-[10px] text-[#172B50]/65 truncate">{coach.email}</div>
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-1 bg-[#FFF4E8] px-2 py-0.5 rounded-lg border border-[#F4510B18] w-fit">
-                          <Star className="w-3 h-3 text-[#F4510B] fill-[#F4510B]" />
-                          <span className="font-bold text-[#172B50]">{coach.rating || '—'}</span>
-                        </div>
+                      <td className="py-3 px-4 font-semibold text-[#172B50]">
+                        <div className="truncate max-w-48" title={coach.address || undefined}>{coach.address || 'None'}</div>
                       </td>
+                      <td className="py-3 px-4 font-bold text-[#F4510B]">{coach.activeBatches ?? 'None'}</td>
                       <td className="py-3 px-4">
                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
                           coach.status === 'Active'
@@ -837,24 +827,15 @@ export default function CoachManagement() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenViewProfile(coach)}
-                            className="p-1.5 text-[#172B50] bg-[#FFF4E8] hover:bg-[#F4510B] hover:text-white rounded-lg transition-colors cursor-pointer"
-                            title="View Full Profile"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditProfile(coach)}
-                            className="p-1.5 text-[#172B50] bg-gray-100 hover:bg-[#172B50] hover:text-white rounded-lg transition-colors cursor-pointer"
-                            title="Edit Profile"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <CoachRowMenu
+                          label={`Actions for ${coach.name}`}
+                          items={[
+                            { text: 'View', icon: Eye, onClick: () => handleOpenViewProfile(coach) },
+                            { text: 'Edit', icon: Edit3, onClick: () => handleOpenEditProfile(coach) },
+                            { text: coach.status === 'Active' ? 'Deactivate' : 'Activate', icon: coach.status === 'Active' ? UserX : UserCheck, onClick: () => handleToggleStatus(coach) },
+                            { text: 'Delete', icon: Trash2, danger: true, onClick: () => setDeleteDialog({ coach: latestOf(coach), reason: '' }) },
+                          ]}
+                        />
                       </td>
                     </tr>
                   );
@@ -863,6 +844,8 @@ export default function CoachManagement() {
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* ======================================================== */}
@@ -1029,6 +1012,19 @@ export default function CoachManagement() {
 
                     {/* Right: Full Name + DOB + Gender */}
                     <div className="sm:col-span-2 space-y-3">
+                      <div>
+                        <label className="text-xs font-bold text-[#172B50] block mb-1">Employee ID <span className="text-[#F4510B]">*</span></label>
+                        <input
+                          type="text"
+                          required
+                          aria-label="Employee ID"
+                          value={formData.code}
+                          onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value.toUpperCase() }))}
+                          placeholder="e.g. LS-EMP-26001"
+                          className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+                        />
+                      </div>
+
                       <div>
                         <label className="text-xs font-bold text-[#172B50] block mb-1">
                           Coach Full Name <span className="text-[#F4510B]">*</span>
@@ -1270,16 +1266,13 @@ export default function CoachManagement() {
                       <label className="text-xs font-bold text-[#172B50] block mb-1">
                         Bank Name
                       </label>
-                      <AppSelect
+                      <input
+                        type="text"
                         value={formData.bankName}
                         onChange={(e) => setFormData(prev => ({ ...prev, bankName: e.target.value }))}
+                        placeholder="Type the bank name"
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-                      >
-                        <option value="">Select bank</option>
-{BANK_OPTIONS.map(b => (
-                          <option key={b} value={b}>{b}</option>
-                        ))}
-                      </AppSelect>
+                      />
                     </div>
 
                     <div>
@@ -1541,279 +1534,6 @@ export default function CoachManagement() {
       , document.body)}
 
       {/* ======================================================== */}
-      {/* 6. VIEW COACH PROFILE MODAL                              */}
-      {/* ======================================================== */}
-      {viewingCoach && createPortal(
-        <div
-          onClick={() => setViewingCoach(null)}
-          className="fixed inset-0 z-50 bg-[#172B50]/65 backdrop-blur-md flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl border border-[#172B501A] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col"
-            style={{ width: 'min(760px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)' }}
-          >
-
-            {/* Profile Header Banner */}
-            <div className="bg-[#FFF4E8] border-b border-[#172B5015] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
-              <div className="flex items-center gap-4">
-                {viewingCoach.photo ? (
-                  <img
-                    src={viewingCoach.photo}
-                    alt={viewingCoach.name}
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-[#F4510B35] shadow-md shrink-0"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-[#F4510B] text-white font-black text-xl flex items-center justify-center shadow-md shrink-0">
-                    {viewingCoach.name ? viewingCoach.name.split(' ').map(n => n[0]).slice(0, 2).join('') : 'C'}
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-[#F4510B] uppercase tracking-wider">
-                      {viewingCoach.id}
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      viewingCoach.status === 'Active'
-                        ? 'bg-[#F0FDF4] text-[#16A34A] border border-[#16A34A20]'
-                        : 'bg-gray-100 text-gray-500'
-                    }`}>
-                      {viewingCoach.status || 'Active'}
-                    </span>
-                  </div>
-                  <h2 className="text-xl font-black text-[#172B50] tracking-tight mt-0.5">
-                    {viewingCoach.name}
-                  </h2>
-                  <p className="text-xs font-semibold text-[#172B50]/75">
-                    {viewingCoach.specialization} • {viewingCoach.experience || '5 Yrs'} Experience
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 self-end sm:self-center">
-                <button
-                  type="button"
-                  onClick={() => handleOpenEditProfile(viewingCoach)}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-[#F4510B] text-white rounded-xl shadow-xs hover:brightness-110 cursor-pointer transition-all"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit Profile</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewingCoach(null)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-[#172B50]/60 hover:text-[#172B50] hover:bg-white cursor-pointer transition-all"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* View Tabs */}
-            <div className="px-5 sm:px-6 pt-3 pb-2 border-b border-[#172B5010] bg-white flex items-center gap-2 overflow-x-auto shrink-0">
-              {[
-                { id: 'personal', label: 'Personal Info', icon: User },
-                { id: 'professional', label: 'Professional Info', icon: Award },
-                { id: 'documents', label: 'Documents', icon: UploadCloud },
-                { id: 'salary', label: 'Salary & Bank Details', icon: CreditCard },
-                ...(may('audit:read') ? [{ id: 'audit', label: 'Audit History', icon: RotateCcw }] : []),
-              ].map(t => {
-                const TabIcon = t.icon;
-                const isActive = viewTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setViewTab(t.id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-                      isActive
-                        ? 'bg-[#F4510B] text-white shadow-2xs'
-                        : 'text-[#172B50]/70 hover:bg-[#FFF4E8] hover:text-[#172B50]'
-                    }`}
-                  >
-                    <TabIcon className="w-3.5 h-3.5" />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* View Tab Body */}
-            <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4">
-              {viewTab === 'personal' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Phone Number</span>
-                    <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">{viewingCoach.phone}</span>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">WhatsApp Number</span>
-                    <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">{viewingCoach.whatsapp || viewingCoach.phone}</span>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Email Address</span>
-                    <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block truncate">{viewingCoach.email}</span>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Date of Birth &amp; Gender</span>
-                    <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">{viewingCoach.dob} • {viewingCoach.gender || 'Not specified'}</span>
-                  </div>
-                  <div className="sm:col-span-2 p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Current Address</span>
-                    <span className="text-xs font-semibold text-[#172B50] mt-0.5 block">{viewingCoach.address}</span>
-                  </div>
-                </div>
-              )}
-
-              {viewTab === 'professional' && (
-                <div className="space-y-3.5 text-xs">
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Specialization</span>
-                    <span className="text-sm font-extrabold text-[#F4510B] mt-0.5 block">{viewingCoach.specialization}</span>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Certifications &amp; Licenses</span>
-                    <span className="text-xs font-bold text-[#172B50] mt-0.5 block">{viewingCoach.certification}</span>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Sports Qualifications</span>
-                    <span className="text-xs font-semibold text-[#172B50] mt-0.5 block">{viewingCoach.sportsQualifications}</span>
-                  </div>
-                  <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                    <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Skills &amp; Expertise</span>
-                    <span className="text-xs font-medium text-[#172B50] mt-0.5 block">{viewingCoach.skills}</span>
-                  </div>
-                </div>
-              )}
-
-{viewTab === 'documents' && (
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <UploadCloud className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Document uploads are coming soon</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Resume, ID proofs and certificates will be stored securely once the documents module is ready.</p>
-</div>
-)}
-
-              {viewTab === 'salary' && (
-                <div className="space-y-4">
-                  <div className="bg-[#FFF4E8] border border-[#F4510B25] rounded-2xl p-4 flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-extrabold text-[#172B50] block">Administrator Access Only</span>
-                      <span className="text-[11px] text-[#172B50]/70">Sensitive banking and compensation credentials</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleToggleReveal}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-white text-[#F4510B] border border-[#F4510B30] rounded-xl hover:bg-[#F4510B] hover:text-white transition-colors cursor-pointer"
-                    >
-                      {showSensitiveBankDetails ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      <span>{showSensitiveBankDetails ? 'Mask Details' : 'View Full Details'}</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                      <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Account Holder</span>
-                      <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.accountHolderName || '—'}
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                      <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Bank Name</span>
-                      <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.bankName || '—'}
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                      <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">Account Number</span>
-                      <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.accountNumber || '—'}
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-[#172B5010]">
-                      <span className="text-[10px] font-bold text-[#172B50]/60 uppercase block">IFSC Code &amp; Branch</span>
-                      <span className="text-sm font-extrabold text-[#172B50] mt-0.5 block">
-                        {viewingCoach.bankDetails?.ifscCode || '—'} • {viewingCoach.bankDetails?.branchName || '—'}
-                      </span>
-                    </div>
-
-<div className="sm:col-span-2">
-<div className="rounded-2xl border border-dashed border-[#172B5025] bg-[#FFF4E8]/40 p-6 text-center">
-  <CreditCard className="w-6 h-6 text-[#F4510B] mx-auto mb-2" />
-  <p className="text-sm font-extrabold text-[#172B50]">Salary and payment details live in the Payroll module</p>
-  <p className="text-xs text-[#172B50]/65 mt-1">Only the bank account used for payouts is kept here.</p>
-</div>
-</div>
-                  </div>
-                </div>
-              )}
-
-              {viewTab === 'audit' && (
-                <div className="space-y-3">
-                  <div className="text-xs text-[#172B50]/70">
-                    Audit log history of changes made to this faculty record:
-                  </div>
-
-                  <div className="space-y-2">
-                    {(viewingCoach.auditLog || []).map((log, idx) => (
-                      <div key={idx} className="p-3 rounded-2xl border border-[#172B5010] bg-gray-50/60 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-extrabold text-[#172B50]">{log.action}</span>
-                          <span className="text-[10px] text-[#172B50]/60">
-                            {new Date(log.timestamp).toLocaleString()}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#172B50]/80 mt-1">{log.details}</p>
-                        <span className="text-[10px] font-bold text-[#F4510B] mt-1 block">
-                          By: {log.performedBy}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* View Modal Footer */}
-            <div className="bg-gray-50/80 border-t border-[#172B5015] px-5 sm:px-6 py-3 flex items-center justify-between shrink-0">
-              <div className="flex flex-wrap items-center gap-2">
-                {viewingCoach.userStatus !== 'SUSPENDED' && (
-                  <button
-                    type="button"
-                    onClick={() => handleLoginLink(viewingCoach)}
-                    className="px-4 py-2 text-xs font-bold text-[#F4510B] bg-[#FFF4E8] rounded-xl hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer"
-                  >
-                    Login link
-                  </button>
-                )}
-                {may('user:manage') && !viewingCoach.roles?.includes('ADMIN') && (
-                  <button
-                    type="button"
-                    onClick={() => handleToggleSuperCoach(viewingCoach)}
-                    className="px-4 py-2 text-xs font-bold text-[#172B50] bg-white border border-[#172B5020] rounded-xl hover:bg-gray-100 transition-all cursor-pointer"
-                  >
-                    {viewingCoach.roles?.includes('SUPER_COACH') ? 'Remove Super Coach' : 'Make Super Coach'}
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingCoach(null)}
-                className="px-5 py-2 text-xs font-bold text-[#172B50] bg-white border border-[#172B5020] rounded-xl hover:bg-gray-100 transition-all cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-
-          </div>
-        </div>
-      , document.body)}
-
-      {/* ======================================================== */}
       {/* 7. EDIT COACH PROFILE MODAL                              */}
       {/* ======================================================== */}
       {editingCoach && editFormData && createPortal(
@@ -1908,6 +1628,19 @@ export default function CoachManagement() {
                     </div>
 
                     <div className="sm:col-span-2 space-y-3">
+                      <div>
+                        <label className="text-xs font-bold text-[#172B50] block mb-1">Employee ID <span className="text-[#F4510B]">*</span></label>
+                        <input
+                          type="text"
+                          required
+                          aria-label="Employee ID"
+                          value={editFormData.code}
+                          onChange={(e) => setEditFormData(prev => ({ ...prev, code: e.target.value.toUpperCase() }))}
+                          placeholder="e.g. LS-EMP-26001"
+                          className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
+                        />
+                      </div>
+
                       <div>
                         <label className="text-xs font-bold text-[#172B50] block mb-1">Coach Full Name *</label>
                         <input
@@ -2070,16 +1803,13 @@ export default function CoachManagement() {
 
                     <div>
                       <label className="text-xs font-bold text-[#172B50] block mb-1">Bank Name</label>
-                      <AppSelect
+                      <input
+                        type="text"
                         value={editFormData.bankName}
                         onChange={(e) => setEditFormData(prev => ({ ...prev, bankName: e.target.value }))}
+                        placeholder="Type the bank name"
                         className="w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none"
-                      >
-                        <option value="">Select bank</option>
-{withCurrent(BANK_OPTIONS, editFormData.bankName).map(b => (
-                          <option key={b} value={b}>{b}</option>
-                        ))}
-                      </AppSelect>
+                      />
                     </div>
 
                     <div>
@@ -2214,41 +1944,6 @@ export default function CoachManagement() {
         </div>
       , document.body)}
 
-      {/* Delete for good: a reason is required and kept in the audit log */}
-      {deleteDialog && createPortal(
-        <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A]">
-            <div className="w-12 h-12 rounded-full bg-red-50 mx-auto flex items-center justify-center mb-3">
-              <Trash2 className="w-6 h-6 text-red-600" />
-            </div>
-            <h3 className="text-base font-extrabold text-[#172B50] text-center">Delete {deleteDialog.coach.name} permanently?</h3>
-            <p className="text-xs text-[#172B50]/70 mt-1 text-center">
-              The coach and their login are removed and cannot be brought back. Only a coach with no classes, attendance or other records can be deleted; otherwise deactivate them.
-            </p>
-            <textarea
-              rows={2}
-              value={deleteDialog.reason}
-              onChange={(e) => setDeleteDialog((prev) => ({ ...prev, reason: e.target.value }))}
-              placeholder="Reason (required)"
-              className="mt-3 w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-red-500 outline-none resize-none"
-            />
-            <div className="flex items-center justify-center gap-2 mt-4">
-              <button type="button" onClick={() => setDeleteDialog(null)} className="px-4 py-2 text-xs font-bold text-[#172B50] bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDelete}
-                disabled={busy}
-                className="px-4 py-2 text-xs font-bold bg-red-600 text-white rounded-xl shadow-sm hover:bg-red-700 transition-all"
-              >
-                Delete permanently
-              </button>
-            </div>
-          </div>
-        </div>
-      , document.body)}
-
       {/* Deactivate / activate: a reason is required and is kept in the history */}
       {statusDialog && createPortal(
         <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-md flex items-center justify-center p-4">
@@ -2288,6 +1983,41 @@ export default function CoachManagement() {
         </div>
       , document.body)}
 
+
+      {/* Delete for good: a reason is required and kept in the audit log */}
+      {deleteDialog && createPortal(
+        <div className="fixed inset-0 z-[60] bg-[#172B50]/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-[#172B501A]">
+            <div className="w-12 h-12 rounded-full bg-red-50 mx-auto flex items-center justify-center mb-3">
+              <Trash2 className="w-6 h-6 text-red-600" />
+            </div>
+            <h3 className="text-base font-extrabold text-[#172B50] text-center">Delete {deleteDialog.coach.name} permanently?</h3>
+            <p className="text-xs text-[#172B50]/70 mt-1 text-center">
+              The coach and their login are removed and cannot be brought back. Only a coach with no classes, attendance or other records can be deleted; otherwise deactivate them.
+            </p>
+            <textarea
+              rows={2}
+              value={deleteDialog.reason}
+              onChange={(e) => setDeleteDialog((prev) => ({ ...prev, reason: e.target.value }))}
+              placeholder="Reason (required)"
+              className="mt-3 w-full px-3.5 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-red-500 outline-none resize-none"
+            />
+            <div className="flex items-center justify-center gap-2 mt-4">
+              <button type="button" onClick={() => setDeleteDialog(null)} className="px-4 py-2 text-xs font-bold text-[#172B50] bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={busy}
+                className="px-4 py-2 text-xs font-bold bg-red-600 text-white rounded-xl shadow-sm hover:bg-red-700 transition-all"
+              >
+                Delete permanently
+              </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
     </div>
   );
 }

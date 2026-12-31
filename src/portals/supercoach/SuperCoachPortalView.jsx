@@ -124,6 +124,7 @@ export default function SuperCoachPortalView() {
   const [attendanceSubView, setAttendanceSubView] = useState('attendance_overview');
   // Coach Management has three pages in the sidebar: Coaches, Coach Attendance and Coach Leave Requests.
   const COACH_SUB_VIEWS = ['directory', 'coach_calendar', 'coach_leaves'];
+  const [coachOpen, setCoachOpen] = useState(false);
   const [coachSubView, setCoachSubView] = useState(COACH_SUB_VIEWS.includes(activeSubTab) ? activeSubTab : 'directory');
   React.useEffect(() => {
     if (COACH_SUB_VIEWS.includes(activeSubTab)) setCoachSubView(activeSubTab);
@@ -570,8 +571,8 @@ export default function SuperCoachPortalView() {
       {/* The Super Coach manages coaches with the Admin's page: add, edit, KYC and pay, deactivate, delete. */}
       {activeTab === 'coaches' && coachSubView === 'directory' && (
         <div className="space-y-6">
-          <PageHeader />
-          <CoachManagement />
+          {!coachOpen && <PageHeader />}
+          <CoachManagement onProfileChange={setCoachOpen} />
         </div>
       )}
       {/* Coach calendar: every centre and coach from the server (no per-Super-Coach location scope). */}

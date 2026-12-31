@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
 import { useCoachCalendarApi } from '../../features/attendance/useCoachRegisterApi';
+import CoachRowMenu from '../admin/CoachRowMenu';
 import { 
   COACH_ATTENDANCE_STATUS, 
   calculateWorkingDuration, 
@@ -57,7 +58,8 @@ const TIME_SLOTS = [
   '4:00 pm',
   '5:00 pm',
   '6:00 pm',
-  '7:00 pm'
+  '7:00 pm',
+  '8:00 pm'
 ];
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -116,6 +118,14 @@ function extractHourSlot(timeStrOrIso) {
   return '9:00 am';
 }
 
+/** The calendar runs from 6 am to 8 pm; anything outside it sits on the first or last line, never hidden. */
+function clampSlot(slot) {
+  const [, hour, ampm] = /^(\d+):00 (am|pm)$/.exec(slot) || [];
+  if (!hour) return slot;
+  const h = (Number(hour) % 12) + (ampm === 'pm' ? 12 : 0);
+  return h < 6 ? TIME_SLOTS[0] : h > 20 ? TIME_SLOTS[TIME_SLOTS.length - 1] : slot;
+}
+
 export default function CoachAttendanceCalendar({
   portalRole = 'admin',
   allowedLocations = null,
@@ -130,7 +140,7 @@ export default function CoachAttendanceCalendar({
   const isSuperCoach = effectiveRole === 'super_coach';
 
   // State: View Mode (Calendar vs List)
-  const [viewMode, setViewMode] = useState('calendar'); // 'calendar' | 'list'
+  const [viewMode, setViewMode] = useState(portalRole === 'admin' ? 'list' : 'calendar'); // 'calendar' | 'list'
   const [calendarView, setCalendarView] = useState('week'); // 'month' | 'week' | 'day'
 
   // Selected Date Anchor
@@ -299,22 +309,22 @@ export default function CoachAttendanceCalendar({
       }
 
       const coach = coaches.find(c => c.id === rec.coachId || c.name === rec.coachName);
-      const checkInHourSlot = extractHourSlot(rec.checkInTime || rec.checkInIso);
+      const checkInHourSlot = clampSlot(extractHourSlot(rec.checkInIso || rec.checkInTime));
       
       // Determine refined status
       let eventStatus = 'checked_in';
-      let statusLabel = 'Checked In';
+      let statusLabel = 'Present';
       let statusColor = 'emerald'; // green
 
       if (rec.status === COACH_ATTENDANCE_STATUS.COMPLETED || rec.checkOutTime) {
         eventStatus = 'completed';
-        statusLabel = 'Checked Out';
+        statusLabel = 'Present';
         statusColor = 'orange';
       } else {
         // If date is in the past and no checkout recorded
         if (rec.date < todayYmd) {
           eventStatus = 'incomplete';
-          statusLabel = 'Incomplete (No Check-Out)';
+          statusLabel = 'No Check-Out';
           statusColor = 'amber';
         }
       }
@@ -323,7 +333,7 @@ export default function CoachAttendanceCalendar({
       if (rec.late !== undefined) {
         if (rec.late && eventStatus !== 'incomplete') {
           eventStatus = 'late';
-          statusLabel = 'Late Check-In';
+          statusLabel = 'Late';
           statusColor = 'amber';
         }
       } else if (rec.checkInTime && typeof rec.checkInTime === 'string') {
@@ -331,7 +341,7 @@ export default function CoachAttendanceCalendar({
         if (timeClean.includes('10:') || timeClean.includes('11:') || timeClean.includes('12:')) {
           if (eventStatus !== 'incomplete') {
             eventStatus = 'late';
-            statusLabel = 'Late Check-In';
+            statusLabel = 'Late';
             statusColor = 'amber';
           }
         }
@@ -341,6 +351,7 @@ export default function CoachAttendanceCalendar({
         id: rec.id || `ATT-${rec.date}-${rec.coachId}`,
         type: 'attendance',
         coachId: rec.coachId,
+        coachCode: coach?.code || '',
         coachName: rec.coachName || coach?.name || 'Coach',
         coachAvatar: coach?.avatar || rec.coachAvatar || null,
         coachRole: coach?.role || coach?.specialization || 'Coach',
@@ -395,6 +406,7 @@ export default function CoachAttendanceCalendar({
           id: `LEAVE-${leave.id}-${ymd}`,
           type: 'leave',
           coachId: leave.coachId,
+          coachCode: leave.coachCode || coach?.code || '',
           coachName: leave.coachName || coach?.name || 'Coach',
           coachAvatar: coach?.avatar || null,
           coachRole: coach?.role || 'Coach',
@@ -418,8 +430,33 @@ export default function CoachAttendanceCalendar({
       }
     });
 
+    // 3. Classes the coach missed (no check-in), unless they were on approved leave that day
+    (data.coachMissedRecords || []).forEach((rec) => {
+      if (isSuperCoach && availableLocations.length > 0 && !availableLocations.includes(rec.locationName)) return;
+      if (events.some((e) => e.isLeave && e.coachId === rec.coachId && e.date === rec.date)) return;
+      const coach = coaches.find((c) => c.id === rec.coachId);
+      events.push({
+        id: rec.id,
+        type: 'attendance',
+        coachId: rec.coachId,
+        coachCode: coach?.code || '',
+        coachName: rec.coachName,
+        coachRole: coach?.specialization || 'Coach',
+        date: rec.date,
+        timeSlot: clampSlot(extractHourSlot(rec.startIso)),
+        checkInTime: null,
+        checkInLocation: rec.locationName,
+        checkOutLocation: rec.locationName,
+        checkOutTime: null,
+        totalDuration: '--',
+        status: 'absent',
+        statusLabel: 'Missed',
+        statusColor: 'rose',
+      });
+    });
+
     return events;
-  }, [data.coachAttendanceRecords, data.coachLeaveRequests, data.coaches, isSuperCoach, availableLocations, todayYmd]);
+  }, [data.coachAttendanceRecords, data.coachMissedRecords, data.coachLeaveRequests, data.coaches, isSuperCoach, availableLocations, todayYmd]);
 
   // Filtered Events based on active filters
   const filteredEvents = useMemo(() => {
@@ -428,7 +465,7 @@ export default function CoachAttendanceCalendar({
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchName = ev.coachName?.toLowerCase().includes(q);
-        const matchId = ev.coachId?.toLowerCase().includes(q);
+        const matchId = ev.coachCode?.toLowerCase().includes(q);
         const matchLoc = ev.checkInLocation?.toLowerCase().includes(q);
         if (!matchName && !matchId && !matchLoc) return false;
       }
@@ -447,8 +484,7 @@ export default function CoachAttendanceCalendar({
 
       // 4. Status Filter
       if (selectedStatus !== 'ALL') {
-        if (selectedStatus === 'checked_in' && ev.status !== 'checked_in') return false;
-        if (selectedStatus === 'completed' && ev.status !== 'completed') return false;
+        if (selectedStatus === 'present' && ev.status !== 'checked_in' && ev.status !== 'completed') return false;
         if (selectedStatus === 'late' && ev.status !== 'late') return false;
         if (selectedStatus === 'incomplete' && ev.status !== 'incomplete') return false;
         if (selectedStatus === 'on_leave' && ev.status !== 'on_leave') return false;
@@ -458,6 +494,9 @@ export default function CoachAttendanceCalendar({
       return true;
     });
   }, [allAttendanceEvents, searchQuery, selectedLocation, selectedCoachId, selectedStatus]);
+
+  // The list is one day: the date picked above
+  const listEvents = useMemo(() => filteredEvents.filter((ev) => ev.date === selectedDate), [filteredEvents, selectedDate]);
 
   // Map events by date string and time slot
   const eventsByDateTime = useMemo(() => {
@@ -474,10 +513,13 @@ export default function CoachAttendanceCalendar({
     return map;
   }, [filteredEvents]);
 
+  const weekSlots = TIME_SLOTS.filter((slot) => weekDays.some((day) => eventsByDateTime.has(`${day.dateYmd}::${slot}`)));
+  const daySlots = TIME_SLOTS.filter((slot) => eventsByDateTime.has(`${selectedDate}::${slot}`));
+
   // Export filtered attendance records to CSV
   const handleExportCsv = () => {
     const headers = [
-      'COACH ID',
+      'EMPLOYEE ID',
       'COACH NAME',
       'DATE',
       'LOCATION',
@@ -489,8 +531,8 @@ export default function CoachAttendanceCalendar({
       'CHECK-OUT PHOTO AVAILABLE'
     ];
 
-    const rows = filteredEvents.map(ev => [
-      ev.coachId,
+    const rows = (viewMode === 'list' ? listEvents : filteredEvents).map(ev => [
+      ev.coachCode,
       ev.coachName,
       ev.date,
       ev.checkInLocation,
@@ -520,10 +562,11 @@ export default function CoachAttendanceCalendar({
       {/* ============================================================ */}
       {/* 1. TOP HEADER & FILTER TOOLBAR                               */}
       {/* ============================================================ */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-xs space-y-4">
+      <div className={`bg-white border border-[#172B5014] shadow-xs ${effectiveRole === 'admin' ? 'rounded-2xl p-4 flex flex-wrap items-center gap-2' : 'rounded-3xl p-5 sm:p-6 space-y-4'}`}>
         
         {/* Row 1: Title, View Switcher & Action Buttons */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className={effectiveRole === 'admin' ? 'order-last' : 'flex flex-col lg:flex-row lg:items-center justify-between gap-4'}>
+          {effectiveRole === 'admin' ? null : (
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#FFF4E8] text-[#F4510B] flex items-center justify-center shrink-0 shadow-2xs">
               <CalendarIcon className="w-5 h-5 text-[#F4510B]" />
@@ -533,15 +576,20 @@ export default function CoachAttendanceCalendar({
                 <h2 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight">
                   Coach Attendance Calendar
                 </h2>
+                {effectiveRole !== 'admin' && (
                 <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-black uppercase tracking-wider bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B25]">
-                  {effectiveRole === 'admin' ? 'Academy Wide' : 'Assigned Locations'}
+                  Assigned Locations
                 </span>
+                )}
               </div>
+              {effectiveRole !== 'admin' && (
               <p className="text-xs text-[#172B50]/65 mt-0.5">
                 Camera check-in / check-out history, working durations & photo verification
               </p>
+              )}
             </div>
           </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2.5">
             {/* View Switcher: Calendar vs List */}
@@ -549,29 +597,31 @@ export default function CoachAttendanceCalendar({
               <button
                 type="button"
                 onClick={() => setViewMode('calendar')}
+                title="Calendar"
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'calendar'
-                    ? 'bg-white text-[#172B50] shadow-xs font-black'
+                    ? (effectiveRole === 'admin' ? 'bg-[#F4510B] text-white shadow-2xs' : 'bg-white text-[#172B50] shadow-xs font-black')
                     : 'text-[#172B50]/70 hover:text-[#172B50]'
                 }`}
               >
-                <CalendarIcon className="w-3.5 h-3.5 text-[#F4510B]" />
-                <span>Calendar</span>
+                <CalendarIcon className={`w-3.5 h-3.5 ${effectiveRole === 'admin' && viewMode === 'calendar' ? 'text-white' : 'text-[#F4510B]'}`} />
+                <span className={effectiveRole === 'admin' ? 'sr-only' : undefined}>Calendar</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('list')}
+                title="List View"
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'list'
-                    ? 'bg-white text-[#172B50] shadow-xs font-black'
+                    ? (effectiveRole === 'admin' ? 'bg-[#F4510B] text-white shadow-2xs' : 'bg-white text-[#172B50] shadow-xs font-black')
                     : 'text-[#172B50]/70 hover:text-[#172B50]'
                 }`}
               >
-                <List className="w-3.5 h-3.5 text-[#F4510B]" />
-                <span>List View</span>
-                {filteredEvents.length > 0 && (
+                <List className={`w-3.5 h-3.5 ${effectiveRole === 'admin' && viewMode === 'list' ? 'text-white' : 'text-[#F4510B]'}`} />
+                <span className={effectiveRole === 'admin' ? 'sr-only' : undefined}>List View</span>
+                {effectiveRole !== 'admin' && listEvents.length > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-[#172B5010] text-[#172B50]">
-                    {filteredEvents.length}
+                    {listEvents.length}
                   </span>
                 )}
               </button>
@@ -591,17 +641,17 @@ export default function CoachAttendanceCalendar({
         </div>
 
         {/* Row 2: Comprehensive Filters Toolbar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 pt-2 border-t border-[#172B500C]">
+        <div className={effectiveRole === 'admin' ? 'flex flex-wrap items-center gap-2 flex-1 min-w-0' : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 pt-2 border-t border-[#172B500C]'}>
           
           {/* 1. Search by Coach Name */}
-          <div className="relative">
+          <div className={effectiveRole === 'admin' ? 'relative flex-1 min-w-48' : 'relative'}>
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#172B50]/40" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search coach / ID..."
-              className="w-full pl-8.5 pr-3 py-2 text-xs font-semibold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs placeholder:text-[#172B50]/40"
+              placeholder={effectiveRole === 'admin' ? 'Search by coach or employee ID...' : 'Search coach / ID...'}
+              className="w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs placeholder:text-[#172B50]/40"
             />
           </div>
 
@@ -613,7 +663,7 @@ export default function CoachAttendanceCalendar({
               className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs cursor-pointer"
             >
               <option value="ALL">
-                {isSuperCoach ? `All Assigned Centers (${availableLocations.length})` : 'All Academy Centers'}
+                {isSuperCoach ? `All Assigned Centers (${availableLocations.length})` : 'All Centres'}
               </option>
               {availableLocations.map(loc => (
                 <option key={loc} value={loc}>
@@ -623,6 +673,7 @@ export default function CoachAttendanceCalendar({
             </AppSelect>
           </div>
 
+          {effectiveRole !== 'admin' && (<>
           {/* 3. Coach Filter */}
           <div>
             <AppSelect
@@ -638,6 +689,7 @@ export default function CoachAttendanceCalendar({
               ))}
             </AppSelect>
           </div>
+          </>)}
 
           {/* 4. Status Filter */}
           <div>
@@ -647,12 +699,11 @@ export default function CoachAttendanceCalendar({
               className="w-full px-3 py-2 text-xs font-bold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs cursor-pointer"
             >
               <option value="ALL">All Statuses</option>
-              <option value="checked_in">Checked In (Active)</option>
-              <option value="completed">Completed (Checked Out)</option>
-              <option value="late">Late Check-In</option>
-              <option value="incomplete">Incomplete / No Check-Out</option>
+              <option value="present">Present</option>
+              <option value="late">Late</option>
+              <option value="absent">Missed</option>
+              <option value="incomplete">No Check-Out</option>
               <option value="on_leave">On Approved Leave</option>
-              <option value="absent">Absent</option>
             </AppSelect>
           </div>
 
@@ -684,7 +735,7 @@ export default function CoachAttendanceCalendar({
       {/* 2. CALENDAR VIEW (MONTH / WEEK / DAY)                         */}
       {/* ============================================================ */}
       {viewMode === 'calendar' && (
-        <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-xs space-y-5">
+        <div className={effectiveRole === 'admin' && calendarView !== 'month' ? 'space-y-4' : 'bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-xs space-y-5'}>
           
           {/* Calendar Header Navigation */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -804,11 +855,12 @@ export default function CoachAttendanceCalendar({
 
               {/* Hourly Timetable Grid */}
               <div className="border border-[#172B5014] rounded-2xl overflow-hidden bg-white shadow-2xs">
-                {TIME_SLOTS.map((timeSlot, sIdx) => (
+                {weekSlots.length === 0 && <p className="py-8 text-center text-xs font-semibold text-[#172B50]/60">No attendance in this week.</p>}
+                {weekSlots.map((timeSlot, sIdx) => (
                   <div
                     key={timeSlot}
                     className={`flex items-stretch ${
-                      sIdx !== TIME_SLOTS.length - 1 ? 'border-b border-[#172B5010]' : ''
+                      sIdx !== weekSlots.length - 1 ? 'border-b border-[#172B5010]' : ''
                     }`}
                   >
                     {/* Time Slot Label */}
@@ -825,19 +877,21 @@ export default function CoachAttendanceCalendar({
                         return (
                           <div
                             key={cellKey}
-                            className={`min-h-[64px] sm:min-h-[72px] p-1 transition-colors hover:bg-[#FFF4E8]/20 flex flex-col gap-1 ${
+                            className={`min-h-[48px] p-1 transition-colors hover:bg-[#FFF4E8]/20 flex flex-col gap-1 ${
                               day.isSelected ? 'bg-[#F8FAFC]' : ''
                             }`}
                           >
                             {cellEvents.map(ev => (
                               <div
                                 key={ev.id}
-                                onClick={() => setInspectModalEntry(ev)}
+                                onClick={() => ev.status !== 'absent' && setInspectModalEntry(ev)}
                                 className={`rounded-xl p-1.5 border text-left cursor-pointer transition-all hover:scale-101 hover:shadow-xs group ${
-                                  ev.status === 'checked_in'
+                                  ev.status === 'absent'
+                                    ? 'bg-rose-50 border-rose-200 text-rose-950'
+                                    : ev.status === 'checked_in'
                                     ? 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
                                     : ev.status === 'completed'
-                                      ? 'bg-orange-50/90 border-orange-200 text-orange-950'
+                                      ? 'bg-emerald-50/90 border-emerald-200 text-emerald-950'
                                       : ev.status === 'late'
                                         ? 'bg-amber-50/90 border-amber-300 text-amber-950'
                                         : ev.status === 'on_leave'
@@ -857,14 +911,11 @@ export default function CoachAttendanceCalendar({
                                 <div className="flex items-center gap-1 mt-0.5 text-[9px] font-bold opacity-80">
                                   <Clock className="w-2.5 h-2.5 shrink-0" />
                                   <span className="truncate">
-                                    {ev.checkInTime} {ev.checkOutTime ? `→ ${ev.checkOutTime}` : ''}
+                                    {ev.status === 'absent' ? 'Missed' : ev.status === 'on_leave' ? 'On leave' : `${ev.checkInTime} ${ev.checkOutTime ? `→ ${ev.checkOutTime}` : ''}`}
                                   </span>
                                 </div>
 
-                                <div className="flex items-center justify-between gap-1 mt-1 text-[8.5px] font-extrabold uppercase">
-                                  <span className="truncate">{ev.checkInLocation}</span>
-                                  <span className="shrink-0">{ev.totalDuration}</span>
-                                </div>
+
                               </div>
                             ))}
                           </div>
@@ -898,7 +949,8 @@ export default function CoachAttendanceCalendar({
               </div>
 
               <div className="border border-[#172B5014] rounded-2xl overflow-hidden bg-white shadow-2xs divide-y divide-[#172B5010]">
-                {TIME_SLOTS.map(timeSlot => {
+                {daySlots.length === 0 && <p className="py-8 text-center text-xs font-semibold text-[#172B50]/60">No attendance on this day.</p>}
+                {daySlots.map(timeSlot => {
                   const cellKey = `${selectedDate}::${timeSlot}`;
                   const slotEvents = eventsByDateTime.get(cellKey) || [];
 
@@ -1039,6 +1091,8 @@ export default function CoachAttendanceCalendar({
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : ev.status === 'completed'
                                   ? 'bg-orange-100 text-orange-800'
+                                  : ev.status === 'absent'
+                                    ? 'bg-rose-100 text-rose-800'
                                   : ev.status === 'on_leave'
                                     ? 'bg-purple-100 text-purple-800'
                                     : 'bg-amber-100 text-amber-800'
@@ -1069,20 +1123,22 @@ export default function CoachAttendanceCalendar({
       {/* 3. LIST VIEW (Tabular format matching Requirement 6)         */}
       {/* ============================================================ */}
       {viewMode === 'list' && (
-        <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-xs space-y-4">
+        <div className={effectiveRole === 'admin' ? undefined : 'bg-white rounded-3xl p-5 sm:p-6 border border-[#172B5014] shadow-xs space-y-4'}>
           
+          {effectiveRole !== 'admin' && (
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-black text-[#172B50] tracking-tight">
                 Tabular Attendance Register
               </h3>
               <p className="text-xs text-[#172B50]/60">
-                Displaying {filteredEvents.length} attendance records matching active filters
+                Displaying {listEvents.length} attendance records matching active filters
               </p>
             </div>
           </div>
+          )}
 
-          {filteredEvents.length === 0 ? (
+          {listEvents.length === 0 ? (
             <div className="min-h-[220px] flex flex-col items-center justify-center text-center p-8 border border-dashed border-[#172B5018] rounded-2xl bg-[#F8FAFC]">
               <div className="w-12 h-12 rounded-2xl bg-white text-[#172B50]/40 flex items-center justify-center mb-2 shadow-2xs">
                 <CalendarIcon className="w-6 h-6" />
@@ -1093,13 +1149,13 @@ export default function CoachAttendanceCalendar({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-[#172B5012]">
+            <div className="overflow-x-auto rounded-2xl border border-[#172B5012] bg-white">
               <table className="w-full text-left text-xs whitespace-nowrap">
                 <thead>
                   <tr className="bg-[#F8FAFC] border-b border-[#172B5012] text-[#172B50]/70 font-black uppercase text-[10px] tracking-wider">
                     <th className="py-3 px-3.5">COACH</th>
                     <th className="py-3 px-3.5">DATE</th>
-                    <th className="py-3 px-3.5">LOCATION</th>
+                    <th className="py-3 px-3.5">CENTRE</th>
                     <th className="py-3 px-3.5">CHECK-IN</th>
                     <th className="py-3 px-3.5">CHECK-OUT</th>
                     <th className="py-3 px-3.5">DURATION</th>
@@ -1109,13 +1165,13 @@ export default function CoachAttendanceCalendar({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#172B500C]">
-                  {filteredEvents.map(ev => {
+                  {listEvents.map(ev => {
                     const hasPhotos = Boolean(ev.checkInPhoto || ev.checkOutPhoto);
                     return (
                       <tr 
                         key={ev.id} 
                         className="hover:bg-[#FFF4E8]/25 transition-colors cursor-pointer"
-                        onClick={() => setInspectModalEntry(ev)}
+                        onClick={() => ev.status !== 'absent' && setInspectModalEntry(ev)}
                       >
                         <td className="py-3 px-3.5">
                           <div className="flex items-center gap-2.5">
@@ -1128,13 +1184,13 @@ export default function CoachAttendanceCalendar({
                             </div>
                             <div>
                               <p className="font-black text-[#172B50]">{ev.coachName}</p>
-                              <p className="text-[10px] text-[#172B50]/55">{ev.coachId}</p>
+                              <p className="text-[10px] text-[#172B50]/55">{ev.coachCode}</p>
                             </div>
                           </div>
                         </td>
 
                         <td className="py-3 px-3.5 font-bold text-[#172B50]">
-                          {formatDisplayDate(ev.date)}
+                          {ev.date.split('-').reverse().join('-')}
                         </td>
 
                         <td className="py-3 px-3.5 font-bold text-[#172B50]">
@@ -1167,7 +1223,9 @@ export default function CoachAttendanceCalendar({
                             ev.status === 'checked_in'
                               ? 'bg-emerald-100 text-emerald-800'
                               : ev.status === 'completed'
-                                ? 'bg-orange-100 text-orange-800'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : ev.status === 'absent'
+                                ? 'bg-rose-100 text-rose-800'
                                 : ev.status === 'on_leave'
                                   ? 'bg-purple-100 text-purple-800'
                                   : 'bg-amber-100 text-amber-800'
@@ -1191,16 +1249,11 @@ export default function CoachAttendanceCalendar({
                         </td>
 
                         <td className="py-3 px-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setInspectModalEntry(ev);
-                            }}
-                            className="px-3 py-1 rounded-lg text-xs font-black bg-[#172B50] hover:bg-[#F4510B] text-white transition-colors cursor-pointer"
-                          >
-                            View Details
-                          </button>
+                          {ev.status !== 'absent' && (
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <CoachRowMenu label={`Actions for ${ev.coachName}`} items={[{ text: 'View', icon: Eye, onClick: () => setInspectModalEntry(ev) }]} />
+                          </span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1240,7 +1293,7 @@ export default function CoachAttendanceCalendar({
                     </span>
                   </div>
                   <p className="text-xs text-white/70 mt-0.5">
-                    Coach ID: {inspectModalEntry.coachId} • {inspectModalEntry.checkInLocation}
+                    Employee ID: {inspectModalEntry.coachCode} • {inspectModalEntry.checkInLocation}
                   </p>
                 </div>
               </div>
@@ -1294,22 +1347,6 @@ export default function CoachAttendanceCalendar({
                   </span>
                 </div>
 
-                <div>
-                  <span className="text-[10px] font-bold text-[#172B50]/60 uppercase tracking-wider block">
-                    VERIFICATION
-                  </span>
-                  {inspectModalEntry.isCheckInException || inspectModalEntry.isCheckOutException ? (
-                    <span className="text-xs font-black text-amber-700 flex items-center gap-1 mt-0.5">
-                      <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Exception Authorized</span>
-                    </span>
-                  ) : (
-                    <span className="text-xs font-black text-emerald-700 flex items-center gap-1 mt-0.5">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Live Camera</span>
-                    </span>
-                  )}
-                </div>
               </div>
 
               {/* Side-by-Side Photos Section */}
@@ -1532,9 +1569,7 @@ export default function CoachAttendanceCalendar({
 
             {/* Modal Footer */}
             <div className="p-4 sm:p-5 border-t border-[#172B5010] bg-[#F8FAFC] flex items-center justify-between shrink-0">
-              <span className="text-xs text-[#172B50]/60">
-                Official Little Spartans Coach Attendance Record
-              </span>
+              <span />
 
               <div className="flex items-center gap-2">
                 {Boolean(inspectModalEntry.checkInPhoto || inspectModalEntry.checkOutPhoto) && (

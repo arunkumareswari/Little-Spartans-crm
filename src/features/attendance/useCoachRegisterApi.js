@@ -138,7 +138,11 @@ export function useCoachCalendarApi(enabled = true) {
     loadError: register.error || coachesQuery.error || leave.loadError || null,
     data: {
       academy: { centers: (centersQuery.data || []).filter((c) => c.status === 'ACTIVE').map((c) => c.name) },
-      coaches: (coachesQuery.data || []).map((c) => ({ id: c.id, name: c.fullName, specialization: c.specialization || '' })),
+      coaches: (coachesQuery.data || []).map((c) => ({ id: c.id, name: c.fullName, specialization: c.specialization || '', code: c.code })),
+      // Past classes the coach never checked in to. Kept apart: everything else counts check-ins.
+      coachMissedRecords: (register.data || [])
+        .filter((r) => !r.checkInAt && r.status === 'MISSED')
+        .map((r) => ({ id: `${r.session.id}-${r.coach.id}`, coachId: r.coach.id, coachName: r.coach.name, date: r.session.sessionDate, startIso: r.session.startAt, locationName: r.session.center.name })),
       coachAttendanceRecords: (register.data || [])
         .filter((r) => r.checkInAt)
         .map((r) => ({

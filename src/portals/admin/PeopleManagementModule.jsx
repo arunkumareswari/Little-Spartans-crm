@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
 import { useOpenKidCode } from '../../features/people/useKidRoute';
@@ -6,6 +6,7 @@ import StudentManagement from './StudentManagement';
 import CoachManagement from './CoachManagement';
 
 export default function PeopleManagementModule() {
+  const [coachOpen, setCoachOpen] = useState(false);
   const { currentView, activeSubTab, setActiveSubTab } = useCrm();
   const openKidCode = useOpenKidCode();
 
@@ -23,10 +24,10 @@ export default function PeopleManagementModule() {
   return (
     <div className="space-y-6">
       {/* An open kid profile has its own header, with the kid's name. */}
-      {!(currentTab === 'students' && openKidCode) && <PageHeader />}
+      {!(currentTab === 'students' && openKidCode) && !(currentTab === 'coaches' && coachOpen) && <PageHeader />}
 
       {currentTab === 'students' && <StudentManagement />}
-      {currentTab === 'coaches' && <CoachManagement />}
+      {currentTab === 'coaches' && <CoachManagement onProfileChange={setCoachOpen} />}
     </div>
   );
 }
