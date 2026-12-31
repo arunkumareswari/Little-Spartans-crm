@@ -32,6 +32,7 @@ export interface PaymentContext {
   periodFrom: Date;
   periodTo: Date;
   paidOn: Date;
+  startDate: Date | null;
   childId: string;
   kidName: string;
   parents: Guardian[];
@@ -174,12 +175,15 @@ export class PrismaWhatsappAutomationRepository implements WhatsappAutomationRep
     const p = await this.db.payment.findUnique({
       where: { id },
       select: {
-        id: true, status: true, receiptNo: true, amountInr: true, planName: true, programName: true, periodFrom: true, periodTo: true, paidOn: true, childId: true,
+        id: true, status: true, receiptNo: true, amountInr: true, planName: true, programName: true, periodFrom: true, periodTo: true, paidOn: true, childId: true, programId: true,
         child: { select: { firstName: true, lastName: true, guardianships: guardianSelect } },
       },
     });
     if (!p) return null;
+    // The start of the plan this payment is for: the kid's newest pack of that program.
+    const pack = await this.db.enrolment.findFirst({ where: { childId: p.childId, ...(p.programId ? { programId: p.programId } : {}) }, orderBy: { startDate: 'desc' }, select: { startDate: true } });
     return {
+      startDate: pack?.startDate ?? null,
       id: p.id, status: p.status, receiptNo: p.receiptNo, amountInr: p.amountInr, paidFor: p.planName ?? p.programName, periodFrom: p.periodFrom, periodTo: p.periodTo,
       paidOn: p.paidOn, childId: p.childId, kidName: kidName(p.child), parents: p.child.guardianships.map((g) => g.parent),
     };

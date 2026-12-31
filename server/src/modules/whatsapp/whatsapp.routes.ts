@@ -73,6 +73,7 @@ const templateSchema = z.object({
   paramCount: z.number().int(),
   rejectedReason: z.string().nullable(),
   unsupportedReason: z.string().nullable(),
+  needsDocument: z.boolean(),
   params: z.array(z.object({ source: z.string(), text: z.string().optional() })),
   syncedAt: z.date(),
 });

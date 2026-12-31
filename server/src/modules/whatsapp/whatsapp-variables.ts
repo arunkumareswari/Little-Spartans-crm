@@ -15,6 +15,7 @@ export const VARIABLES = {
   amount_paid: { label: 'Amount paid' },
   receipt_no: { label: 'Receipt number' },
   paid_for: { label: 'Paid for (plan)' },
+  start_date: { label: 'Plan start date' },
   period: { label: 'Months paid for' },
   paid_on: { label: 'Paid on' },
   // Off until the real outstanding balance is worked out: today we only have an estimated monthly fee.
@@ -47,7 +48,7 @@ const DEMO_SOURCES: readonly VariableKey[] = ['parent_name', 'kid_name', 'progra
 
 /** What each automation knows about, so what its template can use. */
 export const AUTOMATION_SOURCES: Record<AutomationEvent, readonly VariableKey[]> = {
-  PAYMENT_RECEIPT: ['parent_name', 'kid_name', 'amount_paid', 'receipt_no', 'paid_for', 'period', 'paid_on', 'academy_name', 'academy_phone', 'custom'],
+  PAYMENT_RECEIPT: ['parent_name', 'kid_name', 'amount_paid', 'receipt_no', 'paid_for', 'start_date', 'period', 'paid_on', 'academy_name', 'academy_phone', 'custom'],
   PACK_ACTIVATED: ['parent_name', 'kid_name', 'program', 'batch', 'location', 'class_days', 'first_class', 'academy_name', 'academy_phone', 'custom'],
   FEE_DUE_REMINDER: ['parent_name', 'kid_name', 'program', 'due_date', 'academy_name', 'academy_phone', 'custom'],
   FEE_OVERDUE: ['parent_name', 'kid_name', 'program', 'due_date', 'days_overdue', 'academy_name', 'academy_phone', 'custom'],
@@ -69,6 +70,8 @@ export interface VariableContext {
   payment?: { amountInr: number; receiptNo: string; paidFor: string | null; periodFrom: string; periodTo: string; paidOn: string } | undefined;
   /** One per kid; null = this kid has no known due date, so no date is right for the whole message. */
   dueDates?: (string | null)[] | undefined;
+  /** The plan's start, on a payment receipt. */
+  startDate?: string | undefined;
   daysOverdue?: number | undefined;
   offer?: { name: string; percent: boolean; value: number; endsOn: string | null; code: string | null } | undefined;
   demo?: { date: string; startTime: string } | undefined;
@@ -119,6 +122,7 @@ export function buildValues(c: VariableContext): VariableValues {
     first_class: c.firstClass && shortDate(c.firstClass),
     amount_paid: p?.amountInr.toLocaleString('en-IN'), // a real 0 (a free month) is a real value
     receipt_no: p?.receiptNo,
+    start_date: c.startDate && `${shortDate(c.startDate)} ${c.startDate.slice(0, 4)}`,
     paid_for: p && (p.paidFor ?? 'Fees'),
     period: p && period(p.periodFrom, p.periodTo),
     paid_on: p && shortDate(p.paidOn),

@@ -16,7 +16,7 @@ function MessageText({ body, params }) {
 }
 
 export default function WhatsAppTemplateCard({ template: t, badge, onSetValues }) {
-  const problem = t.rejectedReason ? `Meta: ${t.rejectedReason}` : t.unsupportedReason ? `Cannot be sent: ${t.unsupportedReason}` : '';
+  const problem = t.rejectedReason ? `Meta: ${t.rejectedReason}` : t.needsDocument ? t.unsupportedReason : t.unsupportedReason ? `Cannot be sent: ${t.unsupportedReason}` : '';
   return (
     <article aria-label={t.name} className="flex flex-col overflow-hidden rounded-2xl border border-[#172B5014] bg-white shadow-xs">
       <header className="flex items-center gap-2.5 bg-[#075E54] px-3.5 py-2.5 text-white">

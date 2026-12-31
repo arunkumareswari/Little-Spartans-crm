@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MemoryWhatsappCloudApi } from '../src/integrations/whatsapp-cloud.js';
+import { DOCUMENT_HEADER_REASON, MemoryWhatsappCloudApi } from '../src/integrations/whatsapp-cloud.js';
 import { PrismaWhatsappRepository } from '../src/modules/whatsapp/whatsapp.repository.js';
 import { FakeClock } from './fakes.js';
 import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
@@ -167,6 +167,28 @@ describe('WhatsApp automations', () => {
     ]);
     const list = (await api('GET', '/whatsapp/automations')).json().items;
     expect(list[0].last30).toMatchObject({ sent: 1 });
+  });
+
+  it('payment receipt with a PDF header: the receipt goes attached, and only this automation can use the template', async () => {
+    await new Promise((done) => setTimeout(done, 20));
+    clock.current = new Date();
+    admin = await loginAs(ctx, 'ADMIN');
+    cloud.templates = [{ ...T('fee_receipt_pdf', "Hi {{1}}, {{2}}'s plan is {{3}}, and it starts on {{4}}. Receipt {{5}}."), unsupportedReason: DOCUMENT_HEADER_REASON }];
+    await api('POST', '/whatsapp/templates/sync');
+    const values = ['parent_name', 'kid_name', 'paid_for', 'start_date', 'receipt_no'];
+    expect((await enable('PACK_ACTIVATED', 'fee_receipt_pdf', ['parent_name', 'kid_name', 'program', 'batch', 'first_class'])).json().code).toBe('TEMPLATE_UNSUPPORTED');
+    const on = await enable('PAYMENT_RECEIPT', 'fee_receipt_pdf', values);
+    expect(on.statusCode, on.body).toBe(200);
+    await new Promise((done) => setTimeout(done, 20));
+    await pay(arjun, '2027-01', '2027-03');
+    expect(await runEvents()).toBe(1);
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent).toEqual([
+      expect.objectContaining({ to: '+919840000001', name: 'fee_receipt_pdf', bodyParams: ['Priya S', 'Arjun', 'Football', '1 Oct 2026', expect.stringMatching(/^LS-RCPT-/)] }),
+    ]);
+    const file = cloud.sent[0]!.document!;
+    expect(file.fileName).toMatch(/^LS-RCPT-2627-\d{4}\.pdf$/);
+    expect(file.data.subarray(0, 5).toString()).toBe('%PDF-');
   });
 
   it('pack activated: sent for an active pack, not for one still pending payment', async () => {

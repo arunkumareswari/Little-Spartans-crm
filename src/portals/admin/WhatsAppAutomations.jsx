@@ -23,6 +23,7 @@ export const SOURCE_LABEL = {
   amount_paid: 'Amount paid',
   receipt_no: 'Receipt number',
   paid_for: 'Paid for (plan)',
+  start_date: 'Plan start date',
   period: 'Months paid for',
   paid_on: 'Paid on',
   program: 'Program',
@@ -43,7 +44,7 @@ export const SOURCE_LABEL = {
   custom: 'Custom text',
 };
 export const SAMPLE = {
-  parent_name: 'Priya', kid_name: 'Arjun', amount_paid: '3,000', receipt_no: 'LS-RCPT-2627-0042', paid_for: 'Monthly Plan', period: 'Jan–Mar 2027',
+  parent_name: 'Priya', kid_name: 'Arjun', amount_paid: '3,000', receipt_no: 'LS-RCPT-2627-0042', paid_for: 'Monthly Plan', start_date: '5 Jan 2027', period: 'Jan–Mar 2027',
   paid_on: '5 Jan', program: 'Football', batch: 'Football U10', location: 'KK Nagar', class_days: 'Tue, Thu 5:00 PM', first_class: '7 Jan',
   due_date: '1 Feb', days_overdue: '9', demo_date: 'Thu 7 Jan', demo_time: '5:00 PM', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
   offer_name: 'New Year Offer', offer_discount: '10%', offer_ends: '31 Jan', offer_code: 'NEW10',
@@ -72,7 +73,7 @@ function Toggle({ on, disabled, onChange, label }) {
 
 function Editor({ automation: a, templates, onDone }) {
   const { addToast } = useCrm();
-  const approved = templates.filter((t) => t.status === 'APPROVED' && !t.unsupportedReason);
+  const approved = templates.filter((t) => t.status === 'APPROVED' && (!t.unsupportedReason || (t.needsDocument && a.key === 'PAYMENT_RECEIPT')));
   const [templateKey, setTemplateKey] = useState(a.templateName ? `${a.templateName}|${a.templateLanguage}` : '');
   const [params, setParams] = useState(a.params);
   const [offset, setOffset] = useState(a.offsetDays);

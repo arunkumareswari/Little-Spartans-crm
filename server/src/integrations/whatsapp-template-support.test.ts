@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { unsupportedReason } from './whatsapp-cloud.js';
+import { DOCUMENT_HEADER_REASON, unsupportedReason } from './whatsapp-cloud.js';
 
 const body = { type: 'BODY', text: 'Hi {{1}}' };
 
 describe('unsupportedReason', () => {
   it('allows text, footer and fixed buttons', () => {
     expect(unsupportedReason('UTILITY', [{ type: 'HEADER', format: 'TEXT', text: 'Fees' }, body, { type: 'FOOTER', text: 'LS' }, { type: 'BUTTONS', buttons: [{ type: 'URL', url: 'https://x.in' }, { type: 'QUICK_REPLY' }] }])).toBeNull();
+  });
+
+  it('a PDF header is for the Payment receipt automation only', () => {
+    expect(unsupportedReason('UTILITY', [{ type: 'HEADER', format: 'DOCUMENT' }, body])).toBe(DOCUMENT_HEADER_REASON);
+    expect(unsupportedReason('UTILITY', [{ type: 'HEADER', format: 'DOCUMENT' }, { type: 'BODY', text: 'Hi {{name}}' }])).not.toBe(DOCUMENT_HEADER_REASON);
   });
 
   it.each([

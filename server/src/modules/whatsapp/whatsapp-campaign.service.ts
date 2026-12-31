@@ -1,4 +1,5 @@
 import type { ActorContext, Clock } from '../../core/context.js';
+import { DOCUMENT_HEADER_REASON } from '../../integrations/whatsapp-cloud.js';
 import { BusinessRuleError, CodedConflictError, NotFoundError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import { WhatsappApiError } from '../../integrations/whatsapp-cloud.js';
@@ -95,13 +96,15 @@ export interface TemplateView {
   paramCount: number;
   rejectedReason: string | null;
   unsupportedReason: string | null;
+  /** It has a file header: usable only by the Payment receipt automation. */
+  needsDocument: boolean;
   /** The saved values, or empty. */
   params: ParamSpec[];
   syncedAt: Date;
 }
 
 function toTemplateView(t: WhatsappTemplate): TemplateView {
-  return { name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, unsupportedReason: t.unsupportedReason, params: (t.params as ParamSpec[] | null) ?? [], syncedAt: t.syncedAt };
+  return { name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, unsupportedReason: t.unsupportedReason, needsDocument: t.unsupportedReason === DOCUMENT_HEADER_REASON, params: (t.params as ParamSpec[] | null) ?? [], syncedAt: t.syncedAt };
 }
 
 function toCampaignView(c: WhatsappCampaign, n: MessageCounts = {}): CampaignView {
