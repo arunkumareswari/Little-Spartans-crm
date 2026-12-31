@@ -27,7 +27,7 @@ export default function WhatsAppTestTemplate({ value, onChange, disabled, inputC
     <>
       <label className="block">
         <span className={labelCls}>Approved template</span>
-        <AppSelect aria-label="Approved template" disabled={disabled} value={keyOf(value.templateName, value.language)} onChange={(e) => pick(e.target.value)}>
+        <AppSelect className={inputCls} aria-label="Approved template" disabled={disabled} value={keyOf(value.templateName, value.language)} onChange={(e) => pick(e.target.value)}>
           <option value={keyOf(HELLO.templateName, HELLO.language)}>hello_world (en_US)</option>
           {usable.map((t) => <option key={keyOf(t.name, t.language)} value={keyOf(t.name, t.language)}>{`${t.name} (${t.language})`}</option>)}
         </AppSelect>

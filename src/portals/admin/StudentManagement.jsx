@@ -205,7 +205,11 @@ export default function StudentManagement() {
 
   // Dashboard quick action: arrive with the form open.
   useEffect(() => {
-    if (takeQuickAction('kid:enrol')) handleOpenAddModal();
+    const asked = takeQuickAction('kid:enrol');
+    if (!asked) return;
+    handleOpenAddModal();
+    if (asked.phone) setParentPhone(asked.phone);
+    if (asked.parentName) setParentName(asked.parentName);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -526,7 +526,14 @@ export default function EnquiryManagement() {
 
   // Dashboard quick action: arrive with the form open.
   useEffect(() => {
-    if (takeQuickAction('enquiry:new')) handleOpenAddModal();
+    const asked = takeQuickAction('enquiry:new');
+    if (asked) {
+      handleOpenAddModal();
+      if (asked.phone) setFormState((f) => ({ ...f, phone: asked.phone, parentName: asked.parentName || '' }));
+    }
+    // From a WhatsApp chat: show that parent's enquiry, ready for its demo to be booked.
+    const find = takeQuickAction('enquiry:find');
+    if (find?.phone) setSearchTerm(find.phone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

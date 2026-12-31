@@ -1,18 +1,19 @@
 // One template, shown the way the parent sees it in the WhatsApp chat.
 import React from 'react';
+import { formatWhatsApp } from './whatsappText';
 import { CheckCheck } from 'lucide-react';
 import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
 import { SOURCE_LABEL } from './WhatsAppAutomations';
 
 /** The message with each {{n}} marked: the name of its value once it is set, else the number. */
 function MessageText({ body, params }) {
-  return body.split(/(\{\{\d+\}\})/).map((part, i) => {
+  return formatWhatsApp(body, (text) => text.split(/(\{\{\d+\}\})/).map((part, i) => {
     const n = /^\{\{(\d+)\}\}$/.exec(part)?.[1];
     if (!n) return part;
     const p = params?.[Number(n) - 1];
     const label = p?.source === 'custom' ? p.text : SOURCE_LABEL[p?.source];
     return <span key={i} className="font-bold text-[#0B6E62]">{label || part}</span>;
-  });
+  }));
 }
 
 export default function WhatsAppTemplateCard({ template: t, badge, onSetValues }) {

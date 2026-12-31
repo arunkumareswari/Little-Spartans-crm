@@ -2,7 +2,7 @@
 // Inbox → Templates → Campaigns → Automations → Connection.
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Copy, FileText, Inbox, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
+import { CheckCircle2, Copy, Eye, EyeOff, FileText, Inbox, Megaphone, Plug, RefreshCw, Send, Unplug, XCircle, Zap } from 'lucide-react';
 import { checkConnection, disconnect, getConnection, listTemplates, saveConnection, sendTestMessage, syncTemplates } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import PageHeader from '../../components/common/PageHeader';
@@ -85,13 +85,13 @@ const CONN_TONE = {
 const inputCls = 'w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#25D366] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1';
 
-function CopyRow({ label, value }) {
+function CopyRow({ label, value, hidden }) {
   const { addToast } = useCrm();
   return (
     <div>
       <p className={labelCls}>{label}</p>
       <div className="flex items-center gap-2">
-        <code className="flex-1 min-w-0 truncate px-3 py-2 text-[11px] rounded-xl bg-[#FFF9F2] border border-[#172B500F] text-[#172B50]">{value}</code>
+        <code className="flex-1 min-w-0 truncate px-3 py-2 text-[11px] rounded-xl bg-[#FFF9F2] border border-[#172B500F] text-[#172B50]">{hidden ? '••••••••••••••••' : value}</code>
         <button
           type="button"
           aria-label={`Copy ${label}`}
@@ -116,6 +116,7 @@ function Connection() {
   const [testResult, setTestResult] = useState(null);
   const [askDisconnect, setAskDisconnect] = useState(false);
   const [reason, setReason] = useState('');
+  const [show, setShow] = useState(false);
 
   useEffect(() => {
     if (conn) setForm((f) => ({ ...f, phoneNumberId: conn.phoneNumberId || '', wabaId: conn.wabaId || '' }));
@@ -155,6 +156,8 @@ function Connection() {
   if (query.isError) return <Card className="text-xs text-rose-700">{query.error.message}</Card>;
   const tone = CONN_TONE[conn.status];
   const connected = conn.status === 'CONNECTED';
+  // What is saved stays covered until the eye is pressed (a screen shown to others gives nothing away).
+  const cover = !show && conn.phoneNumberId ? { WebkitTextSecurity: 'disc' } : undefined;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -166,7 +169,10 @@ function Connection() {
               <h3 className="text-sm font-black text-[#172B50]">WhatsApp Business number</h3>
               <p className="text-xs text-[#172B50]/65">{connected ? `${conn.verifiedName || 'Your business'} · ${conn.displayPhone || ''}` : 'Messages go out from this number through the WhatsApp Business Platform.'}</p>
             </div>
-            <span className={`ml-auto px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${tone.cls}`}>{tone.label}</span>
+            <button type="button" onClick={() => setShow(!show)} aria-pressed={show} aria-label={show ? 'Hide details' : 'Show details'} title={show ? 'Hide details' : 'Show details'} className="ml-auto p-1 text-[#172B50]/70 hover:text-[#128C7E] cursor-pointer">
+              {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${tone.cls}`}>{tone.label}</span>
           </div>
           {conn.lastError && <p className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700">{conn.lastError}</p>}
           {connected && (
@@ -183,11 +189,11 @@ function Connection() {
           <form onSubmit={save} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
               <span className={labelCls}>Phone number ID</span>
-              <input className={inputCls} required inputMode="numeric" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} placeholder="From Meta: WhatsApp › API setup" />
+              <input className={inputCls} required inputMode="numeric" style={cover} autoComplete="off" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} placeholder="From Meta: WhatsApp › API setup" />
             </label>
             <label className="block">
               <span className={labelCls}>WhatsApp Business account ID</span>
-              <input className={inputCls} required inputMode="numeric" value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} placeholder="From Meta: WhatsApp › API setup" />
+              <input className={inputCls} required inputMode="numeric" style={cover} autoComplete="off" value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} placeholder="From Meta: WhatsApp › API setup" />
             </label>
             <label className="block">
               <span className={labelCls}>Access token</span>
@@ -235,7 +241,7 @@ function Connection() {
           <h3 className="text-sm font-black text-[#172B50]">Webhook (paste these into Meta)</h3>
           <p className="text-[11px] text-[#172B50]/65">Meta app › WhatsApp › Configuration › Webhook: paste both, then subscribe to the <b>messages</b> field. This is how delivery ticks and parents&apos; replies reach us.</p>
           <CopyRow label="Callback URL" value={conn.webhookUrl} />
-          <CopyRow label="Verify token" value={conn.verifyToken} />
+          <CopyRow label="Verify token" value={conn.verifyToken} hidden={!show} />
         </Card>
       </div>
 
