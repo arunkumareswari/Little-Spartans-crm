@@ -113,9 +113,9 @@ test('every admin screen opens without errors, on desktop and phone width', asyn
 test('a refresh keeps the session and the screen; no personal data is kept in the browser', async ({ page }) => {
   await signIn(page);
   await page.goto('/?view=people');
-  await expectHeading(page, 'Kids Management');
+  await expectHeading(page, 'Kids');
   await page.reload();
-  await expectHeading(page, 'Kids Management');
+  await expectHeading(page, 'Kids');
   await expect(page.getByRole('button', { name: /Continue to Dashboard/ })).toHaveCount(0);
   const stored = await storedText(page);
   expect(stored).not.toContain(EMAIL);
