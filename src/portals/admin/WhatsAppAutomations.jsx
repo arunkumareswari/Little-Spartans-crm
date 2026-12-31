@@ -2,12 +2,12 @@
 // demo booked and demo date changed (when it happens), fee due reminder and overdue alert (a daily check after 9 AM). Contract: server whatsapp.routes.ts
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlarmClock, AlertTriangle, ArrowLeft, BadgeCheck, CalendarCheck, CalendarClock, CheckCheck, Eye, Receipt, Save, Send, Settings2, XCircle } from 'lucide-react';
-import AppSelect from '../../components/common/AppSelect';
+import { AlarmClock, AlertTriangle, ArrowLeft, BadgeCheck, CalendarCheck, Check, CalendarClock, Receipt, Save, Send, Settings2 } from 'lucide-react';
 import { listAutomations, listTemplates, updateAutomation } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppPhonePreview from './WhatsAppPhonePreview';
 import WhatsAppTemplateValues from './WhatsAppTemplateValues';
+import { formatWhatsApp } from './whatsappText';
 
 const META = {
   PAYMENT_RECEIPT: { title: 'Payment receipt', when: 'Right after a payment is recorded.', icon: Receipt, tone: 'bg-emerald-50 text-emerald-600' },
@@ -51,6 +51,8 @@ export const SAMPLE = {
 };
 const DAYS = { FEE_DUE_REMINDER: { min: 0, max: 30, label: 'Days before the due date' }, FEE_OVERDUE: { min: 8, max: 60, label: 'Days after the due date' } };
 const ONCE_PER = { PAYMENT_RECEIPT: 'payment', PACK_ACTIVATED: 'pack', DEMO_BOOKED: 'demo', DEMO_RESCHEDULED: 'date change' };
+// How the list is grouped on screen.
+const GROUPS = [['Payments and classes', ['PAYMENT_RECEIPT', 'PACK_ACTIVATED']], ['Fee reminders', ['FEE_DUE_REMINDER', 'FEE_OVERDUE']], ['Demo classes', ['DEMO_BOOKED', 'DEMO_RESCHEDULED']]];
 const keyOf = (t) => `${t.name}|${t.language}`;
 const inputCls = 'w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
@@ -110,24 +112,36 @@ function Editor({ automation: a, templates, onDone }) {
       <button type="button" onClick={onDone} className="inline-flex items-center gap-1.5 text-xs font-bold text-[#172B50] hover:text-[#F4510B] cursor-pointer">
         <ArrowLeft className="w-4 h-4" /> Back to automations
       </button>
-      <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs">
+      <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs overflow-hidden">
         <div className="flex items-center gap-3 px-5 py-4 border-b border-[#172B500F]">
-          <span className={`w-10 h-10 rounded-xl flex items-center justify-center ${m.tone}`}><m.icon className="w-5 h-5" /></span>
-          <div>
+          <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${m.tone}`}><m.icon className="w-5 h-5" /></span>
+          <div className="min-w-0 flex-1">
             <h2 className="text-base font-black text-[#172B50]">{m.title}</h2>
             <p className="text-[11px] text-[#172B50]/60">{m.when}</p>
           </div>
+          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${a.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-[#172B500A] text-[#172B50]/60'}`}>{a.enabled ? 'ON' : 'OFF'}</span>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 p-5">
-          <div className="rounded-2xl border border-[#172B5014] bg-[#FFFCF8] p-4 sm:p-5 space-y-4 min-w-0">
-            <label className="block">
-              <span className={labelCls}>Message template *</span>
-              <AppSelect value={templateKey} onChange={(e) => { setTemplateKey(e.target.value); setParams([]); }}>
-                <option value="">{approved.length ? 'Select a template…' : 'No approved templates yet'}</option>
-                {approved.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{`${t.name} (${t.language})`}</option>)}
-              </AppSelect>
-              {approved.length === 0 && <span className="block mt-1 text-[11px] text-rose-700">Sync templates on the Templates tab first. Only approved ones can be used.</span>}
-            </label>
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px]">
+          <div className="p-5 space-y-5 min-w-0">
+            <fieldset>
+              <legend className={labelCls}>Message template *</legend>
+              {approved.length === 0 && <p className="text-[11px] text-rose-700">Sync templates on the Templates tab first. Only approved ones can be used.</p>}
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                {approved.map((t) => {
+                  const picked = keyOf(t) === templateKey;
+                  return (
+                    <label key={keyOf(t)} className={`relative block rounded-xl border p-3 cursor-pointer transition-colors ${picked ? 'border-[#F4510B] bg-[#FFF4E8]' : 'border-[#172B5018] hover:border-[#F4510B]/50'}`}>
+                      <input type="radio" name="template" className="sr-only" aria-label={`${t.name} (${t.language})`} checked={picked} onChange={() => { setTemplateKey(keyOf(t)); setParams([]); }} />
+                      <span className="flex items-center justify-between gap-2">
+                        <b className="text-xs text-[#172B50] truncate">{t.name}</b>
+                        {picked && <Check className="w-4 h-4 text-[#F4510B] shrink-0" />}
+                      </span>
+                      <span className="mt-1 text-[11px] leading-snug text-[#172B50]/60 line-clamp-2">{formatWhatsApp(t.body)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
             {rows.length > 0 && <WhatsAppTemplateValues rows={rows} options={a.sources.map((s) => [s, SOURCE_LABEL[s] || s])} onChange={setParams} inputCls={inputCls} labelCls={labelCls} />}
             {days && (
               <label className="block max-w-[220px]">
@@ -136,18 +150,18 @@ function Editor({ automation: a, templates, onDone }) {
                 <span className="block mt-1 text-[11px] text-[#172B50]/55">{days.min} to {days.max} days.</span>
               </label>
             )}
-            <p className="text-[11px] text-[#172B50]/60">
-              {a.key.startsWith('DEMO_') ? 'Goes to the enquiry’s parent with WhatsApp consent, once per ' : 'Goes to each kid’s primary parent with WhatsApp consent, once per '}
-              {ONCE_PER[a.key] || 'due date'}.
-              Only what happens after you turn it on is sent: nothing goes out for older payments or kids already late.
-            </p>
           </div>
-          <div className="lg:border-l lg:border-[#172B500F] lg:pl-6">
-            <WhatsAppPhonePreview body={template?.body} values={rows.map((p) => (p.source === 'custom' ? p.text : SAMPLE[p.source]))} />
+          <div className="bg-[#FFF9F2] border-t lg:border-t-0 lg:border-l border-[#172B500F] p-5 flex flex-col items-center justify-center">
+            <WhatsAppPhonePreview heightCls="h-[440px]" body={template?.body} values={rows.map((p) => (p.source === 'custom' ? p.text : SAMPLE[p.source]))} />
             <p className="mt-2 text-center text-[11px] text-[#172B50]/55">Shown with sample values.</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-4 border-t border-[#172B500F]">
+        <div className="flex flex-wrap items-center gap-2 px-5 py-4 border-t border-[#172B500F]">
+          <p className="flex-1 basis-72 text-[11px] text-[#172B50]/55">
+            {a.key.startsWith('DEMO_') ? 'Goes to the enquiry’s parent with WhatsApp consent, once per ' : 'Goes to each kid’s primary parent with WhatsApp consent, once per '}
+            {ONCE_PER[a.key] || 'due date'}.
+            Only what happens after you turn it on is sent: nothing goes out for older payments or kids already late.
+          </p>
           <button type="button" onClick={onDone} className="px-4 py-2 rounded-xl border border-[#172B5018] text-[#172B50] text-xs font-bold cursor-pointer hover:bg-[#FFF9F2]">Cancel</button>
           <button type="button" disabled={busy || !ready} onClick={() => save(a.enabled)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8] disabled:opacity-50">
             <Save className="w-4 h-4" /> Save{a.enabled ? '' : ' (stay off)'}
@@ -201,44 +215,52 @@ export default function WhatsAppAutomations() {
       <p className="text-xs text-[#172B50]/65">Messages that go on their own. Each stays off until you pick an approved template and turn it on.</p>
       {query.isLoading && <p className="text-xs text-[#172B50]/60">Loading…</p>}
       {query.isError && <p className="text-xs text-rose-700">{query.error.message}</p>}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {items.map((a) => {
-          const m = META[a.key];
-          return (
-            <div key={a.key} className="bg-white rounded-2xl border border-[#172B5014] shadow-xs p-5 space-y-4">
-              <div className="flex items-start gap-3">
-                <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${m.tone}`}><m.icon className="w-5 h-5" /></span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-black text-[#172B50]">{m.title}</h3>
-                  <p className="text-[11px] text-[#172B50]/60">
-                    {DAYS[a.key] ? `${a.offsetDays} ${a.key === 'FEE_OVERDUE' ? 'days after' : 'days before'} the due date, once, after 9 AM.` : m.when}
-                  </p>
-                </div>
-                <Toggle on={a.enabled} disabled={busyKey === a.key} onChange={() => flip(a)} label={`${m.title} on or off`} />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                {a.templateName ? (
-                  <code className="px-2 py-1 rounded-lg bg-[#172B500A] border border-[#172B5014] text-[11px] text-[#172B50] truncate">{a.templateName}</code>
-                ) : (
-                  <span className="text-[11px] font-bold text-[#172B50]/50">No template yet</span>
-                )}
-                <button type="button" onClick={() => setEditing(a.key)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#F4510B]/40 bg-[#FFF4E8] text-[#F4510B] text-[11px] font-bold hover:bg-[#F4510B] hover:text-white cursor-pointer">
-                  <Settings2 className="w-3.5 h-3.5" /> {a.templateName ? 'Edit' : 'Set up'}
-                </button>
-              </div>
-              <div className="grid grid-cols-4 gap-2 text-center">
-                {[['Sent', a.last30.sent, Send, 'text-sky-600'], ['Delivered', a.last30.delivered, CheckCheck, 'text-emerald-600'], ['Read', a.last30.read, Eye, 'text-violet-600'], ['Failed', a.last30.failed, XCircle, 'text-rose-600']].map(([k, v, Icon, cls]) => (
-                  <div key={k} className="rounded-xl bg-[#FFF9F2] border border-[#172B500F] py-2">
-                    <p className={`text-base font-black ${cls}`}>{v}</p>
-                    <p className="text-[10px] font-bold text-[#172B50]/55 flex items-center justify-center gap-1"><Icon className="w-3 h-3" /> {k}</p>
+      {GROUPS.map(([heading, keys]) => {
+        const rows = keys.map((k) => items.find((a) => a.key === k)).filter(Boolean);
+        if (!rows.length) return null;
+        return (
+          <section key={heading}>
+            <h2 className="text-[11px] font-black uppercase tracking-wider text-[#172B50]/50 mb-2">{heading}</h2>
+            <div className="bg-white rounded-2xl border border-[#172B5014] shadow-xs divide-y divide-[#172B500F]">
+              {rows.map((a) => {
+                const m = META[a.key];
+                const { sent, delivered, read, failed, queued } = a.last30;
+                return (
+                  <div key={a.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+                    <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${m.tone}`}><m.icon className="w-5 h-5" /></span>
+                    <div className="min-w-0 flex-1 basis-56">
+                      <h3 className="text-sm font-black text-[#172B50]">{m.title}</h3>
+                      <p className="text-[11px] text-[#172B50]/60">
+                        {DAYS[a.key] ? `${a.offsetDays} ${a.key === 'FEE_OVERDUE' ? 'days after' : 'days before'} the due date, once, after 9 AM.` : m.when}
+                      </p>
+                    </div>
+                    <div className="w-44">
+                      {a.templateName ? (
+                        <code className="inline-block max-w-full truncate px-2 py-1 rounded-lg bg-[#172B500A] text-[11px] text-[#172B50]">{a.templateName}</code>
+                      ) : (
+                        <span className="text-[11px] font-bold text-[#172B50]/45">No template yet</span>
+                      )}
+                    </div>
+                    <p className="w-60 text-[11px] text-[#172B50]/60" title="Last 30 days">
+                      {sent || failed || queued ? (
+                        <>
+                          <b className="text-[#172B50]">{sent}</b> sent · <b className="text-[#172B50]">{delivered}</b> delivered · <b className="text-[#172B50]">{read}</b> read
+                          {failed > 0 && <b className="text-rose-600"> · {failed} failed</b>}
+                          {queued > 0 && ` · ${queued} waiting`}
+                        </>
+                      ) : 'Nothing sent in 30 days'}
+                    </p>
+                    <button type="button" onClick={() => setEditing(a.key)} className="inline-flex items-center gap-1.5 w-20 justify-center px-3 py-1.5 rounded-xl border border-[#172B5018] text-[#172B50] text-[11px] font-bold hover:border-[#F4510B] hover:text-[#F4510B] cursor-pointer">
+                      <Settings2 className="w-3.5 h-3.5" /> {a.templateName ? 'Edit' : 'Set up'}
+                    </button>
+                    <Toggle on={a.enabled} disabled={busyKey === a.key} onChange={() => flip(a)} label={`${m.title} on or off`} />
                   </div>
-                ))}
-              </div>
-              <p className="text-[10px] text-[#172B50]/45">Last 30 days{a.last30.queued ? ` · ${a.last30.queued} waiting to send` : ''}</p>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

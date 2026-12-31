@@ -1,4 +1,5 @@
 // Sends one of our approved templates to the person of a chat. Everything created in Meta shows here; only approved ones can be picked.
+import { formatWhatsApp } from './whatsappText';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -76,7 +77,7 @@ export default function WhatsAppSendTemplate({ chat, onClose, onSent }) {
                   <span className="text-xs font-black text-[#172B50] truncate">{t.name}</span>
                   {why && <span className="text-[10px] font-bold text-amber-700 shrink-0 max-w-[60%] text-right">{why}</span>}
                 </span>
-                <span className="block mt-1 text-[11px] text-[#172B50]/70 whitespace-pre-wrap">{t.body}</span>
+                <span className="block mt-1 text-[11px] text-[#172B50]/70 whitespace-pre-wrap">{formatWhatsApp(t.body)}</span>
               </button>
             );
           })}

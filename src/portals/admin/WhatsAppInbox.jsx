@@ -1,10 +1,12 @@
 // WhatsApp Inbox: the real messages parents send to the academy's number, and our replies.
+import { formatWhatsApp } from './whatsappText';
 import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Check, CheckCheck, Clock, FileText, Image, LayoutTemplate, Paperclip, Pencil, Send, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Bold, CalendarPlus, Check, CheckCheck, Clock, FileText, GraduationCap, Search, Image, LayoutTemplate, Paperclip, Pencil, Send, X } from 'lucide-react';
 import { getChat, listChats, messageFileUrl, renameChat, sendReply, sendReplyFile } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppSendTemplate from './WhatsAppSendTemplate';
+import { requestQuickAction } from '../../utils/quickAction';
 
 const REFRESH_MS = 15_000;
 const TICKS = {
@@ -36,6 +38,37 @@ function about(c) {
   if (c.parentName) return [kids && `Parent of ${kids}`, phoneText(c.phoneE164)].filter(Boolean).join(' · ');
   if (c.leadName) return [kids ? `Enquiry for ${kids}` : 'Enquiry', phoneText(c.phoneE164)].join(' · ');
   return [(c.contactName || c.profileName) && phoneText(c.phoneE164), 'Not in Kids or Enquiries'].filter(Boolean).join(' · ');
+}
+
+// The chat paper: WhatsApp's warm background with a faint pattern.
+const WALL = { backgroundColor: '#EFEAE2', backgroundImage: 'radial-gradient(rgba(17,27,33,0.06) 1px, transparent 1px)', backgroundSize: '18px 18px' };
+
+function Avatar({ name }) {
+  const letter = /[a-z]/i.exec(name)?.[0];
+  return <span aria-hidden="true" className="w-10 h-10 shrink-0 rounded-full bg-[#DFE5E7] text-[#54656F] text-sm font-black flex items-center justify-center uppercase">{letter || '#'}</span>;
+}
+
+/** From a chat to the next step: an enquiry and its demo, or enrolling the kid. The forms open with the number filled in. */
+function NextSteps({ chat }) {
+  const { setCurrentView } = useCrm();
+  const parentName = chat.parentName || chat.leadName || chat.contactName || chat.profileName || '';
+  const go = (action, view) => {
+    requestQuickAction(action, { phone: chat.phoneE164, parentName });
+    setCurrentView(view);
+  };
+  const button = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#128C7E]/30 text-[#128C7E] text-[11px] font-bold hover:bg-[#128C7E] hover:text-white cursor-pointer';
+  return (
+    <div className="ml-auto flex flex-wrap justify-end gap-2">
+      {!chat.parentName && (
+        <button type="button" className={button} onClick={() => go(chat.leadName ? 'enquiry:find' : 'enquiry:new', 'enquiries')}>
+          <CalendarPlus className="w-3.5 h-3.5" /> {chat.leadName ? 'Book demo' : 'Add enquiry'}
+        </button>
+      )}
+      <button type="button" className={button} onClick={() => go('kid:enrol', 'students')}>
+        <GraduationCap className="w-3.5 h-3.5" /> Enrol kid
+      </button>
+    </div>
+  );
 }
 
 const MB = 1024 * 1024;
@@ -163,6 +196,21 @@ function Conversation({ id, onBack }) {
     box.current.style.height = `${Math.min(box.current.scrollHeight + 2, 130)}px`;
   }, [text]);
 
+  // WhatsApp shows *text* in bold: wrap what is selected, or put the two stars with the cursor between them.
+  const bold = () => {
+    const el = box.current;
+    const [from, to] = [el.selectionStart, el.selectionEnd];
+    const picked = text.slice(from, to).trim();
+    const lead = picked ? text.slice(from, to).indexOf(picked) : 0;
+    const start = from + lead;
+    const end = picked ? start + picked.length : to;
+    setText(`${text.slice(0, start)}*${text.slice(start, end)}*${text.slice(end)}`);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + 1, end + 1);
+    });
+  };
+
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['whatsapp', 'chat', id] }),
     qc.invalidateQueries({ queryKey: ['whatsapp', 'chats'] }),
@@ -195,23 +243,25 @@ function Conversation({ id, onBack }) {
   const open = new Date(chat.replyUntil) > new Date();
   return (
     <>
-      <div className="px-4 py-3 border-b border-[#172B5010] bg-white flex items-center gap-3">
+      <div className="px-4 py-2.5 border-b border-[#172B5010] bg-[#F0F2F5] flex flex-wrap items-center gap-3">
         <button type="button" onClick={onBack} aria-label="Back to chats" className="md:hidden text-[#172B50] cursor-pointer"><ArrowLeft className="w-4 h-4" /></button>
+        <Avatar name={personName(chat)} />
         <div className="min-w-0">
           <ChatName chat={chat} onSaved={refresh} />
           <p className="text-[11px] text-[#172B50]/60 truncate">{about(chat)}</p>
         </div>
+        <NextSteps chat={chat} />
       </div>
-      <div ref={list} className="flex-1 overflow-y-auto p-4 space-y-2">
+      <div ref={list} style={WALL} className="flex-1 overflow-y-auto px-4 sm:px-8 py-4 space-y-1.5">
         {messages.map((m, i) => {
           const ours = m.direction === 'OUTBOUND';
           return (
             <React.Fragment key={m.id}>
-              {(i === 0 || day(messages[i - 1].createdAt) !== day(m.createdAt)) && <p className="text-center text-[10px] font-bold text-[#172B50]/55 py-1">{day(m.createdAt)}</p>}
-              <div className={`w-fit max-w-[75%] rounded-2xl px-3 py-2 text-xs text-[#172B50] ${ours ? 'ml-auto rounded-tr-sm bg-[#DCF8C6]' : 'rounded-tl-sm bg-white border border-[#172B500F]'}`}>
+              {(i === 0 || day(messages[i - 1].createdAt) !== day(m.createdAt)) && <p className="mx-auto w-fit my-2 rounded-lg bg-white px-3 py-1 text-[10px] font-bold uppercase text-[#54656F] shadow-xs">{day(m.createdAt)}</p>}
+              <div className={`w-fit max-w-[75%] min-w-[96px] rounded-lg px-2.5 pt-1.5 pb-1 text-[13px] leading-snug text-[#111B21] shadow-xs ${ours ? 'ml-auto rounded-tr-none bg-[#D9FDD3]' : 'rounded-tl-none bg-white'}`}>
                 {m.mediaType && <MessageFile message={m} />}
-                {(m.body || m.templateName) && <p className="whitespace-pre-wrap break-words">{m.body || m.templateName}</p>}
-                <p className="mt-1 text-[10px] flex items-center justify-end gap-1 text-[#172B50]/55">{time(m.createdAt)}{ours && <Ticks status={m.status} />}</p>
+                {(m.body || m.templateName) && <p className="whitespace-pre-wrap break-words">{m.body ? formatWhatsApp(m.body) : m.templateName}</p>}
+                <p className="mt-0.5 text-[10px] flex items-center justify-end gap-1 text-[#667781]">{time(m.createdAt)}{ours && <Ticks status={m.status} />}</p>
                 {m.status === 'FAILED' && m.errorText && <p className="mt-1 text-[10px] text-rose-700">{m.errorText}</p>}
               </div>
             </React.Fragment>
@@ -219,7 +269,7 @@ function Conversation({ id, onBack }) {
         })}
       </div>
       {open ? (
-        <form onSubmit={send} className="p-3 border-t border-[#172B5010] bg-white">
+        <form onSubmit={send} className="px-3 py-2.5 bg-[#F0F2F5]">
           {file && (
             <div className="mb-2 w-fit max-w-full flex items-center gap-2 rounded-xl bg-[#F4FBF6] border border-[#25D366]/30 px-3 py-2 text-xs font-bold text-[#172B50]">
               {file.type === 'application/pdf' ? <FileText className="w-4 h-4 shrink-0 text-rose-600" /> : <Image className="w-4 h-4 shrink-0 text-[#1D9BF0]" />}
@@ -229,12 +279,13 @@ function Conversation({ id, onBack }) {
           )}
           <div className="flex items-end gap-2">
           <AttachMenu disabled={sending} onFile={attach} onTemplate={() => setPicking(true)} />
-          <textarea ref={box} rows={1} value={text} maxLength={file ? 1024 : 4096} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e); }} placeholder={file ? 'Add a caption…' : 'Type a reply… (Shift + Enter for a new line)'} aria-label="Reply" className="resize-none flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-[#172B5018] outline-none focus:ring-2 focus:ring-[#25D366]" />
-          <button type="submit" disabled={sending || (!text.trim() && !file)} aria-label="Send" className="px-3 py-2 rounded-xl bg-[#25D366] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"><Send className="w-4 h-4" /></button>
+          <button type="button" disabled={sending} onClick={bold} aria-label="Bold" title="Bold (Ctrl + B)" className="shrink-0 p-2 rounded-xl text-[#172B50]/70 hover:bg-white hover:text-[#128C7E] cursor-pointer disabled:opacity-50"><Bold className="w-4 h-4" /></button>
+          <textarea ref={box} rows={1} value={text} maxLength={file ? 1024 : 4096} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); bold(); } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e); }} placeholder={file ? 'Add a caption…' : 'Type a reply… (Shift + Enter for a new line)'} aria-label="Reply" className="resize-none flex-1 min-w-0 px-4 py-2 text-[13px] bg-white rounded-3xl border-0 outline-none focus:ring-2 focus:ring-[#25D366]" />
+          <button type="submit" disabled={sending || (!text.trim() && !file)} aria-label="Send" className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full bg-[#25D366] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"><Send className="w-4 h-4" /></button>
           </div>
         </form>
       ) : (
-        <div className="p-3 border-t border-[#172B5010] bg-white flex items-center justify-between gap-3">
+        <div className="p-3 bg-[#F0F2F5] flex items-center justify-between gap-3">
           <p className="text-[11px] text-[#172B50]/70">WhatsApp allows a reply only within 24 hours of their last message. After that, only a template can be sent.</p>
           <button type="button" onClick={() => setPicking(true)} className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold cursor-pointer"><LayoutTemplate className="w-4 h-4" /> Send a template</button>
         </div>
@@ -247,28 +298,41 @@ function Conversation({ id, onBack }) {
 export default function WhatsAppInbox() {
   const query = useQuery({ queryKey: ['whatsapp', 'chats'], queryFn: listChats, refetchInterval: REFRESH_MS });
   const [picked, setPicked] = useState(null);
+  const [search, setSearch] = useState('');
   if (query.isLoading) return <Box className="p-4 text-xs text-[#172B50]/60">Loading…</Box>;
   if (!query.data) return <Box className="p-4 text-xs text-rose-700">{query.error.message}</Box>;
   const chats = query.data;
   if (chats.length === 0) return <Box className="p-4 text-xs text-[#172B50]/65">No messages yet. When a parent writes to the academy&apos;s WhatsApp number, the message shows here.</Box>;
   const current = picked || chats[0].id;
+  const wanted = search.trim().toLowerCase();
+  const shown = wanted ? chats.filter((c) => [personName(c), c.phoneE164, ...c.kidNames].join(' ').toLowerCase().includes(wanted)) : chats;
   return (
     <Box className="overflow-hidden grid grid-cols-1 md:grid-cols-3 h-[70vh] min-h-[420px]">
-      <div className={`${picked ? 'hidden md:block' : ''} border-r border-[#172B5010] overflow-y-auto`}>
-        {chats.map((c) => (
-          <button key={c.id} type="button" onClick={() => setPicked(c.id)} className={`w-full text-left px-4 py-3 border-b border-[#172B500A] cursor-pointer ${c.id === current ? 'bg-[#FFF4E8]' : 'hover:bg-[#FFF9F2]'}`}>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-black text-[#172B50] truncate">{personName(c)}{c.kidNames.length > 0 && <span className="font-semibold text-[#172B50]/55"> · {c.kidNames.join(', ')}</span>}</span>
-              <span className="text-[10px] text-[#172B50]/50 shrink-0">{listTime(c.lastAt)}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-0.5">
-              <span className="text-[11px] text-[#172B50]/65 flex items-center gap-1 min-w-0">{c.lastDirection === 'OUTBOUND' && <Ticks status={c.lastStatus} />}<span className="truncate">{c.lastBody || (c.lastMediaType ? mediaWord(c.lastMediaType) : c.lastTemplateName)}</span></span>
-              {c.lastDirection === 'INBOUND' && <span title="Not answered yet" className="w-2 h-2 rounded-full bg-[#25D366] shrink-0" />}
-            </div>
-          </button>
-        ))}
+      <div className={`${picked ? 'hidden md:flex' : 'flex'} flex-col min-h-0 border-r border-[#172B5010]`}>
+        <label className="m-2 flex items-center gap-2 rounded-full bg-[#F0F2F5] px-3 py-1.5">
+          <Search className="w-4 h-4 text-[#54656F]" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search chats" placeholder="Search name or number" className="flex-1 min-w-0 bg-transparent text-xs text-[#111B21] outline-none" />
+        </label>
+        <div className="flex-1 overflow-y-auto">
+          {shown.map((c) => (
+            <button key={c.id} type="button" onClick={() => setPicked(c.id)} className={`w-full text-left px-3 py-2.5 flex items-center gap-3 cursor-pointer ${c.id === current ? 'bg-[#F0F2F5]' : 'hover:bg-[#F5F6F6]'}`}>
+              <Avatar name={personName(c)} />
+              <span className="min-w-0 flex-1 border-b border-[#172B500A] pb-1.5">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-bold text-[#111B21] truncate">{personName(c)}{c.kidNames.length > 0 && <span className="font-semibold text-[#667781]"> · {c.kidNames.join(', ')}</span>}</span>
+                  <span className="text-[10px] text-[#667781] shrink-0">{listTime(c.lastAt)}</span>
+                </span>
+                <span className="flex items-center justify-between gap-2 mt-0.5">
+                  <span className="text-[12px] text-[#667781] flex items-center gap-1 min-w-0">{c.lastDirection === 'OUTBOUND' && <Ticks status={c.lastStatus} />}<span className="truncate">{c.lastBody ? formatWhatsApp(c.lastBody) : c.lastMediaType ? mediaWord(c.lastMediaType) : c.lastTemplateName}</span></span>
+                  {c.lastDirection === 'INBOUND' && <span title="Not answered yet" className="w-2.5 h-2.5 rounded-full bg-[#25D366] shrink-0" />}
+                </span>
+              </span>
+            </button>
+          ))}
+          {shown.length === 0 && <p className="p-4 text-xs text-[#667781]">No chat matches.</p>}
+        </div>
       </div>
-      <div className={`${picked ? 'flex' : 'hidden md:flex'} md:col-span-2 flex-col min-h-0 bg-[#F7FBF8]`}>
+      <div className={`${picked ? 'flex' : 'hidden md:flex'} md:col-span-2 flex-col min-h-0 bg-[#EFEAE2]`}>
         <Conversation key={current} id={current} onBack={() => setPicked(null)} />
       </div>
     </Box>

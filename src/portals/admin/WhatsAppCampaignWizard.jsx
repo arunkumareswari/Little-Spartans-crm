@@ -48,7 +48,7 @@ export const PARAM_SOURCES = [
 ];
 const SAMPLE_VALUE = { parent_name: 'Priya', kid_name: 'Arjun', program: 'Football', batch: 'Football U10', location: 'KK Nagar', due_date: '5 Jan', offer_name: 'Pongal offer', offer_discount: '10%', offer_ends: '20 Jan', offer_code: 'PONGAL10', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345' };
 
-const inputCls = 'w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
+const inputCls = 'w-full px-3.5 py-3 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
 const keyOf = (t) => `${t.name}|${t.language}`;
 const blank = { name: '', category: 'UTILITY', centerId: '', programId: '', batchId: '', kidStatus: 'ACTIVE', fee: '', perKid: false, offerId: '', template: '', params: [], when: 'now', date: '', time: '' };
@@ -192,7 +192,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                 {f.category === 'MARKETING' && (
                   <label className="block">
                     <span className={labelCls}>Offer (optional)</span>
-                    <AppSelect value={f.offerId} onChange={(e) => set({ offerId: e.target.value })}>
+                    <AppSelect className={inputCls} value={f.offerId} onChange={(e) => set({ offerId: e.target.value })}>
                       <option value="">No offer</option>
                       {(offers.data || []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                     </AppSelect>
@@ -200,7 +200,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                 )}
                 <label className="block">
                   <span className={labelCls}>Message template *</span>
-                  <AppSelect value={template ? keyOf(template) : ''} onChange={(e) => set({ template: e.target.value, params: [] })}>
+                  <AppSelect className={inputCls} value={template ? keyOf(template) : ''} onChange={(e) => set({ template: e.target.value, params: [] })}>
                     <option value="">{inCategory.length ? 'Select a template…' : 'No approved templates in this category'}</option>
                     {inCategory.map((t) => <option key={keyOf(t)} value={keyOf(t)}>{`${t.name} (${t.language})`}</option>)}
                   </AppSelect>
@@ -215,41 +215,41 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                   <label className="block">
                     <span className={labelCls}>Send</span>
-                    <AppSelect value={f.perKid ? 'kid' : 'parent'} onChange={(e) => set({ perKid: e.target.value === 'kid' })}>
+                    <AppSelect className={inputCls} value={f.perKid ? 'kid' : 'parent'} onChange={(e) => set({ perKid: e.target.value === 'kid' })}>
                       <option value="parent">One message per parent</option>
                       <option value="kid">One message per kid</option>
                     </AppSelect>
                   </label>
                   <label className="block">
                     <span className={labelCls}>Location</span>
-                    <AppSelect value={f.centerId} onChange={(e) => set({ centerId: e.target.value, batchId: '' })}>
+                    <AppSelect className={inputCls} value={f.centerId} onChange={(e) => set({ centerId: e.target.value, batchId: '' })}>
                       <option value="">All locations</option>
                       {(centers.data || []).filter((c) => c.isActive !== false).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </AppSelect>
                   </label>
                   <label className="block">
                     <span className={labelCls}>Program</span>
-                    <AppSelect value={f.programId} onChange={(e) => set({ programId: e.target.value, batchId: '' })}>
+                    <AppSelect className={inputCls} value={f.programId} onChange={(e) => set({ programId: e.target.value, batchId: '' })}>
                       <option value="">All programs</option>
                       {(programs.data || []).filter((p) => p.isActive !== false).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </AppSelect>
                   </label>
                   <label className="block">
                     <span className={labelCls}>Batch</span>
-                    <AppSelect value={f.batchId} onChange={(e) => set({ batchId: e.target.value })}>
+                    <AppSelect className={inputCls} value={f.batchId} onChange={(e) => set({ batchId: e.target.value })}>
                       <option value="">All batches</option>
                       {batchOptions.map((b) => <option key={b.id} value={b.id}>{b.name || 'Unnamed batch'}</option>)}
                     </AppSelect>
                   </label>
                   <label className="block">
                     <span className={labelCls}>Kids</span>
-                    <AppSelect value={f.kidStatus} onChange={(e) => set({ kidStatus: e.target.value })}>
+                    <AppSelect className={inputCls} value={f.kidStatus} onChange={(e) => set({ kidStatus: e.target.value })}>
                       {KID_STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </AppSelect>
                   </label>
                   <label className="block">
                     <span className={labelCls}>Fee</span>
-                    <AppSelect value={f.fee} onChange={(e) => set({ fee: e.target.value })}>
+                    <AppSelect className={inputCls} value={f.fee} onChange={(e) => set({ fee: e.target.value })}>
                       {FEE_FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </AppSelect>
                   </label>

@@ -2,13 +2,14 @@
 // the page takes it once, on mount. Kept outside React state so it never lingers after it is used.
 let pending = null;
 
-export function requestQuickAction(key) {
-  pending = key;
+export function requestQuickAction(key, data) {
+  pending = { key, data };
 }
 
-/** True once if this action was asked for; it is cleared as it is taken. */
+/** Once, if this action was asked for: what came with it, or true. It is cleared as it is taken. */
 export function takeQuickAction(key) {
-  if (pending !== key) return false;
+  if (pending?.key !== key) return false;
+  const { data } = pending;
   pending = null;
-  return true;
+  return data || true;
 }
