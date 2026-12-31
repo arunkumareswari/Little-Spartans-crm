@@ -59,7 +59,7 @@ describe('C-01 … C-05 onboarding', () => {
     const res = await api('POST', '/coaches', await as('ADMIN'), newCoach({ specialization: 'Football', certification: 'Level 1 Youth Specialist', qualifications: 'B.P.Ed', experienceYears: 4, skills: ['Football', ' football ', 'Agility'], gender: 'MALE', dob: '1995-04-02' }));
     expect(res.statusCode, res.body).toBe(201);
     const { coach, inviteUrl } = res.json();
-    expect(coach).toMatchObject({ code: 'COACH-0001', fullName: 'Ravi Kumar', phoneE164: '+919840011111', roles: ['COACH'], userStatus: 'INVITED', status: 'ACTIVE', specialization: 'Football', certification: 'Level 1 Youth Specialist', qualifications: 'B.P.Ed', experienceYears: 4, skills: ['Football', 'Agility'], version: 1, joinedOn: '2026-12-01' });
+    expect(coach).toMatchObject({ code: 'LS-EMP-26001', fullName: 'Ravi Kumar', phoneE164: '+919840011111', roles: ['COACH'], userStatus: 'INVITED', status: 'ACTIVE', specialization: 'Football', certification: 'Level 1 Youth Specialist', qualifications: 'B.P.Ed', experienceYears: 4, skills: ['Football', 'Agility'], version: 1, joinedOn: '2026-12-01' });
     expect(inviteUrl).toContain('/accept-invite#token=');
     expect(ctx.notifier.sent.some((m) => m.to === 'ravi@academy.test' && m.template === 'LOGIN_INVITE')).toBe(true);
     expect(await audits('coach.create')).toBe(1);
@@ -68,8 +68,8 @@ describe('C-01 … C-05 onboarding', () => {
 
   it('C-04 codes count up and are never reused', async () => {
     const admin = await as('ADMIN');
-    expect((await createCoach(admin)).code).toBe('COACH-0001');
-    expect((await createCoach(admin, { email: 'meena@academy.test', phone: '98400 22222' })).code).toBe('COACH-0002');
+    expect((await createCoach(admin)).code).toBe('LS-EMP-26001');
+    expect((await createCoach(admin, { email: 'meena@academy.test', phone: '98400 22222' })).code).toBe('LS-EMP-26002');
   });
 
   it('C-02 email and mobile are unique across every account', async () => {
@@ -157,9 +157,20 @@ describe('BR-26 who sees what', () => {
     const list = (await api('GET', '/coaches', coachHeaders)).json();
     expect(list.total).toBe(1);
     expect(list.items[0].id).toBe(mine.id);
-    const other = await ctx.prisma.coach.findFirstOrThrow({ where: { code: 'COACH-0001' } });
+    const other = await ctx.prisma.coach.findFirstOrThrow({ where: { code: 'LS-EMP-26001' } });
     expect((await api('GET', `/coaches/${other.id}`, coachHeaders)).statusCode).toBe(404);
     expect((await api('GET', `/coaches/${mine.id}`, coachHeaders)).statusCode).toBe(200);
+  });
+
+  it('takes the employee ID that is typed and never gives one twice', async () => {
+    const admin = await as('ADMIN');
+    const first = await createCoach(admin, { code: 'ls-101' });
+    expect(first.code).toBe('LS-101');
+    const again = await api('POST', '/coaches', admin, { fullName: 'Meena', email: 'meena@academy.test', phone: '98400 22222', code: 'LS-101' });
+    expect(again.statusCode).toBe(409);
+    const other = await createCoach(admin, { email: 'meena@academy.test', phone: '98400 22222' });
+    expect((await api('PATCH', `/coaches/${other.id}`, admin, { version: other.version, code: 'LS-101' })).statusCode).toBe(409);
+    expect((await api('PATCH', `/coaches/${other.id}`, admin, { version: other.version, code: 'LS-102' })).json().code).toBe('LS-102');
   });
 
   it('search and status filters work', async () => {
@@ -168,7 +179,7 @@ describe('BR-26 who sees what', () => {
     const b = await createCoach(admin, { fullName: 'Meena Iyer', email: 'meena@academy.test', phone: '98400 22222', specialization: 'Swimming' });
     expect((await api('GET', '/coaches?search=swim', admin)).json().total).toBe(1);
     expect((await api('GET', '/coaches?search=meena', admin)).json().items[0].id).toBe(b.id);
-    expect((await api('GET', '/coaches?search=COACH-0001', admin)).json().total).toBe(1);
+    expect((await api('GET', '/coaches?search=LS-EMP-26001', admin)).json().total).toBe(1);
     expect((await api('GET', '/coaches?status=LEFT', admin)).json().total).toBe(0);
   });
 });

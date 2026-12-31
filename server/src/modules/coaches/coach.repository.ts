@@ -10,6 +10,7 @@ export interface CoachRepository {
   nextSequence(name: string): Promise<number>;
   create(input: NewCoach): Promise<CoachRecord>;
   findById(id: string): Promise<CoachRecord | null>;
+  codeTaken(code: string): Promise<boolean>;
   findByUserId(userId: string): Promise<CoachRecord | null>;
   list(filter: CoachFilter): Promise<Page<CoachRecord>>;
   /** Optimistic edit (C-06): null when `version` no longer matches. */
@@ -70,6 +71,10 @@ export class PrismaCoachRepository implements CoachRepository {
       include: coachInclude,
     });
     return toCoach(row);
+  }
+
+  async codeTaken(code: string): Promise<boolean> {
+    return (await this.db.coach.count({ where: { code: { equals: code, mode: 'insensitive' } } })) > 0;
   }
 
   async photoKey(id: string): Promise<string | null> {

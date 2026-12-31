@@ -17,7 +17,8 @@ import type { CoachEdit, CoachFilter, CoachGender, CoachRecord, CoachRole, Coach
 export type CoachRepos = Pick<Repositories, 'coaches' | 'users' | 'sessions' | 'demos' | 'assignments' | 'audit' | 'auditLog' | 'events'>;
 
 export const COACH_SEQUENCE = 'coach';
-export const formatCoachCode = (n: number): string => `COACH-${String(n).padStart(4, '0')}`;
+/** C-04: the employee ID, "LS-EMP-26001" (two-digit joining year glued to the counter, like a kid's ID). */
+export const formatCoachCode = (joinedOn: string, n: number): string => `LS-EMP-${joinedOn.slice(2, 4)}${String(n).padStart(3, '0')}`;
 
 /** How much of a coach record the caller may see (BR-26). */
 export type ViewLevel = 'ADMIN' | 'PEER' | 'SELF';
@@ -62,10 +63,12 @@ export interface CreateCoachInput {
   skills?: string[] | undefined;
   employmentType?: EmploymentType | undefined;
   joinedOn?: string | undefined;
+  code?: string | undefined;
 }
 
 export interface UpdateCoachInput {
   version: number;
+  code?: string | undefined;
   fullName?: string | undefined;
   phone?: string | undefined;
   dob?: string | null | undefined;
@@ -81,6 +84,7 @@ export interface UpdateCoachInput {
   joinedOn?: string | undefined;
 }
 
+const duplicateCode = (code: string) => new ConflictError(`Employee ID ${code} is already given to another coach`);
 const clean = (v: string | null | undefined): string | null | undefined => (v === undefined ? undefined : v === null || v.trim() === '' ? null : v.trim());
 
 /** Onboarding, profile edits and leaving/returning of coaches (C-01 … C-08). KYC is in CoachSensitiveService. */
@@ -137,7 +141,13 @@ export class CoachService {
         if (await users.findByEmail(email)) throw new ConflictError('Someone with this email already has an account'); // C-02
         if (await users.findByPhone(phone)) throw new ConflictError('Someone with this mobile number already has an account'); // C-02
         const user = await users.create({ email, phoneE164: phone, fullName: input.fullName.trim(), roles: input.roles, status: 'INVITED', grantedBy: actor.userId });
-        const code = formatCoachCode(await coaches.nextSequence(COACH_SEQUENCE)); // C-04
+        let code = input.code;
+        if (code && (await coaches.codeTaken(code))) throw duplicateCode(code);
+        // C-04: none typed, so the next number that nobody has taken by hand
+        while (!code) {
+          const next = formatCoachCode(input.joinedOn ?? today, await coaches.nextSequence(COACH_SEQUENCE));
+          if (!(await coaches.codeTaken(next))) code = next;
+        }
         const coach = await coaches.create({
           userId: user.id, code, dob: input.dob ?? null, gender: input.gender ?? null, address: clean(input.address) ?? null, whatsappE164,
           specialization: clean(input.specialization) ?? null, experienceYears: input.experienceYears ?? 0, qualifications: clean(input.qualifications) ?? null, certification: clean(input.certification) ?? null,
@@ -182,6 +192,10 @@ export class CoachService {
       set('skills', input.skills === undefined ? undefined : cleanSkills(input.skills));
       set('employmentType', input.employmentType);
       set('joinedOn', input.joinedOn);
+      if (input.code !== undefined && input.code !== before.code) {
+        if (input.code.toUpperCase() !== before.code.toUpperCase() && (await coaches.codeTaken(input.code))) throw duplicateCode(input.code);
+        set('code', input.code);
+      }
 
       const changed: string[] = Object.keys(changes);
       if (input.fullName !== undefined && input.fullName.trim() !== before.fullName) {

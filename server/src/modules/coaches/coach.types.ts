@@ -60,6 +60,7 @@ export interface NewCoach {
 
 /** Fields of the profile an edit can change (the login name and mobile are changed on the user). */
 export interface CoachEdit {
+  code?: string;
   dob?: string | null;
   gender?: CoachGender | null;
   address?: string | null;
