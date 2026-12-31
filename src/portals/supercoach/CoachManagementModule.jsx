@@ -1053,7 +1053,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
             <thead>
               <tr className="bg-[#FFF4E8]/60 border-b border-[#172B5012] text-[11px] font-black text-[#172B50] uppercase tracking-wider">
                 <th className="py-3.5 px-4">Coach Name</th>
-                <th className="py-3.5 px-3">Coach ID</th>
+                <th className="py-3.5 px-3">Employee ID</th>
                 <th className="py-3.5 px-3">Specialization</th>
                 <th className="py-3.5 px-3">Experience</th>
                 <th className="py-3.5 px-3">Programs</th>
@@ -1125,7 +1125,7 @@ export default function CoachManagementModule({ data: dataProp = null, onNavigat
                         </div>
                       </td>
 
-                      {/* 2. Coach ID */}
+                      {/* 2. Employee ID */}
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span className="px-2.5 py-1 rounded-lg text-[11px] font-black bg-[#172B500C] text-[#172B50] border border-[#172B5010]">
                           {coach.id}

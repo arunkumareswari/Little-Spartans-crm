@@ -124,7 +124,7 @@ export default function SuperCoachCoachesTab() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, coach ID or specialization..."
+            placeholder="Search by name, employee ID or specialization..."
             className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#172B501A] bg-[#FFF4E8]/40 text-[#172B50]"
           />
         </div>

@@ -754,7 +754,7 @@ export default function CoachLeaveRequestsManager({
                   ? 'Search by request ID, dates, or reason...'
                   : mode === 'admin'
                   ? 'Search by coach or employee ID...'
-                  : 'Search by coach name, coach ID, location, or request ID...'
+                  : 'Search by coach name, employee ID, location, or request ID...'
               }
               className="w-full pl-9 pr-4 py-2 text-xs bg-[#F8F9FA] rounded-xl border border-[#172B5018] text-[#172B50] font-medium outline-none focus:border-[#F4510B] focus:bg-white transition-all"
             />
@@ -1571,7 +1571,7 @@ export default function CoachLeaveRequestsManager({
             </div>
             <div>
               <label className="text-[10px] font-black uppercase tracking-wider text-[#172B50]/65 block mb-0.5">
-                Coach ID &amp; Location
+                Employee ID &amp; Location
               </label>
               <input
                 type="text"

@@ -39,8 +39,8 @@ export function useCoachesApi() {
   const loadQuery = useQuery({ queryKey: ['assignments', 'summary', from, to], queryFn: () => getAssignmentSummary(from, to) });
   const coaches = useMemo(() => {
     const latest = latestByCoach(ratingsQuery.data);
-    const load = loadQuery.data ? new Map(loadQuery.data.coaches.map((k) => [k.coachId, k.batches.length])) : null;
-    return (coachesQuery.data || []).map((c) => ({ ...toUiCoach(c), rating: formatRating(latest.get(c.id)), activeBatches: load ? load.get(c.id) || 0 : null }));
+    const load = loadQuery.data ? new Map(loadQuery.data.coaches.map((k) => [k.coachId, k.batches])) : null;
+    return (coachesQuery.data || []).map((c) => ({ ...toUiCoach(c), rating: formatRating(latest.get(c.id)), activeBatches: load ? load.get(c.id)?.length || 0 : null, centres: [...new Set((load?.get(c.id) || []).map((b) => b.center))].sort().join(', ') }));
   }, [coachesQuery.data, ratingsQuery.data, loadQuery.data]);
 
   const attempt = useCallback(
