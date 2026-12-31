@@ -9,6 +9,8 @@ RUN npm ci
 COPY index.html vite.config.js postcss.config.js tailwind.config.js ./
 COPY public ./public
 COPY src ./src
+# The receipt design is shared with the API.
+COPY server/src/shared ./server/src/shared
 RUN npm run build
 
 FROM caddy:2-alpine

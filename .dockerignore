@@ -2,6 +2,8 @@
 node_modules
 dist
 server
+# ...except the receipt design the web app shares with the API.
+!server/src/shared
 docs
 .claude
 .git

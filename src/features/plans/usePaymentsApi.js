@@ -2,15 +2,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { getPaymentSummary, listPayments, recordPayment, updatePayment, voidPayment } from '../../services/payments';
+import { METHOD_LABEL, monthLabel } from '../../../server/src/shared/receipt/paper.js';
 
-export const METHOD_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', BANK_TRANSFER: 'Bank Transfer', CHEQUE: 'Cheque' };
-
-/** "2026-12" → "Dec 2026" */
-export function monthLabel(ym) {
-  if (!ym) return '';
-  const [y, m] = ym.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
+export { METHOD_LABEL, monthLabel };
 /** "2026-12" → "Dec 26": short, for the months a payment covers. */
 export const shortMonthLabel = (ym) => monthLabel(ym).replace(/ \d{2}(\d{2})$/, ' $1');
 export const periodLabel = (p) => (p.periodFrom === p.periodTo ? shortMonthLabel(p.periodFrom) : `${shortMonthLabel(p.periodFrom)} – ${shortMonthLabel(p.periodTo)}`);
