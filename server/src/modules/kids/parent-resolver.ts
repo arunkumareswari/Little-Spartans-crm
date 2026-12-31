@@ -12,7 +12,7 @@ export async function resolveParent(
   repos: Pick<Repositories, 'kids' | 'users'>,
   actor: ActorContext,
   g: NormalisedGuardian,
-  /** What the parent ticked. Not ticked never takes back consent an existing parent gave before. */
+  /** Every new parent gets fee and class messages; offers only when asked for. An existing parent's answer is never taken back here. */
   whatsapp: { utility: boolean; marketing: boolean },
 ): Promise<{ parent: ParentRecord; isNew: boolean }> {
   const existing = await repos.kids.findParentByPhone(g.phoneE164);
@@ -32,7 +32,7 @@ export async function resolveParent(
   }
   const user = await repos.users.create({ email, phoneE164: g.phoneE164, fullName: g.fullName, roles: ['PARENT'], status: 'INVITED', grantedBy: actor.userId });
   const parent = await repos.kids.createParent(
-    { userId: user.id, fullName: g.fullName, phoneE164: g.phoneE164, email: g.email ?? null, relationship: g.relationship, whatsappOptIn: whatsapp.utility, whatsappMarketingOptIn: whatsapp.marketing },
+    { userId: user.id, fullName: g.fullName, phoneE164: g.phoneE164, email: g.email ?? null, relationship: g.relationship, whatsappOptIn: true, whatsappMarketingOptIn: whatsapp.marketing },
     actor.userId,
   );
   return { parent, isNew: true };

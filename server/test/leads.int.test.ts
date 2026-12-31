@@ -94,13 +94,14 @@ describe('public enquiry form', () => {
     expect(await leadCount()).toBe(0);
   });
 
-  it('WhatsApp consent is recorded only when ticked, each kind apart, and a later form never takes it back', async () => {
+  it('class messages are on for every enquiry, offers only when ticked, and a later form never takes either back', async () => {
     await submitForm();
-    expect(await firstLead()).toMatchObject({ whatsappConsentAt: null, whatsappMarketingConsentAt: null }); // the enquiry consent alone is not enough
+    expect(await firstLead()).toMatchObject({ whatsappMarketingConsentAt: null }); // offers need their own yes
+    const first = clock.current.getTime();
     daysLater(1);
-    await submitForm({ whatsappConsent: true });
+    await submitForm();
     const given = (await firstLead()).whatsappConsentAt;
-    expect(given?.getTime()).toBe(clock.current.getTime());
+    expect(given?.getTime()).toBe(first);
     daysLater(2);
     await submitForm({ whatsappMarketingConsent: true });
     const lead = await firstLead();
