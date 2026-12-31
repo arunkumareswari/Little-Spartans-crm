@@ -7,6 +7,7 @@ import type { PaymentRepository } from '../payments/payment.repository.js';
 import type { SettingsRepository } from '../settings/settings.repository.js';
 import { paramCount } from './whatsapp-campaign.service.js';
 import { hasConsent } from './whatsapp-consent.js';
+import { DOCUMENT_HEADER_REASON } from '../../integrations/whatsapp-cloud.js';
 import { academyFrom, AUTOMATION_SOURCES, buildValues, mappingProblem, resolveParams, type ParamSpec, type VariableContext, type VariableValues } from './whatsapp-variables.js';
 import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
 import type { AutomationMessage, Guardian, WhatsappAutomation, WhatsappAutomationKey, WhatsappAutomationRepository } from './whatsapp-automation.repository.js';
@@ -44,6 +45,9 @@ export interface AutomationView {
   /** The last 30 days. */
   last30: { queued: number; sent: number; delivered: number; read: number; failed: number };
 }
+
+/** Only the Payment receipt automation has a PDF for a template with a file header. */
+const cannotSend = (key: WhatsappAutomationKey, reason: string | null) => !!reason && !(key === 'PAYMENT_RECEIPT' && reason === DOCUMENT_HEADER_REASON);
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
@@ -98,7 +102,7 @@ export class WhatsappAutomationService {
       const t = await this.uow.repos.whatsappCampaigns.findTemplate(input.templateName, input.language);
       if (!t) throw new BusinessRuleError('TEMPLATE_NOT_FOUND', 'This template is not in the list. Sync templates from Meta and try again.');
       if (t.status !== 'APPROVED') throw new BusinessRuleError('TEMPLATE_NOT_APPROVED', 'Only a template Meta has approved can be used.');
-      if (t.unsupportedReason) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', t.unsupportedReason);
+      if (cannotSend(key, t.unsupportedReason)) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', t.unsupportedReason!);
       if (input.params.length !== paramCount(t.body)) throw new BusinessRuleError('TEMPLATE_PARAMS', `This template needs ${paramCount(t.body)} value${paramCount(t.body) === 1 ? '' : 's'}.`);
     }
     const now = this.clock.now();
@@ -152,7 +156,7 @@ export class WhatsappAutomationService {
       if (!a.enabled || !a.enabledAt || !a.templateName || !a.templateLanguage) continue;
       const t = await this.uow.repos.whatsappCampaigns.findTemplate(a.templateName, a.templateLanguage);
       const specs = a.params as unknown as ParamSpec[];
-      if (!t || t.status !== 'APPROVED' || t.unsupportedReason || paramCount(t.body) !== specs.length || mappingProblem(specs, AUTOMATION_SOURCES[a.key])) continue;
+      if (!t || t.status !== 'APPROVED' || cannotSend(a.key, t.unsupportedReason) || paramCount(t.body) !== specs.length || mappingProblem(specs, AUTOMATION_SOURCES[a.key])) continue;
       out.set(a.key, { ...a, enabledAt: a.enabledAt, category: t.category });
     }
     return out;
@@ -215,6 +219,7 @@ export class WhatsappAutomationService {
             out.push(this.message(receipt, `auto:PAYMENT_RECEIPT:${p.id}:${parent.id}`, parent, {
               academy, kidNames: [p.kidName],
               payment: { amountInr: p.amountInr, receiptNo: p.receiptNo, paidFor: p.paidFor, periodFrom: dateToIso(p.periodFrom), periodTo: dateToIso(p.periodTo), paidOn: dateToIso(p.paidOn) },
+              startDate: p.startDate ? dateToIso(p.startDate) : undefined,
             }));
           }
         }

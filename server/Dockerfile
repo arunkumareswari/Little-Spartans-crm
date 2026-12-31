@@ -22,6 +22,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY prisma ./prisma
 RUN npx prisma generate
+# Logos for the receipt PDF sent on WhatsApp.
+COPY assets ./assets
 COPY --from=build /app/dist ./dist
 # The seed script imports a few source files; they are tiny and only used by the one-off seed command.
 COPY src ./src

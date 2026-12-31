@@ -3,18 +3,20 @@ import type { ActorContext, Clock } from '../../core/context.js';
 import { BusinessRuleError, NotFoundError, UnauthenticatedError } from '../../core/errors.js';
 import type { UnitOfWork } from '../../db/unit-of-work.js';
 import type { WhatsappCloudApi, WhatsappCredentials } from '../../integrations/whatsapp-cloud.js';
-import { WhatsappApiError, verifyMetaSignature } from '../../integrations/whatsapp-cloud.js';
+import { DOCUMENT_HEADER_REASON, WhatsappApiError, verifyMetaSignature } from '../../integrations/whatsapp-cloud.js';
 import type { FileStore } from '../../integrations/file-store.js';
 import type { FieldCipher } from '../../lib/field-crypto.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
+import type { PaymentRepository } from '../payments/payment.repository.js';
+import { receiptDocument } from './receipt-document.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
 import { mediaKind, mediaName, parseMedia } from './whatsapp-media.js';
 import { cleanValue, MISSING_DATA } from './whatsapp-variables.js';
 import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
 import type { ChatRow, ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
 
-type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; audit: AuditRepository };
+type Repos = { whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; audit: AuditRepository; payments: PaymentRepository };
 
 /** Tries per message before it is marked failed; the wait doubles each time from 30 seconds. */
 export const MAX_ATTEMPTS = 5;
@@ -342,7 +344,7 @@ export class WhatsappService {
       try {
         const { waMessageId } =
           m.kind === 'TEMPLATE'
-            ? await this.api.sendTemplate(creds, { to: m.phoneE164, name: m.templateName!, language: m.templateLanguage ?? 'en', bodyParams: Array.isArray(m.params) ? (m.params as string[]) : [] })
+            ? await this.api.sendTemplate(creds, { to: m.phoneE164, name: m.templateName!, language: m.templateLanguage ?? 'en', bodyParams: Array.isArray(m.params) ? (m.params as string[]) : [], document: await this.documentFor(m) })
             : m.mediaKey
               ? await this.sendFile(creds, m)
               : await this.api.sendText(creds, m.phoneE164, m.body ?? '');
@@ -357,6 +359,17 @@ export class WhatsappService {
       }
     }
     return due.length;
+  }
+
+  /** The receipt PDF, when the Payment receipt automation uses a template with a file header. */
+  private async documentFor(m: WhatsappMessage): Promise<{ data: Buffer; fileName: string } | undefined> {
+    if (m.automation !== 'PAYMENT_RECEIPT') return undefined;
+    const template = await this.uow.repos.whatsappCampaigns.findTemplate(m.templateName!, m.templateLanguage ?? 'en');
+    if (template?.unsupportedReason !== DOCUMENT_HEADER_REASON) return undefined;
+    // The automation's key is auto:PAYMENT_RECEIPT:<payment id>:<parent id>.
+    const payment = await this.uow.repos.payments.findById(m.dedupeKey?.split(':')[2] ?? '');
+    if (!payment || payment.status !== 'PAID') throw new WhatsappApiError('NO_RECEIPT', 'Not sent: this payment was voided or removed.', false);
+    return receiptDocument(payment);
   }
 
   private async sendFile(creds: WhatsappCredentials, m: WhatsappMessage): Promise<{ waMessageId: string }> {
