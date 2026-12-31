@@ -78,6 +78,11 @@ export const kidRoutes: FastifyPluginAsyncZod<Deps> = async (app, { kidQueryServ
     kidService.inviteGuardian(getAuth(request), request.params.id, request.params.parentId),
   );
 
+  app.delete('/kids/:id', { preHandler: edit, schema: { params: kidParams, body: confirmedChangeSchema, response: { 204: z.null() } } }, async (request, reply) => {
+    await kidService.remove(getAuth(request), request.params.id, request.body);
+    return reply.code(204).send(null);
+  });
+
   app.delete('/kids/:id/guardians/:parentId', { preHandler: edit, schema: { params: guardianParams, body: confirmedChangeSchema, response: { 200: kidDetailSchema } } }, async (request) => {
     await kidService.removeGuardian(getAuth(request), request.params.id, request.params.parentId, request.body);
     return detail(request.params.id);

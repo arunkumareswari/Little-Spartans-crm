@@ -3,6 +3,7 @@ import { BusinessRuleError, CodedConflictError, NotFoundError, ValidationError }
 import type { ConfirmedChange } from '../../core/pagination.js';
 import type { Repositories, UnitOfWork } from '../../db/unit-of-work.js';
 import type { FieldCipher } from '../../lib/field-crypto.js';
+import { isForeignKeyViolation } from '../../lib/prisma.js';
 import { maskPhone } from '../../lib/phone.js';
 import { todayIst } from '../../lib/time-ist.js';
 import { auditFrom } from '../audit/audit.repository.js';
@@ -63,6 +64,25 @@ export class KidService {
       await audit.append(auditFrom(actor, { action: 'child.comment', entityType: 'child', entityId: childId }));
       return comment;
     });
+  }
+
+  /**
+   * Deletes a kid for good: for one added by mistake. A kid with payments, attendance or other records cannot be
+   * deleted, because those must stay; withdraw them instead.
+   */
+  async remove(actor: ActorContext, childId: string, change: ConfirmedChange): Promise<void> {
+    try {
+      await this.deps.uow.run(async ({ kids, audit }) => {
+        const child = await this.requireChild(kids, childId);
+        await audit.append(auditFrom(actor, { action: 'child.delete', entityType: 'child', entityId: childId, before: { code: child.code, firstName: child.firstName, lastName: child.lastName }, after: null, reason: change.reason }));
+        await kids.deletePermanently(childId);
+      });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new CodedConflictError('KID_HAS_HISTORY', 'This kid has payments, attendance or other records, so they cannot be deleted. Withdraw them instead.');
+      }
+      throw error;
+    }
   }
 
   update(actor: ActorContext, childId: string, input: UpdateKidInput): Promise<void> {
