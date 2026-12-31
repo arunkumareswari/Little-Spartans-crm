@@ -24,6 +24,7 @@ import {
   X,
   Check,
   ArrowLeftRight,
+  MoreVertical,
   MoreHorizontal
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
@@ -42,6 +43,14 @@ import ExistingParent from './ExistingParent';
 import { takeQuickAction } from '../../utils/quickAction';
 
 export default function StudentManagement() {
+  const [isMobileView, setIsMobileView] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  useEffect(() => {
+    const onResize = () => setIsMobileView(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const { focusedRecord, setFocusedRecord } = useCrm();
   const api = useKidsApi();
   const students = api.students; // from the server: one row per kid
@@ -439,8 +448,73 @@ export default function StudentManagement() {
 
       {/* 2. Students Table Container */}
       <div className="bg-white rounded-3xl border border-[#172B5015] shadow-sm overflow-hidden relative">
-        <div className="overflow-x-auto min-h-[360px] pb-28">
-          <table className="w-full text-left text-xs">
+        {isMobileView ? (
+        <div className="sm:hidden">
+          <div className="bg-[#FFF9F5] border-b border-[#172B5010] px-3 py-2.5 grid grid-cols-12 items-center text-[10px] font-black uppercase tracking-wider text-[#172B50]">
+            <div className="col-span-6">KID NAME</div>
+            <div className="col-span-2 text-center">AGE</div>
+            <div className="col-span-4 pl-2">PROGRAM</div>
+          </div>
+          {filteredStudents.length > 0 && (
+            <div className="divide-y divide-[#172B5010]">
+              {filteredStudents.map((student) => (
+                <div
+                  key={student.id}
+                  className="px-3 py-3 grid grid-cols-12 items-center gap-1.5 hover:bg-[#FFF4E8]/35 transition-colors"
+                >
+                  <div className="col-span-6 flex items-start gap-2.5 min-w-0">
+                    <KidAvatar student={student} size="w-9 h-9" />
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => openKid(student.id)}
+                        className="font-extrabold text-[#172B50] hover:text-[#F4510B] text-xs leading-tight text-left truncate block w-full cursor-pointer"
+                      >
+                        {student.name}
+                      </button>
+                      <span className="text-[10.5px] font-bold text-[#F4510B] block mt-0.5 truncate">
+                        {student.unifiedJourneyId || student.id}
+                      </span>
+                      {(student.center || student.location) && (
+                        <span className="text-[10px] text-[#172B50]/65 flex items-center gap-1 mt-0.5 truncate">
+                          <MapPin className="w-3 h-3 text-[#172B50]/50 shrink-0" />
+                          <span className="truncate">{student.center || student.location}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="col-span-2 text-center text-xs font-semibold text-[#172B50] whitespace-nowrap">
+                    {student.age} yrs
+                  </div>
+                  <div className="col-span-4 pl-2 flex items-center justify-between gap-1 min-w-0">
+                    <span className="text-[11px] font-bold text-[#172B50] leading-tight line-clamp-2">
+                      {student.program}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setActionMenu({
+                          student,
+                          top: Math.min(window.innerHeight - 180, rect.bottom + 4),
+                          left: Math.max(8, rect.right - 208),
+                        });
+                      }}
+                      className="p-1 rounded-lg hover:bg-[#172B500D] text-[#172B50]/70 shrink-0 cursor-pointer"
+                      aria-label="Kid actions"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        ) : (
+        <div className={`hidden sm:block overflow-x-auto ${filteredStudents.length === 0 ? '' : 'min-h-[360px] pb-28'}`}>
+          <table className="w-full min-w-[820px] sm:min-w-full text-left text-xs">
             <thead>
               <tr className="bg-[#FFF4E8] text-[#172B50] border-b border-[#172B5012]">
                 <th className="py-4 px-3 first:pl-5 last:pr-5 whitespace-nowrap">
@@ -518,7 +592,7 @@ export default function StudentManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#172B5010]">
-              {filteredStudents.length === 0 ? (
+              {false ? (
                 <tr>
                   <td colSpan="9" className="py-16 sm:py-20 px-4 text-center relative overflow-hidden">
                     {/* Faint watermark of running kid athletes on the right */}
@@ -709,6 +783,38 @@ export default function StudentManagement() {
             </tbody>
           </table>
         </div>
+        )}
+        {filteredStudents.length === 0 && (
+          <div className="py-12 px-4 text-center border-t border-[#172B500C]">
+            <div className="max-w-md mx-auto flex flex-col items-center">
+              <div className="w-20 h-20 rounded-full bg-[#FFF5ED] flex items-center justify-center mb-4">
+                <svg viewBox="0 0 80 80" className="w-12 h-12" fill="none">
+                  <rect x="20" y="16" width="32" height="42" rx="4" stroke="#F4510B" strokeWidth="2.5" fill="#FFFFFF" />
+                  <rect x="28" y="12" width="16" height="8" rx="2" stroke="#F4510B" strokeWidth="2.5" fill="#FFF5ED" />
+                  <line x1="27" y1="29" x2="45" y2="29" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
+                  <line x1="27" y1="37" x2="41" y2="37" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
+                  <line x1="27" y1="45" x2="36" y2="45" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="48" cy="48" r="9" fill="#FFF5ED" stroke="#F4510B" strokeWidth="2.5" />
+                  <line x1="54" y1="54" x2="60" y2="61" stroke="#F4510B" strokeWidth="2.5" strokeLinecap="round" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-black text-[#172B50] tracking-tight mb-1.5">
+                No kids found
+              </h3>
+              <p className="text-xs sm:text-sm text-[#172B50]/70 max-w-md mx-auto mb-6 leading-relaxed">
+                No kids found matching your criteria.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenAddModal}
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 bg-[#F4510B] hover:bg-[#d94103] active:scale-95 text-white text-xs sm:text-sm font-bold rounded-full shadow-[0_4px_14px_rgba(244,81,11,0.35)] transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-white stroke-[2.5]" />
+                <span>Enrol Kid</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Row menu, in <body> so the table cannot cut it off */}

@@ -226,34 +226,46 @@ export default function WhatsAppAutomations() {
                 const m = META[a.key];
                 const { sent, delivered, read, failed, queued } = a.last30;
                 return (
-                  <div key={a.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
-                    <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${m.tone}`}><m.icon className="w-5 h-5" /></span>
-                    <div className="min-w-0 flex-1 basis-56">
-                      <h3 className="text-sm font-black text-[#172B50]">{m.title}</h3>
-                      <p className="text-[11px] text-[#172B50]/60">
-                        {DAYS[a.key] ? `${a.offsetDays} ${a.key === 'FEE_OVERDUE' ? 'days after' : 'days before'} the due date, once, after 9 AM.` : m.when}
-                      </p>
+                  <div key={a.key} className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)_minmax(0,4fr)_auto] items-center gap-x-8 gap-y-3 px-5 py-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${m.tone}`}><m.icon className="w-5 h-5" /></span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-black text-[#172B50]">{m.title}</h3>
+                        <p className="text-[11px] text-[#172B50]/60 mt-0.5">
+                          {DAYS[a.key] ? `${a.offsetDays} ${a.key === 'FEE_OVERDUE' ? 'days after' : 'days before'} the due date, once, after 9 AM.` : m.when}
+                        </p>
+                      </div>
                     </div>
-                    <div className="w-44">
+                    <div className="min-w-0">
                       {a.templateName ? (
-                        <code className="inline-block max-w-full truncate px-2 py-1 rounded-lg bg-[#172B500A] text-[11px] text-[#172B50]">{a.templateName}</code>
+                        <code className="inline-block max-w-full truncate px-2.5 py-1 rounded-lg bg-[#172B500A] text-[11px] text-[#172B50]">{a.templateName}</code>
                       ) : (
                         <span className="text-[11px] font-bold text-[#172B50]/45">No template yet</span>
                       )}
                     </div>
-                    <p className="w-60 text-[11px] text-[#172B50]/60" title="Last 30 days">
-                      {sent || failed || queued ? (
-                        <>
-                          <b className="text-[#172B50]">{sent}</b> sent · <b className="text-[#172B50]">{delivered}</b> delivered · <b className="text-[#172B50]">{read}</b> read
-                          {failed > 0 && <b className="text-rose-600"> · {failed} failed</b>}
-                          {queued > 0 && ` · ${queued} waiting`}
-                        </>
-                      ) : 'Nothing sent in 30 days'}
-                    </p>
-                    <button type="button" onClick={() => setEditing(a.key)} className="inline-flex items-center gap-1.5 w-20 justify-center px-3 py-1.5 rounded-xl border border-[#172B5018] text-[#172B50] text-[11px] font-bold hover:border-[#F4510B] hover:text-[#F4510B] cursor-pointer">
-                      <Settings2 className="w-3.5 h-3.5" /> {a.templateName ? 'Edit' : 'Set up'}
-                    </button>
-                    <Toggle on={a.enabled} disabled={busyKey === a.key} onChange={() => flip(a)} label={`${m.title} on or off`} />
+                    <div title="Last 30 days">
+                      <dl className="grid grid-cols-3 max-w-xs text-center">
+                        {[['Sent', sent], ['Delivered', delivered], ['Read', read]].map(([label, n]) => (
+                          <div key={label} className="flex flex-col-reverse">
+                            <dt className="text-[10px] font-bold text-[#172B50]/50">{label}</dt>
+                            <dd className={`text-base font-black ${n ? 'text-[#172B50]' : 'text-[#172B50]/30'}`}>{n}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                      {(failed > 0 || queued > 0) && (
+                        <p className="mt-1 max-w-xs text-center text-[10px] font-bold text-[#172B50]/60">
+                          {failed > 0 && <span className="text-rose-600">{failed} failed</span>}
+                          {failed > 0 && queued > 0 && ' · '}
+                          {queued > 0 && `${queued} waiting`}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-5 justify-self-start lg:justify-self-end">
+                      <button type="button" onClick={() => setEditing(a.key)} className="inline-flex items-center gap-1.5 w-24 justify-center px-3 py-2 rounded-xl border border-[#172B5018] text-[#172B50] text-[11px] font-bold hover:border-[#F4510B] hover:text-[#F4510B] cursor-pointer">
+                        <Settings2 className="w-3.5 h-3.5" /> {a.templateName ? 'Edit' : 'Set up'}
+                      </button>
+                      <Toggle on={a.enabled} disabled={busyKey === a.key} onChange={() => flip(a)} label={`${m.title} on or off`} />
+                    </div>
                   </div>
                 );
               })}
