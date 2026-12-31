@@ -122,7 +122,7 @@ export default function SpartzenLoginPage() {
   };
 
   return (
-    <div className="w-full min-h-screen bg-white text-[#172B50] font-sans flex items-center justify-center p-4 sm:p-6 lg:p-10 select-none relative overflow-x-hidden">
+    <div className="w-full min-h-screen bg-white text-[#172B50] font-sans flex items-center justify-center p-4 pb-16 sm:p-6 sm:pb-16 lg:p-10 select-none relative overflow-x-hidden">
       
       {/* ============================================================ */}
       {/* 4K ULTRA-SHARP SPORTS BALLS AT CORNER EDGE OF LOGIN PAGE     */}
@@ -135,7 +135,7 @@ export default function SpartzenLoginPage() {
       </div>
 
       {/* Perfectly Centered Split Layout */}
-      <div className="w-full max-w-[1060px] mx-auto flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-14 relative z-10 my-auto">
+      <div className="w-full max-w-[1060px] mx-auto flex flex-col lg:flex-row items-center justify-center gap-6 sm:gap-10 lg:gap-14 relative z-10 my-auto">
         
         {/* ============================================================ */}
         {/* LEFT COLUMN: 4K ULTRA-SHARP REDUCED-SIZE LOGO ARTWORK        */}
@@ -144,7 +144,7 @@ export default function SpartzenLoginPage() {
           <img 
             src="/assets/little-spartans-logo-kids.png" 
             alt="Little Spartans" 
-            className="w-full max-w-[340px] sm:max-w-[370px] lg:max-w-[385px] h-auto object-contain pointer-events-none drop-shadow-xs transition-transform hover:scale-[1.02] duration-300"
+            className="w-full max-w-[340px] sm:max-w-[370px] lg:max-w-[385px] mx-auto h-auto object-contain pointer-events-none drop-shadow-xs transition-transform hover:scale-[1.02] duration-300"
             style={{ 
               imageRendering: '-webkit-optimize-contrast',
               transform: 'translateZ(0)'

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Menu } from 'lucide-react';
 import { useCrm } from './context/CrmContext';
 import Sidebar from './components/common/Sidebar';
+import MobileSplitDock from './components/common/MobileSplitDock';
 import ToastContainer from './components/common/ToastContainer';
 import LoginModal from './components/common/LoginModal';
 import SpartzenLoginPage from './components/auth/SpartzenLoginPage';
@@ -239,21 +240,23 @@ export default function App() {
           />
         </div>
 
-        {/* Mobile Header Menu (Only visible on screens < 1024px) */}
-        <div className="lg:hidden p-3 flex items-center justify-between bg-white border-b border-[#172B501A] shrink-0 z-20">
-          <button 
-            type="button"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-2 rounded-lg text-[#172B50] hover:bg-white transition-colors cursor-pointer"
-            aria-label="Toggle Navigation Menu"
-          >
-            <Menu className="w-5 h-5 text-[#172B50]" />
-          </button>
-        </div>
+        {/* Mobile Header Menu (Only for Parent Portal; Admin/Coach/Super Coach use Split Dock More) */}
+        {currentPortal === 'parent' && (
+          <div className="lg:hidden p-3 flex items-center justify-between bg-white border-b border-[#172B501A] shrink-0 z-20">
+            <button 
+              type="button"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="p-2 rounded-lg text-[#172B50] hover:bg-white transition-colors cursor-pointer"
+              aria-label="Toggle Navigation Menu"
+            >
+              <Menu className="w-5 h-5 text-[#172B50]" />
+            </button>
+          </div>
+        )}
 
         {/* Right Main Dashboard Content: independently scrollable */}
-        <main className="flex-1 overflow-y-auto relative z-10">
-          <div className="px-5 sm:px-7 lg:px-9 py-6 w-full space-y-6">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden relative z-10">
+          <div className="px-3 sm:px-7 lg:px-9 py-6 pb-24 lg:pb-6 w-full space-y-6">
             
             {/* Active Portal Content guarded by ErrorBoundary to prevent white screens */}
             <ErrorBoundary key={`${currentPortal}_${currentView}`}>
@@ -294,6 +297,9 @@ export default function App() {
 
       {/* Daily Sports Motivational Welcome Modal (Displays once per day immediately after terms acceptance) */}
       {!shouldShowTermsModal && <DailyMotivationalModal />}
+
+      {/* Role-Based Mobile Split Dock Pill (< 1024px) */}
+      <MobileSplitDock />
 
     </div>
   );
