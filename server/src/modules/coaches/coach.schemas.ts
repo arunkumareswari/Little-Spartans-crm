@@ -23,7 +23,11 @@ const profileFields = {
   joinedOn: isoDate.optional(),
 };
 
+/** The academy's own employee ID; no two coaches may share one. */
+const employeeId = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9/-]{1,29}$/, 'Use letters, numbers, - or / (2 to 30 characters)');
+
 export const createCoachInput = z.object({
+  code: employeeId.optional(), // left out: the next LS-EMP number
   fullName: z.string().trim().min(2, 'Enter the coach name').max(120),
   email: z.string().trim().email('Enter a valid email').max(254),
   phone: z.string().trim().min(5, 'Enter a mobile number').max(20),
@@ -34,6 +38,7 @@ export const createCoachInput = z.object({
 export const updateCoachInput = z
   .object({
     version: z.number().int().min(1),
+    code: employeeId.optional(),
     fullName: z.string().trim().min(2).max(120).optional(),
     phone: z.string().trim().min(5).max(20).optional(),
     ...profileFields,

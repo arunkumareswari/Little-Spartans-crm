@@ -48,7 +48,6 @@ export default function AdminFacultyIssuesTab() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
           <h2 className="text-base font-extrabold text-[#172B50]">Faculty Issues</h2>
-          <p className="text-xs text-[#172B50]/70 mt-0.5">Issues the Super Coach reported about coaches. Resolve each with a note; coaches do not see these.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
