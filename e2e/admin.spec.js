@@ -73,7 +73,7 @@ async function pageState(page) {
 /** Waits for a screen heading; on failure the message carries the page state. */
 async function expectHeading(page, name) {
   try {
-    await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible({ timeout: 10_000 });
   } catch (e) {
     e.message += `\nPage state: ${await pageState(page)}`;
     throw e;
