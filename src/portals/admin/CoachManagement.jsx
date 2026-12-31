@@ -695,9 +695,9 @@ export default function CoachManagement({ onProfileChange }) {
                         <Phone className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
                         <span className="font-semibold whitespace-nowrap">{coach.phone || 'None'}</span>
                       </span>
-                      <span className="flex items-center gap-2 min-w-0" title={coach.address || undefined}>
+                      <span className="flex items-center gap-2 min-w-0" title={coach.centres || undefined}>
                         <MapPin className="w-3.5 h-3.5 text-[#F4510B] shrink-0" />
-                        <span className="truncate">{coach.address || 'None'}</span>
+                        <span className="truncate">{coach.centres || 'None'}</span>
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -769,7 +769,7 @@ export default function CoachManagement({ onProfileChange }) {
                   <th className="py-3 px-4">Specialization</th>
                   <th className="py-3 px-4">Experience</th>
                   <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Location</th>
+                  <th className="py-3 px-4">Centre</th>
                   <th className="py-3 px-4">Active Batches</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4 text-right">Actions</th>
@@ -814,7 +814,7 @@ export default function CoachManagement({ onProfileChange }) {
                         <div className="text-[10px] text-[#172B50]/65 truncate">{coach.email}</div>
                       </td>
                       <td className="py-3 px-4 font-semibold text-[#172B50]">
-                        <div className="truncate max-w-48" title={coach.address || undefined}>{coach.address || 'None'}</div>
+                        <div className="truncate max-w-48" title={coach.centres || undefined}>{coach.centres || 'None'}</div>
                       </td>
                       <td className="py-3 px-4 font-bold text-[#F4510B]">{coach.activeBatches ?? 'None'}</td>
                       <td className="py-3 px-4">
@@ -1336,7 +1336,7 @@ export default function CoachManagement({ onProfileChange }) {
                   </div>
 
                   <p className="text-xs text-[#172B50]/75">
-                    Please review all coach credentials and banking details before submitting. Coach ID will be generated automatically.
+                    Please review all coach credentials and banking details before submitting.
                   </p>
 
                   {/* Summary 1: Personal */}
