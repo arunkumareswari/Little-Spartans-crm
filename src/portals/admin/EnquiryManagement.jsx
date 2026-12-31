@@ -902,6 +902,43 @@ export default function EnquiryManagement() {
 
   return (
     <div className="space-y-5 pb-10">
+      {/* Mobile-only Enquiries Heading & Decorative Wave */}
+      <div className="sm:hidden -mx-3 -mt-6 px-4 pt-4 pb-2 bg-gradient-to-b from-[#FFF4E8]/80 to-white relative overflow-hidden">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-black text-[#172B50] tracking-tight leading-tight">Enquiries</h1>
+            <p className="text-xs text-[#172B50]/65 mt-0.5">Manage and track all your enquiries</p>
+          </div>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 48 48"
+            className="w-11 h-11 text-[#F4510B] shrink-0 -mt-1"
+            fill="currentColor"
+          >
+            <polygon points="39,6 40.8,10.2 45,10.6 41.8,13.4 42.8,17.6 39,15.3 35.2,17.6 36.2,13.4 33,10.6 37.2,10.2" />
+            <circle cx="24" cy="14" r="3.5" />
+            <path d="M18 22c2-3 5-4 8-3l6 3-1.5 3-4.5-2-2.5 5 5.5 4.5-2 8.5-3.2-.8 1.5-6.2-5-3.8-4 5.8-5.5 1.5-.8-3.2 4.3-1.2 3.2-5.3-3.5-1.5-3 3.8-2.5-2 4.5-5.6z" />
+          </svg>
+        </div>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 360 24"
+          className="w-full h-4 mt-1 text-[#F4510B]/20"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M0,16 C90,2 180,24 270,10 C315,3 345,8 360,12 L360,24 L0,24 Z"
+            fill="currentColor"
+          />
+          <path
+            d="M0,16 C90,2 180,24 270,10 C315,3 345,8 360,12"
+            fill="none"
+            stroke="#F4510B"
+            strokeWidth="2"
+          />
+        </svg>
+      </div>
+
       <PageHeader
         actions={
           <>
@@ -909,7 +946,7 @@ export default function EnquiryManagement() {
             <button
               type="button"
               onClick={() => setIsLeadFunnelModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B35] rounded-xl shadow-2xs hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer group active:scale-95"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs font-bold bg-[#FFF4E8] text-[#F4510B] border border-[#F4510B35] rounded-xl shadow-2xs hover:bg-[#F4510B] hover:text-white transition-all cursor-pointer group active:scale-95"
               title="Open Lead Funnel & Conversion Analytics"
             >
               <Filter className="w-4 h-4 text-[#F4510B] group-hover:text-white transition-colors" />
@@ -919,7 +956,7 @@ export default function EnquiryManagement() {
             <button
               type="button"
               onClick={() => setIsImportModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-white text-[#172B50] border border-[#172B5020] rounded-xl shadow-2xs hover:bg-[#FFF5ED] hover:border-[#F4510B40] transition-all cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs font-bold bg-white text-[#172B50] border border-[#172B5020] rounded-xl shadow-2xs hover:bg-[#FFF5ED] hover:border-[#F4510B40] transition-all cursor-pointer"
             >
               <UploadCloud className="w-4 h-4 text-[#172B50]" />
               <span>Import Leads</span>
@@ -942,12 +979,14 @@ export default function EnquiryManagement() {
       {/* 2. Five Dynamic KPI Cards (1 Row on Desktop)             */}
       {/* ======================================================== */}
       {/* The Dashboard's compact KPI cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <CompactKpiCard title="Total Enquiries" value={kpis.totalEnquiries} chip={`${commonLocations.length} locations`} icon={Users} color="orange" />
         <CompactKpiCard title="Active Leads" value={kpis.activeLeads} chip="≤ 14 days" icon={Zap} color="green" />
         <CompactKpiCard title="Stale Leads" value={kpis.staleLeads} chip="> 14 days" icon={Clock} color="amber" />
         <CompactKpiCard title="Converted" value={kpis.converted} chip="Enrolled" icon={GraduationCap} color="blue" />
-        <CompactKpiCard title="Lost Leads" value={kpis.lostLeads} chip="30 days" icon={XCircle} color="red" />
+        <div className="col-span-2 lg:col-span-1">
+          <CompactKpiCard title="Lost Leads" value={kpis.lostLeads} chip="Not Interested" icon={XCircle} color="red" />
+        </div>
       </div>
 
       {/* Moved to Demo or not */}
@@ -990,28 +1029,43 @@ export default function EnquiryManagement() {
       <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#172B5015] shadow-2xs">
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
           {/* Location Selector */}
-          <FilterSelect
-            ariaLabel="Filter enquiries by location"
-            icon={MapPin}
-            value={selectedLocation}
-            onChange={(v) => {
-              setSelectedLocation(v);
-              setCurrentPage(1);
-            }}
-            options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map(titleWord).join(' '))(loc.name) }))]}
-          />
+          <div className="min-w-0 max-w-[122px] sm:max-w-none overflow-hidden rounded-xl [&>div]:w-full sm:[&>div]:w-auto [&_select]:w-full sm:[&_select]:w-auto [&_select]:text-[11px] sm:[&_select]:text-xs [&_select]:truncate">
+            <FilterSelect
+              ariaLabel="Filter enquiries by location"
+              icon={MapPin}
+              value={selectedLocation}
+              onChange={(v) => {
+                setSelectedLocation(v);
+                setCurrentPage(1);
+              }}
+              options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map(titleWord).join(' '))(loc.name) }))]}
+            />
+          </div>
 
           {/* Program Selector */}
-          <FilterSelect
-            ariaLabel="Filter enquiries by program"
-            icon={LayoutGrid}
-            value={selectedProgram}
-            onChange={(v) => {
-              setSelectedProgram(v);
-              setCurrentPage(1);
-            }}
-            options={[{ value: 'All', label: 'All Programs' }, ...apiPrograms.map((prog) => ({ value: prog.name, label: prog.name }))]}
-          />
+          <div className="min-w-0 max-w-[122px] sm:max-w-none overflow-hidden rounded-xl [&>div]:w-full sm:[&>div]:w-auto [&_select]:w-full sm:[&_select]:w-auto [&_select]:text-[11px] sm:[&_select]:text-xs [&_select]:truncate">
+            <FilterSelect
+              ariaLabel="Filter enquiries by program"
+              icon={LayoutGrid}
+              value={selectedProgram}
+              onChange={(v) => {
+                setSelectedProgram(v);
+                setCurrentPage(1);
+              }}
+              options={[{ value: 'All', label: 'All Programs' }, ...apiPrograms.map((prog) => ({ value: prog.name, label: prog.name }))]}
+            />
+          </div>
+
+          {/* Export Report / CSV button (Row 1 right on mobile; far right on desktop) */}
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="lg:order-last lg:ml-auto flex items-center gap-1 px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-bold text-[#172B50] bg-white border border-[#172B5018] rounded-xl hover:bg-[#FFF5ED] transition-colors cursor-pointer shrink-0"
+            title="Export Filtered Enquiries to CSV"
+          >
+            <Download className="w-3.5 h-3.5 text-[#172B50]" />
+            <span>Export</span>
+          </button>
 
           {/* Status Dropdown */}
           <FilterSelect
@@ -1090,17 +1144,6 @@ export default function EnquiryManagement() {
             <Filter className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Export Report / CSV button */}
-        <button
-          type="button"
-          onClick={handleExportCSV}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#172B50] bg-white border border-[#172B5018] rounded-xl hover:bg-[#FFF5ED] transition-colors cursor-pointer shrink-0"
-          title="Export Filtered Enquiries to CSV"
-        >
-          <Download className="w-3.5 h-3.5 text-[#172B50]" />
-          <span>Export</span>
-        </button>
       </div>
 
       {/* Advanced Filter Drawer (Sources) */}
@@ -1159,10 +1202,10 @@ export default function EnquiryManagement() {
       {/* 7. Enquiry Table (7 Core Columns, Compact & Responsive)  */}
       {/* ======================================================== */}
       <div className="bg-white rounded-2xl border border-[#172B5015] shadow-xs overflow-hidden relative">
-        <div className="overflow-x-auto min-h-[350px]">
+        <div className={`overflow-x-auto ${paginatedEnquiries.length === 0 ? '' : 'min-h-[350px]'}`}>
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-[#FFF9F5] text-[#172B50] border-b border-[#172B5010]">
+              <tr className="bg-[#FFF9F5] text-[#172B50] border-b border-[#172B5010] text-[9px] sm:text-xs [&_th]:!px-1 [&_th]:sm:!px-3 [&_th]:!py-2.5 [&_th]:sm:!py-3.5 [&_th]:!whitespace-normal [&_th]:sm:!whitespace-nowrap [&_th]:leading-tight">
                 {/* 1. Enquiry ID (the only sortable column; newest first by default) */}
                 <th className="py-3.5 px-3 font-extrabold text-[#172B50] whitespace-nowrap">
                   <button
@@ -1221,29 +1264,7 @@ export default function EnquiryManagement() {
             </thead>
 
             <tbody className="divide-y divide-[#172B500C]">
-              {paginatedEnquiries.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="py-16 px-4 text-center">
-                    <div className="max-w-md mx-auto flex flex-col items-center">
-                      <div className="w-16 h-16 rounded-2xl bg-[#FFF5ED] flex items-center justify-center text-[#F4510B] mb-3 shadow-2xs">
-                        <Inbox className="w-8 h-8" />
-                      </div>
-                      <h3 className="text-base font-black text-[#172B50]">No enquiries found</h3>
-                      <p className="text-xs text-[#172B50]/70 mt-1 max-w-sm">
-                        No enquiries match the current filters or search term. Try resetting your filters or create a new admission lead.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#F4510B] text-white text-xs font-bold rounded-xl shadow-sm hover:brightness-110 cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4 stroke-[2.5]" />
-                        <span>Add Enquiry</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
+              {paginatedEnquiries.length > 0 &&
                 paginatedEnquiries.map((enq) => {
                   const isMenuOpen = activeMenuId === enq.id;
                   const status = enq.resolvedStatus;
@@ -1398,11 +1419,31 @@ export default function EnquiryManagement() {
                       </td>
                     </tr>
                   );
-                })
-              )}
+                })}
             </tbody>
           </table>
         </div>
+        {paginatedEnquiries.length === 0 && (
+          <div className="py-12 px-4 text-center border-t border-[#172B500C]">
+            <div className="max-w-md mx-auto flex flex-col items-center">
+              <div className="w-16 h-16 rounded-2xl bg-[#FFF5ED] flex items-center justify-center text-[#F4510B] mb-3 shadow-2xs">
+                <Inbox className="w-8 h-8" />
+              </div>
+              <h3 className="text-base font-black text-[#172B50]">No enquiries found</h3>
+              <p className="text-xs text-[#172B50]/70 mt-1 max-w-sm">
+                No enquiries match the current filters or search term. Try resetting your filters or create a new admission lead.
+              </p>
+              <button
+                type="button"
+                onClick={handleOpenAddModal}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#F4510B] text-white text-xs font-bold rounded-xl shadow-sm hover:brightness-110 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add Enquiry</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Pagination Footer */}
         <div className="px-5 py-3.5 bg-white border-t border-[#172B5010] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#172B50]">
@@ -1788,7 +1829,7 @@ export default function EnquiryManagement() {
         }
       >
         <form onSubmit={handleFormSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Kid Name *</label>
               <input
@@ -1813,7 +1854,7 @@ export default function EnquiryManagement() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Date of Birth</label>
               <DateInput
@@ -1850,7 +1891,7 @@ export default function EnquiryManagement() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Contact Phone *</label>
               <input
@@ -1874,7 +1915,7 @@ export default function EnquiryManagement() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
             <div>
               <label className="text-xs font-bold text-[#172B50] block mb-1">Academy Location *</label>
               <AppSelect

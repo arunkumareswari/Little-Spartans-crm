@@ -73,7 +73,7 @@ async function pageState(page) {
 /** Waits for a screen heading; on failure the message carries the page state. */
 async function expectHeading(page, name) {
   try {
-    await expect(page.getByRole('heading', { name })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible({ timeout: 10_000 });
   } catch (e) {
     e.message += `\nPage state: ${await pageState(page)}`;
     throw e;
@@ -113,9 +113,9 @@ test('every admin screen opens without errors, on desktop and phone width', asyn
 test('a refresh keeps the session and the screen; no personal data is kept in the browser', async ({ page }) => {
   await signIn(page);
   await page.goto('/?view=people');
-  await expectHeading(page, 'Kids Management');
+  await expectHeading(page, 'Kids');
   await page.reload();
-  await expectHeading(page, 'Kids Management');
+  await expectHeading(page, 'Kids');
   await expect(page.getByRole('button', { name: /Continue to Dashboard/ })).toHaveCount(0);
   const stored = await storedText(page);
   expect(stored).not.toContain(EMAIL);
