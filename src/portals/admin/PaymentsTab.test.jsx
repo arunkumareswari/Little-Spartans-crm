@@ -28,6 +28,9 @@ function renderTab() {
 }
 
 beforeEach(() => {
+  // The figures below are for December 2026, so the screen's "this month" is pinned there.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-16T12:00:00+05:30'));
   paymentsApi.listPayments.mockResolvedValue({ items: [payment()], total: 1, collectedInr: 3000, page: 1, limit: 100 });
   paymentsApi.recordPayment.mockResolvedValue({});
   const k = (childId, code, name, est, paidUntil, daysOverdue = 0) => ({ childId, code, name, programId: 'pr1', programName: 'Movers', estMonthlyInr: est, paidUntil, daysOverdue });
@@ -50,6 +53,7 @@ beforeEach(() => {
   catalogue.listPrograms.mockResolvedValue([{ id: 'pr1', name: 'Movers' }]);
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.clearAllMocks();
 });

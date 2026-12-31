@@ -475,9 +475,6 @@ export default function StudentManagement() {
                       <span className="text-[10.5px] font-bold text-[#F4510B] block mt-0.5 truncate">
                         {student.unifiedJourneyId || student.id}
                       </span>
-                      <span className="text-[10.5px] text-[#172B50]/75 block truncate">
-                        {student.program}
-                      </span>
                       {(student.center || student.location) && (
                         <span className="text-[10px] text-[#172B50]/65 flex items-center gap-1 mt-0.5 truncate">
                           <MapPin className="w-3 h-3 text-[#172B50]/50 shrink-0" />
@@ -505,7 +502,7 @@ export default function StudentManagement() {
                         });
                       }}
                       className="p-1 rounded-lg hover:bg-[#172B500D] text-[#172B50]/70 shrink-0 cursor-pointer"
-                      aria-label="Student actions"
+                      aria-label="Kid actions"
                     >
                       <MoreVertical className="w-4 h-4" />
                     </button>

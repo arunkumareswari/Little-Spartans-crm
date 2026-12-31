@@ -14,14 +14,14 @@ const DOCK_CONFIG = {
   admin: [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'enquiries', label: 'Enquiries', icon: MessageSquare },
-    { id: 'students', label: 'Students', icon: GraduationCap },
+    { id: 'students', label: 'Kids', icon: GraduationCap },
     { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
   ],
   coach: [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'classes', label: 'My Classes', icon: CalendarDays },
     { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
-    { id: 'students', label: 'Students', icon: GraduationCap },
+    { id: 'students', label: 'Kids', icon: GraduationCap },
   ],
   super_coach: [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },

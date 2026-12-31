@@ -902,43 +902,6 @@ export default function EnquiryManagement() {
 
   return (
     <div className="space-y-5 pb-10">
-      {/* Mobile-only Enquiries Heading & Decorative Wave */}
-      <div className="sm:hidden -mx-3 -mt-6 px-4 pt-4 pb-2 bg-gradient-to-b from-[#FFF4E8]/80 to-white relative overflow-hidden">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-black text-[#172B50] tracking-tight leading-tight">Enquiries</h1>
-            <p className="text-xs text-[#172B50]/65 mt-0.5">Manage and track all your enquiries</p>
-          </div>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 48 48"
-            className="w-11 h-11 text-[#F4510B] shrink-0 -mt-1"
-            fill="currentColor"
-          >
-            <polygon points="39,6 40.8,10.2 45,10.6 41.8,13.4 42.8,17.6 39,15.3 35.2,17.6 36.2,13.4 33,10.6 37.2,10.2" />
-            <circle cx="24" cy="14" r="3.5" />
-            <path d="M18 22c2-3 5-4 8-3l6 3-1.5 3-4.5-2-2.5 5 5.5 4.5-2 8.5-3.2-.8 1.5-6.2-5-3.8-4 5.8-5.5 1.5-.8-3.2 4.3-1.2 3.2-5.3-3.5-1.5-3 3.8-2.5-2 4.5-5.6z" />
-          </svg>
-        </div>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 360 24"
-          className="w-full h-4 mt-1 text-[#F4510B]/20"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M0,16 C90,2 180,24 270,10 C315,3 345,8 360,12 L360,24 L0,24 Z"
-            fill="currentColor"
-          />
-          <path
-            d="M0,16 C90,2 180,24 270,10 C315,3 345,8 360,12"
-            fill="none"
-            stroke="#F4510B"
-            strokeWidth="2"
-          />
-        </svg>
-      </div>
-
       <PageHeader
         actions={
           <>
@@ -1029,32 +992,28 @@ export default function EnquiryManagement() {
       <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-[#172B5015] shadow-2xs">
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[300px]">
           {/* Location Selector */}
-          <div className="min-w-0 max-w-[122px] sm:max-w-none overflow-hidden rounded-xl [&>div]:w-full sm:[&>div]:w-auto [&_select]:w-full sm:[&_select]:w-auto [&_select]:text-[11px] sm:[&_select]:text-xs [&_select]:truncate">
-            <FilterSelect
-              ariaLabel="Filter enquiries by location"
-              icon={MapPin}
-              value={selectedLocation}
-              onChange={(v) => {
-                setSelectedLocation(v);
-                setCurrentPage(1);
-              }}
-              options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map(titleWord).join(' '))(loc.name) }))]}
-            />
-          </div>
+          <FilterSelect
+            ariaLabel="Filter enquiries by location"
+            icon={MapPin}
+            value={selectedLocation}
+            onChange={(v) => {
+              setSelectedLocation(v);
+              setCurrentPage(1);
+            }}
+            options={[{ value: 'All', label: 'All Locations' }, ...commonLocations.map((loc) => ({ value: loc.name, label: ((name) => name.split(' ').map(titleWord).join(' '))(loc.name) }))]}
+          />
 
           {/* Program Selector */}
-          <div className="min-w-0 max-w-[122px] sm:max-w-none overflow-hidden rounded-xl [&>div]:w-full sm:[&>div]:w-auto [&_select]:w-full sm:[&_select]:w-auto [&_select]:text-[11px] sm:[&_select]:text-xs [&_select]:truncate">
-            <FilterSelect
-              ariaLabel="Filter enquiries by program"
-              icon={LayoutGrid}
-              value={selectedProgram}
-              onChange={(v) => {
-                setSelectedProgram(v);
-                setCurrentPage(1);
-              }}
-              options={[{ value: 'All', label: 'All Programs' }, ...apiPrograms.map((prog) => ({ value: prog.name, label: prog.name }))]}
-            />
-          </div>
+          <FilterSelect
+            ariaLabel="Filter enquiries by program"
+            icon={LayoutGrid}
+            value={selectedProgram}
+            onChange={(v) => {
+              setSelectedProgram(v);
+              setCurrentPage(1);
+            }}
+            options={[{ value: 'All', label: 'All Programs' }, ...apiPrograms.map((prog) => ({ value: prog.name, label: prog.name }))]}
+          />
 
           {/* Export Report / CSV button (Row 1 right on mobile; far right on desktop) */}
           <button
