@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCrm } from '../../context/CrmContext';
 import { listCenters, listPrograms } from '../../services/catalogue';
 import { listActiveBatches } from '../../services/batches';
-import {
+import { deleteKid,
   enrolNewKid,
   getKid,
   getKidSensitive,
@@ -136,6 +136,19 @@ export function useKidsApi() {
     [addToast, attempt, refresh],
   );
 
+  /** Deletes a kid added by mistake; the server refuses one with payments or attendance. */
+  const removeStudent = useCallback(
+    async (student, reason) => {
+      const { ok } = await attempt(() => deleteKid(student.uuid, { confirm: true, reason }));
+      if (ok) {
+        await refresh();
+        addToast(`${student.name} deleted.`, 'success');
+      }
+      return ok;
+    },
+    [addToast, attempt, refresh],
+  );
+
   return {
     students,
     centers,
@@ -148,5 +161,6 @@ export function useKidsApi() {
     saveStudent,
     addStudent,
     withdrawStudent,
+    removeStudent,
   };
 }

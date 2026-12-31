@@ -34,6 +34,7 @@ export const putKidSensitive = (id, body) => request('PUT', `/kids/${id}/sensiti
 /** Body: { confirm: true, reason, effectiveDate, version } (version = the enrolment's version). */
 /** A pending pack (enrolled, waiting for payment) joins the class lists; needs a recorded payment. */
 export const activateEnrolment = (enrolmentId) => request('POST', `/enrolments/${enrolmentId}/activate`);
+export const deleteKid = (kidId, body) => request('DELETE', `/kids/${kidId}`, body);
 export const withdrawEnrolment = (enrolmentId, body) => request('POST', `/enrolments/${enrolmentId}/withdraw`, body);
 /** Every class of an enrolment: [{ date, startTime, endTime, status, number, coaches, place }]. */
 export const listEnrolmentClasses = async (enrolmentId) => (await request('GET', `/enrolments/${enrolmentId}/classes`)).items;

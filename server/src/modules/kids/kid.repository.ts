@@ -65,6 +65,12 @@ export interface KidRepository {
   /** Kids (with their enrolments at the filtered centre/program) matching the filter. Derived fields and paging are the service's job. */
   listWithEnrolments(filter: KidListFilter): Promise<KidWithEnrolments[]>;
 
+  /**
+   * Removes a kid with their plans, consents and comments, and a parent left with no kid (and that parent's login).
+   * Fails on a foreign key when payments, attendance or other records point at them.
+   */
+  deletePermanently(childId: string): Promise<void>;
+
   findParentByPhone(phoneE164: string): Promise<ParentRecord | null>;
   findParent(id: string): Promise<ParentRecord | null>;
   createParent(input: NewParent, createdBy: string): Promise<ParentRecord>;
@@ -179,6 +185,22 @@ async function toContexts(db: DbClient, rows: ContextRow[]): Promise<EnrolmentWi
 
 export class PrismaKidRepository implements KidRepository {
   constructor(private readonly db: DbClient) {}
+
+  async deletePermanently(childId: string): Promise<void> {
+    const parents = (await this.db.guardianship.findMany({ where: { childId }, select: { parent: { select: { id: true, userId: true } } } })).map((g) => g.parent);
+    await this.db.childComment.deleteMany({ where: { childId } });
+    await this.db.consent.deleteMany({ where: { childId } });
+    await this.db.enrolment.deleteMany({ where: { childId } });
+    await this.db.guardianship.deleteMany({ where: { childId } });
+    await this.db.child.delete({ where: { id: childId } });
+    for (const parent of parents) {
+      if ((await this.db.guardianship.count({ where: { parentId: parent.id } })) > 0) continue;
+      await this.db.consent.deleteMany({ where: { parentId: parent.id } });
+      await this.db.parent.delete({ where: { id: parent.id } });
+      // A login that is also something else (staff) is left alone.
+      if ((await this.db.userRole.count({ where: { userId: parent.userId, role: { not: 'PARENT' } } })) === 0) await this.db.user.delete({ where: { id: parent.userId } });
+    }
+  }
 
   listComments(childId: string): Promise<KidComment[]> {
     return this.db.childComment.findMany({ where: { childId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200, select: { id: true, body: true, authorName: true, createdAt: true } });

@@ -527,3 +527,25 @@ describe('internal comments on a kid', () => {
     expect((await ctx.app.inject({ method: 'POST', url, headers: coach, payload: { body: 'x' } })).statusCode).toBe(403);
   });
 });
+
+describe('deleting a kid added by mistake', () => {
+  const remove = (id: string) => admin('DELETE', `/kids/${id}`, { confirm: true, reason: 'added by mistake' });
+
+  it('removes the kid, the plan and a parent left with no kid', async () => {
+    const id = (await admin('POST', '/kids', newKid())).json().id as string;
+    expect((await remove(id)).statusCode).toBe(204);
+    expect(await ctx.prisma.child.count()).toBe(0);
+    expect(await ctx.prisma.enrolment.count()).toBe(0);
+    expect(await ctx.prisma.parent.count()).toBe(0);
+    expect(await ctx.prisma.auditLog.count({ where: { action: 'child.delete' } })).toBe(1);
+  });
+
+  it('keeps a kid who has a payment', async () => {
+    const id = (await admin('POST', '/kids', newKid())).json().id as string;
+    const programId = (await ctx.prisma.enrolment.findFirstOrThrow()).programId;
+    expect((await admin('POST', '/payments', { childId: id, programId, periodFrom: '2026-12', periodTo: '2026-12', amountInr: 1000, method: 'CASH', paidOn: '2026-12-01' })).statusCode).toBe(201);
+    const res = await remove(id);
+    expect(res.json().code).toBe('KID_HAS_HISTORY');
+    expect(await ctx.prisma.child.count()).toBe(1);
+  });
+});

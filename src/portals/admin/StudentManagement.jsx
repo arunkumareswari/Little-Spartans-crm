@@ -17,6 +17,7 @@ import {
   User,
   UserCheck,
   UserX,
+  Trash2,
   Settings,
   ChevronDown,
   Layers,
@@ -68,6 +69,8 @@ export default function StudentManagement() {
   const [withdrawTarget, setWithdrawTarget] = useState(null);
   const [withdrawReason, setWithdrawReason] = useState('');
   const [withdrawDate, setWithdrawDate] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteReason, setDeleteReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionMenu, setActionMenu] = useState(null); // { student, left, top }
 
@@ -741,6 +744,14 @@ export default function StudentManagement() {
               <span>Withdraw Kid</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => { setDeleteTarget(actionMenu.student); setDeleteReason(''); setActionMenu(null); }}
+            className="w-full text-left px-3.5 py-2.5 text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer text-rose-700 hover:bg-rose-50 border-t border-slate-100"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete Kid</span>
+          </button>
         </div>,
         document.body,
       )}
@@ -943,7 +954,34 @@ export default function StudentManagement() {
         )}
       </Modal>
 
-      {/* Withdraw: a kid record is never deleted, the enrolment ends with a reason (kept in the audit log) */}
+      {/* Delete: only for a kid added by mistake. The server refuses one with payments or attendance. */}
+      <Modal
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title={deleteTarget ? `Delete ${deleteTarget.name}?` : 'Delete'}
+        subtitle="The kid and their plan are removed for good. This cannot be undone. A kid with payments or attendance cannot be deleted."
+      >
+        {deleteTarget && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await api.removeStudent(deleteTarget, deleteReason.trim())) setDeleteTarget(null);
+            }}
+            className="space-y-3.5"
+          >
+            <div>
+              <label className="text-xs font-bold text-[#172B50] block mb-1">Reason *</label>
+              <textarea required minLength={3} rows={3} value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} placeholder="e.g. Added by mistake" className="w-full px-3 py-2 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none" />
+            </div>
+            <div className="pt-3 border-t border-[#172B5015] flex justify-end gap-2">
+              <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 text-xs font-semibold text-[#172B50] hover:bg-[#FFF4E8] rounded-xl cursor-pointer">Keep kid</button>
+              <button type="submit" className="px-5 py-2 text-xs font-bold bg-[#E11D48] text-white rounded-xl cursor-pointer">Delete permanently</button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Withdraw: a kid's history is kept; the enrolment ends with a reason (kept in the audit log) */}
       <Modal
         isOpen={Boolean(withdrawTarget)}
         onClose={() => !busy && setWithdrawTarget(null)}
