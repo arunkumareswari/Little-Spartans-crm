@@ -1275,7 +1275,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                       <button
                         type="button"
                         disabled={isLocked}
-                        onClick={() => handleMark(student.id, 'Present')}
+                        onClick={() => handleToggleAttendance(student.id, 'Present')}
                         className={`px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1 transition-all cursor-pointer ${
                           currentStatus === 'Present'
                             ? 'bg-[#16A34A] text-white shadow-xs'
@@ -1288,7 +1288,7 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
                       <button
                         type="button"
                         disabled={isLocked}
-                        onClick={() => handleMark(student.id, 'Absent')}
+                        onClick={() => handleToggleAttendance(student.id, 'Absent')}
                         className={`px-3 py-1.5 rounded-full text-xs font-black flex items-center gap-1 transition-all cursor-pointer ${
                           currentStatus === 'Absent'
                             ? 'bg-[#E11D48] text-white shadow-xs'
@@ -1474,12 +1474,12 @@ export default function CoachStudentAttendanceModule({ coachProfile }) {
         <button
           type="button"
           onClick={handleSaveAttendance}
-          disabled={isLocked || isSaving || (isSaved && !hasChanges)}
+          disabled={isLocked || attendanceApi.saving || (isSaved && !hasChanges)}
           className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#F4510B] text-white text-xs font-black shadow-xs hover:bg-[#E04505] disabled:opacity-60 cursor-pointer transition-all"
         >
           <CheckCircle2 className="w-4 h-4" />
           <span>
-            {isSaving
+            {attendanceApi.saving
               ? 'Saving...'
               : isSaved && !hasChanges
               ? `Saved (${summaryMetrics.markedTotal}/${summaryMetrics.total})`
