@@ -286,7 +286,7 @@ function Conversation({ id, onBack }) {
         </form>
       ) : (
         <div className="p-3 bg-[#F0F2F5] flex items-center justify-between gap-3">
-          <p className="text-[11px] text-[#172B50]/70">WhatsApp allows a reply only within 24 hours of their last message. After that, only a template can be sent.</p>
+          <p className="text-[11px] text-[#172B50]/70">{chat.lastInboundAt ? 'WhatsApp allows a reply only within 24 hours of their last message. After that, only a template can be sent.' : 'They have not written yet, so WhatsApp allows only a template until they do.'}</p>
           <button type="button" onClick={() => setPicking(true)} className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] text-white text-xs font-bold cursor-pointer"><LayoutTemplate className="w-4 h-4" /> Send a template</button>
         </div>
       )}
@@ -302,7 +302,7 @@ export default function WhatsAppInbox() {
   if (query.isLoading) return <Box className="p-4 text-xs text-[#172B50]/60">Loading…</Box>;
   if (!query.data) return <Box className="p-4 text-xs text-rose-700">{query.error.message}</Box>;
   const chats = query.data;
-  if (chats.length === 0) return <Box className="p-4 text-xs text-[#172B50]/65">No messages yet. When a parent writes to the academy&apos;s WhatsApp number, the message shows here.</Box>;
+  if (chats.length === 0) return <Box className="p-4 text-xs text-[#172B50]/65">No messages yet. What you send to parents, and what they write to the academy&apos;s number, shows here.</Box>;
   const current = picked || chats[0].id;
   const wanted = search.trim().toLowerCase();
   const shown = wanted ? chats.filter((c) => [personName(c), c.phoneE164, ...c.kidNames].join(' ').toLowerCase().includes(wanted)) : chats;
