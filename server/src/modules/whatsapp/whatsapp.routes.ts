@@ -54,7 +54,7 @@ const chatSchema = z.object({
   contactName: z.string().nullable(),
   profileName: z.string().nullable(),
   kidNames: z.array(z.string()),
-  lastInboundAt: z.date(),
+  lastInboundAt: z.date().nullable(),
   lastAt: z.date(),
   lastDirection: z.enum(['OUTBOUND', 'INBOUND']),
   lastStatus: z.enum(STATUSES),

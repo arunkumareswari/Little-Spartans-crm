@@ -111,7 +111,8 @@ export function toMessageView(m: WhatsappMessage): MessageView {
   };
 }
 
-const chatView = (r: ChatRow): ChatView => ({ ...r, replyUntil: new Date(r.lastInboundAt.getTime() + REPLY_WINDOW_MS) });
+// Someone who never wrote has no reply window: it shows as closed, and only a template can go.
+const chatView = (r: ChatRow): ChatView => ({ ...r, replyUntil: new Date(r.lastInboundAt ? r.lastInboundAt.getTime() + REPLY_WINDOW_MS : 0) });
 
 /** "+91 98400 12345", "9840012345" or "+447700900123" → E.164, or null. */
 export function toE164(input: string): string | null {
@@ -442,7 +443,7 @@ export class WhatsappService {
     return { items: page.map(toMessageView), nextCursor: rows.length > filter.limit ? page[page.length - 1]!.id : null };
   }
 
-  /** The Inbox list: everyone who has written to us, latest first. */
+  /** The Inbox list: every number we have written to or heard from, latest first. */
   async chats(): Promise<ChatView[]> {
     return (await this.uow.repos.whatsapp.chats(200)).map(chatView);
   }

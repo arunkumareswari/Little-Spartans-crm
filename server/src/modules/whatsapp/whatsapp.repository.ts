@@ -71,7 +71,8 @@ export interface ChatRow {
   /** From their latest message that carried one. */
   profileName: string | null;
   kidNames: string[];
-  lastInboundAt: Date;
+  /** Null while they have never written to us. */
+  lastInboundAt: Date | null;
   /** They agreed to offers, as a parent or on their enquiry. */
   marketingOptIn: boolean;
   lastAt: Date;
@@ -278,9 +279,9 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
   chats(limit: number, id?: string): Promise<ChatRow[]> {
     const only = id ? Prisma.sql`WHERE f.id = ${id}::uuid` : Prisma.empty;
     return this.db.$queryRaw<ChatRow[]>`
-      WITH first_in AS (
+      WITH first_message AS (
         SELECT DISTINCT ON (phone_e164) phone_e164, id
-          FROM whatsapp_messages WHERE direction = 'INBOUND'
+          FROM whatsapp_messages
          ORDER BY phone_e164, created_at, id
       )
       SELECT f.id, f.phone_e164 AS "phoneE164", p.full_name AS "parentName", l.parent_name AS "leadName",
@@ -292,7 +293,7 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
              (SELECT max(i.created_at) FROM whatsapp_messages i WHERE i.phone_e164 = f.phone_e164 AND i.direction = 'INBOUND') AS "lastInboundAt",
              COALESCE(p.whatsapp_marketing_opt_in, l.whatsapp_marketing_consent_at IS NOT NULL, false) AS "marketingOptIn",
              last.created_at AS "lastAt", last.direction AS "lastDirection", last.status AS "lastStatus", last.body AS "lastBody", last.media_type AS "lastMediaType", last.template_name AS "lastTemplateName"
-        FROM first_in f
+        FROM first_message f
         JOIN LATERAL (SELECT created_at, direction, status, body, media_type, template_name FROM whatsapp_messages m
                        WHERE m.phone_e164 = f.phone_e164 ORDER BY m.created_at DESC, m.id DESC LIMIT 1) last ON true
         LEFT JOIN parents p ON p.phone_e164 = f.phone_e164
