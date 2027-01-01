@@ -6,6 +6,7 @@ import { SmtpNotifier, smtpSender } from './integrations/smtp-notifier.js';
 import { createLogger } from './lib/logger.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { createShutdown, installProcessHandlers } from './lib/process-lifecycle.js';
+import { CoachCalendarService } from './modules/calendar/coach-calendar.service.js';
 import { WhatsappSenderLoop } from './modules/whatsapp/whatsapp-sender.js';
 
 async function main(): Promise<void> {
@@ -40,8 +41,14 @@ async function main(): Promise<void> {
     app.log,
   );
 
+  // Coach calendar invites need a mailbox; without one nothing is sent.
+  const calendar = config.smtp
+    ? new CoachCalendarService({ prisma, clock: { now: () => new Date() }, from: config.smtp.from, sendMail: smtpSender(config.smtp), logger })
+    : null;
+  const calendarLoop = calendar ? new WhatsappSenderLoop(() => calendar.sync(), 120_000, app.log) : null;
+
   const shutdown = createShutdown({
-    close: async () => { await whatsappSender.stop(); await app.close(); await prisma.$disconnect(); },
+    close: async () => { await whatsappSender.stop(); await calendarLoop?.stop(); await app.close(); await prisma.$disconnect(); },
     logger: app.log,
     exit: (code) => process.exit(code),
   });
@@ -49,6 +56,7 @@ async function main(): Promise<void> {
 
   await app.listen({ host: config.host, port: config.port });
   whatsappSender.start();
+  calendarLoop?.start();
 }
 
 main().catch((error) => {
