@@ -15,6 +15,7 @@ export interface Mail {
   to: string;
   subject: string;
   text: string;
+  icalEvent?: { method: 'REQUEST' | 'CANCEL'; content: string };
 }
 
 export type SendMail = (mail: Mail) => Promise<unknown>;

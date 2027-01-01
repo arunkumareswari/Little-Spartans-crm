@@ -1050,6 +1050,7 @@ enum EmploymentType {
 }
 
 model Coach {
+  calendarEvents  CoachCalendarEvent[]
   id              String         @id @default(uuid(7)) @db.Uuid
   userId          String         @unique @map("user_id") @db.Uuid
   /// "COACH-0001" (rule C-04).
@@ -2028,4 +2029,26 @@ model WhatsappAutomationEvent {
   handledAt DateTime @default(now()) @map("handled_at") @db.Timestamptz(3)
 
   @@map("whatsapp_automation_events")
+}
+
+/// A weekly class as it was last emailed to the coach for their calendar.
+model CoachCalendarEvent {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  coachId   String   @map("coach_id") @db.Uuid
+  seriesKey String   @map("series_key")
+  uid       String
+  email     String
+  summary   String
+  location  String
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  dates     String[]
+  sequence  Int      @default(0)
+  cancelled Boolean  @default(false)
+  sentAt    DateTime @default(now()) @map("sent_at") @db.Timestamptz(3)
+
+  coach Coach @relation(fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@unique([coachId, seriesKey])
+  @@map("coach_calendar_events")
 }
