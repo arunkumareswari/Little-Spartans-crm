@@ -2,6 +2,7 @@ import PageHeader from '../../components/common/PageHeader';
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Calendar, 
+  CalendarCheck,
   ClipboardCheck, 
   CalendarOff, 
   BookOpen, 
@@ -427,19 +428,23 @@ export default function CoachPortalView() {
           {/* ============================================================ */}
           {/* TOP HEADER: Good Morning, Coach! & Action Icons             */}
           {/* ============================================================ */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 pt-0.5">
-            <div className="text-left space-y-0.5">
-              <h1 className="text-2xl sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-center gap-2">
+          <div className="flex items-start sm:items-center justify-between gap-2 sm:gap-3.5 pt-0.5">
+            <div className="text-left space-y-0.5 min-w-0">
+              <h1 className="text-lg sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-start sm:items-center gap-1.5 sm:gap-2 leading-snug">
                 <span>{getTimeBasedGreeting()}, Coach {coachFirstName ? coachFirstName.charAt(0).toUpperCase() + coachFirstName.slice(1) : 'Coach'}!</span>
-                <span className="inline-block transform origin-bottom hover:rotate-12 transition-transform cursor-default select-none">👋</span>
+                <span className="inline-block shrink-0 transform origin-bottom hover:rotate-12 transition-transform cursor-default select-none">👋</span>
               </h1>
               <p className="text-xs sm:text-[13px] font-bold text-[#172B50]/65 tracking-tight text-left">
                 Dashboard &bull; Little Spartans
               </p>
             </div>
 
-            {/* Right: Quick Action Round Buttons */}
-            <div className="flex items-center gap-2 sm:gap-2.5 self-start sm:self-center shrink-0">
+            {/* Right: Quick Action Round Buttons (Calendar -> Notifications -> Apply Leave -> Profile) */}
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              <LiveCalendarButton 
+                classes={mySchedules} 
+                onViewSchedule={() => setCurrentView('classes')} 
+              />
 
               <button
                 type="button"
@@ -449,6 +454,15 @@ export default function CoachPortalView() {
               >
                 <Bell className="w-3.5 h-3.5 text-[#172B50]" />
                 <span className="w-2 h-2 rounded-full bg-[#F4510B] absolute top-1.5 right-1.5 ring-1 ring-white" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsLeaveOpen(true)}
+                className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
+                title="Apply Leave"
+              >
+                <CalendarCheck className="w-3.5 h-3.5 text-[#172B50]" />
               </button>
 
               <div 
@@ -464,27 +478,13 @@ export default function CoachPortalView() {
                   </span>
                 )}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setIsLeaveOpen(true)}
-                className="w-8 h-8 sm:w-8.5 sm:h-8.5 rounded-full bg-white border border-[#172B5015] shadow-2xs flex items-center justify-center text-[#172B50] hover:bg-[#FFF4E8] hover:border-[#F4510B40] transition-all cursor-pointer"
-                title="Apply Leave"
-              >
-                <CalendarOff className="w-3.5 h-3.5 text-[#172B50]" />
-              </button>
-
-              <LiveCalendarButton 
-                classes={mySchedules} 
-                onViewSchedule={() => setCurrentView('classes')} 
-              />
             </div>
           </div>
 
           {/* ============================================================ */}
           {/* A. TOP KPI CARDS: 4 IN A SINGLE HORIZONTAL ROW              */}
           {/* ============================================================ */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-3.5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
             
             {/* 1. Schedules */}
             <div 
@@ -1323,11 +1323,11 @@ export default function CoachPortalView() {
           />
 
           {/* Sub-view Navigation matching Admin Module Tab Switcher */}
-          <div className="flex items-center gap-2 bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start w-fit">
+          <div className="flex items-center gap-1 sm:gap-2 bg-white p-1 rounded-full border border-[#172B5018] shadow-2xs self-start max-w-full overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setCoachAttSubView('mark_session')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+              className={`px-3 sm:px-5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 coachAttSubView === 'mark_session'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
@@ -1338,7 +1338,7 @@ export default function CoachPortalView() {
             <button
               type="button"
               onClick={() => setCoachAttSubView('register')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+              className={`px-3 sm:px-5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 coachAttSubView === 'register'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
@@ -1349,7 +1349,7 @@ export default function CoachPortalView() {
             <button
               type="button"
               onClick={() => setCoachAttSubView('my_leaves')}
-              className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
+              className={`px-3 sm:px-5 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                 coachAttSubView === 'my_leaves'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'text-[#172B50] hover:bg-[#FFF4E8] hover:text-[#F4510B]'
