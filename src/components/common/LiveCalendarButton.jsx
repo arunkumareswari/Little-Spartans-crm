@@ -132,7 +132,7 @@ export default function LiveCalendarButton({ classes = [], onViewSchedule }) {
       </button>
 
       {calendarOpen && (
-        <div className="absolute right-0 top-full mt-2.5 z-50 w-[310px] sm:w-[330px] bg-white rounded-2xl shadow-[0_16px_40px_rgba(23,43,80,0.18)] border border-[#172B5015] p-3.5 sm:p-4 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed left-4 right-4 top-20 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2.5 z-50 sm:w-[330px] bg-white rounded-2xl shadow-[0_16px_40px_rgba(23,43,80,0.18)] border border-[#172B5015] p-3.5 sm:p-4 animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#172B5010]">
             <div className="flex items-center gap-1.5">

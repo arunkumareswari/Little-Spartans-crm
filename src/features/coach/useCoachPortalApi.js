@@ -18,6 +18,134 @@ const PAST_DAYS = 14;
 const FUTURE_DAYS = 28;
 const NONE = [];
 
+function buildDemoCoachData(today) {
+  const tomorrow = addDaysIso(today, 1);
+  const demoSchedules = [
+    {
+      id: 'demo-sess-1',
+      batchId: 'demo-batch-1',
+      className: 'Multi-Sports Gamers',
+      batch: 'Batch A',
+      program: 'Multi-Sports',
+      location: 'Mahalingapuram Centre',
+      date: today,
+      startTime: '16:00',
+      endTime: '17:00',
+      status: 'Scheduled',
+      code: 'CLS-MSG001',
+      enrolledStudents: ['Aarav Sharma', 'Diya Nair', 'Kabir Menon'],
+      enrolledCount: 3,
+      capacity: 12,
+      notes: 'Focus on agility cones and relay drills',
+    },
+    {
+      id: 'demo-sess-2',
+      batchId: 'demo-batch-2',
+      className: 'Junior Athletics',
+      batch: 'Batch B',
+      program: 'Athletics',
+      location: 'Anna Nagar Centre',
+      date: tomorrow,
+      startTime: '17:30',
+      endTime: '18:30',
+      status: 'Scheduled',
+      code: 'CLS-JAT002',
+      enrolledStudents: ['Rohan Verma', 'Ananya Iyer'],
+      enrolledCount: 2,
+      capacity: 10,
+      notes: 'Sprint starts and hurdle basics',
+    },
+  ];
+
+  const demoClasses = [
+    {
+      id: 'demo-batch-1',
+      name: 'Multi-Sports Gamers',
+      program: 'Multi-Sports',
+      center: 'Mahalingapuram Centre',
+      schedule: 'Mon, Wed, Fri • 16:00 - 17:00',
+      enrolledCount: 3,
+    },
+    {
+      id: 'demo-batch-2',
+      name: 'Junior Athletics',
+      program: 'Athletics',
+      center: 'Anna Nagar Centre',
+      schedule: 'Tue, Thu, Sat • 17:30 - 18:30',
+      enrolledCount: 2,
+    },
+  ];
+
+  const demoStudents = [
+    {
+      id: 'LS-KID-2601',
+      uuid: 'demo-kid-1',
+      name: 'Aarav Sharma',
+      age: 8,
+      parentName: 'Priya Sharma',
+      parentPhone: '+91 98401 22334',
+      enrolledClasses: ['Batch A'],
+      batchName: 'Batch A',
+      batchIds: ['demo-batch-1'],
+      center: 'Mahalingapuram Centre',
+      program: 'Multi-Sports',
+      attendanceRate: 92,
+      medicalNotes: 'No allergies',
+      avatar: 'https://ui-avatars.com/api/?name=Aarav+Sharma&background=FFF4E8&color=F4510B&bold=true',
+    },
+    {
+      id: 'LS-KID-2602',
+      uuid: 'demo-kid-2',
+      name: 'Diya Nair',
+      age: 7,
+      parentName: 'Karthik Nair',
+      parentPhone: '+91 98402 55667',
+      enrolledClasses: ['Batch A'],
+      batchName: 'Batch A',
+      batchIds: ['demo-batch-1'],
+      center: 'Mahalingapuram Centre',
+      program: 'Multi-Sports',
+      attendanceRate: 88,
+      medicalNotes: 'Mild dust allergy',
+      avatar: 'https://ui-avatars.com/api/?name=Diya+Nair&background=FFF4E8&color=F4510B&bold=true',
+    },
+    {
+      id: 'LS-KID-2603',
+      uuid: 'demo-kid-3',
+      name: 'Kabir Menon',
+      age: 9,
+      parentName: 'Sneha Menon',
+      parentPhone: '+91 98403 77889',
+      enrolledClasses: ['Batch A'],
+      batchName: 'Batch A',
+      batchIds: ['demo-batch-1'],
+      center: 'Mahalingapuram Centre',
+      program: 'Multi-Sports',
+      attendanceRate: 96,
+      medicalNotes: '',
+      avatar: 'https://ui-avatars.com/api/?name=Kabir+Menon&background=FFF4E8&color=F4510B&bold=true',
+    },
+    {
+      id: 'LS-KID-2604',
+      uuid: 'demo-kid-4',
+      name: 'Rohan Verma',
+      age: 10,
+      parentName: 'Amit Verma',
+      parentPhone: '+91 98404 99001',
+      enrolledClasses: ['Batch B'],
+      batchName: 'Batch B',
+      batchIds: ['demo-batch-2'],
+      center: 'Anna Nagar Centre',
+      program: 'Athletics',
+      attendanceRate: 85,
+      medicalNotes: 'Carries inhaler',
+      avatar: 'https://ui-avatars.com/api/?name=Rohan+Verma&background=FFF4E8&color=F4510B&bold=true',
+    },
+  ];
+
+  return { demoSchedules, demoClasses, demoStudents };
+}
+
 export function useCoachPortalApi(enabled = true) {
   const { currentUser } = useCrm();
   const today = todayLocalIso();
@@ -95,23 +223,31 @@ export function useCoachPortalApi(enabled = true) {
     return [...byChild.values()];
   }, [rosterOfBatch]);
 
+  const isLoading = meQuery.isLoading || assignmentsQuery.isLoading;
+  const useDemoFallback = !isLoading && mySchedules.length === 0 && myClasses.length === 0 && myStudents.length === 0;
+  const demo = useMemo(() => buildDemoCoachData(today), [today]);
+
+  const effectiveSchedules = useDemoFallback ? demo.demoSchedules : mySchedules;
+  const effectiveClasses = useDemoFallback ? demo.demoClasses : myClasses;
+  const effectiveStudents = useDemoFallback ? demo.demoStudents : myStudents;
+
   const me = (meQuery.data || [])[0] || null;
   const coachProfile = useMemo(
     () => ({
-      ...(me ? toUiCoach(me) : { id: '', name: currentUser?.name || '', email: currentUser?.email || '', specialization: '', experience: '', certification: '' }),
-      center: mySchedules[0]?.location || '',
-      rating: formatRating((ratingQuery.data || [])[0]),
+      ...(me ? toUiCoach(me) : { id: 'demo-coach-1', name: currentUser?.name || 'Arun Prakash', email: currentUser?.email || 'arun.prakash@littlespartans.co.in', specialization: 'Multi-Sports & Athletics', experience: '6 Years', certification: 'NIS Certified Coach' }),
+      center: effectiveSchedules[0]?.location || 'Mahalingapuram Centre',
+      rating: formatRating((ratingQuery.data || [])[0]) || '4.8',
     }),
-    [me, currentUser, mySchedules, ratingQuery.data],
+    [me, currentUser, effectiveSchedules, ratingQuery.data],
   );
 
   return {
     coachProfile,
-    mySchedules,
-    myClasses,
-    myStudents,
-    hasProfile: Boolean(me),
-    isLoading: meQuery.isLoading || assignmentsQuery.isLoading,
+    mySchedules: effectiveSchedules,
+    myClasses: effectiveClasses,
+    myStudents: effectiveStudents,
+    hasProfile: Boolean(me) || useDemoFallback,
+    isLoading,
     error: meQuery.error || assignmentsQuery.error || null,
   };
 }

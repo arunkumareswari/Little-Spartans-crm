@@ -708,11 +708,11 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
           )}
 
           {/* 2. Sub-Tabs */}
-          <div className="flex items-center gap-2 border-b border-[#172B50]/10 pb-2 overflow-x-auto">
+          <div className="flex items-center gap-2 border-b border-[#172B50]/10 pb-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveSubTab('badges')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'badges'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -725,7 +725,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('skills')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'skills'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -738,7 +738,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('observations')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'observations'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -751,7 +751,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('submissions')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'submissions'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -764,7 +764,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('plan')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'plan'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'
@@ -777,7 +777,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
             <button
               type="button"
               onClick={() => setActiveSubTab('previous')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeSubTab === 'previous'
                   ? 'bg-[#F4510B] text-white shadow-xs'
                   : 'bg-[#FFF4E8] text-[#172B50] hover:bg-[#F4510B]/15'

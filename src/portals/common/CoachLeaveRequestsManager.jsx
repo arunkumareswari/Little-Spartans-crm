@@ -998,19 +998,7 @@ export default function CoachLeaveRequestsManager({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#172B500C]">
-              {filteredRequests.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-12 text-center text-[#172B50]/60">
-                    <CalendarOff className="w-10 h-10 text-[#172B50]/20 mx-auto mb-2" />
-                    <p className="font-bold text-sm text-[#172B50]">No Leave Applications Found</p>
-                    <p className="text-xs text-[#172B50]/50 mt-0.5">
-                      {mode === 'coach'
-                        ? 'Click "Apply for Leave" above to submit a new leave request.'
-                        : 'No coach leave applications match the selected status or filters.'}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
+              {filteredRequests.length > 0 && (
                 filteredRequests.map((req) => {
                   const durationDays = calculateLeaveDurationDays(req.startDate, req.endDate, req.leaveType);
                   const badge = getLeaveStatusBadge(req.status);
@@ -1272,6 +1260,17 @@ export default function CoachLeaveRequestsManager({
             </tbody>
           </table>
         </div>
+        {filteredRequests.length === 0 && (
+          <div className="py-12 px-4 text-center text-[#172B50]/60">
+            <CalendarOff className="w-10 h-10 text-[#172B50]/20 mx-auto mb-2" />
+            <p className="font-bold text-sm text-[#172B50]">No Leave Applications Found</p>
+            <p className="text-xs text-[#172B50]/50 mt-0.5">
+              {mode === 'coach'
+                ? 'Click "Apply for Leave" above to submit a new leave request.'
+                : 'No coach leave applications match the selected status or filters.'}
+            </p>
+          </div>
+        )}
       </div>
       )}
 

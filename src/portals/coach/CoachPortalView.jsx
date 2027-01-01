@@ -419,7 +419,7 @@ export default function CoachPortalView() {
   }, [todaySchedules, coachProfile.center]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24 lg:pb-0">
       
       {/* 1. COACH DASHBOARD */}
       {currentView === 'dashboard' && (
@@ -430,7 +430,7 @@ export default function CoachPortalView() {
           {/* ============================================================ */}
           <div className="flex items-start sm:items-center justify-between gap-2 sm:gap-3.5 pt-0.5">
             <div className="text-left space-y-0.5 min-w-0">
-              <h1 className="text-lg sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-start sm:items-center gap-1.5 sm:gap-2 leading-snug">
+              <h1 className="text-base sm:text-[28px] lg:text-[30px] font-black text-[#172B50] tracking-tight flex items-center gap-1.5 sm:gap-2 leading-snug">
                 <span>{getTimeBasedGreeting()}, Coach {coachFirstName ? coachFirstName.charAt(0).toUpperCase() + coachFirstName.slice(1) : 'Coach'}!</span>
                 <span className="inline-block shrink-0 transform origin-bottom hover:rotate-12 transition-transform cursor-default select-none">👋</span>
               </h1>
@@ -547,8 +547,8 @@ export default function CoachPortalView() {
                 <p className="text-[12px] sm:text-[12.5px] font-extrabold text-[#172B50] leading-tight">
                   Attendance (Today)
                 </p>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
+                <div className="flex items-baseline gap-1 sm:gap-1.5 mt-0.5">
+                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight whitespace-nowrap">
                     {todayPresent} / {todayExpected}
                   </span>
                   <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">
@@ -572,11 +572,11 @@ export default function CoachPortalView() {
                   Rating
                 </p>
                 <div className="flex items-baseline gap-1 mt-0.5">
-                  <span className="text-2xl font-black text-[#172B50] leading-none tracking-tight">
+                  <span className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight">
                     {coachProfile.rating || '—'}
                   </span>
                   <Star className="w-3.5 h-3.5 text-[#F4510B] fill-[#F4510B] shrink-0" />
-                  <span className="text-[10.5px] font-bold text-[#172B50]/60 ml-0.5">
+                  <span className="text-[10px] sm:text-[10.5px] font-bold text-[#172B50]/60 ml-0.5 whitespace-nowrap">
                     Coach Score
                   </span>
                 </div>
@@ -1226,8 +1226,41 @@ export default function CoachPortalView() {
             </span>
           </div>
 
-          {/* Table matching Admin Student Management */}
-          <div className="bg-white rounded-2xl border border-[#172B501A] shadow-card overflow-hidden">
+          {/* Mobile Card List (< sm) */}
+          <div className="sm:hidden space-y-3">
+            {myStudents.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-[#172B501A] shadow-card py-12 px-4 text-center text-xs font-semibold text-[#172B50]/55">
+                No kids currently assigned to Coach {coachProfile.name}
+              </div>
+            ) : (
+              myStudents
+                .filter(s => !athleteSearch || s.name.toLowerCase().includes(athleteSearch.toLowerCase()) || (s.id && s.id.toLowerCase().includes(athleteSearch.toLowerCase())))
+                .map(s => (
+                  <div key={s.id} className="bg-white rounded-2xl border border-[#172B501A] shadow-card p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img src={s.avatar} alt={s.name} className="w-9 h-9 rounded-full object-cover ring-1 ring-[#172B5020] shrink-0" />
+                        <div className="min-w-0">
+                          <span className="font-extrabold text-sm text-[#172B50] block truncate">{s.name}</span>
+                          <span className="text-[11px] font-black text-[#F4510B] block">{s.id}</span>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF4E8] text-[#172B50] text-[11px] font-black shrink-0">
+                        {s.attendanceRate ?? 0}%
+                      </span>
+                    </div>
+                    <div className="text-xs text-[#172B50]/75 space-y-1 pt-1 border-t border-[#172B500C]">
+                      <div><span className="font-bold text-[#172B50]">Parent:</span> {s.parentName} ({s.parentPhone})</div>
+                      <div><span className="font-bold text-[#172B50]">Program:</span> {s.program} · {s.batchName || s.batch}</div>
+                      {s.medicalNotes && <div><span className="font-bold text-[#172B50]">Medical:</span> {s.medicalNotes}</div>}
+                    </div>
+                  </div>
+                ))
+            )}
+          </div>
+
+          {/* Table matching Admin Student Management (Desktop sm+) */}
+          <div className="hidden sm:block bg-white rounded-2xl border border-[#172B501A] shadow-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FFF4E8] text-[#172B50] font-black uppercase text-[11px] tracking-wider border-b border-[#172B5015]">
@@ -1310,13 +1343,14 @@ export default function CoachPortalView() {
       {(currentView === 'attendance' || currentView === 'attendance_leave' || currentView === 'leaves' || currentView === 'leave_requests') && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <PageHeader
+            inlineActionsOnMobile
             actions={
               <button
             type="button"
             onClick={() => setIsLeaveOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F4510B] text-white text-xs font-black shadow-xs hover:brightness-110 cursor-pointer transition-all"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-[#F4510B] text-white text-[11px] sm:text-xs font-black shadow-xs hover:brightness-110 cursor-pointer transition-all whitespace-nowrap shrink-0"
           >
-            {typeof CalendarPlus !== 'undefined' && CalendarPlus ? <CalendarPlus className="w-4 h-4" /> : <Calendar className="w-4 h-4" />}
+            {typeof CalendarPlus !== 'undefined' && CalendarPlus ? <CalendarPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> : <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />}
             <span>Apply for Leave</span>
           </button>
             }
@@ -1406,8 +1440,8 @@ export default function CoachPortalView() {
               <div className="w-8 h-8 rounded-xl bg-[#F4510B18] text-[#F4510B] flex items-center justify-center shrink-0">
                 <RefreshCw className="w-4 h-4 text-[#F4510B]" />
               </div>
-              <div>
-                <div className="text-[11px] font-bold text-[#172B50]/70 whitespace-nowrap">Assigned Replacements</div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[#172B50]/70 leading-tight">Assigned Replacements</div>
                 <div className="text-xl sm:text-2xl font-black text-[#172B50] leading-none tracking-tight mt-0.5">
                   {assignedStudentReplacements.length}
                 </div>

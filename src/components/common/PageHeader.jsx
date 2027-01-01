@@ -34,7 +34,7 @@ function placeOf(currentPortal, currentView, activeSubTab) {
  * buttons and filters) sit on the right. A page reached without its own menu entry (e.g. Compensation Classes,
  * opened from My Attendance) passes `title` and `icon`: they replace the last crumb and the title.
  */
-export default function PageHeader({ actions = null, title, icon }) {
+export default function PageHeader({ actions = null, title, icon, inlineActionsOnMobile = false }) {
   const { currentPortal, currentView, activeSubTab } = useCrm();
   const place = placeOf(currentPortal, currentView, activeSubTab);
   const Icon = icon || place?.icon || null;
@@ -56,20 +56,21 @@ export default function PageHeader({ actions = null, title, icon }) {
             ))}
           </nav>
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               {Icon && (
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FFF5ED] to-[#FFE8D6] text-[#F4510B] border border-[#F4510B30] shadow-2xs flex items-center justify-center shrink-0">
-                  <Icon className="w-5 h-5 text-[#F4510B]" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#FFF5ED] to-[#FFE8D6] text-[#F4510B] border border-[#F4510B30] shadow-2xs flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4 sm:w-5 sm:h-5 text-[#F4510B]" />
                 </div>
               )}
-              <h1 className="text-xl sm:text-2xl font-black text-[#172B50] tracking-tight min-w-0 truncate">{heading}</h1>
+              <h1 className="text-lg sm:text-2xl font-black text-[#172B50] tracking-tight min-w-0 truncate">{heading}</h1>
             </div>
-            <div className="sm:hidden shrink-0">
+            <div className="sm:hidden shrink-0 flex items-center gap-1.5">
+              {inlineActionsOnMobile && actions}
               <WhatsAppButton />
             </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className={`${inlineActionsOnMobile ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-1.5 sm:gap-2 shrink-0`}>
           {actions}
           <div className="hidden sm:inline-flex">
             <WhatsAppButton />

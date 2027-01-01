@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   CalendarDays,
   Users,
+  User,
   MoreHorizontal,
 } from 'lucide-react';
 import { useCrm } from '../../context/CrmContext';
@@ -21,7 +22,7 @@ const DOCK_CONFIG = {
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'classes', label: 'My Classes', icon: CalendarDays },
     { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
-    { id: 'students', label: 'Students', icon: GraduationCap },
+    { id: 'profile', label: 'My Profile', icon: User },
   ],
   super_coach: [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },

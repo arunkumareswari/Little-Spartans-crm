@@ -599,7 +599,7 @@ export default function CoachAttendanceCalendar({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search coach / ID..."
-              className="w-full pl-8.5 pr-3 py-2 text-xs font-semibold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs placeholder:text-[#172B50]/40"
+              className="w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl border border-[#172B501A] bg-white text-[#172B50] focus:outline-none focus:border-[#F4510B] shadow-2xs placeholder:text-[#172B50]/40"
             />
           </div>
 
