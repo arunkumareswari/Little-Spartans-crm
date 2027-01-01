@@ -195,14 +195,15 @@ describe('WhatsApp Inbox', () => {
     await api('PUT', '/whatsapp/connection', connectBody);
   });
 
-  it('lists only the numbers that wrote to us, latest first, with the enquiry’s name when there is one', async () => {
-    await api('POST', '/whatsapp/test-message', { to: '9840000000' }); // we wrote, they never did: not in the Inbox
+  it('lists every number we wrote to or heard from, latest first, with the enquiry’s name when there is one', async () => {
+    await api('POST', '/whatsapp/test-message', { to: '9840000000' }); // we wrote, they never did: still listed
     await ctx.prisma.lead.create({ data: { code: 'LEAD-T1', parentName: 'Meena', phoneE164: '+919840011111', childName: 'Tara', source: 'WALK_IN', lastResponseAt: new Date() } });
     await webhook(inbound('w1', '919840011111', 'Hello', ago(3)));
     await webhook(inbound('w2', '919840022222', 'Any seats?', ago(1)));
     await webhook(inbound('w3', '919840011111', 'Is Saturday ok?', ago(2)));
     const { items } = (await api('GET', '/whatsapp/chats')).json();
     expect(items.map((c: { phoneE164: string; leadName: string | null; kidNames: string[]; lastBody: string }) => [c.phoneE164, c.leadName, c.kidNames, c.lastBody])).toEqual([
+      ['+919840000000', null, [], null],
       ['+919840022222', null, [], 'Any seats?'],
       ['+919840011111', 'Meena', ['Tara'], 'Is Saturday ok?'],
     ]);
@@ -309,5 +310,16 @@ describe('WhatsApp Inbox', () => {
     const coach = await loginAs(ctx, 'SUPER_COACH');
     expect((await api('GET', '/whatsapp/chats', undefined, coach)).statusCode).toBe(403);
     expect((await api('POST', `/whatsapp/chats/${id}/reply`, { body: 'Hi' }, coach)).statusCode).toBe(403);
+  });
+});
+
+describe('the Inbox also lists numbers we only sent to', () => {
+  it('shows an outgoing message with the reply box closed', async () => {
+    await ctx.prisma.whatsappMessage.create({ data: { direction: 'OUTBOUND', phoneE164: '+919840077777', kind: 'TEMPLATE', templateName: 'demo_confirmation', templateLanguage: 'en', status: 'DELIVERED' } });
+    const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/whatsapp/chats', headers: { cookie: await loginAs(ctx, 'ADMIN'), origin: WEB_ORIGIN } });
+    expect(res.statusCode, res.body).toBe(200);
+    const chat = res.json().items.find((c: { phoneE164: string }) => c.phoneE164 === '+919840077777');
+    expect(chat).toMatchObject({ lastInboundAt: null, lastDirection: 'OUTBOUND', lastTemplateName: 'demo_confirmation' });
+    expect(new Date(chat.replyUntil).getTime()).toBe(0);
   });
 });
