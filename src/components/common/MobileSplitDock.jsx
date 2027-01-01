@@ -19,7 +19,7 @@ const DOCK_CONFIG = {
     { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
   ],
   coach: [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
     { id: 'classes', label: 'My Classes', icon: CalendarDays },
     { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
     { id: 'profile', label: 'My Profile', icon: User },
