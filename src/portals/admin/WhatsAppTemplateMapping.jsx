@@ -6,7 +6,7 @@ import { saveTemplateMapping, templateFileUrl } from '../../services/whatsapp';
 import { FILE_KINDS, readTemplateFile } from './whatsappFiles';
 import WhatsAppTemplateValues from './WhatsAppTemplateValues';
 import WhatsAppPhonePreview from './WhatsAppPhonePreview';
-import { SAMPLE, SOURCE_LABEL } from './WhatsAppAutomations';
+import { AUTOMATION_TITLE, SAMPLE, SOURCE_LABEL } from './WhatsAppAutomations';
 
 const inputCls = 'w-full px-3 py-2.5 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
@@ -29,7 +29,7 @@ export default function WhatsAppTemplateMapping({ template, onClose, onSaved }) 
   const [rows, setRows] = useState(() => Array.from({ length: template.paramCount }, (_, i) => template.params?.[i] || { source: meaning?.[i] || '', text: '' }));
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState(null);
-  const fileKind = FILE_KINDS[template.header];
+  const fileKind = !template.fileLocked && FILE_KINDS[template.header];
   const shown = file || (fileKind && template.fileName ? { kind: template.header, name: template.fileName, data: templateFileUrl(template) } : null);
   const pickFile = (picked) => picked && readTemplateFile(template.header, picked).then(setFile, (error) => addToast(error.message, 'error'));
   const ready = rows.every((p) => (p.source === 'custom' ? p.text?.trim() : p.source));
@@ -56,6 +56,11 @@ export default function WhatsAppTemplateMapping({ template, onClose, onSaved }) 
           {/* The same columns as the values above, so these line up under the dropdowns. */}
           <div className={`grid gap-2 ${hints.length ? 'grid-cols-[48px_1fr] sm:grid-cols-[48px_1fr_170px]' : 'grid-cols-[48px_1fr]'}`}>
             <div className="col-start-2 space-y-3">
+              {template.fileLocked && (
+                <p className="rounded-xl bg-violet-50 px-3 py-2.5 text-[11px] font-semibold text-violet-800">
+                  This template is in the <b>{template.automations.map((k) => AUTOMATION_TITLE[k]).join(', ')}</b> automation, which is on, so you cannot upload a file here. The automation makes its own PDF.
+                </p>
+              )}
               {fileKind && (
                 <label className="block">
                   <span className={labelCls}>{fileKind.label}</span>
