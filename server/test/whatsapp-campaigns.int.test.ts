@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { MemoryWhatsappCloudApi } from '../src/integrations/whatsapp-cloud.js';
+import { MemoryWhatsappCloudApi, unsupportedReason } from '../src/integrations/whatsapp-cloud.js';
 import { todayIst } from '../src/lib/time-ist.js';
 import { createTestContext, loginAs, resetDatabase, WEB_ORIGIN, type TestContext } from './helpers.js';
 
@@ -341,5 +341,51 @@ describe('WhatsApp campaigns', () => {
     expect((await api('POST', '/whatsapp/campaigns', { ...base, audience: { centerId: annaNagar, kidStatus: 'ACTIVE' }, templateName: 'fee_due_reminder', params: FEE_PARAMS })).json().code).toBe('AUDIENCE_EMPTY');
     const coach = await loginAs(ctx, 'SUPER_COACH');
     expect((await api('POST', '/whatsapp/campaigns', { ...base, templateName: 'fee_due_reminder', params: FEE_PARAMS }, coach)).statusCode).toBe(403);
+  });
+});
+
+describe('campaigns with a photo, video or PDF', () => {
+  const POSTER = { metaId: '21', name: 'camp_poster', language: 'en', category: 'UTILITY', status: 'APPROVED', body: 'Hi {{1}}, our camp.', rejectedReason: null };
+  const dataUrl = (bytes: number[], type: string) => `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
+  const photo = { name: 'poster.png', data: dataUrl([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4], 'image/png') };
+  const pdf = { name: 'a.pdf', data: dataUrl([...Buffer.from('%PDF-1.4 test file body')], 'application/pdf') };
+  const base = { name: 'Camp', audience: { kidStatus: 'ACTIVE' }, templateName: 'camp_poster', language: 'en', params: [{ source: 'parent_name' }] };
+
+  beforeEach(async () => {
+    const reason = unsupportedReason('UTILITY', [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: POSTER.body }]);
+    cloud.templates = [{ ...POSTER, unsupportedReason: reason }];
+    await api('POST', '/whatsapp/templates/sync');
+  });
+
+  it('says which file the template needs, and refuses none or the wrong kind', async () => {
+    expect((await api('GET', '/whatsapp/templates')).json().items[0]).toMatchObject({ header: 'image', needsDocument: false });
+    expect((await api('POST', '/whatsapp/campaigns', base)).json().code).toBe('CAMPAIGN_FILE_NEEDED');
+    expect((await api('POST', '/whatsapp/campaigns', { ...base, file: pdf })).json().code).toBe('MEDIA_TYPE');
+    expect(cloud.sent).toHaveLength(0);
+  });
+
+  it('uploads the file once and puts it on every parent’s message', async () => {
+    const res = await api('POST', '/whatsapp/campaigns', { ...base, file: photo });
+    expect(res.statusCode, res.body).toBe(200);
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.uploads).toEqual(['poster.png']);
+    expect(cloud.sent.map((s) => s.header)).toEqual([
+      { kind: 'image', mediaId: 'media.1', fileName: 'poster.png' },
+      { kind: 'image', mediaId: 'media.1', fileName: 'poster.png' },
+    ]);
+    const saved = await ctx.prisma.whatsappMessage.findFirstOrThrow({ where: { campaignId: res.json().id } });
+    expect(saved).toMatchObject({ mediaType: 'image/png', mediaName: 'poster.png' });
+  });
+
+  it('a file saved on the template goes with the campaign, and survives a sync', async () => {
+    const saved = await api('PUT', '/whatsapp/templates/mapping', { name: 'camp_poster', language: 'en', params: [{ source: 'parent_name' }], file: photo });
+    expect(saved.statusCode, saved.body).toBe(200);
+    await api('POST', '/whatsapp/templates/sync');
+    expect((await api('GET', '/whatsapp/templates')).json().items[0]).toMatchObject({ fileName: 'poster.png' });
+    const file = await api('GET', '/whatsapp/templates/file?name=camp_poster&language=en');
+    expect(file.headers['content-type']).toBe('image/png');
+    expect((await api('POST', '/whatsapp/campaigns', base)).statusCode).toBe(200);
+    await ctx.container.whatsappService.processQueue();
+    expect(cloud.sent[0]!.header).toMatchObject({ kind: 'image', fileName: 'poster.png' });
   });
 });
