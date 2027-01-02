@@ -719,7 +719,7 @@ export default function ChildEvaluationModule({ initialTab = 'evaluating', coach
           )}
 
           {/* 2. Sub-Tabs */}
-          <div className="flex items-center gap-2 border-b border-[#172B50]/10 pb-2 overflow-x-auto">
+          <div className="flex items-center gap-2 border-b border-[#172B50]/10 pb-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveSubTab('badges')}

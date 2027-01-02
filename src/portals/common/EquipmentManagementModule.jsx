@@ -884,7 +884,99 @@ export default function EquipmentManagementModule({
       {/* 4. MAIN CONTENT VIEW: TAB 1 - INVENTORY TABLE                */}
       {/* ============================================================ */}
       {activeTab === 'inventory' && (
-        <div className="bg-white rounded-3xl border border-[#172B5014] shadow-card overflow-hidden">
+        <>
+          {/* Mobile View (< md) */}
+          <div className="md:hidden space-y-3 pb-2">
+            {filteredEquipment.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-[#172B5014] shadow-card py-10 px-5 text-center">
+                <div className="max-w-sm mx-auto space-y-2.5">
+                  <div className="w-12 h-12 rounded-2xl bg-[#FFF5ED] text-[#F4510B] flex items-center justify-center mx-auto">
+                    <Package className="w-6 h-6 text-[#F4510B]" />
+                  </div>
+                  <h4 className="text-base font-black text-[#172B50]">No equipment records found</h4>
+                  <p className="text-xs text-[#172B50]/65 leading-relaxed">
+                    {isCoach
+                      ? `No equipment registered for ${availableLocations[0] || 'your assigned centre'}. Submit an equipment request to notify the Super Coach.`
+                      : 'No matching equipment found for the selected filter.'}
+                  </p>
+                  {isCoach ? (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRequestModal()}
+                      className="mt-2 inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-xs font-bold bg-[#F4510B] text-white shadow-xs cursor-pointer"
+                    >
+                      + Submit Equipment Requirement
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAdd()}
+                      className="mt-2 inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-xs font-bold bg-[#F4510B] text-white shadow-xs cursor-pointer"
+                    >
+                      + Add Equipment
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              filteredEquipment.map((item) => {
+                const condStyle = CONDITION_COLORS[item.condition] || CONDITION_COLORS['Good'];
+                return (
+                  <div key={item.id} className="bg-white rounded-2xl border border-[#172B5014] shadow-card p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#FFF5ED] text-[#F4510B] border border-[#F4510B25] flex items-center justify-center shrink-0">
+                          <Package className="w-4.5 h-4.5" />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="font-black text-[#172B50] block text-xs truncate">{item.name}</span>
+                          <span className="text-[10px] text-[#F4510B] font-bold block">{item.id}</span>
+                        </div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${condStyle?.bg || 'bg-emerald-50'} ${condStyle?.text || 'text-emerald-700'}`}>
+                        {item.condition || 'Good'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[11px] text-[#172B50]/75 pt-1 border-t border-[#172B500C]">
+                      <div><span className="font-bold text-[#172B50]">Location:</span> {item.location || '—'}</div>
+                      <div><span className="font-bold text-[#172B50]">Category:</span> {item.category || '—'}</div>
+                      <div><span className="font-bold text-[#172B50]">Last Checked:</span> {item.lastChecked || '—'}</div>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRequestModal(item)}
+                          className="text-[11px] font-bold text-[#F4510B] cursor-pointer"
+                        >
+                          Report / Request
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5 pt-1.5 border-t border-[#172B500C] text-center">
+                      <div className="bg-[#FFF4E8]/60 rounded-lg py-1">
+                        <div className="text-[9px] font-bold text-[#172B50]/60 uppercase">Total</div>
+                        <div className="text-xs font-black text-[#172B50]">{item.total ?? 0}</div>
+                      </div>
+                      <div className="bg-emerald-50 rounded-lg py-1">
+                        <div className="text-[9px] font-bold text-emerald-800 uppercase">Avail</div>
+                        <div className="text-xs font-black text-emerald-700">{item.available ?? 0}</div>
+                      </div>
+                      <div className="bg-rose-50 rounded-lg py-1">
+                        <div className="text-[9px] font-bold text-rose-800 uppercase">Dmg</div>
+                        <div className="text-xs font-black text-rose-700">{item.damaged ?? 0}</div>
+                      </div>
+                      <div className="bg-purple-50 rounded-lg py-1">
+                        <div className="text-[9px] font-bold text-purple-800 uppercase">Miss</div>
+                        <div className="text-xs font-black text-purple-700">{item.missing ?? 0}</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop View (md+) */}
+          <div className="hidden md:block bg-white rounded-3xl border border-[#172B5014] shadow-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[850px]">
               <thead>
@@ -1070,6 +1162,7 @@ export default function EquipmentManagementModule({
             </table>
           </div>
         </div>
+        </>
       )}
 
       {/* ============================================================ */}
