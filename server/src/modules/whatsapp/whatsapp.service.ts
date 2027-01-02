@@ -448,7 +448,11 @@ export class WhatsappService {
           if (!m.id || !m.from) continue;
           const phone = `+${m.from.replace(/[^\d]/g, '')}`;
           const saved = await repo.saveInbound({ phoneE164: phone, parentId: await repo.parentIdByPhone(phone), body: inboundText(m).slice(0, 4096), waMessageId: m.id, profileName: cleanValue(value.contacts?.find((p) => p.wa_id === m.from)?.profile?.name).slice(0, 100) || null, receivedAt: unixToDate(m.timestamp, now) });
-          if (saved) messages += 1;
+          if (saved) {
+            messages += 1;
+            // Not awaited: Meta is answered at once.
+            void this.onInbound?.(phone, inboundText(m));
+          }
         }
       }
     }
@@ -473,6 +477,9 @@ export class WhatsappService {
     return { items: page.map(toMessageView), nextCursor: rows.length > filter.limit ? page[page.length - 1]!.id : null };
   }
 
+  /** Told about each new message from a parent (notifications). */
+  onInbound?: (phoneE164: string, body: string) => Promise<void>;
+
   /** The Inbox list: every number we have written to or heard from, latest first. */
   async chats(): Promise<ChatView[]> {
     return (await this.uow.repos.whatsapp.chats(200)).map(chatView);
@@ -482,6 +489,12 @@ export class WhatsappService {
     const [row] = await this.uow.repos.whatsapp.chats(1, id);
     if (!row) throw new NotFoundError('Chat', id);
     return row;
+  }
+
+  /** The chat was opened: its count of new messages starts again. */
+  async markRead(id: string): Promise<ChatView> {
+    await this.uow.repos.whatsapp.markRead((await this.chatRow(id)).phoneE164, this.clock.now());
+    return chatView(await this.chatRow(id));
   }
 
   /** The phone number of a chat. */

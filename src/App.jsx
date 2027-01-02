@@ -3,6 +3,7 @@ import { Menu } from 'lucide-react';
 import { useCrm } from './context/CrmContext';
 import Sidebar from './components/common/Sidebar';
 import MobileSplitDock from './components/common/MobileSplitDock';
+import InboxWatcher from './features/notifications/InboxWatcher';
 import ToastContainer from './components/common/ToastContainer';
 import LoginModal from './components/common/LoginModal';
 import SpartzenLoginPage from './components/auth/SpartzenLoginPage';
@@ -279,6 +280,9 @@ export default function App() {
 
       {/* Global Interactive Notification Toasts */}
       <ToastContainer />
+
+      {/* New WhatsApp messages: count, sound and notifications */}
+      {isLoggedIn && currentPortal === 'admin' && <InboxWatcher />}
 
       {/* Role-based Login Modal */}
       <LoginModal 

@@ -195,6 +195,16 @@ describe('WhatsApp Inbox', () => {
     await api('PUT', '/whatsapp/connection', connectBody);
   });
 
+  it('counts their new messages until the chat is opened', async () => {
+    await webhook(inbound('u1', '919840033333', 'Hi', ago(2)));
+    await webhook(inbound('u2', '919840033333', 'Are you there?', ago(1)));
+    const [chat] = (await api('GET', '/whatsapp/chats')).json().items;
+    expect(chat.unread).toBe(2);
+    expect((await api('POST', `/whatsapp/chats/${chat.id}/read`)).json().unread).toBe(0);
+    await webhook(inbound('u3', '919840033333', 'Hello', new Date(Date.now() + 2000)));
+    expect((await api('GET', '/whatsapp/chats')).json().items[0].unread).toBe(1);
+  });
+
   it('lists every number we wrote to or heard from, latest first, with the enquiry’s name when there is one', async () => {
     await api('POST', '/whatsapp/test-message', { to: '9840000000' }); // we wrote, they never did: still listed
     await ctx.prisma.lead.create({ data: { code: 'LEAD-T1', parentName: 'Meena', phoneE164: '+919840011111', childName: 'Tara', source: 'WALK_IN', lastResponseAt: new Date() } });

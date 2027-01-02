@@ -62,6 +62,7 @@ const chatSchema = z.object({
   lastMediaType: z.string().nullable(),
   lastTemplateName: z.string().nullable(),
   replyUntil: z.date(),
+  unread: z.number().int(),
 });
 
 const templateSchema = z.object({
@@ -185,6 +186,9 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     '/chats/:id',
     { preHandler: requirePermission('whatsapp:read'), schema: { params: chatParams, response: { 200: z.object({ chat: chatSchema, messages: z.array(messageSchema) }) } } },
     async (request) => whatsappService.chat(request.params.id),
+  );
+  app.post('/chats/:id/read', { preHandler: requirePermission('whatsapp:read'), schema: { params: chatParams, response: { 200: chatSchema } } }, async (request) =>
+    whatsappService.markRead(request.params.id),
   );
   // What a template sent from this chat can be filled with, per kid or enquiry of the number.
   app.get(

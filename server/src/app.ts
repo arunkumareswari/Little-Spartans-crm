@@ -38,6 +38,7 @@ import { kidRoutes } from './modules/kids/kid.routes.js';
 import { batchRoutes } from './modules/scheduling/batch.routes.js';
 import { holidayRoutes } from './modules/scheduling/holiday.routes.js';
 import { sessionRoutes } from './modules/scheduling/session.routes.js';
+import { pushRoutes } from './modules/push/push.routes.js';
 import { demoRoutes, leadRoutes } from './modules/leads/lead.routes.js';
 import { publicRoutes } from './modules/leads/public.routes.js';
 import { programRoutes } from './modules/programs/program.routes.js';
@@ -148,6 +149,7 @@ export async function buildApp(config: AppConfig, container: Container, logger?:
       await api.register(compensationSlotRoutes, { prefix: '/compensation-slots', compensationSlotService: container.compensationSlotService });
       await api.register(settingsRoutes, { prefix: '/settings', settingsService: container.settingsService });
       await api.register(whatsappRoutes, { prefix: '/whatsapp', whatsappService: container.whatsappService, campaigns: container.whatsappCampaignService, automations: container.whatsappAutomationService });
+      await api.register(pushRoutes, { prefix: '/push', pushService: container.pushService });
       await api.register(whatsappWebhookRoutes, { prefix: '/webhooks/whatsapp', whatsappService: container.whatsappService });
       await api.register(reportsRoutes, { reportsService: container.reportsService });
       await api.register(holidayRoutes, { prefix: '/holidays', holidayService: container.holidayService });

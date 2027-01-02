@@ -27,6 +27,7 @@ enum UserStatus {
 }
 
 model User {
+  pushSubscriptions    PushSubscription[]
   id                   String               @id @default(uuid(7)) @db.Uuid
   coachRatingsGiven    CoachRating[]
   coachIssuesReported  CoachIssue[]         @relation("CoachIssueReporter")
@@ -2059,4 +2060,35 @@ model CoachCalendarEvent {
 
   @@unique([coachId, seriesKey])
   @@map("coach_calendar_events")
+}
+
+/// When each chat was last opened in the Inbox.
+model WhatsappChatRead {
+  phoneE164 String   @id @map("phone_e164")
+  readAt    DateTime @map("read_at") @db.Timestamptz(3)
+
+  @@map("whatsapp_chat_reads")
+}
+
+/// The server's own Web Push key pair, made on first use.
+model PushKey {
+  id            Int    @id @default(1)
+  publicKey     String @map("public_key")
+  privateKeyEnc Bytes  @map("private_key_enc")
+
+  @@map("push_keys")
+}
+
+/// A browser that asked for notifications.
+model PushSubscription {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_subscriptions")
 }
