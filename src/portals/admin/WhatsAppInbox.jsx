@@ -1,11 +1,12 @@
 // WhatsApp Inbox: the real messages parents send to the academy's number, and our replies.
 import { formatWhatsApp } from './whatsappText';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowLeft, Bold, CalendarPlus, Check, CheckCheck, Clock, FileText, GraduationCap, Search, Image, LayoutTemplate, Paperclip, Pencil, Send, X } from 'lucide-react';
-import { getChat, listChats, messageFileUrl, renameChat, sendReply, sendReplyFile } from '../../services/whatsapp';
+import { AlertCircle, ArrowLeft, BellRing, Bold, CalendarPlus, Check, CheckCheck, Clock, FileText, GraduationCap, Search, Image, LayoutTemplate, Paperclip, Pencil, Send, X } from 'lucide-react';
+import { getChat, listChats, markChatRead, messageFileUrl, renameChat, sendReply, sendReplyFile } from '../../services/whatsapp';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppSendTemplate from './WhatsAppSendTemplate';
+import { canNotify, turnOnNotifications, unreadStore, wantedChat } from '../../features/notifications/inboxAlerts';
 import { requestQuickAction } from '../../utils/quickAction';
 
 const REFRESH_MS = 15_000;
@@ -186,6 +187,11 @@ function Conversation({ id, onBack }) {
   const list = useRef(null);
   const box = useRef(null);
   const count = query.data?.messages.length;
+  // Opening a chat, or a message arriving while it is open, clears its count.
+  const unread = query.data?.chat.unread;
+  useEffect(() => {
+    if (unread > 0) markChatRead(id).then(() => qc.invalidateQueries({ queryKey: ['whatsapp', 'chats'] }), () => {});
+  }, [id, unread, count, qc]);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [count]);
@@ -299,6 +305,19 @@ export default function WhatsAppInbox() {
   const query = useQuery({ queryKey: ['whatsapp', 'chats'], queryFn: listChats, refetchInterval: REFRESH_MS });
   const [picked, setPicked] = useState(null);
   const [search, setSearch] = useState('');
+  const { addToast } = useCrm();
+  const [allowed, setAllowed] = useState(() => canNotify() && Notification.permission === 'granted');
+  const allow = () => turnOnNotifications().then(
+    () => { setAllowed(true); addToast('Notifications are on for this device', 'success'); },
+    (error) => addToast(error.message, 'error'),
+  );
+  const asked = useSyncExternalStore(unreadStore.subscribe, wantedChat.peek);
+  useEffect(() => {
+    const chat = asked && query.data?.find((c) => c.phoneE164 === asked);
+    if (!chat) return;
+    wantedChat.take();
+    setPicked(chat.id);
+  }, [asked, query.data]);
   if (query.isLoading) return <Box className="p-4 text-xs text-[#172B50]/60">Loading…</Box>;
   if (!query.data) return <Box className="p-4 text-xs text-rose-700">{query.error.message}</Box>;
   const chats = query.data;
@@ -309,6 +328,11 @@ export default function WhatsAppInbox() {
   return (
     <Box className="overflow-hidden grid grid-cols-1 md:grid-cols-3 h-[70vh] min-h-[420px]">
       <div className={`${picked ? 'hidden md:flex' : 'flex'} flex-col min-h-0 border-r border-[#172B5010]`}>
+        {!allowed && (
+          <button type="button" onClick={allow} className="mx-2 mt-2 flex items-center justify-center gap-2 rounded-xl border border-[#25D366]/40 bg-[#E9FBF0] px-3 py-2 text-[11px] font-bold text-[#128C7E] cursor-pointer hover:bg-[#d8f8e4]">
+            <BellRing className="w-4 h-4" /> Turn on notifications on this device
+          </button>
+        )}
         <label className="m-2 flex items-center gap-2 rounded-full bg-[#F0F2F5] px-3 py-1.5">
           <Search className="w-4 h-4 text-[#54656F]" />
           <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search chats" placeholder="Search name or number" className="flex-1 min-w-0 bg-transparent text-xs text-[#111B21] outline-none" />
@@ -324,7 +348,7 @@ export default function WhatsAppInbox() {
                 </span>
                 <span className="flex items-center justify-between gap-2 mt-0.5">
                   <span className="text-[12px] text-[#667781] flex items-center gap-1 min-w-0">{c.lastDirection === 'OUTBOUND' && <Ticks status={c.lastStatus} />}<span className="truncate">{c.lastBody ? formatWhatsApp(c.lastBody) : c.lastMediaType ? mediaWord(c.lastMediaType) : c.lastTemplateName}</span></span>
-                  {c.lastDirection === 'INBOUND' && <span title="Not answered yet" className="w-2.5 h-2.5 rounded-full bg-[#25D366] shrink-0" />}
+                  {c.unread > 0 && <span aria-label={`${c.unread} new`} className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#25D366] text-white text-[10px] font-black flex items-center justify-center shrink-0">{c.unread > 99 ? '99+' : c.unread}</span>}
                 </span>
               </span>
             </button>

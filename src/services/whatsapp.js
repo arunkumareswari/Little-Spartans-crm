@@ -23,6 +23,7 @@ export const getChatValues = async (id) => (await request('GET', `/whatsapp/chat
 export const renameChat = (id, name) => request('PUT', `/whatsapp/chats/${id}/name`, { name });
 export const sendReply = (id, body) => request('POST', `/whatsapp/chats/${id}/reply`, { body });
 /** Body: { name, data (data URL), caption } — a JPG/PNG photo, MP4 video or PDF */
+export const markChatRead = (id) => request('POST', `/whatsapp/chats/${id}/read`);
 export const sendReplyFile = (id, body) => request('POST', `/whatsapp/chats/${id}/media`, body);
 /** Body: { templateName, language, params } */
 export const sendReplyTemplate = (id, body) => request('POST', `/whatsapp/chats/${id}/template`, body);
