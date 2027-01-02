@@ -1928,6 +1928,10 @@ enum WhatsappCampaignStatus {
 
 /// A copy of the message templates of our WhatsApp Business account, refreshed by "Sync from Meta".
 model WhatsappTemplate {
+  /// The file saved for a template with a file header.
+  mediaKey       String?                @map("media_key")
+  mediaType      String?                @map("media_type")
+  mediaName      String?                @map("media_name")
   id             String                 @id @default(uuid(7)) @db.Uuid
   metaId         String?                @map("meta_id")
   name           String
@@ -1950,6 +1954,10 @@ model WhatsappTemplate {
 
 /// One template message to a filtered group of parents, now or at a set time.
 model WhatsappCampaign {
+  /// The photo, video or PDF of a template with a file header.
+  mediaKey         String?                @map("media_key")
+  mediaType        String?                @map("media_type")
+  mediaName        String?                @map("media_name")
   id               String                 @id @default(uuid(7)) @db.Uuid
   name             String
   /// The audience filters as chosen: { centerId, programId, batchId, kidStatus, fee }.

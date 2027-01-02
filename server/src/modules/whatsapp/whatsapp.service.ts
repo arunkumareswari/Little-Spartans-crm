@@ -11,7 +11,7 @@ import { auditFrom, type AuditRepository } from '../audit/audit.repository.js';
 import type { PaymentRepository } from '../payments/payment.repository.js';
 import { receiptDocument } from './receipt-document.js';
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
-import { mediaKind, mediaName, parseMedia } from './whatsapp-media.js';
+import { mediaKind, mediaName, parseMedia, type MediaKind } from './whatsapp-media.js';
 import { cleanValue, MISSING_DATA } from './whatsapp-variables.js';
 import type { WhatsappCampaignRepository } from './whatsapp-campaign.repository.js';
 import type { ChatRow, ConsentNow, DeliveryStatus, WhatsappConnection, WhatsappMessage, WhatsappRepository } from './whatsapp.repository.js';
@@ -345,7 +345,7 @@ export class WhatsappService {
       try {
         const { waMessageId } =
           m.kind === 'TEMPLATE'
-            ? await this.api.sendTemplate(creds, { to: m.phoneE164, name: m.templateName!, language: m.templateLanguage ?? 'en', bodyParams: Array.isArray(m.params) ? (m.params as string[]) : [], document: await this.documentFor(m) })
+            ? await this.api.sendTemplate(creds, { to: m.phoneE164, name: m.templateName!, language: m.templateLanguage ?? 'en', bodyParams: Array.isArray(m.params) ? (m.params as string[]) : [], ...(m.mediaKey ? { header: await this.headerFor(creds, m) } : { document: await this.documentFor(m) }) })
             : m.mediaKey
               ? await this.sendFile(creds, m)
               : await this.api.sendText(creds, m.phoneE164, m.body ?? '');
@@ -371,6 +371,36 @@ export class WhatsappService {
     const payment = await this.uow.repos.payments.findById(m.dedupeKey?.split(':')[2] ?? '');
     if (!payment || payment.status !== 'PAID') throw new WhatsappApiError('NO_RECEIPT', 'Not sent: this payment was voided or removed.', false);
     return receiptDocument(payment);
+  }
+
+  /** Campaign file → WhatsApp media id, so it is uploaded once and not once per parent. */
+  private readonly headerIds = new Map<string, string>();
+
+  private async headerFor(creds: WhatsappCredentials, m: WhatsappMessage): Promise<{ kind: MediaKind; mediaId: string; fileName: string }> {
+    const key = `${creds.phoneNumberId}:${m.mediaKey}`;
+    let mediaId = this.headerIds.get(key);
+    if (!mediaId) {
+      const data = await this.files.read(m.mediaKey!);
+      if (!data) throw new WhatsappApiError('FILE_MISSING', 'The file is no longer on the server.', false);
+      mediaId = await this.api.uploadMedia(creds, data, m.mediaType!, m.mediaName!);
+      this.headerIds.set(key, mediaId);
+    }
+    return { kind: mediaKind(m.mediaType!), mediaId, fileName: m.mediaName! };
+  }
+
+  readFile(key: string): Promise<Buffer | null> {
+    return this.files.read(key);
+  }
+
+  /** Keeps a campaign's or template's file on the server; it must be the kind the template's header takes. */
+  async saveCampaignFile(file: { name: string; data: string }, kind: MediaKind): Promise<{ key: string; type: string; name: string }> {
+    const parsed = parseMedia(file.data);
+    if (mediaKind(parsed.contentType) !== kind) {
+      throw new BusinessRuleError('MEDIA_TYPE', `This template needs ${kind === 'image' ? 'a JPG or PNG photo' : kind === 'video' ? 'an MP4 video' : 'a PDF'}.`);
+    }
+    const saved = { key: `whatsapp/campaign-${randomUUID()}.${parsed.ext}`, type: parsed.contentType, name: mediaName(file.name, parsed.ext) };
+    await this.files.save(saved.key, parsed.data);
+    return saved;
   }
 
   private async sendFile(creds: WhatsappCredentials, m: WhatsappMessage): Promise<{ waMessageId: string }> {

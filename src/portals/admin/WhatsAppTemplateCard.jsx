@@ -17,7 +17,7 @@ function MessageText({ body, params }) {
 }
 
 export default function WhatsAppTemplateCard({ template: t, badge, onSetValues }) {
-  const problem = t.rejectedReason ? `Meta: ${t.rejectedReason}` : t.needsDocument ? t.unsupportedReason : t.unsupportedReason ? `Cannot be sent: ${t.unsupportedReason}` : '';
+  const problem = t.rejectedReason ? `Meta: ${t.rejectedReason}` : t.header ? '' : t.unsupportedReason ? `Cannot be sent: ${t.unsupportedReason}` : '';
   return (
     <article aria-label={t.name} className="flex flex-col overflow-hidden rounded-2xl border border-[#172B5014] bg-white shadow-xs">
       <header className="flex items-center gap-2.5 bg-[#075E54] px-3.5 py-2.5 text-white">
@@ -34,11 +34,12 @@ export default function WhatsAppTemplateCard({ template: t, badge, onSetValues }
           <p aria-hidden="true" className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-[#172B50]/55">10:30 AM <CheckCheck className="w-3.5 h-3.5 text-[#1D9BF0]" strokeWidth={2.5} /></p>
         </div>
       </div>
-      {(problem || (!t.unsupportedReason && t.paramCount > 0)) && (
+      {(problem || t.header || (!t.unsupportedReason && t.paramCount > 0)) && (
         <footer className="flex items-center gap-3 px-3.5 py-2.5">
-          {!t.unsupportedReason && t.paramCount > 0 && (
-            <button type="button" onClick={onSetValues} className="px-3 py-1.5 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8]">{t.params?.length ? 'Edit values' : 'Set values'}</button>
+          {(t.header || (!t.unsupportedReason && t.paramCount > 0)) && (
+            <button type="button" onClick={onSetValues} className="px-3 py-1.5 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8]">{t.header ? (t.fileName ? 'Change file' : 'Add file') : t.params?.length ? 'Edit values' : 'Set values'}</button>
           )}
+          {t.header && <p className="text-[11px] font-bold text-[#172B50]/65 truncate">{t.fileName || `No ${t.header === 'document' ? 'PDF' : t.header} added yet`}</p>}
           {problem && <p className="text-[11px] font-bold text-rose-700">{problem}</p>}
         </footer>
       )}

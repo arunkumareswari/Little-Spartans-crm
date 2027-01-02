@@ -7,7 +7,8 @@ import AppSelect from '../../components/common/AppSelect';
 import { DateInput, TimeInput } from '../../components/common/DateTimeInputs';
 import { listAllCenters, listAllPrograms } from '../../services/masterData';
 import { listAllBatches } from '../../services/batches';
-import { createCampaign, previewCampaign } from '../../services/whatsapp';
+import { createCampaign, previewCampaign, templateFileUrl } from '../../services/whatsapp';
+import { FILE_KINDS, readTemplateFile } from './whatsappFiles';
 import { todayLocalIso } from '../../features/scheduling/batchAdapter';
 import { useCrm } from '../../context/CrmContext';
 import WhatsAppPhonePreview from './WhatsAppPhonePreview';
@@ -51,7 +52,7 @@ const SAMPLE_VALUE = { parent_name: 'Priya', kid_name: 'Arjun', program: 'Footba
 const inputCls = 'w-full px-3.5 py-3 text-xs bg-white text-[#172B50] border border-[#172B5025] rounded-xl focus:ring-2 focus:ring-[#F4510B] outline-none';
 const labelCls = 'block text-[11px] font-bold text-[#172B50] mb-1.5';
 const keyOf = (t) => `${t.name}|${t.language}`;
-const blank = { name: '', category: 'UTILITY', centerId: '', programId: '', batchId: '', kidStatus: 'ACTIVE', fee: '', perKid: false, offerId: '', template: '', params: [], when: 'now', date: '', time: '' };
+const blank = { name: '', category: 'UTILITY', centerId: '', programId: '', batchId: '', kidStatus: 'ACTIVE', fee: '', perKid: false, offerId: '', template: '', params: [], file: null, when: 'now', date: '', time: '' };
 
 function Section({ title, hint, children }) {
   return (
@@ -78,10 +79,15 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   const batchOptions = (batches.data || []).filter((b) => b.status !== 'CLOSED' && (!f.centerId || b.centerId === f.centerId) && (!f.programId || b.programId === f.programId));
 
   const offers = useQuery({ queryKey: ['offers', 'ACTIVE'], queryFn: () => listOffers('ACTIVE') });
-  const approved = templates.filter((t) => t.status === 'APPROVED' && !t.unsupportedReason);
+  const approved = templates.filter((t) => t.status === 'APPROVED' && (!t.unsupportedReason || t.header));
   const inCategory = approved.filter((t) => (t.category || '').toUpperCase() === f.category);
   const template = inCategory.find((t) => keyOf(t) === f.template);
   const nParams = template?.paramCount || 0;
+  const fileKind = FILE_KINDS[template?.header];
+  const file = fileKind && f.file?.kind === template.header ? f.file : null;
+  // Without a new one, the file saved on the template goes.
+  const saved = fileKind && !file && template.fileName ? { kind: template.header, name: template.fileName, data: templateFileUrl(template) } : null;
+  const pickFile = (picked) => picked && readTemplateFile(template.header, picked).then((x) => set({ file: x }), (error) => addToast(error.message, 'error'));
   // What was chosen here, else what is saved on the template, else a guess.
   const usable = (p) => p && PARAM_SOURCES.some(([v]) => v === p.source) && p;
   const params = Array.from({ length: nParams }, (_, i) => f.params[i] || usable(template.params?.[i]) || { source: PARAM_SOURCES[i % (PARAM_SOURCES.length - 1)][0], text: '' });
@@ -116,7 +122,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   ].filter(Boolean).join(' · ');
 
   const canNext = [
-    f.name.trim().length >= 3 && !!template && params.every((p) => p.source !== 'custom' || p.text?.trim()),
+    f.name.trim().length >= 3 && !!template && params.every((p) => p.source !== 'custom' || p.text?.trim()) && (!fileKind || !!file || !!saved),
     !preview.isFetching && willGet > 0,
     f.when === 'now' || (f.date && f.time),
     true,
@@ -131,6 +137,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
         templateName: template.name,
         language: template.language,
         params: paramBody,
+        ...(file ? { file: { name: file.name, data: file.data } } : {}),
         ...(f.when === 'later' ? { scheduledAt: new Date(`${f.date}T${f.time}`).toISOString() } : {}),
       });
       addToast(created.status === 'SCHEDULED' ? 'Campaign scheduled' : `Sending to ${created.recipientCount - created.counts.failed} parents`, 'success');
@@ -206,6 +213,14 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                   </AppSelect>
                   {approved.length === 0 && <span className="block mt-1 text-[11px] text-rose-700">Sync templates on the Templates tab first. Only approved ones can be sent.</span>}
                 </label>
+                {fileKind && (
+                  <label className="block">
+                    <span className={labelCls}>{fileKind.label}{saved ? '' : ' *'}</span>
+                    <input key={template.header} type="file" accept={fileKind.accept} className={`${inputCls} cursor-pointer`} onChange={(e) => pickFile(e.target.files[0])} />
+                    {file && <span className="block mt-1 text-[11px] font-semibold text-[#128C7E]">Attached: {file.name}</span>}
+                    {saved && <span className="block mt-1 text-[11px] font-semibold text-[#128C7E]">Saved on the template: {saved.name}. Choose a file only to send a different one.</span>}
+                  </label>
+                )}
                 {params.length > 0 && <WhatsAppTemplateValues rows={params} options={PARAM_SOURCES} onChange={(rows) => set({ params: rows })} inputCls={inputCls} labelCls={labelCls} />}
               </Section>
             )}
@@ -307,6 +322,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
                   {[
                     ['Campaign', f.name.trim()],
                     ['Template', template ? `${template.name} (${template.language})` : ''],
+                    ...(file || saved ? [['File', (file || saved).name]] : []),
                     ['To', `${willGet} ${f.perKid ? 'messages' : 'parents'} · ${audienceText}`],
                     ['When', f.when === 'now' ? 'Now' : `${f.date}, ${f.time}`],
                   ].map(([k, v]) => (
@@ -321,7 +337,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
           </div>
 
           <div className="lg:border-l lg:border-[#172B500F] lg:pl-6">
-            <WhatsAppPhonePreview body={template?.body} values={previewValues} />
+            <WhatsAppPhonePreview body={template?.body} values={previewValues} file={file || saved} />
             <p className="mt-2 text-center text-[11px] text-[#172B50]/55">
               {preview.data?.sample && template ? `As ${preview.data.sample.parentName} would get it.` : 'Shown with sample values.'}
             </p>

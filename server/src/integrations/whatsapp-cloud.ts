@@ -24,7 +24,11 @@ export interface TemplateSend {
   bodyParams: string[];
   /** The file of a document header. */
   document?: { data: Buffer; fileName: string };
+  /** A header file already uploaded with `uploadMedia`, so one campaign file is not uploaded once per parent. */
+  header?: { kind: HeaderKind; mediaId: string; fileName: string };
 }
+
+export type HeaderKind = 'image' | 'video' | 'document';
 
 /** A message template as Meta lists it, reduced to what we use. */
 export interface MetaTemplate {
@@ -57,6 +61,8 @@ export interface WhatsappCloudApi {
   listTemplates(creds: WhatsappCredentials, wabaId: string): Promise<MetaTemplate[]>;
   sendTemplate(creds: WhatsappCredentials, message: TemplateSend): Promise<{ waMessageId: string }>;
   sendText(creds: WhatsappCredentials, to: string, body: string): Promise<{ waMessageId: string }>;
+  /** Puts a file on WhatsApp and returns its media id (valid for 30 days). */
+  uploadMedia(creds: WhatsappCredentials, data: Buffer, contentType: string, fileName: string): Promise<string>;
   /** Uploads the file to WhatsApp, then sends it. */
   sendMedia(creds: WhatsappCredentials, message: MediaSend): Promise<{ waMessageId: string }>;
 }
@@ -71,23 +77,32 @@ export interface TemplateComponent {
 const FIXED_BUTTONS = new Set(['QUICK_REPLY', 'PHONE_NUMBER', 'URL']);
 
 /** We send only the numbered values of the message text. Anything else that needs a value at send time cannot be sent. */
-/** A template with a file header: only the Payment receipt automation has a file (the receipt PDF) to put there. */
-export const DOCUMENT_HEADER_REASON = 'It carries the receipt PDF: only the Payment receipt automation can send it.';
+/** Templates with a file header are kept with one of these reasons: only the senders that have a file may use them. */
+export const DOCUMENT_HEADER_REASON = 'It carries a PDF: send it from a campaign, or with the Payment receipt automation.';
+const HEADER_REASONS: Record<HeaderKind, string> = {
+  image: 'It carries a photo: send it from a campaign.',
+  video: 'It carries a video: send it from a campaign.',
+  document: DOCUMENT_HEADER_REASON,
+};
+/** The kind of file a template's header needs, from its stored reason. */
+export function headerKind(reason: string | null): HeaderKind | null {
+  return (Object.keys(HEADER_REASONS) as HeaderKind[]).find((k) => HEADER_REASONS[k] === reason) ?? null;
+}
 
 export function unsupportedReason(category: string, components: TemplateComponent[]): string | null {
   if (category === 'AUTHENTICATION') return 'Login code templates cannot be sent from here.';
-  let document = false;
+  let header: HeaderKind | null = null;
   for (const c of components) {
-    if (c.type === 'HEADER' && c.format === 'DOCUMENT') {
-      document = true;
+    if (c.type === 'HEADER' && (c.format === 'DOCUMENT' || c.format === 'IMAGE' || c.format === 'VIDEO')) {
+      header = c.format.toLowerCase() as HeaderKind;
       continue;
     }
-    if (c.type === 'HEADER' && ((c.format && c.format !== 'TEXT') || c.text?.includes('{{'))) return 'Its header needs a picture, file or changing text. Use a plain text header.';
+    if (c.type === 'HEADER' && ((c.format && c.format !== 'TEXT') || c.text?.includes('{{'))) return 'Its header needs a location or changing text. Use a plain text, photo, video or PDF header.';
     if (c.type === 'BODY' && /\{\{\s*[^\d\s}]/.test(c.text ?? '')) return 'It uses named values. Use numbered values like {{1}}.';
     if (c.type === 'BUTTONS' && c.buttons?.some((b) => !FIXED_BUTTONS.has(b.type ?? '') || b.url?.includes('{{'))) return 'Its button needs a value. Use a fixed link, phone or quick reply button.';
     if (c.type && !['HEADER', 'BODY', 'FOOTER', 'BUTTONS'].includes(c.type)) return 'This kind of template cannot be sent from here.';
   }
-  return document ? DOCUMENT_HEADER_REASON : null;
+  return header ? HEADER_REASONS[header] : null;
 }
 
 /**
@@ -208,14 +223,17 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
   }
 
   async sendTemplate(creds: WhatsappCredentials, m: TemplateSend): Promise<{ waMessageId: string }> {
-    const header = m.document
-      ? [{ type: 'header', parameters: [{ type: 'document', document: { id: await this.upload(creds, m.document.data, 'application/pdf', m.document.fileName), filename: m.document.fileName } }] }]
+    const file = m.document
+      ? { kind: 'document' as const, mediaId: await this.uploadMedia(creds, m.document.data, 'application/pdf', m.document.fileName), fileName: m.document.fileName }
+      : m.header;
+    const header = file
+      ? [{ type: 'header', parameters: [{ type: file.kind, [file.kind]: { id: file.mediaId, ...(file.kind === 'document' ? { filename: file.fileName } : {}) } }] }]
       : [];
     const body = m.bodyParams.length ? [{ type: 'body', parameters: m.bodyParams.map((text) => ({ type: 'text', text })) }] : [];
     return this.send(creds, { to: digitsOnly(m.to), type: 'template', template: { name: m.name, language: { code: m.language }, components: [...header, ...body] } });
   }
 
-  private async upload(creds: WhatsappCredentials, data: Buffer, contentType: string, fileName: string): Promise<string> {
+  async uploadMedia(creds: WhatsappCredentials, data: Buffer, contentType: string, fileName: string): Promise<string> {
     const form = new FormData();
     form.set('messaging_product', 'whatsapp');
     form.set('type', contentType);
@@ -230,7 +248,7 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
   }
 
   async sendMedia(creds: WhatsappCredentials, m: MediaSend): Promise<{ waMessageId: string }> {
-    const id = await this.upload(creds, m.data, m.contentType, m.fileName);
+    const id = await this.uploadMedia(creds, m.data, m.contentType, m.fileName);
     return this.send(creds, {
       to: digitsOnly(m.to),
       type: m.kind,
@@ -241,7 +259,8 @@ export class GraphWhatsappCloudApi implements WhatsappCloudApi {
 
 /** Test fake: records what was sent; `failNext` makes the next call throw. */
 export class MemoryWhatsappCloudApi implements WhatsappCloudApi {
-  readonly sent: Array<{ kind: 'template' | 'text' | 'media'; to: string; name?: string; media?: MediaSend; document?: TemplateSend['document']; bodyParams?: string[]; body?: string; waMessageId: string }> = [];
+  readonly sent: Array<{ kind: 'template' | 'text' | 'media'; to: string; name?: string; media?: MediaSend; document?: TemplateSend['document']; header?: TemplateSend['header']; bodyParams?: string[]; body?: string; waMessageId: string }> = [];
+  readonly uploads: string[] = [];
   info: WhatsappNumberInfo = { displayPhone: '+91 98400 00000', verifiedName: 'Little Spartans', qualityRating: 'GREEN' };
   templates: MetaTemplate[] = [];
   private failures: WhatsappApiError[] = [];
@@ -250,6 +269,7 @@ export class MemoryWhatsappCloudApi implements WhatsappCloudApi {
   /** Forgets what was sent and any failures still waiting. */
   reset(): void {
     this.sent.length = 0;
+    this.uploads.length = 0;
     this.failures = [];
     this.templates = [];
   }
@@ -273,10 +293,15 @@ export class MemoryWhatsappCloudApi implements WhatsappCloudApi {
     return this.templates;
   }
 
+  async uploadMedia(_c: WhatsappCredentials, _data: Buffer, _contentType: string, fileName: string): Promise<string> {
+    this.uploads.push(fileName);
+    return `media.${this.uploads.length}`;
+  }
+
   async sendTemplate(_c: WhatsappCredentials, m: TemplateSend): Promise<{ waMessageId: string }> {
     this.maybeFail();
     const waMessageId = `wamid.test.${++this.seq}`;
-    this.sent.push({ kind: 'template', to: m.to, name: m.name, bodyParams: m.bodyParams, ...(m.document ? { document: m.document } : {}), waMessageId });
+    this.sent.push({ kind: 'template', to: m.to, name: m.name, bodyParams: m.bodyParams, ...(m.document ? { document: m.document } : {}), ...(m.header ? { header: m.header } : {}), waMessageId });
     return { waMessageId };
   }
 

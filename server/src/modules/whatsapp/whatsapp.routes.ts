@@ -74,6 +74,8 @@ const templateSchema = z.object({
   rejectedReason: z.string().nullable(),
   unsupportedReason: z.string().nullable(),
   needsDocument: z.boolean(),
+  header: z.enum(['image', 'video', 'document']).nullable(),
+  fileName: z.string().nullable(),
   params: z.array(z.object({ source: z.string(), text: z.string().optional() })),
   syncedAt: z.date(),
 });
@@ -217,6 +219,11 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     return reply.type(contentType).header('Cache-Control', 'private, no-store').header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`).send(data);
   });
 
+  app.get('/templates/file', { preHandler: requirePermission('whatsapp:read'), schema: { querystring: z.object({ name: templateNameSchema, language: languageSchema }) } }, async (request, reply) => {
+    const { data, contentType, name } = await campaigns.templateFile(request.query.name, request.query.language);
+    return reply.type(contentType).header('Cache-Control', 'private, no-store').header('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`).send(data);
+  });
+
   // Templates: our copy of the account's templates; "Sync from Meta" refreshes it.
   app.get('/templates', { preHandler: requirePermission('whatsapp:read'), schema: { response: { 200: z.object({ items: z.array(templateSchema) }) } } }, async () => ({
     items: await campaigns.templates(),
@@ -229,8 +236,9 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     '/templates/mapping',
     {
       preHandler: requirePermission('template:write'),
+      bodyLimit: MEDIA_BODY_LIMIT,
       schema: {
-        body: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(20), params: z.array(z.object({ source: z.string().max(40), text: z.string().max(200).optional() })).max(20) }),
+        body: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(20), params: z.array(z.object({ source: z.string().max(40), text: z.string().max(200).optional() })).max(20), file: z.object({ name: z.string().max(300), data: z.string().min(30) }).optional() }),
         response: { 200: z.object({ items: z.array(templateSchema) }) },
       },
     },
@@ -297,6 +305,7 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
     '/campaigns',
     {
       preHandler: requirePermission('announcement:send'),
+      bodyLimit: MEDIA_BODY_LIMIT,
       schema: {
         body: z.object({
           name: z.string().trim().min(3, 'Give the campaign a name').max(80),
@@ -306,6 +315,8 @@ export const whatsappRoutes: FastifyPluginAsyncZod<{ whatsappService: WhatsappSe
           params: z.array(paramSchema).max(20),
           /** Left out: send now. */
           scheduledAt: z.coerce.date().optional(),
+          /** For a template with a photo, video or PDF header: a data URL. */
+          file: z.object({ name: z.string().max(300), data: z.string().min(30) }).optional(),
         }),
         response: { 200: campaignSchema },
       },
