@@ -73,6 +73,8 @@ export interface ChatRow {
   kidNames: string[];
   /** Null while they have never written to us. */
   lastInboundAt: Date | null;
+  /** Their messages since the chat was last opened or answered by us. */
+  unread: number;
   /** They agreed to offers, as a parent or on their enquiry. */
   marketingOptIn: boolean;
   lastAt: Date;
@@ -109,6 +111,7 @@ export interface WhatsappRepository {
   list(filter: MessageFilter): Promise<WhatsappMessage[]>;
   /** The numbers that have written to us, latest message first. With `id`, only that conversation. */
   chats(limit: number, id?: string): Promise<ChatRow[]>;
+  markRead(phoneE164: string, at: Date): Promise<void>;
   /** Our own name for a number; null removes it. */
   nameContact(phoneE164: string, name: string | null, updatedBy: string): Promise<void>;
 }
@@ -251,6 +254,10 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
     else await this.db.whatsappContact.deleteMany({ where: { phoneE164 } });
   }
 
+  async markRead(phoneE164: string, at: Date): Promise<void> {
+    await this.db.whatsappChatRead.upsert({ where: { phoneE164 }, create: { phoneE164, readAt: at }, update: { readAt: at } });
+  }
+
   async parentIdByPhone(phoneE164: string): Promise<string | null> {
     const p = await this.db.parent.findUnique({ where: { phoneE164 }, select: { id: true } });
     return p?.id ?? null;
@@ -291,6 +298,10 @@ export class PrismaWhatsappRepository implements WhatsappRepository {
                   THEN ARRAY(SELECT c.first_name FROM guardianships g JOIN children c ON c.id = g.child_id WHERE g.parent_id = p.id ORDER BY c.first_name)
                   ELSE array_remove(ARRAY[l.child_name], NULL) END AS "kidNames",
              (SELECT max(i.created_at) FROM whatsapp_messages i WHERE i.phone_e164 = f.phone_e164 AND i.direction = 'INBOUND') AS "lastInboundAt",
+             (SELECT count(*)::int FROM whatsapp_messages u WHERE u.phone_e164 = f.phone_e164 AND u.direction = 'INBOUND'
+                 AND u.created_at > GREATEST(
+                   COALESCE((SELECT r.read_at FROM whatsapp_chat_reads r WHERE r.phone_e164 = f.phone_e164), '-infinity'),
+                   COALESCE((SELECT max(o.created_at) FROM whatsapp_messages o WHERE o.phone_e164 = f.phone_e164 AND o.direction = 'OUTBOUND' AND o.automation IS NULL AND o.campaign_id IS NULL), '-infinity'))) AS unread,
              COALESCE(p.whatsapp_marketing_opt_in, l.whatsapp_marketing_consent_at IS NOT NULL, false) AS "marketingOptIn",
              last.created_at AS "lastAt", last.direction AS "lastDirection", last.status AS "lastStatus", last.body AS "lastBody", last.media_type AS "lastMediaType", last.template_name AS "lastTemplateName"
         FROM first_message f

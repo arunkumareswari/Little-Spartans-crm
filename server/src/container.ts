@@ -61,6 +61,7 @@ import { CoachService } from './modules/coaches/coach.service.js';
 import { LeadAgeingService } from './modules/leads/lead-ageing.service.js';
 import { DemoService } from './modules/leads/demo.service.js';
 import { LeadService } from './modules/leads/lead.service.js';
+import { PushService, type SendPush } from './modules/push/push.service.js';
 import { ProgramService } from './modules/programs/program.service.js';
 import { EnrolmentService } from './modules/kids/enrolment.service.js';
 import { KidQueryService } from './modules/kids/kid-query.service.js';
@@ -72,6 +73,7 @@ import { SessionGenerator } from './modules/scheduling/session-generator.js';
 import { SessionService } from './modules/scheduling/session.service.js';
 
 export interface Container {
+  pushService: PushService;
   authService: AuthService;
   otpLoginService: OtpLoginService;
   mfaService: MfaService;
@@ -128,6 +130,8 @@ export interface ContainerOverrides {
   fileStore?: FileStore;
   /** Meta's WhatsApp Cloud API. Tests pass the memory fake. */
   whatsappCloud?: WhatsappCloudApi;
+  /** Sends a Web Push notification. Tests pass their own. */
+  sendPush?: SendPush;
   /** Area name of a coach's position. Tests pass one that stays offline. */
   placeLookup?: PlaceLookup;
 }
@@ -143,6 +147,9 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
   const cipher = new AesGcmFieldCipher(config.fieldEncryptionKey);
   const uow = new PrismaUnitOfWork(prisma);
   const whatsappService = new WhatsappService(uow, overrides.whatsappCloud ?? new GraphWhatsappCloudApi(config.whatsappGraphVersion), cipher, clock, config.appBaseUrl, overrides.fileStore ?? new LocalFileStore(config.uploadDir));
+
+  const pushService = new PushService({ prisma, cipher, clock, appBaseUrl: config.appBaseUrl, send: overrides.sendPush });
+  whatsappService.onInbound = (phone, body) => pushService.newMessage(phone, body);
 
   const users = new PrismaUserRepository(prisma);
   const sessions = new PrismaSessionRepository(prisma);
@@ -179,6 +186,7 @@ export function createContainer(config: AppConfig, prisma: PrismaClient, notifie
     classPlanService: new ClassPlanService({ uow, clock }),
     compensationSlotService: new CompensationSlotService({ uow, clock }),
     settingsService: new SettingsService(uow),
+    pushService,
     whatsappService,
     whatsappCampaignService: new WhatsappCampaignService(uow, whatsappService, clock),
     whatsappAutomationService: new WhatsappAutomationService(uow, clock),
