@@ -26,6 +26,7 @@ export const sendReply = (id, body) => request('POST', `/whatsapp/chats/${id}/re
 export const sendReplyFile = (id, body) => request('POST', `/whatsapp/chats/${id}/media`, body);
 /** Body: { templateName, language, params } */
 export const sendReplyTemplate = (id, body) => request('POST', `/whatsapp/chats/${id}/template`, body);
+export const templateFileUrl = (t) => `/api/v1/whatsapp/templates/file?name=${encodeURIComponent(t.name)}&language=${encodeURIComponent(t.language)}`;
 export const messageFileUrl = (messageId) => `/api/v1/whatsapp/messages/${messageId}/media`;
 
 /** Our copy of the account's templates. */

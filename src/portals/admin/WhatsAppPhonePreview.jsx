@@ -1,11 +1,11 @@
 // A WhatsApp phone mock-up showing a template message as a parent would see it.
 import React from 'react';
 import { formatWhatsApp } from './whatsappText';
-import { ArrowLeft, BadgeCheck, Camera, Lock, Mic, MoreVertical, Paperclip, Phone, Smile, Video } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Camera, FileText, Lock, Mic, MoreVertical, Paperclip, Phone, Smile, Video } from 'lucide-react';
 
 const fill = (body, values) => body.replace(/\{\{(\d+)\}\}/g, (_, n) => values[Number(n) - 1] || `{{${n}}}`);
 
-export default function WhatsAppPhonePreview({ body, values = [], businessName = 'Little Spartans', heightCls = 'h-[520px]' }) {
+export default function WhatsAppPhonePreview({ body, values = [], businessName = 'Little Spartans', heightCls = 'h-[520px]', file }) {
   const text = body ? fill(body, values) : 'Pick a message template to see it here…';
   return (
     <div className="flex flex-col items-center">
@@ -38,6 +38,13 @@ export default function WhatsAppPhonePreview({ body, values = [], businessName =
               <Lock className="w-2.5 h-2.5 shrink-0 mt-0.5" /> Messages and calls are end-to-end encrypted. No one outside of this chat can read them.
             </p>
             <div className="max-w-[88%] rounded-xl rounded-tl-sm bg-white px-2.5 py-2 shadow-sm">
+              {file?.kind === 'image' && <img src={file.data} alt={file.name} className="mb-1.5 w-full max-h-40 rounded-lg object-cover" />}
+              {file?.kind === 'video' && <video src={file.data} controls className="mb-1.5 w-full max-h-40 rounded-lg bg-black" />}
+              {file?.kind === 'document' && (
+                <p className="mb-1.5 flex items-center gap-2 rounded-lg bg-[#F0F2F5] px-2 py-2.5 text-[10.5px] font-semibold text-[#111B21]">
+                  <FileText className="w-4 h-4 shrink-0 text-rose-600" /> <span className="truncate">{file.name}</span>
+                </p>
+              )}
               <p className="text-[11.5px] leading-snug text-[#111B21] whitespace-pre-wrap break-words">{formatWhatsApp(text)}</p>
               <p className="mt-1 text-right text-[9px] text-[#667781]">9:00 AM</p>
             </div>
