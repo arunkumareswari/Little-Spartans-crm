@@ -388,4 +388,15 @@ describe('campaigns with a photo, video or PDF', () => {
     await ctx.container.whatsappService.processQueue();
     expect(cloud.sent[0]!.header).toMatchObject({ kind: 'image', fileName: 'poster.png' });
   });
+
+  it('takes no file, and no campaign, for a template that an automation which is on is using', async () => {
+    const receipt = { ...POSTER, name: 'receipt_pdf', unsupportedReason: unsupportedReason('UTILITY', [{ type: 'HEADER', format: 'DOCUMENT' }]) };
+    cloud.templates = [receipt];
+    await api('POST', '/whatsapp/templates/sync');
+    await ctx.prisma.whatsappAutomation.update({ where: { key: 'PAYMENT_RECEIPT' }, data: { enabled: true, templateName: 'receipt_pdf', templateLanguage: 'en' } });
+    expect((await api('GET', '/whatsapp/templates')).json().items[0]).toMatchObject({ automations: ['PAYMENT_RECEIPT'], fileLocked: true });
+    const saved = await api('PUT', '/whatsapp/templates/mapping', { name: 'receipt_pdf', language: 'en', params: [{ source: 'parent_name' }], file: pdf });
+    expect(saved.json().code).toBe('TEMPLATE_IN_AUTOMATION');
+    expect((await api('POST', '/whatsapp/campaigns', { ...base, templateName: 'receipt_pdf', file: pdf })).json().code).toBe('TEMPLATE_IN_AUTOMATION');
+  });
 });

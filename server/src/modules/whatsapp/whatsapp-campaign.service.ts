@@ -11,10 +11,11 @@ import type { AudienceFilter, AudienceKid, CampaignRecipient, MessageCounts, Ret
 import { hasConsent, isMarketing } from './whatsapp-consent.js';
 import type { OfferRepository } from '../offers/offer.repository.js';
 import { academyFrom, buildValues, CAMPAIGN_SOURCES, cleanValue, mappingProblem, resolveParams, TEMPLATE_SOURCES, type ParamSpec, type Resolved, type VariableContext } from './whatsapp-variables.js';
+import type { WhatsappAutomationRepository } from './whatsapp-automation.repository.js';
 import type { WhatsappRepository } from './whatsapp.repository.js';
 import type { WhatsappService } from './whatsapp.service.js';
 
-type Repos = { offers: OfferRepository; whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; settings: SettingsRepository; audit: AuditRepository };
+type Repos = { whatsappAutomations: WhatsappAutomationRepository; offers: OfferRepository; whatsapp: WhatsappRepository; whatsappCampaigns: WhatsappCampaignRepository; payments: PaymentRepository; settings: SettingsRepository; audit: AuditRepository };
 
 /** How far ahead a campaign can be scheduled. */
 const MAX_SCHEDULE_DAYS = 90;
@@ -102,13 +103,19 @@ export interface TemplateView {
   header: HeaderKind | null;
   /** The file saved on the template, or null. */
   fileName: string | null;
+  /** The automations that are on and send this template. */
+  automations: string[];
+  /** An automation that is on uses this file template: nobody may add a file or send it by campaign. */
+  fileLocked: boolean;
   /** The saved values, or empty. */
   params: ParamSpec[];
   syncedAt: Date;
 }
 
-function toTemplateView(t: WhatsappTemplate): TemplateView {
-  return { name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, unsupportedReason: t.unsupportedReason, needsDocument: t.unsupportedReason === DOCUMENT_HEADER_REASON, header: headerKind(t.unsupportedReason), fileName: t.mediaName, params: (t.params as ParamSpec[] | null) ?? [], syncedAt: t.syncedAt };
+const LOCKED = 'An automation that is on uses this template, so a file cannot be added to it.';
+
+function toTemplateView(t: WhatsappTemplate, automations: string[] = []): TemplateView {
+  return { automations, fileLocked: headerKind(t.unsupportedReason) !== null && automations.length > 0, name: t.name, language: t.language, category: t.category, status: t.status, body: t.body, paramCount: t.paramCount, rejectedReason: t.rejectedReason, unsupportedReason: t.unsupportedReason, needsDocument: t.unsupportedReason === DOCUMENT_HEADER_REASON, header: headerKind(t.unsupportedReason), fileName: t.mediaName, params: (t.params as ParamSpec[] | null) ?? [], syncedAt: t.syncedAt };
 }
 
 function toCampaignView(c: WhatsappCampaign, n: MessageCounts = {}): CampaignView {
@@ -146,7 +153,13 @@ export class WhatsappCampaignService {
   ) {}
 
   async templates(): Promise<TemplateView[]> {
-    return (await this.uow.repos.whatsappCampaigns.templates()).map(toTemplateView);
+    const on = (await this.uow.repos.whatsappAutomations.list()).filter((a) => a.enabled);
+    return (await this.uow.repos.whatsappCampaigns.templates()).map((t) => toTemplateView(t, on.filter((a) => a.templateName === t.name && a.templateLanguage === t.language).map((a) => a.key)));
+  }
+
+  /** True while an automation that is on uses this file template. */
+  private async fileLocked(name: string, language: string): Promise<boolean> {
+    return (await this.templates()).some((t) => t.name === name && t.language === language && t.fileLocked);
   }
 
   /** Replaces our list with Meta's: new ones appear, changed statuses update, deleted ones go. */
@@ -190,6 +203,7 @@ export class WhatsappCampaignService {
     if (problem) throw new BusinessRuleError('TEMPLATE_PARAMS', problem);
     const header = headerKind(t.unsupportedReason);
     if (input.file && !header) throw new BusinessRuleError('CAMPAIGN_FILE_NOT_USED', 'This template has no file header. Remove the file.');
+    if (input.file && (await this.fileLocked(t.name, t.language))) throw new BusinessRuleError('TEMPLATE_IN_AUTOMATION', LOCKED);
     const media = input.file ? await this.whatsapp.saveCampaignFile(input.file, header!) : undefined;
     await this.uow.run(async (repos) => {
       await repos.whatsappCampaigns.saveTemplateParams(t.id, input.params, media);
@@ -305,6 +319,7 @@ export class WhatsappCampaignService {
     const header = headerKind(template.unsupportedReason);
     if (template.unsupportedReason && !header) throw new BusinessRuleError('TEMPLATE_UNSUPPORTED', template.unsupportedReason);
     const onTemplate = template.mediaKey ? { key: template.mediaKey, type: template.mediaType!, name: template.mediaName! } : undefined;
+    if (header && (await this.fileLocked(template.name, template.language))) throw new BusinessRuleError('TEMPLATE_IN_AUTOMATION', LOCKED);
     // Sending again carries the same file.
     const earlier = retarget?.of.mediaKey ? { key: retarget.of.mediaKey, type: retarget.of.mediaType!, name: retarget.of.mediaName! } : undefined;
     if (header && !input.file && !earlier && !onTemplate) throw new BusinessRuleError('CAMPAIGN_FILE_NEEDED', 'This template needs a file. Attach it and try again.');
