@@ -1,3 +1,12 @@
+// Service Worker lifecycle + push notifications for Little Spartans PWA.
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 // Shows a notification when the server pushes one, also while the portal is closed.
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
