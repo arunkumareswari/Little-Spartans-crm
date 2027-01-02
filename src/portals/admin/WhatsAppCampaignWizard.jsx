@@ -79,7 +79,7 @@ export default function WhatsAppCampaignWizard({ templates, onDone }) {
   const batchOptions = (batches.data || []).filter((b) => b.status !== 'CLOSED' && (!f.centerId || b.centerId === f.centerId) && (!f.programId || b.programId === f.programId));
 
   const offers = useQuery({ queryKey: ['offers', 'ACTIVE'], queryFn: () => listOffers('ACTIVE') });
-  const approved = templates.filter((t) => t.status === 'APPROVED' && (!t.unsupportedReason || t.header));
+  const approved = templates.filter((t) => t.status === 'APPROVED' && (!t.unsupportedReason || t.header) && !t.fileLocked);
   const inCategory = approved.filter((t) => (t.category || '').toUpperCase() === f.category);
   const template = inCategory.find((t) => keyOf(t) === f.template);
   const nParams = template?.paramCount || 0;

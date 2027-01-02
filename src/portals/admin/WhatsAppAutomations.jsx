@@ -49,6 +49,7 @@ export const SAMPLE = {
   due_date: '1 Feb', days_overdue: '9', demo_date: 'Thu 7 Jan', demo_time: '5:00 PM', academy_name: 'Little Spartans', academy_phone: '+91 98400 12345',
   offer_name: 'New Year Offer', offer_discount: '10%', offer_ends: '31 Jan', offer_code: 'NEW10',
 };
+export const AUTOMATION_TITLE = Object.fromEntries(Object.entries(META).map(([k, m]) => [k, m.title]));
 const DAYS = { FEE_DUE_REMINDER: { min: 0, max: 30, label: 'Days before the due date' }, FEE_OVERDUE: { min: 8, max: 60, label: 'Days after the due date' } };
 const ONCE_PER = { PAYMENT_RECEIPT: 'payment', PACK_ACTIVATED: 'pack', DEMO_BOOKED: 'demo', DEMO_RESCHEDULED: 'date change' };
 // How the list is grouped on screen.
@@ -188,6 +189,7 @@ export default function WhatsAppAutomations() {
   const done = () => {
     setEditing(null);
     qc.invalidateQueries({ queryKey: ['whatsapp', 'automations'] });
+    qc.invalidateQueries({ queryKey: ['whatsapp', 'templates'] });
   };
 
   const flip = async (a) => {

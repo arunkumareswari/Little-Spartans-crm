@@ -3,7 +3,7 @@ import React from 'react';
 import { formatWhatsApp } from './whatsappText';
 import { CheckCheck } from 'lucide-react';
 import { WhatsAppIcon } from '../../components/common/WhatsAppButton';
-import { SOURCE_LABEL } from './WhatsAppAutomations';
+import { AUTOMATION_TITLE, SOURCE_LABEL } from './WhatsAppAutomations';
 
 /** The message with each {{n}} marked: the name of its value once it is set, else the number. */
 function MessageText({ body, params }) {
@@ -36,10 +36,11 @@ export default function WhatsAppTemplateCard({ template: t, badge, onSetValues }
       </div>
       {(problem || t.header || (!t.unsupportedReason && t.paramCount > 0)) && (
         <footer className="flex items-center gap-3 px-3.5 py-2.5">
-          {(t.header || (!t.unsupportedReason && t.paramCount > 0)) && (
-            <button type="button" onClick={onSetValues} className="px-3 py-1.5 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8]">{t.header ? (t.fileName ? 'Change file' : 'Add file') : t.params?.length ? 'Edit values' : 'Set values'}</button>
+          {((t.header && !(t.fileLocked && !t.paramCount)) || (!t.unsupportedReason && t.paramCount > 0)) && (
+            <button type="button" onClick={onSetValues} className="shrink-0 whitespace-nowrap px-3 py-1.5 rounded-xl border border-[#F4510B]/40 text-[#F4510B] text-xs font-bold cursor-pointer hover:bg-[#FFF4E8]">{t.header && !t.fileLocked ? (t.fileName ? 'Change file' : 'Add file') : t.params?.length ? 'Edit values' : 'Set values'}</button>
           )}
-          {t.header && <p className="text-[11px] font-bold text-[#172B50]/65 truncate">{t.fileName || `No ${t.header === 'document' ? 'PDF' : t.header} added yet`}</p>}
+          {t.fileLocked && <p className="text-[11px] font-bold text-[#172B50]/65">{`In ${t.automations.map((k) => AUTOMATION_TITLE[k]).join(', ')} automation: file upload is off`}</p>}
+          {t.header && !t.fileLocked && <p className="text-[11px] font-bold text-[#172B50]/65 truncate">{t.fileName || `No ${t.header === 'document' ? 'PDF' : t.header} added yet`}</p>}
           {problem && <p className="text-[11px] font-bold text-rose-700">{problem}</p>}
         </footer>
       )}

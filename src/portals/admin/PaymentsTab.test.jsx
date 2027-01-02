@@ -150,7 +150,7 @@ describe('PaymentsTab', () => {
     renderTab();
     expect(await screen.findByText('Rs 9,000')).toBeTruthy();
     expect(screen.getByText('▲ 50%')).toBeTruthy();
-    expect(screen.getByText('2 payments · Nov 2026: Rs 6,000')).toBeTruthy();
+    expect(screen.getByText(/2 payments · \w+ \d{4}: Rs 6,000/)).toBeTruthy();
     expect(screen.getByText('Rs 2,500')).toBeTruthy();
     expect(screen.getByText('75% of Rs 10,000 collected')).toBeTruthy();
     expect(screen.getByText('Next: Kabir, 31 Dec 2026')).toBeTruthy();

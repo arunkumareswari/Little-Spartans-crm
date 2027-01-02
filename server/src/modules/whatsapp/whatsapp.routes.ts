@@ -76,6 +76,8 @@ const templateSchema = z.object({
   needsDocument: z.boolean(),
   header: z.enum(['image', 'video', 'document']).nullable(),
   fileName: z.string().nullable(),
+  automations: z.array(z.string()),
+  fileLocked: z.boolean(),
   params: z.array(z.object({ source: z.string(), text: z.string().optional() })),
   syncedAt: z.date(),
 });

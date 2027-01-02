@@ -184,14 +184,14 @@ export default function CoachClassesOverview({
               </button>
             </div>
 
-            <div className="grid grid-cols-7 gap-1.5 overflow-x-auto">
+            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 overflow-x-auto">
               {weekDays.map((day) => {
                 const daySessions = mySchedules.filter(
                   (s) =>
                     s.date === day.ymd
                 );
                 return (
-                  <div key={day.ymd} className="min-w-[80px] space-y-1.5">
+                  <div key={day.ymd} className="min-w-0 sm:min-w-[80px] space-y-1.5">
                     <div
                       className={`p-1.5 rounded-xl text-center border ${
                         day.isToday
