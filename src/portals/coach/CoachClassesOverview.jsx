@@ -26,6 +26,7 @@ export default function CoachClassesOverview({
 }) {
   const [scheduleViewMode, setScheduleViewMode] = useState('Week'); // 'Week' | 'Month' | 'List'
   const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDayYmd, setSelectedDayYmd] = useState(() => new Date().toLocaleDateString('en-CA'));
 
   // Compute Monday..Sunday of the selected week
   const weekDays = useMemo(() => {
@@ -169,22 +170,91 @@ export default function CoachClassesOverview({
             <div className="flex items-center gap-2 mb-3 text-xs font-bold text-[#172B50]">
               <button
                 type="button"
+                aria-label="Previous week"
                 onClick={() => setWeekOffset((w) => w - 1)}
-                className="w-6 h-6 rounded-full border border-[#172B5018] flex items-center justify-center hover:bg-[#FFF4E8] cursor-pointer"
+                className="w-11 h-11 sm:w-6 sm:h-6 rounded-full border border-[#172B5018] flex items-center justify-center hover:bg-[#FFF4E8] active:bg-[#FFE8D6] cursor-pointer shrink-0 touch-manipulation"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
-              <span>{dateRangeLabel}</span>
+              <span className="flex-1 text-center sm:flex-none sm:text-left">{dateRangeLabel}</span>
               <button
                 type="button"
+                aria-label="Next week"
                 onClick={() => setWeekOffset((w) => w + 1)}
-                className="w-6 h-6 rounded-full border border-[#172B5018] flex items-center justify-center hover:bg-[#FFF4E8] cursor-pointer"
+                className="w-11 h-11 sm:w-6 sm:h-6 rounded-full border border-[#172B5018] flex items-center justify-center hover:bg-[#FFF4E8] active:bg-[#FFE8D6] cursor-pointer shrink-0 touch-manipulation"
               >
-                <ChevronRight className="w-3.5 h-3.5" />
+                <ChevronRight className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-7 gap-1 sm:gap-1.5 overflow-x-auto">
+            {/* Mobile 7-Day Date Strip + Selected Date Sessions (< sm) */}
+            <div className="sm:hidden space-y-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {weekDays.map((day) => {
+                  const activeYmd = weekDays.some((d) => d.ymd === selectedDayYmd)
+                    ? selectedDayYmd
+                    : weekDays[0]?.ymd;
+                  const isSelected = day.ymd === activeYmd;
+                  return (
+                    <button
+                      key={day.ymd}
+                      type="button"
+                      onClick={() => setSelectedDayYmd(day.ymd)}
+                      className={`min-w-[48px] min-h-[44px] px-2 py-1.5 rounded-xl text-center border shrink-0 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#F4510B] text-white border-[#F4510B] shadow-2xs'
+                          : day.isToday
+                          ? 'bg-[#FFF4E8] text-[#F4510B] border-[#F4510B40]'
+                          : 'bg-[#FFF9F2] text-[#172B50] border-[#172B5010]'
+                      }`}
+                    >
+                      <span className="text-[10px] font-extrabold block">{day.shortDay}</span>
+                      <span className="text-[10px] opacity-85 block">{day.shortDate}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const activeYmd = weekDays.some((d) => d.ymd === selectedDayYmd)
+                  ? selectedDayYmd
+                  : weekDays[0]?.ymd;
+                const selectedSessions = mySchedules.filter((s) => s.date === activeYmd);
+                if (selectedSessions.length === 0) {
+                  return (
+                    <div className="py-6 px-3 rounded-xl bg-[#FFF9F2] border border-[#172B5010] text-center text-xs font-semibold text-[#172B50]/60">
+                      No classes scheduled for this date.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-2">
+                    {selectedSessions.map((ses, idx) => (
+                      <div
+                        key={ses.id}
+                        onClick={() => onNavigateView('attendance')}
+                        className={`p-3 rounded-xl border text-xs cursor-pointer hover:opacity-90 flex items-center justify-between gap-2 ${
+                          batchColors[idx % batchColors.length]
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-extrabold truncate">{ses.program || ses.className}</p>
+                          <p className="text-[11px] opacity-80 truncate">
+                            {ses.batch || ses.className} • {ses.location || 'Academy'}
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-bold shrink-0">
+                          {ses.startTime || ses.timingDisplay}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Desktop 7-Column Grid (sm+) */}
+            <div className="hidden sm:grid grid-cols-7 gap-1 sm:gap-1.5 overflow-x-auto">
               {weekDays.map((day) => {
                 const daySessions = mySchedules.filter(
                   (s) =>
