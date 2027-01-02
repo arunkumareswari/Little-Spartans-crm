@@ -393,7 +393,7 @@ describe('campaigns with a photo, video or PDF', () => {
     const receipt = { ...POSTER, name: 'receipt_pdf', unsupportedReason: unsupportedReason('UTILITY', [{ type: 'HEADER', format: 'DOCUMENT' }]) };
     cloud.templates = [receipt];
     await api('POST', '/whatsapp/templates/sync');
-    await ctx.prisma.whatsappAutomation.update({ where: { key: 'PAYMENT_RECEIPT' }, data: { enabled: true, templateName: 'receipt_pdf', templateLanguage: 'en' } });
+    await ctx.prisma.whatsappAutomation.update({ where: { key: 'PAYMENT_RECEIPT' }, data: { enabled: true, enabledAt: new Date(), templateName: 'receipt_pdf', templateLanguage: 'en' } });
     expect((await api('GET', '/whatsapp/templates')).json().items[0]).toMatchObject({ automations: ['PAYMENT_RECEIPT'], fileLocked: true });
     const saved = await api('PUT', '/whatsapp/templates/mapping', { name: 'receipt_pdf', language: 'en', params: [{ source: 'parent_name' }], file: pdf });
     expect(saved.json().code).toBe('TEMPLATE_IN_AUTOMATION');
